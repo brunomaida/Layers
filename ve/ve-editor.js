@@ -1,0 +1,1858 @@
+/*! ve-editor.js · VE editor: the owner's visual editor UI on top of ve-runtime.js. Select any element and change its box,
+ * colours, type, size, layout, position, order and structure, for every width, desktop only or phone only; a layer tree of
+ * the page by part, an exploded 3D view of its layers, on-canvas controls (toolbar, + and − on grids, lists, rows and tables),
+ * named styles, undo and redo, a change list, export, import. Loaded on demand: visitors never run it. No dependency.
+ *
+ * Drop in ve-runtime.js (inline, every visitor), then for the owner load ve-editor.css + ve-editor.js and call:
+ *
+ *   const ed = VE.mount({
+ *     root: '#page',                       // the editable area: moves, copies and order stay inside it (default body)
+ *     pages: '#page > section',            // optional: the page's parts, the roots of the layer tree (default: root's children)
+ *     pageNav: { current: () => 0, go: (i) => {}, label: (i) => 'Intro', inner: '.inner' },   // optional: a part engine
+ *     scopes: { b: null, d: '(min-width: 981px)', m: '(max-width: 980px)' },   // "both", "desktop only", "phone only"
+ *     own: '#my-toolbar',                  // the host's own UI: never selectable
+ *     models: [['Title', 'h2'], ...],      // the page's text styles: right-click menu, toolbar, the Modelos list
+ *     tokens: () => ['--accent'],          // colour tokens tried first when a picked colour equals a theme value
+ *     text: { get: (el, lang) => string | null, set: (el, value, lang) => {}, langs: () => ['pt', 'en'], note: '' },
+ *                                          // optional: texts bound to a translation table (get null = not bound)
+ *     store: { load: () => Promise<state>, save: (state) => Promise },   // the state to edit; keep it (at once) and publish it
+ *     canEdit: () => Promise<boolean>,     // asked when the editor opens
+ *     onRender: (cb) => {},                // optional: call cb after the host re-renders (the panel follows)
+ *     onToggle: (on) => {}, onState: () => {}, onLayout: () => {},   // optional: opened/closed; count changed; panel resized
+ *     lang: () => 'pt', legacyLang: 'pt',   // optional: the page's language now; the one older edits (no fingerprint) were made in
+ *     whole: '.demo', structures: '.timeline', snap: 'section, header, footer', fonts: [...], uiKey: 've' });   // optional
+ *
+ *   ed.toggle(on?) → Promise · ed.on() · ed.count() · ed.json() · ed.css() · ed.refresh() · ed.select(el)
+ *
+ * Right-click lists the layers under the pointer (L0 its part … Ln); Shift + right-click opens the position controls. Edits whose
+ * element is gone or changed are flagged ("N a confirmar") from each key's fingerprint (fp), never dropped on their own.
+ *
+ * The host makes room for the panel with what the editor puts on <html>: .is-edx while open, .edx-left when docked left,
+ * --edx-l / --edx-r (the panel's room on each side; 0 on phones, where it is a bottom sheet). A page in normal flow can add:
+ *   html.is-edx body { margin-left: var(--edx-l); margin-right: var(--edx-r); }
+ * Plug, unplug and release: see ve-runtime.js and build.py.
+ */
+(function (g) {
+  'use strict';
+  const VE = g.VE; if (!VE || !VE.rt) return;
+  VE.mount = function (A) {
+    A = A || {};
+    const R = VE.rt, D = document, H = D.documentElement;
+    const $ = (s, r = D) => r.querySelector(s);
+    const $$ = (s, r = D) => [...r.querySelectorAll(s)];
+    const hx = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const SCS = VE.SCS, SCN = { b: 'Ambos', d: 'Só desktop', m: 'Só celular' };
+    if (A.scopes) VE.apply(undefined, { scopes: A.scopes });
+    const MQ = { d: R.MQ.d, m: R.MQ.m };
+    const ROOT = () => (typeof A.root === 'string' ? D.querySelector(A.root) : A.root) || D.body;
+    const PN = A.pageNav || {}, WHOLE = A.whole || '', STRS = A.structures || '';
+    const stList = () => (A.pages ? $$(A.pages) : [...ROOT().children]).filter(Boolean);
+    const stCur = () => (PN.current ? PN.current() : 0);
+    const OWN = '#edx, #edx-cm, #edx-cms, #ccm-ov, #edx-3d' + (A.own ? ', ' + A.own : '');
+    const UK = A.uiKey || 've';
+    const { keyOf, kidsOf, cls, isSvg, tagOf, isCp, cpKey, cpSrc, nextCounted, txMode, textOf, origText } = R;
+    const find = (f, k) => R.find(k);
+    let E = R.e;
+    const setE = (x) => { E = x; R.set(x); };
+    const sheetUI = () => matchMedia('(max-width: 900px)').matches;   // the panel as a bottom sheet
+
+    let on = false, sel = [], scope = 'b', many = 'one', addMode = false, drag = null, ready = null;
+    let hist = [], hi = -1, lastCommit = 0;
+    // the page itself is the one "frame" of the mock's engine; its kind follows the window
+    const F = { get kind() { return R.cur(); }, doc: D, win: window, ready: true, k: 1, hov: null, ov: null, bx: null };
+    const FR = [F];
+    const UI = Object.assign({ w: 340, side: 'r', h: 0, pf: 'def', sec: {} }, (() => { try { return JSON.parse(localStorage.getItem(UK + '.ui')) || {}; } catch (e) { return {}; } })());
+    const uiSave = () => { try { localStorage.setItem(UK + '.ui', JSON.stringify(UI)); } catch (e) { /* memory only */ } };
+
+    // ---------- element names ----------
+    const cesc = (c) => (window.CSS && CSS.escape ? CSS.escape(c) : c);
+    const sig = (e) => tagOf(e) + cls(e).map((c) => '.' + cesc(c)).join('');
+    function patOf(el) {   // "Todos iguais": same tag and classes (state classes ignored)
+      let q = sig(el), e = el, k = 0;
+      while (!cls(e).length && e.parentElement && e.parentElement !== D.body && k < 3) { e = e.parentElement; q = sig(e) + ' > ' + q; k++; }
+      return q;
+    }
+    let modelSel = null;   // a text model chosen in the panel: "Todos iguais" then means every element of that model
+    const patKey = (el) => modelSel || patOf(el);
+    const snip = (el) => (el.getAttribute('aria-label') || el.textContent || el.getAttribute('alt') || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    const labOf = (el) => { const c = cls(el).slice(0, 3); return el.localName + (c.length ? '.' + c.join('.') : '') + ' · ' + snip(el); };
+    const els = (f) => (f ? sel.map((k) => find(f, k)).filter(Boolean) : []);
+    const refF = () => (els(F).length ? F : null);
+    const cs = (f, el) => getComputedStyle(el);
+    const shown = (e) => !!e.getClientRects().length;
+    const short = (el) => { const c = cls(el)[0]; return el.localName + (c ? '.' + c : ''); };
+    const inWhole = (el) => !!(WHOLE && el.parentElement && el.parentElement.closest(WHOLE));
+    const stIdx = (el) => stList().findIndex((s) => s === el || s.contains(el));
+    const lvOf = (el) => { const st = stList()[stIdx(el)]; let n = 0; for (let a = el; a && a !== st && a !== D.body; a = a.parentElement) n++; return n; };   // L0 = its part
+    let ask = null, askQ = [];   // "Perguntar": the answer for this selection ({ s, v: 'one' | 'all' }) and the edits waiting for it
+    const eff = () => (many !== 'ask' ? many : ask && ask.s === sel.join('|') ? ask.v : null);   // the apply mode in force: null = not answered yet
+    const bagOf = (el) => (eff() === 'all' ? E.pat[scope][patKey(el)] : E.els[scope][sel[0]]) || {};
+    const patEls = (q) => { try { return $$(q).filter((e) => !e.closest(OWN)); } catch (e) { return []; } };
+    function usesOf(list) { const s0 = stList()[stCur()], m = s0 ? list.filter((e) => s0.contains(e)).length : list.length; return { n: list.length, m, k: list.length - m }; }   // Layers' countUses, by part
+    const affTxt = (u) => `afeta ${u.n} ${u.n === 1 ? 'elemento' : 'elementos'} (${u.m} nesta etapa, ${u.k} em outras)`;
+
+    // ---------- property table ----------
+    const FONTS = A.fonts || ['', 'system-ui, sans-serif', 'Georgia, serif', 'ui-monospace, monospace'];
+    const PG = [
+      ['Espaçamento', [['margin-top', 'Margem ↑'], ['margin-right', 'Margem →'], ['margin-bottom', 'Margem ↓'], ['margin-left', 'Margem ←'], ['padding-top', 'Padding ↑'], ['padding-right', 'Padding →'], ['padding-bottom', 'Padding ↓'], ['padding-left', 'Padding ←'], ['gap', 'Espaço entre itens (gap)']]],
+      ['Borda', [['border-width', 'Espessura'], ['border-style', 'Estilo', ['', 'none', 'solid', 'dashed', 'dotted', 'double']], ['border-color', 'Cor', 'c'], ['border-radius', 'Cantos']]],
+      ['Cores', [['color', 'Texto', 'c'], ['background-color', 'Fundo', 'c'], ['fill', 'Preenchimento (SVG)', 'c'], ['stroke', 'Traço (SVG)', 'c']]],
+      ['Tipografia', [['font-size', 'Tamanho'], ['font-weight', 'Peso', ['', '300', '400', '500', '600', '700', '800']], ['font-family', 'Fonte', FONTS], ['letter-spacing', 'Espaço entre letras'], ['line-height', 'Entrelinha'], ['text-align', 'Alinhamento', ['', 'left', 'center', 'right', 'justify']], ['text-transform', 'Caixa', ['', 'none', 'uppercase', 'lowercase', 'capitalize']], ['white-space', 'Quebra de linha', ['', 'normal', 'nowrap']]]],
+      ['Tamanho', [['width', 'Largura'], ['height', 'Altura'], ['min-width', 'Largura mín.'], ['max-width', 'Largura máx.'], ['min-height', 'Altura mín.'], ['max-height', 'Altura máx.']]],
+      ['Layout', [['display', 'Exibição', ['', 'block', 'inline', 'inline-block', 'flex', 'inline-flex', 'grid', 'inline-grid', 'contents']], ['flex-direction', 'Direção', ['', 'row', 'column', 'row-reverse', 'column-reverse']], ['flex-wrap', 'Quebra', ['', 'nowrap', 'wrap']], ['justify-content', 'Distribuir', ['', 'flex-start', 'center', 'flex-end', 'space-between', 'space-around']], ['align-items', 'Alinhar itens', ['', 'stretch', 'flex-start', 'center', 'flex-end', 'baseline']], ['grid-template-columns', 'Colunas (grid)'], ['grid-template-rows', 'Linhas (grid)'], ['flex-basis', 'Base (flex)'], ['flex-grow', 'Crescer (flex)'], ['flex-shrink', 'Encolher (flex)']]],
+      ['Efeitos', [['opacity', 'Opacidade'], ['box-shadow', 'Sombra'], ['visibility', 'Visibilidade', ['', 'visible', 'hidden']], ['translate', 'Deslocamento (x y)']]],
+    ];
+    const SIDES = { margin: ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'], padding: ['padding-top', 'padding-right', 'padding-bottom', 'padding-left'] };
+    const BSIDES = ['border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width'];
+    const PROPS = VE.PROPS;
+    const RNG = { gap: [0, 64, 1], 'border-width': [0, 12, 1], 'border-radius': [0, 48, 1], 'font-size': [8, 120, 1], 'letter-spacing': [-2, 10, 0.1], 'line-height': [0.8, 3, 0.05], opacity: [0, 1, 0.05] };
+    SIDES.margin.forEach((p) => { RNG[p] = [-40, 120, 1]; }); SIDES.padding.forEach((p) => { RNG[p] = [0, 120, 1]; });
+    ['width', 'height', 'min-width', 'max-width', 'min-height', 'max-height'].forEach((p) => { RNG[p] = [0, 1600, 1]; });
+    const UNITLESS = ['font-weight', 'opacity', 'line-height', 'flex-grow', 'flex-shrink'];
+    const clean = VE.clean;
+    const ARW = ['↑', '→', '↓', '←'];
+    const PNM = {}; PG.forEach(([, ps]) => ps.forEach(([p, l]) => { PNM[p] = l; })); BSIDES.forEach((p, i) => { PNM[p] = 'Borda ' + ARW[i]; }); PNM['align-self'] = 'Alinhar-se'; PNM['justify-self'] = 'Alinhar-se (horizontal)';
+    const valOf = (p, v) => (v === '' || v == null ? null : /^-?\d+(\.\d+)?$/.test(String(v).trim()) && !UNITLESS.includes(p) ? String(v).trim() + 'px' : clean(v));
+
+    // ---------- apply: the runtime's one stylesheet, structure and texts; the editor's view after ----------
+    const cssFor = (e) => VE.css(e, MQ);
+    function applyAll() { R.applyAll(); if (on) { placeAll(); fill(); } }
+    R.hooks.push(() => { if (on) placeAll(); });   // the page rendered parts again (language, a stage, a drawer)
+
+    // ---------- readable change list ----------
+    function summary(e) {
+      const out = [];
+      for (const sc of SCS) {
+        for (const [bag, kind] of [['els', 'css'], ['pat', 'css-todos-iguais']]) for (const k in e[bag][sc]) for (const p in e[bag][sc][k]) out.push({ kind, scope: sc, media: MQ[sc] || '', sel: k, label: e.lab[k] || '', prop: p, from: e.orig[sc + '|' + k + '|' + p] ?? '', to: e[bag][sc][k][p] });
+        for (const k in e.del[sc]) out.push({ kind: 'hide', scope: sc, media: MQ[sc] || '', sel: k, label: e.lab[k] || '', prop: 'display', from: '', to: 'none' });
+        for (const k in e.ord[sc]) { const o = e.ord[sc][k]; out.push({ kind: 'order', scope: sc, media: MQ[sc] || '', sel: k, label: o.rotulo || '', prop: 'order', from: (o.orig || []).join(','), to: o.order.join(',') }); }
+        for (const k in e.mov[sc]) { const m = e.mov[sc][k]; out.push({ kind: 'move', scope: sc, media: MQ[sc] || '', sel: k, label: e.lab[k] || '', prop: 'bloco', from: '', to: `${e.lab[m.to] || m.to} · posição ${m.i + 1}`, target: m.to, index: m.i }); }
+        for (const k in e.dup[sc]) out.push({ kind: 'copy', scope: sc, media: MQ[sc] || '', sel: k, label: e.lab[k] || '', prop: 'cópias', from: '0', to: String(e.dup[sc][k].length), ids: e.dup[sc][k].slice() });
+        for (const id in e.sty) for (const p in e.sty[id][sc]) out.push({ kind: 'style-def', scope: sc, media: MQ[sc] || '', sel: id, label: 'estilo ' + e.sty[id].n, prop: p, from: '', to: e.sty[id][sc][p] });
+      }
+      for (const k in e.txt) for (const a in e.txt[k]) out.push({ kind: 'text', scope: 'b', media: '', sel: k, label: e.lab[k] || '', prop: a === 't' ? 'text' : a, from: e.orig['txt|' + k + '|' + a] ?? '', to: e.txt[k][a] });
+      for (const k in e.use) e.use[k].forEach((id) => out.push({ kind: 'style', scope: 'b', media: '', sel: k, label: e.lab[k] || '', prop: 'estilo', from: '', to: (e.sty[id] || {}).n || id, id }));
+      return out;
+    }
+
+    // ---------- stale edits: a key that no longer resolves, or now points at another element (Layers' pending hash and its
+    // "confirm", per key). Each new key gets a fingerprint (tag, first classes, text) when edited; older keys are read from lab ----------
+    const LEG = new Set();   // keys that came without a fingerprint: checked against their label, never stamped on their own
+    let STL = new Map(), stlSig = '', renders = 0;
+    const lang = () => (A.lang ? A.lang() : H.lang || null);
+    const sigOf = (el) => el.localName + (cls(el).length ? '.' + cls(el).slice(0, 3).join('.') : '');
+    const fpOf = (el) => ({ s: sigOf(el), x: snip(el), l: lang() });
+    const fpLab = (t) => { const m = /^(?:todos iguais: )?([\w-]+)((?:\.[^\s.]+)*) · ([\s\S]*)$/.exec(t || ''); return m ? { s: m[1] + m[2], x: m[3], l: A.legacyLang || null } : null; };
+    const nt = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 16);
+    function fpDiff(f, el, k) {   // '' while it still is the edited element; else what it is now
+      const [t0, ...c0] = f.s.split('.'), c1 = cls(el);
+      if (t0 !== el.localName || (c0.length ? !c1.includes(c0[0]) : c1.length)) return sigOf(el) + (snip(el) ? ' · ' + snip(el).slice(0, 30) : '');
+      if (!c0.length && f.l && f.l === lang() && !E.txt[k]) { const a = nt(f.x), b = nt(snip(el)); if (a && b && !a.startsWith(b) && !b.startsWith(a)) return sigOf(el) + ' · ' + snip(el).slice(0, 30); }   // no classes: the text tells
+      return '';
+    }
+    function keysOf(e) {   // every element key the state edits
+      const out = new Set();
+      for (const sc of SCS) { for (const b of ['els', 'del', 'dup', 'ord']) for (const k in e[b][sc]) out.add(k); for (const k in e.mov[sc]) { out.add(k); out.add(e.mov[sc][k].to); } }
+      for (const k in e.txt) out.add(k); for (const k in e.use) out.add(k);
+      return out;
+    }
+    const liveKey = (k) => { const m = /^\[data-ccm-d="[^"]+"\]/.exec(k), c = m && cpSrc(m[0]); return !c || c.sc === 'b' || c.sc === R.cur(); };   // inside a copy of another width: not here now
+    const ordLab = (k) => { for (const sc of SCS) if (E.ord[sc][k]) return E.ord[sc][k].rotulo; return ''; };
+    function staleCheck() {   // read-only: marks, never edits or saves
+      const s0 = [R.gen, renders, R.cur(), lang()].join('#'); if (s0 === stlSig) return; stlSig = s0;
+      STL = new Map();
+      for (const k of keysOf(E)) {
+        if (!liveKey(k)) continue;
+        const el = R.find(k); if (!el) { STL.set(k, { k: 'missing' }); continue; }
+        const f = E.fp[k] || fpLab(E.lab[k] || ordLab(k)); if (!f) continue;
+        const d = fpDiff(f, el, k); if (d) STL.set(k, { k: 'changed', was: f.s + (f.x ? ' · ' + f.x.slice(0, 30) : ''), now: d });
+      }
+      for (const sc of SCS) for (const k in E.ord[sc]) { const el = !STL.has(k) && R.find(k); if (el && kidsOf(el).length !== E.ord[sc][k].n) STL.set(k, { k: 'count', n: kidsOf(el).length, o: E.ord[sc][k].n }); }
+      for (const sc of SCS) for (const k in E.pat[sc]) if (!patEls(k).length) STL.set('pat|' + k, { k: 'missing' });
+    }
+    const stOf = (c) => (c.kind === 'css-todos-iguais' ? STL.get('pat|' + c.sel) : c.kind === 'style-def' ? null : STL.get(c.sel) || (c.kind === 'move' && STL.get(c.target)) || null);
+    function stampNew() {   // a key edited in this session gets its fingerprint; keys gone lose theirs
+      const ks = keysOf(E);
+      for (const k of ks) if (!E.fp[k] && !LEG.has(k)) { const el = R.find(k); if (el) E.fp[k] = fpOf(el); }
+      for (const k in E.fp) if (!ks.has(k)) delete E.fp[k];
+    }
+    const legacy = () => { LEG.clear(); for (const k of keysOf(E)) if (!E.fp[k]) LEG.add(k); stlSig = ''; };
+    function staleKeep(c) {   // "Manter (atualizar)": this element is the right one now
+      if (!c) return; const k = STL.get(c.sel) ? c.sel : c.target, el = k && R.find(k); if (!el) return;
+      E.fp[k] = fpOf(el); E.lab[k] = labOf(el); LEG.delete(k); stlSig = '';
+      applyAll(); lastCommit = 0; commit(); status(`Confirmado: ${labOf(el)}. Ctrl+Z desfaz.`);
+    }
+
+    // ---------- history + persistence (the host's store keeps it at once and publishes it) ----------
+    const snap = () => JSON.stringify(E);
+    function resetHist() { hist = [snap()]; hi = 0; lastCommit = 0; btns(); }
+    function keep() { if (A.store && A.store.save) Promise.resolve(A.store.save(E)).catch(() => { status('Não foi possível publicar agora: as edições ficam neste navegador.'); }); if (A.onState) A.onState(); }
+    function commit() {
+      stampNew();
+      const j = snap(), now = Date.now();
+      if (hist[hi] === j) return;
+      if (now - lastCommit < 400 && hi > 0) hist[hi] = j; else { hist.splice(hi + 1); hist.push(j); if (hist.length > 100) hist.shift(); hi = hist.length - 1; }
+      lastCommit = now; keep(); btns();
+    }
+    function restore(j) { R.restoreAllTxt(Object.keys(E.txt)); setE(VE.norm(JSON.parse(j))); applyAll(); btns(); keep(); }
+    function undo() { if (hi > 0) { hi--; lastCommit = 0; restore(hist[hi]); status('Desfeito.'); } }
+    function redo() { if (hi < hist.length - 1) { hi++; lastCommit = 0; restore(hist[hi]); status('Refeito.'); } }
+
+    // ---------- overlay: outlines, hover tag, guides, handles, the on-canvas toolbar and the structure badges (under <html>) ----------
+    const ui = D.createElement('style'); ui.textContent = `#ccm-ov{position:fixed;inset:0;z-index:2147483640;pointer-events:none;display:block}
+#ccm-ov[hidden]{display:none!important}
+#ccm-ov ccm-x{position:fixed;display:block;box-sizing:border-box;pointer-events:none;border:2px solid #2ee6d6;box-shadow:0 0 0 1px rgba(0,0,0,.55)}
+#ccm-ov ccm-x.p{border-style:dashed}
+#ccm-ov ccm-x.h{border:1px dashed #2ee6d6;box-shadow:none}
+#ccm-ov ccm-x em{position:absolute;left:12px;bottom:100%;font:600 11px/1.45 ui-monospace,Consolas,monospace;font-style:normal;background:#2ee6d6;color:#06201d;padding:0 4px;white-space:nowrap;max-width:70vw;overflow:hidden;text-overflow:ellipsis}
+#ccm-ov ccm-g{position:fixed;display:none;background:#ff3d9a;pointer-events:none}
+#ccm-ov ccm-g.x{top:0;bottom:0;width:1px}
+#ccm-ov ccm-g.y{left:0;right:0;height:1px}
+#ccm-ov ccm-h{position:fixed;display:none;box-sizing:border-box;width:13px;height:13px;transform:translate(-50%,-50%);background:#2ee6d6;border:2px solid #0b0d11;border-radius:50%;pointer-events:auto;touch-action:none}
+#ccm-ov ccm-h[data-d=mv]{border-radius:3px;width:17px;height:17px;cursor:move}
+#ccm-ov ccm-h[data-d=e]{cursor:ew-resize}#ccm-ov ccm-h[data-d=s]{cursor:ns-resize}#ccm-ov ccm-h[data-d=se]{cursor:nwse-resize}
+#ccm-ov ccm-z{position:fixed;display:none;font:600 12px/1.5 ui-monospace,Consolas,monospace;background:#0b0d11;color:#2ee6d6;padding:2px 6px;border-radius:4px;white-space:nowrap}
+#ccm-ov ccm-h[data-d=dd]{width:19px;height:19px;border-radius:4px;background:#ff3d9a;cursor:grab;font:700 12px/15px ui-monospace,monospace;color:#0b0d11;text-align:center}
+#ccm-ov ccm-h[data-d=dd]::before{content:"⠿"}
+#ccm-ov ccm-x.t{border:2px dashed #ff3d9a;background:rgba(255,61,154,.07)}
+#ccm-ov ccm-x.t em{background:#ff3d9a;color:#fff}
+#ccm-ov ccm-i{position:fixed;display:block;background:#ff3d9a;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.55);pointer-events:none}
+#ccm-ov ccm-c{position:fixed;display:none;width:13px;transform:translateX(-50%);pointer-events:auto;touch-action:none;cursor:col-resize;background:linear-gradient(#2ee6d6,#2ee6d6) center/2px 100% no-repeat;opacity:.8}
+#ccm-ov ccm-c:hover{opacity:1}
+#ccm-ov ccm-c::after{content:"";position:absolute;left:50%;top:25%;width:8px;height:24px;transform:translate(-50%,-50%);box-sizing:border-box;border-radius:4px;background:#2ee6d6;border:2px solid #0b0d11}
+#ccm-ov ccm-t{position:fixed;display:none;align-items:center;gap:1px;padding:3px;box-sizing:border-box;border:1px solid #525a6c;border-radius:9px;background:#14171c;box-shadow:0 8px 24px rgba(0,0,0,.5);pointer-events:auto;font:12px/1 "Space Grotesk",system-ui,sans-serif;color:#c4c8d2;white-space:nowrap;max-width:calc(100vw - 16px);overflow-x:auto;scrollbar-width:none}
+#ccm-ov ccm-t button{all:unset;flex:none;box-sizing:border-box;display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 5px;border-radius:6px;cursor:pointer;color:#c4c8d2;font:600 12px/1 "Space Grotesk",system-ui,sans-serif}
+#ccm-ov ccm-t button:hover,#ccm-ov ccm-t button:focus-visible{background:#2c313c;color:#f1f2f6;outline:none}
+#ccm-ov ccm-t button.is-on{color:#2ee6d6;background:rgba(46,230,214,.14)}
+#ccm-ov ccm-t button:disabled{opacity:.3;cursor:default;background:none}
+#ccm-ov ccm-t button svg{display:block}
+#ccm-ov ccm-t .t-n{all:unset;flex:none;box-sizing:border-box;font:600 11px/18px ui-monospace,Consolas,monospace;color:#06201d;background:#2ee6d6;border-radius:5px;padding:2px 6px;margin-right:2px;max-width:150px;overflow:hidden;text-overflow:ellipsis;cursor:default}
+#ccm-ov ccm-t .t-v{flex:none;min-width:20px;text-align:center;font:11px/1 ui-monospace,Consolas,monospace;color:#f1f2f6}
+#ccm-ov ccm-t .t-s{width:1px;height:18px;background:#3a404d;margin:0 3px;flex:none}
+#ccm-ov ccm-k{display:contents}
+#ccm-ov ccm-p{position:fixed;display:none;box-sizing:border-box;width:18px;height:18px;transform:translate(-50%,-50%);border-radius:50%;background:#14171c;border:1.5px solid #2ee6d6;color:#2ee6d6;font:700 13px/14px ui-monospace,Consolas,monospace;text-align:center;pointer-events:auto;cursor:pointer;opacity:.75;box-shadow:0 2px 6px rgba(0,0,0,.55);user-select:none;touch-action:none}
+#ccm-ov ccm-p:hover{opacity:1;background:#2ee6d6;color:#06201d;transform:translate(-50%,-50%) scale(1.15)}
+#ccm-ov ccm-p[data-k$=rm]{border-color:#f47368;color:#f47368}
+#ccm-ov ccm-p[data-k$=rm]:hover{background:#f47368;color:#24090b}
+#ccm-ov ccm-p[data-k=grip]{border-radius:4px;border-color:#ff3d9a;color:#ff3d9a;cursor:grab;font-size:11px}
+#ccm-ov ccm-p[data-k=grip]:hover{background:#ff3d9a;color:#0b0d11}
+#ccm-ov ccm-x.ccm-f{border:2px solid #f5c518;box-shadow:0 0 0 3px rgba(245,197,24,.25);animation:ccmf .5s ease-in-out 3 alternate}
+@keyframes ccmf{to{border-color:transparent;box-shadow:none}}
+#ccm-ov ccm-q{position:fixed;display:flex;align-items:center;gap:4px;padding:4px 4px 4px 10px;border:1px solid #f5c518;border-radius:9px;background:#14171c;box-shadow:0 8px 24px rgba(0,0,0,.5);pointer-events:auto;font:12px/1.2 "Space Grotesk",system-ui,sans-serif;color:#f1f2f6;white-space:nowrap}
+#ccm-ov ccm-q[hidden]{display:none!important}
+#ccm-ov ccm-q span{color:#f5c518;margin-right:4px}
+#ccm-ov ccm-q button{all:unset;flex:none;box-sizing:border-box;height:26px;padding:0 10px;border-radius:6px;background:#2c313c;color:#f1f2f6;font:600 12px/26px "Space Grotesk",system-ui,sans-serif;cursor:pointer}
+#ccm-ov ccm-q button[data-q=all]{background:#f5c518;color:#1a1400}
+#ccm-ov ccm-q button[data-q=x]{padding:0 8px;background:none;color:#8b909c}
+#ccm-ov ccm-q button:hover,#ccm-ov ccm-q button:focus-visible{outline:2px solid #2ee6d6;outline-offset:1px}
+#ccm-ov ccm-p[data-w]{width:auto;min-width:18px;padding:0 5px;border-radius:9px;font-size:11px}
+html.ccm-on body *:not(:is(${OWN}), :is(${OWN}) *){cursor:default!important}
+html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
+    D.head.appendChild(ui);
+    function overlay() {
+      if (F.ov) return;
+      const ov = D.createElement('div'); ov.id = 'ccm-ov'; ov.hidden = true;
+      ov.innerHTML = '<ccm-b aria-hidden="true"></ccm-b><ccm-cs aria-hidden="true"></ccm-cs><ccm-g class="x"></ccm-g><ccm-g class="y"></ccm-g><ccm-h data-d="mv" title="Arrastar para mover (deslocamento)"></ccm-h><ccm-h data-d="e" title="Arrastar: largura"></ccm-h><ccm-h data-d="s" title="Arrastar: altura"></ccm-h><ccm-h data-d="se" title="Arrastar: largura e altura"></ccm-h><ccm-h data-d="dd" title="Arrastar para outro bloco ou etapa (Esc cancela)"></ccm-h><ccm-z></ccm-z><ccm-k></ccm-k><ccm-t role="toolbar" aria-label="Ações rápidas do selecionado"></ccm-t><ccm-q role="group" aria-label="Aplicar a" hidden></ccm-q>';
+      H.appendChild(ov); F.ov = ov; F.bx = ov.firstChild; F.tb = $('ccm-t', ov); F.sk = $('ccm-k', ov); F.q = $('ccm-q', ov);
+      ov.addEventListener('pointerdown', (e) => { if (e.target.closest('ccm-p[data-k=grip]')) gripDown(e); else hDown(F, e); });
+      ov.addEventListener('pointermove', (e) => { if (drag && !drag.win) hMove(F, e); });
+      ov.addEventListener('pointerup', () => hEnd(true)); ov.addEventListener('pointercancel', () => hEnd(false));
+      ov.addEventListener('click', (e) => { const p = e.target.closest('ccm-p'), qb = e.target.closest('ccm-q button'); if (qb) askAnswer(qb.dataset.q); else if (p && p.dataset.k !== 'grip') skClick(p); else if (e.target.closest('ccm-t')) tbClick(e); });
+      F.q.addEventListener('mousedown', (e) => e.preventDefault());   // the field being edited keeps its focus
+      F.tb.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+      F.tb.addEventListener('mousedown', (e) => e.preventDefault());   // a click on the toolbar keeps the keyboard on the page (Enter, Tab, arrows)
+    }
+    const pickable = (t) => (!t || t.nodeType !== 1 || (t.closest && t.closest(OWN)) || t === D.body || t === H ? null : t);
+    // in edit mode a click selects instead of acting; the editor's own panels stay live. Pressing on the selected element and
+    // dragging moves it to another block (as its grip does); the click that ends a drag selects nothing
+    let swallow = false, hovEl = null;
+    ['click', 'pointerdown', 'mousedown', 'mouseup', 'pointerup', 'dblclick', 'auxclick'].forEach((tp) => window.addEventListener(tp, (e) => {
+      if (!on) return; const t = e.target;
+      if (e.type === 'pointerdown' && cmIsOpen() && !(t && t.closest && t.closest('#edx-cm, #edx-cms'))) cmClose();   // a press outside closes the floating menu
+      if (e.type === 'pointerdown' && e.button === 2) rdown = { x: e.clientX, y: e.clientY };
+      if (!t || !t.closest || t.closest(OWN)) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (e.type === 'pointerdown') { swallow = false; const el = els(F)[0]; if (!drag && e.button === 0 && el && el.contains(t) && !e.shiftKey && !e.ctrlKey && !e.metaKey && !addMode && !canMove(el)) drag = { f: F, d: 'dd', win: true, el, x: e.clientX, y: e.clientY, moved: false, at: null }; }
+      else if (e.type === 'pointerup' && drag && drag.win) hEnd(true);
+      else if (e.type === 'click') { if (swallow) { swallow = false; return; } const el = pickable(t); if (el) select(el, e.shiftKey || e.ctrlKey || e.metaKey || addMode); }
+    }, true));
+    window.addEventListener('pointermove', (e) => { if (!on) return; if (drag) { if (drag.win) hMove(F, e); return; } if (e.target.closest && e.target.closest('#edx-tree, #edx-cm, #edx-cms')) return; const t = pickable(e.target); if (t) hovEl = t; if (t !== F.hov && !(e.target.closest && e.target.closest('#ccm-ov'))) { F.hov = t; place(F); } }, { passive: true });
+    window.addEventListener('pointercancel', () => { if (drag && drag.win) hEnd(false); });
+
+    function bxHtml(el, c, tag) {
+      const r = el.getBoundingClientRect(); if (!r.width && !r.height) return '';
+      return `<ccm-x class="${c}" style="left:${r.left - 2}px;top:${r.top - 2}px;width:${r.width + 4}px;height:${r.height + 4}px">${tag ? `<em>${hx(tag)}</em>` : ''}</ccm-x>`;
+    }
+    function place(f) {
+      if (!f.ov) return; f.ov.hidden = !on || X3.on; if (!on || X3.on) return;
+      const list = els(f), dd = drag && drag.d === 'dd' && drag.moved;
+      let h = list.map((el, i) => bxHtml(el, i ? 'p' : '', '')).join('');   // the toolbar carries the name
+      if (dd && drag.at) { const a = drag.at, l = a.line; h += bxHtml(a.t, 't', 'entra em ' + short(a.t)) + `<ccm-i style="left:${l[0]}px;top:${l[1]}px;width:${l[2]}px;height:${l[3]}px"></ccm-i>`; }
+      else if (!dd && f.hov && f.hov.isConnected && !list.includes(f.hov)) h += bxHtml(f.hov, 'h', short(f.hov));
+      if (f.fl) { if (Date.now() < f.fl.t) h += f.fl.els.map((el) => bxHtml(el, 'ccm-f', '')).join(''); else f.fl = null; }
+      if (f.bxH !== h) { f.bx.innerHTML = h; f.bxH = h; }
+      handles(f, list[0]); tbPlace(list[0]); stPlace(list[0]);
+    }
+    function placeAll() { if (LY && stCur() !== LY.st) cmClose(); FR.forEach(place); if (X3.on && X3.sig !== x3Sig()) x3Build(); }
+    function handles(f, el) {
+      const hs = $$('ccm-h', f.ov), r = el && el.getBoundingClientRect();
+      divs(f, el && (!drag || drag.d === 'col') ? el : null);
+      if (!el || (!r.width && !r.height)) { hs.forEach((h) => { h.style.display = 'none'; }); return; }
+      const c = drag && drag.f === f && drag.c ? drag.c : rzCheck(f, el), W = innerWidth, Hh = innerHeight;
+      const my = (Math.max(r.top, 0) + Math.min(r.bottom, Hh)) / 2, mx = (Math.max(r.left, 0) + Math.min(r.right, W)) / 2;
+      const pos = { mv: [r.left, r.top, true], e: [r.right, my, !c.why && c.w], s: [mx, r.bottom, !c.why && c.h], se: [r.right, r.bottom, !c.why && c.w && c.h], dd: [r.right, r.top, !canMove(el)] };
+      hs.forEach((h) => { const [x, y, ok] = pos[h.dataset.d], show = ok && x >= -8 && x <= W + 8 && y >= -8 && y <= Hh + 8; h.style.display = show ? 'block' : 'none'; if (show) { h.style.left = Math.max(0, Math.min(W, x)) + 'px'; h.style.top = Math.max(0, Math.min(Hh, y)) + 'px'; } });
+    }
+    // column dividers: over a grid's column gaps, between the items of a flex row, between a table's cells
+    const pxs = (v) => String(v).replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/).map(parseFloat).filter((n) => Number.isFinite(n) && n > 0);
+    const inPage = (g) => g && g.nodeType === 1 && ROOT().contains(g) && !isSvg(g) && !inWhole(g);
+    function colCtx(el) {
+      const tb = el.closest('table');
+      if (inPage(tb)) { const cells = tb.rows[0] ? [...tb.rows[0].cells].filter(shown) : []; if (cells.length > 1) return { g: tb, kind: 'table', kids: cells }; }
+      for (const g of [el.parentElement, el]) {   // the layout the item sits in first, then the selection's own columns
+        if (!inPage(g)) continue;
+        const c = cs(F, g);
+        if (/grid/.test(c.display)) { const w = pxs(c.gridTemplateColumns); if (w.length > 1) return { g, kind: 'grid', w, gap: parseFloat(c.columnGap) || 0 }; }
+        else if (/flex/.test(c.display) && !/column/.test(c.flexDirection)) {
+          const ks = kidsOf(g).filter(shown), r0 = ks[0] && ks[0].getBoundingClientRect();
+          const line = ks.filter((k) => { const q = k.getBoundingClientRect(); return q.top < r0.bottom && q.bottom > r0.top; });
+          if (line.length > 1) return { g, kind: 'flex', kids: line };
+        }
+      }
+      return null;
+    }
+    function gridBox(g) {   // a grid's content box on screen and its scale
+      const r = g.getBoundingClientRect(), k = rzK(g, r), c = cs(F, g);
+      return { r, k, c, l: r.left + (parseFloat(c.borderLeftWidth) + parseFloat(c.paddingLeft)) * k, t: r.top + (parseFloat(c.borderTopWidth) + parseFloat(c.paddingTop)) * k, b: r.bottom - (parseFloat(c.borderBottomWidth) + parseFloat(c.paddingBottom)) * k };
+    }
+    function divPos(x) {   // each divider's screen x, and the band it spans
+      if (x.kind === 'grid') {
+        const q = gridBox(x.g);
+        let s = 0; return x.w.slice(0, -1).map((w, i) => { s += w; return { x: q.l + (s + i * x.gap + x.gap / 2) * q.k, t: q.t, h: Math.max(24, q.b - q.t) }; });
+      }
+      const rs = x.kids.map((n) => n.getBoundingClientRect()), t = Math.min(...rs.map((q) => q.top)), b = Math.max(...rs.map((q) => q.bottom));
+      return rs.slice(0, -1).map((q, i) => ({ x: x.kind === 'table' ? q.right : (q.right + rs[i + 1].left) / 2, t, h: Math.max(24, b - t) }));
+    }
+    function divs(f, el) {
+      const box = $('ccm-cs', f.ov), x = drag && drag.d === 'col' ? colCtx(drag.el) : el ? colCtx(el) : null, ds = x ? divPos(x) : [];
+      if (!(drag && drag.d === 'col')) { while (box.children.length > ds.length) box.lastChild.remove(); while (box.children.length < ds.length) box.appendChild(D.createElement('ccm-c')); }
+      [...box.children].forEach((n, i) => { const d = ds[i]; n.style.display = d ? 'block' : 'none'; if (!d) return; n.dataset.k = String(i); n.style.left = d.x + 'px'; n.style.top = d.t + 'px'; n.style.height = d.h + 'px'; n.title = `Arraste: largura das colunas ${i + 1} e ${i + 2} (ímã em ½, ⅓, ¼; Alt solta)`; });
+    }
+    // resize check (measured): a temporary +10 px must change the box
+    const RZC = new WeakMap();
+    const rzK = (el, b) => (el.offsetWidth ? b.width / el.offsetWidth : 1) || 1;
+    function rzCheck(f, el) {
+      const m = RZC.get(el); if (m && m.g === R.gen) return m.r;
+      const c = cs(f, el); let r;
+      if (c.display === 'none' || !el.getClientRects().length) r = { why: 'o elemento não está visível agora.' };
+      else if (c.display === 'contents') r = { why: 'exibido como "contents", ele não tem caixa própria.' };
+      else if (c.display === 'inline' && !/^(img|svg|input|select|textarea|button|video|canvas|iframe)$/i.test(el.localName)) r = { why: 'elemento em linha (inline): largura e altura não se aplicam. Em Layout, mude Exibição para inline-block ou block.' };
+      else {   // grows, or else lifts its maximum to grow (mw, mh), or at least shrinks (a section that fills its stage); centred: cx
+        const b = el.getBoundingClientRect(), k = rzK(el, b), old = el.getAttribute('style'), put = (p, v) => el.style.setProperty(p, v, 'important'), moved = (p, v0) => Math.abs(el.getBoundingClientRect()[p] - v0) > 0.5;
+        const test = (p, mx, v0) => { put(p, `${v0 / k + 10}px`); if (moved(p, v0)) return [true, false]; put(mx, 'none'); const z = moved(p, v0); el.style.removeProperty(mx); if (z) return [true, true]; put(p, `${Math.max(0, v0 / k - 10)}px`); return [moved(p, v0), false]; };
+        const [w, mw] = test('width', 'max-width', b.width);
+        put('width', `${Math.max(0, b.width / k - 10)}px`); const cx = Math.abs(el.getBoundingClientRect().left - b.left - 5 * k) < 1; el.style.removeProperty('width');
+        const [h, mh] = test('height', 'max-height', b.height);
+        if (old == null) el.removeAttribute('style'); else el.setAttribute('style', old);
+        r = { w, h, cx, mw, mh };
+        if (!r.w && !r.h) r.why = 'o bloco de fora (grade ou flex) ou um limite (máx./mín.) fixa o tamanho: selecione o bloco de fora pelo caminho acima.';
+      }
+      RZC.set(el, { g: R.gen, r }); return r;
+    }
+    // move (translate) with snapping guides; resize writes width / height
+    const scOf = (el) => { if (!isSvg(el) || el.localName === 'svg') return 1; try { const m = el.ownerSVGElement.getScreenCTM(); return m && m.a > 0 ? m.a : 1; } catch (e) { return 1; } };
+    function trOf(f, k) { const el = find(f, k), s = el ? scOf(el) : 1, v = String((E.els[scope][k] || {}).translate || '0px 0px').split(/\s+/).map((x) => (parseFloat(x) || 0) * s); return [v[0] || 0, v[1] || 0]; }
+    function trSet(f, k, x, y) {
+      const el = find(f, k); if (!el) return;
+      const s = scOf(el), r = (v) => Math.round((v / s) * 10) / 10, o = E.els[scope][k] || (E.els[scope][k] = {}), ok = scope + '|' + k + '|translate';
+      if (!(ok in E.orig)) E.orig[ok] = 'none'; E.lab[k] = E.lab[k] || labOf(el);
+      if (!r(x) && !r(y)) delete o.translate; else o.translate = `${r(x)}px ${r(y)}px`;
+      if (!Object.keys(o).length) delete E.els[scope][k];
+    }
+    function snapC(f) {
+      const xs = [], ys = [], vh = innerHeight, list = els(f), pool = new Set(), sc = list[0] && list[0].closest(A.snap || 'section, header, footer, aside, dialog');
+      const add = (r) => { if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > vh) return; xs.push(r.left, r.left + r.width / 2, r.right); ys.push(r.top, r.top + r.height / 2, r.bottom); };
+      list.forEach((el) => { const p = el.parentElement; if (p) { pool.add(p); [...p.children].forEach((k) => pool.add(k)); } });
+      if (sc) { pool.add(sc); [...sc.children].forEach((k) => { pool.add(k); [...k.children].forEach((c) => pool.add(c)); }); }
+      pool.forEach((k) => { if (!list.some((el) => el === k || el.contains(k))) add(k.getBoundingClientRect()); });
+      const rs = list.map((el) => el.getBoundingClientRect());
+      return { xs, ys, g: rs.length ? { l: Math.min(...rs.map((r) => r.left)), r: Math.max(...rs.map((r) => r.right)), t: Math.min(...rs.map((r) => r.top)), b: Math.max(...rs.map((r) => r.bottom)) } : null };
+    }
+    function snapD(vals, cands, d, lim) { let best = null, at = null; vals.forEach((v) => cands.forEach((c) => { const q = c - (v + d); if (Math.abs(q) <= lim && (best === null || Math.abs(q) < Math.abs(best))) { best = q; at = c; } })); return best === null ? [d, null] : [d + best, at]; }
+    function guides(f, gx, gy) { const [a, b] = $$('ccm-g', f.ov); a.style.display = gx === null ? 'none' : 'block'; if (gx !== null) a.style.left = gx + 'px'; b.style.display = gy === null ? 'none' : 'block'; if (gy !== null) b.style.top = gy + 'px'; }
+    let snapOn = true; try { snapOn = localStorage.getItem(UK + '.snap') !== '0'; } catch (e) { /* default on */ }
+    function hDown(f, e) {
+      const h = e.target.closest('ccm-h, ccm-c'), el = els(f)[0]; if (!h || !el) return;
+      e.preventDefault(); e.stopPropagation(); try { h.setPointerCapture(e.pointerId); } catch (er) { /* synthetic pointer */ }
+      if (h.localName === 'ccm-c') { const x = colCtx(el); if (!x) return; const k = rzK(x.g, x.g.getBoundingClientRect()); drag = { f, d: 'col', el, a: +h.dataset.k, x: e.clientX, y: e.clientY, x0: parseFloat(h.style.left), k, w0: x.w || x.kids.map((n) => n.getBoundingClientRect().width / k), moved: false, last: '' }; return; }
+      const d = h.dataset.d;
+      if (d === 'dd') { const why = canMove(el); if (why) status('Não dá para mudar de bloco: ' + why); else drag = { f, d, el, x: e.clientX, y: e.clientY, moved: false, at: null }; return; }
+      const b = el.getBoundingClientRect(), k = rzK(el, b), c = d === 'mv' ? { w: 1, h: 1 } : rzCheck(f, el);
+      if (c.why) { status('Não dá para redimensionar: ' + c.why); return; }
+      drag = { f, d, c, b, x: e.clientX, y: e.clientY, w: b.width / k, h: b.height / k, k, trs: sel.map((kk) => trOf(f, kk)), sn: snapC(f), moved: false, last: '' };
+    }
+    function hMove(f, e) {
+      if (!drag || drag.f !== f) return;
+      if (drag.d === 'dd') { dndMove(e); return; }
+      let dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 2) return; drag.moved = true;
+      if (drag.d === 'col') { colMove(f, e, dx); return; }
+      let gx = null, gy = null;
+      if (drag.d === 'mv') {
+        const gg = drag.sn && drag.sn.g;
+        if (snapOn && !e.altKey && gg) { [dx, gx] = snapD([gg.l, (gg.l + gg.r) / 2, gg.r], drag.sn.xs, dx, 6); [dy, gy] = snapD([gg.t, (gg.t + gg.b) / 2, gg.b], drag.sn.ys, dy, 6); }
+        guides(f, gx, gy); sel.forEach((kk, i) => trSet(f, kk, drag.trs[i][0] + dx, drag.trs[i][1] + dy)); R.applyCss(); placeAll();
+      } else {   // the edge under the pointer snaps to the edges around; a centred box takes twice the pointer's way in width
+        if (snapOn && !e.altKey) { if (drag.d !== 's') [dx, gx] = snapD([drag.b.right], drag.sn.xs, dx, 6); if (drag.d !== 'e') [dy, gy] = snapD([drag.b.bottom], drag.sn.ys, dy, 6); }
+        guides(f, gx, gy);
+        drag.last = rzSet(f, drag.d !== 's' ? drag.w + (dx * (drag.c.cx ? 2 : 1)) / drag.k : null, drag.d !== 'e' ? drag.h + dy / drag.k : null, [e.clientX, e.clientY], drag.c, gx !== null || gy !== null);
+      }
+    }
+    function hEnd(ok) {
+      if (!drag) return; const c = drag; drag = null; guides(c.f, null, null); $('ccm-z', c.f.ov).style.display = 'none'; H.classList.remove('ccm-dd');
+      if (c.d === 'dd') { if (c.win && c.moved) swallow = true; if (ok && c.moved && c.at) setMove(c.el, c.at.t, c.at.i); else if (c.moved) status('Arraste cancelado: nada mudou.'); placeAll(); return; }
+      if (c.moved && ok) { commit(); fill(); status(c.d === 'mv' ? 'Movido (deslocamento). Ctrl+Z desfaz; "Voltar ao lugar" zera.' : c.d === 'col' ? `Colunas: ${c.last}. Ctrl+Z desfaz.` : `Tamanho: ${c.last}. Ctrl+Z desfaz.`); }
+      else if (c.moved) restore(hist[hi]);
+      placeAll();
+    }
+    function rzSet(f, w, h, at, c, snapped) {
+      const el = els(f)[0]; if (!el) return '';
+      if (w != null) { const v = String(Math.max(0, Math.round(w))); setProp('width', v, true); if (c && c.mw) setProp('max-width', v, true); }
+      if (h != null) { const v = String(Math.max(0, Math.round(h))); setProp('height', v, true); if (c && c.mh) setProp('max-height', v, true); }
+      const b = el.getBoundingClientRect(), k = rzK(el, b), aw = Math.round(b.width / k), ah = Math.round(b.height / k), z = $('ccm-z', f.ov);
+      const ask = (w != null && Math.abs(aw - Math.round(w)) > 1) || (h != null && Math.abs(ah - Math.round(h)) > 1);
+      z.textContent = `${aw} × ${ah} px${snapped ? ' · ímã' : ''}${ask ? ' · o layout limita' : ''}`; zAt(z, at);
+      return `${aw} × ${ah} px`;
+    }
+    function askHold(p, v) { askQ = askQ.filter((q) => q[0] !== p); askQ.push([p, v]); askShow(); }   // the last value per property waits for the answer
+    function askShow() {
+      const q = F.q, el = els(refF())[0]; if (!q || !el) return;
+      const n = patEls(patKey(el)).length, ps = [...new Set(askQ.map((x) => PNM[x[0]] || x[0]))];
+      q.innerHTML = `<span>${hx(ps.slice(0, 2).join(', '))}${ps.length > 2 ? '…' : ''}: aplicar a</span><button type="button" data-q="one">Só este</button><button type="button" data-q="all">Todos iguais (${n})</button><button type="button" data-q="x" title="Cancelar (Esc)" aria-label="Cancelar">×</button>`;
+      q.hidden = false; placeAll(); status('Perguntar: escolha "Só este" ou "Todos iguais". A resposta vale até trocar a seleção.');
+    }
+    function askDrop() { askQ = []; if (F.q) F.q.hidden = true; }
+    function askAnswer(v) {
+      if (v === 'x') { askDrop(); fill(); placeAll(); status('Edição cancelada.'); return; }
+      ask = { s: sel.join('|'), v }; const q = askQ; askDrop();
+      q.forEach(([p, val]) => setProp(p, val, true)); applyAll(); lastCommit = 0; commit();
+      status(`${v === 'all' ? 'Todos iguais' : 'Só este'}: vale para esta seleção (${SCN[scope]}). Ctrl+Z desfaz.`);
+    }
+    function flash(list) { F.fl = { els: list.slice(0, 400), t: Date.now() + 1600 }; placeAll(); setTimeout(placeAll, 1650); }   // their outlines, for a moment
+    const zAt = (z, at) => { z.style.display = 'block'; z.style.left = Math.max(0, Math.min(innerWidth - z.offsetWidth - 8, at[0] + 14)) + 'px'; z.style.top = Math.min(innerHeight - 30, at[1] + 14) + 'px'; };
+    function colMove(f, e, dx) {   // the two columns beside the divider share their width; the ímã holds ½, ⅓, ¼ of the pair
+      const a = drag.a, w = drag.w0.slice(), tot = w[a] + w[a + 1], x = colCtx(drag.el); if (!x || w.length < a + 2) return;
+      let d = Math.max(16 - w[a], Math.min(w[a + 1] - 16, dx / drag.k)), gx = null, lab = '';
+      if (snapOn && !e.altKey) { const fr = [[1 / 4, '¼'], [1 / 3, '⅓'], [1 / 2, '½'], [2 / 3, '⅔'], [3 / 4, '¾']].find(([q]) => Math.abs(q * tot - w[a] - d) * drag.k <= 6); if (fr) { d = fr[0] * tot - w[a]; gx = drag.x0 + d * drag.k; lab = ` · ímã ${fr[1]}`; } }
+      w[a] += d; w[a + 1] -= d;
+      if (x.kind === 'grid') setProp('grid-template-columns', frs(w), true, x.g);
+      else [a, a + 1].forEach((j) => { const n = x.kids[j]; if (!n) return; if (x.kind === 'table') setProp('width', String(Math.round(w[j])), true, n); else { setProp('flex-basis', String(Math.round(w[j])), true, n); setProp('flex-grow', '0', true, n); setProp('flex-shrink', '1', true, n); } });
+      guides(f, gx, null);
+      drag.last = `${a + 1}: ${Math.round(w[a])} px · ${a + 2}: ${Math.round(w[a + 1])} px`;
+      const z = $('ccm-z', f.ov); z.textContent = `Coluna ${drag.last}${lab}`; zAt(z, [e.clientX, e.clientY]);
+    }
+    const frs = (w) => { const m = w.reduce((s, v) => s + v, 0) / w.length || 1; return w.map((v) => `minmax(0, ${+(v / m).toFixed(3)}fr)`).join(' '); };
+
+    // ---------- editing (setProp / text / remove / order, per scope bucket) ----------
+    const CPROPS = ['color', 'background-color', 'border-color', 'fill', 'stroke'];
+    function tokOf(v) {   // a colour equal to one of the theme's tokens is kept as that token, so it follows every palette and mode
+      const t = String(v || '').trim(); if (!/^#|^rgb/i.test(t)) return v;
+      const probe = D.createElement('i'); D.body.appendChild(probe);
+      const nrm = (c) => { probe.style.color = ''; probe.style.color = c; return getComputedStyle(probe).color; };
+      const want = nrm(t), rs = getComputedStyle(H), pref = A.tokens ? A.tokens() : [];
+      const names = pref.concat(tokens().filter((n) => !pref.includes(n)));
+      const hit = names.find((n) => { const x = rs.getPropertyValue(n).trim(); return x && /^#|^rgb/i.test(x) && nrm(x) === want; });
+      probe.remove(); return hit ? `var(${hit})` : v;
+    }
+    function setProp(p, v, quiet, only) {   // only: one element (a grid, a column's cell) in place of the selection
+      const f = only ? F : refF(), list = only ? [only] : els(f); if (!list.length) return;
+      const m0 = eff(); if (m0 === null && !only) { askHold(p, v); return; }
+      if (CPROPS.includes(p)) v = tokOf(v);
+      const val = valOf(p, v);
+      const side = p.split('-')[0], lk = $('#edx-lk-' + side), ps = lk && lk.checked && SIDES[side] && SIDES[side].includes(p) ? SIDES[side] : [p];
+      const all = m0 === 'all', bag = (all ? E.pat : E.els)[scope], keys = all ? [only ? patOf(only) : patKey(list[0])] : only ? [keyOf(only)] : sel.filter((k) => find(f, k));
+      keys.forEach((k) => {
+        const el = all || only ? list[0] : find(f, k), o = bag[k] || (bag[k] = {}), c = cs(f, el);
+        E.lab[k] = E.lab[k] || (all ? 'todos iguais: ' : '') + labOf(el);
+        ps.forEach((q) => { const ok = scope + '|' + k + '|' + q; if (!(ok in E.orig)) E.orig[ok] = c.getPropertyValue(q).trim(); if (val === null) delete o[q]; else o[q] = val; });
+        if (val && (p === 'border-width' || BSIDES.includes(p)) && !o['border-style'] && c.getPropertyValue('border-top-style') === 'none') {
+          if (p !== 'border-width') BSIDES.forEach((q) => { if (!o[q] && !o['border-width']) { const ok = scope + '|' + k + '|' + q; if (!(ok in E.orig)) E.orig[ok] = c.getPropertyValue(q); o[q] = '0px'; } });
+          o['border-style'] = 'solid';
+        }
+        if (val && p === 'border-color' && !o['border-width'] && !BSIDES.some((q) => o[q]) && parseFloat(c.borderTopWidth) === 0) { o['border-style'] = 'solid'; o['border-width'] = '2px'; }
+        if (!Object.keys(o).length) delete bag[k];
+      });
+      if (quiet) { R.applyCss(); placeAll(); return; }
+      applyAll(); commit();
+    }
+    function setTxt(el, a, v) {
+      const k = keyOf(el); if (!k) return;
+      const o = E.txt[k] || (E.txt[k] = {}), okey = 'txt|' + k + '|' + a;
+      if (!(okey in E.orig)) E.orig[okey] = a === 't' ? origText(el) : el.getAttribute(a) || '';
+      E.lab[k] = E.lab[k] || labOf(el);
+      if (v === E.orig[okey]) { delete o[a]; R.restoreTxt(k); } else o[a] = v;
+      if (!Object.keys(o).length) delete E.txt[k];
+      applyAll(); commit();
+    }
+    const cfOpen = () => !$('#edx-cf').hidden;
+    function askDel() {
+      const list = els(refF()); if (!list.length) return;
+      const s = $('[data-sec="el"]'); if (s) s.open = true;
+      $('#edx-cf-t').textContent = `Remover ${list.length} ${list.length === 1 ? 'elemento' : 'elementos'} (${SCN[scope]})? ${labOf(list[0])}. Dá para desfazer (Ctrl+Z ou Desfazer).`;
+      $('#edx-cf').hidden = false; $('#edx-cf-ok').focus();
+    }
+    function cancelDel(back) { const c = $('#edx-cf'); if (!c || c.hidden) return; c.hidden = true; if (back) $('#edx-del').focus(); }
+    function rmKey(k, el) {   // a copy goes away for good; any other element is hidden in this scope
+      const c = cpSrc(k);
+      if (c) { const a = E.dup[c.sc][c.k].filter((x) => x !== c.id); if (a.length) E.dup[c.sc][c.k] = a; else delete E.dup[c.sc][c.k]; purge(k); }
+      else { E.del[scope][k] = 1; if (el) E.lab[k] = E.lab[k] || labOf(el); }
+    }
+    function del() {
+      const f = refF(), n = sel.length; sel.forEach((k) => rmKey(k, find(f, k)));
+      select(null); applyAll(); commit(); status(`${n} ${n === 1 ? 'elemento removido' : 'elementos removidos'} (${SCN[scope]}). Ctrl+Z desfaz.`);
+    }
+    function clearSel() {
+      const f = refF(), first = els(f)[0], par = first && first.parentElement;
+      if (par) delete E.ord[scope][keyOf(par)];
+      sel.forEach((k) => { delete E.els[scope][k]; delete E.del[scope][k]; delete E.mov[scope][k]; delete E.use[k]; if (E.dup[scope][k]) unDup(scope, k); if (E.txt[k]) { R.restoreTxt(k); delete E.txt[k]; } });
+      if (eff() === 'all' && first) delete E.pat[scope][patKey(first)];
+      applyAll(); commit(); status(`Edições dos selecionados limpas (${SCN[scope]}; textos e estilos em todos).`);
+    }
+    function nudge(dx, dy) { const f = refF(); if (!f) return; sel.forEach((k) => { const t = trOf(f, k); trSet(f, k, t[0] + dx, t[1] + dy); }); applyAll(); commit(); }
+    function home() { sel.forEach((k) => { const o = E.els[scope][k]; if (o) { delete o.translate; if (!Object.keys(o).length) delete E.els[scope][k]; } }); applyAll(); commit(); status('Deslocamento zerado.'); }
+    function align(ax, pos) {
+      const f = refF(), list = els(f); if (list.length < 2) { status('Para alinhar, selecione 2 ou mais (Shift + clique). O primeiro é a referência.'); return; }
+      const a = list[0].getBoundingClientRect();
+      sel.slice(1).forEach((k) => { const el = find(f, k); if (!el) return; const r = el.getBoundingClientRect(), t = trOf(f, k);
+        if (ax === 'h') t[0] += pos === 0 ? a.left - r.left : pos === 1 ? a.left + a.width / 2 - (r.left + r.width / 2) : a.right - r.right;
+        else t[1] += pos === 0 ? a.top - r.top : pos === 1 ? a.top + a.height / 2 - (r.top + r.height / 2) : a.bottom - r.bottom;
+        trSet(f, k, t[0], t[1]); });
+      applyAll(); commit();
+    }
+    function distribute(ax) {
+      const f = refF(); if (sel.length < 3) { status('Para espaçar por igual, selecione 3 ou mais (Shift + clique).'); return; }
+      const it = sel.map((k) => { const el = find(f, k), r = el && el.getBoundingClientRect(); return r && { k, a: ax === 'h' ? r.left : r.top, z: ax === 'h' ? r.width : r.height }; }).filter(Boolean).sort((x, y) => x.a - y.a);
+      const n = it.length; if (n < 3) return; const span = it[n - 1].a + it[n - 1].z - it[0].a, gap = (span - it.reduce((t, x) => t + x.z, 0)) / (n - 1);
+      let pos = it[0].a + it[0].z + gap;
+      for (let i = 1; i < n - 1; i++) { const d = pos - it[i].a, t = trOf(f, it[i].k); if (ax === 'h') t[0] += d; else t[1] += d; trSet(f, it[i].k, t[0], t[1]); pos += it[i].z + gap; }
+      applyAll(); commit(); status(`Espaço igual entre ${n}: ${Math.round(gap)} px.`);
+    }
+    // order: CSS order among siblings of a flex/grid parent, or a block parent that lays out identically as flex column
+    const NOORD = /^(table|thead|tbody|tfoot|tr|colgroup|select|details|summary|ul|ol)$/;
+    const CHK = new WeakMap();
+    const visOrder = (f, par) => kidsOf(par).map((k, i) => [i + 1, Number(cs(f, k).order) || 0]).sort((a, b) => a[1] - b[1] || a[0] - b[0]).map((x) => x[0]);
+    function ordCheck(f, par) {
+      const m = CHK.get(par); if (m && m.g === R.gen) return m.r;
+      let r; const d = cs(f, par).display;
+      if (par === D.body || par === ROOT()) r = { why: 'O bloco de fora é a página inteira: selecione algo dentro de uma etapa.' };
+      else if (isSvg(par) || (NOORD.test(par.localName) && !/flex|grid/.test(d))) r = { why: 'Este bloco de fora (tabela, lista, details ou SVG) não troca a ordem sem mudar o visual.' };
+      else if ([...par.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim())) r = { why: 'O bloco de fora mistura texto solto com elementos: a ordem só troca entre elementos.' };
+      else if (/flex|grid/.test(d)) r = { disp: '' };
+      else if (!/^(block|flow-root|list-item)$/.test(d)) r = { why: `O bloco de fora é exibido como "${d}": aqui a ordem não muda sem mudar o visual.` };
+      else {
+        const kids = [...par.children], rect = () => [par, ...kids].map((k) => { const b = k.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; }), base = rect();
+        r = { why: 'Trocar a ordem aqui mudaria o visual (margens que se juntam ou itens em linha): selecione o bloco de fora pelo caminho acima.' };
+        for (const [disp, p, v] of [['flex', 'flex-direction', 'column'], ['grid', 'grid-template-columns', 'minmax(0, 1fr)']]) {
+          const old = par.getAttribute('style'); par.style.setProperty('display', disp, 'important'); par.style.setProperty(p, v, 'important');
+          const now = rect(); if (old == null) par.removeAttribute('style'); else par.setAttribute('style', old);
+          if (now.every((a, i) => a.every((x, j) => Math.abs(x - base[i][j]) <= 0.5))) { r = { disp: `display:${disp} !important;${p}:${v} !important` }; break; }
+        }
+      }
+      CHK.set(par, { g: R.gen, r }); return r;
+    }
+    function ordCtx() {
+      const f = refF(), list = els(f); if (!list.length) return { why: 'Selecione um elemento.' };
+      const par = list[0].parentElement;
+      if (!par || list.some((el) => el.parentElement !== par)) return { why: 'Para mover juntos, os selecionados precisam estar no mesmo bloco de fora.' };
+      if (list.some((el) => el.hasAttribute('data-ccm-x'))) return { why: 'Cópias e elementos que mudaram de bloco não usam esta ordem: arraste-os para a posição.' };
+      const pk = keyOf(par), kids = kidsOf(par), o = E.ord[scope][pk] && E.ord[scope][pk].n === kids.length ? E.ord[scope][pk] : null, chk = o ? { disp: o.disp } : ordCheck(f, par);
+      if (chk.why) return chk; if (kids.length < 2) return { why: 'O bloco de fora só tem este elemento.' };
+      return { f, par, pk, kids, order: o ? o.order.slice() : visOrder(f, par), mine: list.map((el) => kids.indexOf(el) + 1), disp: chk.disp };
+    }
+    function moveTo(where) {
+      const c = ordCtx(); if (c.why) { status(c.why); return; }
+      const blk = c.order.filter((n) => c.mine.includes(n)), rest = c.order.filter((n) => !c.mine.includes(n)), first = c.order.indexOf(blk[0]), last = c.order.indexOf(blk[blk.length - 1]);
+      const at = where === 'home' ? 0 : where === 'end' ? rest.length : where === 'up' ? (first ? rest.indexOf(c.order[first - 1]) : 0) : last < c.order.length - 1 ? rest.indexOf(c.order[last + 1]) + 1 : rest.length;
+      const next = [...rest.slice(0, at), ...blk, ...rest.slice(at)];
+      if (next.join() === c.order.join()) { status('Já está nesta posição.'); return; }
+      let o = E.ord[scope][c.pk]; if (!o || o.n !== c.kids.length) o = E.ord[scope][c.pk] = { n: c.kids.length, disp: c.disp, rotulo: labOf(c.par), orig: c.order.slice() };
+      o.order = next;
+      if (next.join() === o.orig.join()) delete E.ord[scope][c.pk];
+      applyAll(); commit(); status(`Movido da posição ${first + 1} para ${next.indexOf(blk[0]) + 1} de ${next.length} (${SCN[scope]}). Ctrl+Z desfaz.`);
+    }
+    function ordReset() { const c = ordCtx(); if (c.why || !E.ord[scope][c.pk]) return; delete E.ord[scope][c.pk]; applyAll(); commit(); status('Ordem original restaurada neste bloco.'); }
+
+    // structure: what moves, where it may enter, the drop slot under the pointer
+    function canMove(el) {
+      const rt = ROOT();
+      if (!el || el === rt || !rt.contains(el)) return 'só elementos de dentro das etapas do site mudam de bloco.';
+      if (stList().includes(el) || (PN.inner && el.matches(PN.inner) && stList().includes(el.parentElement))) return 'a etapa fica no lugar (o tamanho dela muda pelas alças): selecione algo dentro dela.';
+      if (isSvg(el) && el.localName !== 'svg') return 'é parte de um desenho (SVG): selecione o desenho inteiro.';
+      if (inWhole(el)) return 'é conteúdo de uma demonstração ao vivo: selecione o quadro inteiro.';
+      return '';
+    }
+    const CTAG = /^(div|section|article|aside|header|footer|nav|ul|ol|li|dl|figure|details|form|fieldset|blockquote|thead|tbody|tfoot|tr|td|th)$/;
+    function okTgt(t, src) {   // a block that takes children: no text runs, links, buttons, drawings, live demos; table parts take table parts
+      const inl = !!src && t && t.localName === 'p' && /^(a|span|button|b|i|em|strong|small|code|label|img|svg)$/.test(src.localName);   // a paragraph takes links, buttons and spans
+      if (!t || t.nodeType !== 1 || (!CTAG.test(t.localName) && !inl) || !ROOT().contains(t) || t.closest('svg, [data-ccm-d], ccm-ph') || (WHOLE && t.closest(WHOLE)) || stList().includes(t)) return false;
+      if (src && (t === src || src.contains(t))) return false;
+      const rowish = /^(tr|td|th)$/.test(src ? src.localName : '');
+      if (/^(thead|tbody|tfoot)$/.test(t.localName)) return !!src && src.localName === 'tr';
+      if (t.localName === 'tr') return !!src && /^t[dh]$/.test(src.localName);
+      if (rowish) return false;
+      return !/^(inline|contents|none)$/.test(cs(F, t).display) && !!t.getClientRects().length;
+    }
+    function homeOf(el) { const r = [...R.AP.values()].find((x) => x.el === el), n = r ? r.ph : el, p = n.parentElement; return { p, i: p ? kidsOf(p).indexOf(n) : -1 }; }
+    function dropAt(x, y, src) {
+      let t = D.elementsFromPoint(x, y).find((n) => !(n.closest && n.closest('#ccm-ov')));
+      if (t && t.closest && t.closest(OWN)) return null;   // over the editor's panel or the owner's control
+      while (t && t !== D.body && !okTgt(t, src)) t = t.parentElement;
+      if (!t || t === D.body) return null;
+      for (let n = 0; n < 3 && okTgt(t.parentElement, src); n++) {   // a one-child wrapper (a card's li) or a pointer near a block's edge: beside it
+        const r = t.getBoundingClientRect(), band = Math.min(14, r.width / 5, r.height / 5), one = kidsOf(t).filter((k) => k !== src && k.getClientRects().length).length <= 1;
+        if (!one && x - r.left > band && r.right - x > band && y - r.top > band && r.bottom - y > band) break;
+        t = t.parentElement;
+      }
+      const kids = kidsOf(t), vis = kids.filter((k) => k !== src && k.localName !== 'ccm-ph' && k.getClientRects().length);
+      let i = kids.length, line;
+      if (!vis.length) { const r = t.getBoundingClientRect(); line = [r.left + 6, r.top + 6, Math.max(12, r.width - 12), 3]; }
+      else {
+        let best = null, bd = Infinity;
+        vis.forEach((k) => { const r = k.getBoundingClientRect(), dx = Math.max(r.left - x, 0, x - r.right), dy = Math.max(r.top - y, 0, y - r.bottom), d = dx * dx + dy * dy; if (d < bd) { bd = d; best = { k, r }; } });
+        const { k, r } = best, row = vis.some((o) => { if (o === k) return false; const q = o.getBoundingClientRect(); return q.top < r.bottom - 2 && q.bottom > r.top + 2; });
+        const after = row ? x > r.left + r.width / 2 : y > r.top + r.height / 2;
+        const nx = after ? nextCounted(k) : k; i = nx ? kids.indexOf(nx) : kids.length; if (i < 0) i = kids.length;
+        line = row ? [(after ? r.right + 3 : r.left - 3) - 1.5, r.top, 3, r.height] : [r.left, (after ? r.bottom + 3 : r.top - 3) - 1.5, r.width, 3];
+      }
+      const hm = homeOf(src), hm0 = hm.i >= 0 && hm.p === t && (i === hm.i || i === hm.i + 1);
+      return { t, i, home: hm0, line };
+    }
+    function dndMove(e) {
+      if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+      drag.moved = true; H.classList.add('ccm-dd');
+      drag.at = dropAt(e.clientX, e.clientY, drag.el); place(F);
+      const z = $('ccm-z', F.ov), a = drag.at;
+      z.textContent = !a ? 'Aqui não: solte dentro de um bloco (Esc cancela)' : a.home ? 'Volta ao lugar de origem' : `Entra em ${short(a.t)}, posição ${a.i + 1}`; zAt(z, [e.clientX, e.clientY]);
+    }
+    function setMove(el, t, i) {   // el enters t before its i-th counted child (scope of the moment); back home drops the move
+      const k = keyOf(el), hm = homeOf(el), tk = keyOf(t);
+      if (!k || !tk) return;
+      if (hm.i >= 0 && hm.p === t && (i === hm.i || i === hm.i + 1)) {
+        if (E.mov[scope][k]) { delete E.mov[scope][k]; applyAll(); commit(); status(`De volta ao bloco de origem (${SCN[scope]}). Ctrl+Z desfaz.`); return; }
+        if (scope === 'b' || !R.AP.has(k)) { status('Mesmo lugar: nada mudou.'); return; }
+      }   // else: moved for both widths, kept home for this one (a move beside its own placeholder)
+      const m = E.mov[scope][k]; if (m && m.to === tk && m.i === i && el.parentElement === t) { status('Mesmo lugar: nada mudou.'); return; }
+      E.mov[scope][k] = { to: tk, i }; E.lab[k] = E.lab[k] || labOf(el); E.lab[tk] = E.lab[tk] || labOf(t);
+      applyAll(); commit(); fill(); status(`Movido para ${short(t)}, posição ${i + 1} (${SCN[scope]}). Ctrl+Z desfaz; "Voltar ao bloco de origem" desfaz só este.`);
+    }
+    function purge(p) {   // a copy that goes: its own edits go with it
+      const hit = (k) => k === p || k.startsWith(p + ' > ');
+      for (const b of ['els', 'del', 'ord', 'mov']) for (const sc of SCS) for (const k in E[b][sc]) if (hit(k)) delete E[b][sc][k];
+      for (const k in E.txt) if (hit(k)) { R.restoreTxt(k); delete E.txt[k]; }
+      for (const k in E.use) if (hit(k)) delete E.use[k];
+      for (const k in E.orig) { const q = k.split('|')[1]; if (q && hit(q)) delete E.orig[k]; }
+      for (const k in E.lab) if (hit(k)) delete E.lab[k];
+    }
+    function unDup(sc, k) { (E.dup[sc][k] || []).forEach((id) => purge(cpKey(k, id))); delete E.dup[sc][k]; }
+    function dupEls(list, quiet) {   // a copy right after its original (a copy's copy is one more of the original); selected after
+      const made = [];
+      for (const el of list) {
+        const why = canMove(el); if (why) { status('Não dá para duplicar: ' + why); continue; }
+        let k = keyOf(el); const c = cpSrc(k); if (c) k = c.k;
+        const ids = SCS.flatMap((sc) => E.dup[sc][k] || []), id = (ids.length ? Math.max(...ids) : 0) + 1;
+        (E.dup[scope][k] = E.dup[scope][k] || []).push(id); E.lab[k] = E.lab[k] || labOf(el); made.push(cpKey(k, id));
+      }
+      if (!made.length) return;
+      applyAll(); if (!quiet) sel = made.filter((k) => find(F, k)); commit(); fill(); placeAll();
+      status(`${made.length === 1 ? 'Cópia criada' : made.length + ' cópias criadas'} (${SCN[scope]}). O texto de uma cópia muda nela mesma, pelo campo Texto. Ctrl+Z desfaz.`);
+    }
+    function rmEls(list) { list.forEach((el) => rmKey(keyOf(el), el)); applyAll(); commit(); }
+    let clip = null, cb = null;   // the editor's clipboard: clip = cut (moves once), cb = copied (pastes a new copy each time)
+    function cut() { const el = els(refF())[0]; if (!el) return; const why = canMove(el); if (why) { status('Não dá para recortar: ' + why); return; } clip = keyOf(el); cb = null; fill(); status(`Recortado: ${labOf(el)}. Selecione o bloco de destino e use Colar (Ctrl+V) ou Colar depois.`); }
+    function copy() { const el = els(refF())[0]; if (!el) return; const why = canMove(el); if (why) { status('Não dá para copiar: ' + why); return; } cb = keyOf(el); clip = null; E.lab[cb] = E.lab[cb] || labOf(el); fill(); status(`1 item copiado: ${labOf(el)}. Selecione onde colar e use Colar (Ctrl+V); cada Ctrl+V cola mais uma cópia.`); }
+    // a pasted copy takes the layout of where it lands: the original's position-like edits stay behind, its look and text go along
+    const POSP = /^(width|height|min-|max-|margin|translate|order|flex|grid-(row|column|area)|align-self|justify-self)/;
+    function carry(from, to) {
+      const sub = (k) => (k === from ? to : k.startsWith(from + ' > ') ? to + k.slice(from.length) : null);
+      for (const sc of SCS) {
+        for (const k in E.els[sc]) { const n = sub(k); if (!n) continue; const o = {}; for (const p in E.els[sc][k]) if (k !== from || !POSP.test(p)) { o[p] = E.els[sc][k][p]; const ok = `${sc}|${k}|${p}`; if (ok in E.orig) E.orig[`${sc}|${n}|${p}`] = E.orig[ok]; } if (Object.keys(o).length) E.els[sc][n] = o; }
+        for (const k in E.del[sc]) { const n = sub(k); if (n && k !== from) E.del[sc][n] = 1; }
+      }
+      for (const k in E.txt) { const n = sub(k); if (!n) continue; E.txt[n] = Object.assign({}, E.txt[k]); for (const a in E.txt[k]) { const ok = `txt|${k}|${a}`; if (ok in E.orig) E.orig[`txt|${n}|${a}`] = E.orig[ok]; } }
+      for (const k in E.use) { const n = sub(k); if (n) E.use[n] = E.use[k].slice(); }
+      for (const k in E.lab) { const n = sub(k); if (n && !(n in E.lab)) E.lab[n] = E.lab[k]; }
+    }
+    function pasteCopy(src, t, i) {
+      const k = cb, c = cpSrc(k), base = c ? c.k : k;
+      const ids = SCS.flatMap((sc) => E.dup[sc][base] || []), id = (ids.length ? Math.max(...ids) : 0) + 1, ck = cpKey(base, id);
+      (E.dup[scope][base] = E.dup[scope][base] || []).push(id); E.lab[base] = E.lab[base] || labOf(src);
+      carry(k, ck); E.mov[scope][ck] = { to: keyOf(t), i }; E.lab[keyOf(t)] = E.lab[keyOf(t)] || labOf(t);
+      applyAll(); sel = [ck]; lastCommit = 0; commit(); fill(); placeAll();   // each paste is its own undo step
+      status(`Colado em ${short(t)}, posição ${i + 1} (${SCN[scope]}): a cópia segue o layout de lá. Ctrl+V cola outra; Ctrl+Z desfaz.`);
+    }
+    function paste(into) {   // into: null = inside the selection when it takes children, else right after it
+      const key = clip || cb, src = key && find(F, key), t0 = els(refF())[0];
+      if (!src) { clip = cb = null; status('Nada copiado nem recortado: selecione um elemento e use Copiar (Ctrl+C) ou Recortar (Ctrl+X).'); fill(); return; }
+      if (!t0) return;
+      if (into == null) into = okTgt(t0, src) && (!/^(li|dt|dd|td|th)$/.test(t0.localName) || /^(tr|td|th)$/.test(src.localName));   // an item of a list or a table: the paste goes after it
+      const t = into ? t0 : t0.parentElement, nx = into ? null : nextCounted(t0), i = into || !nx ? kidsOf(t).length : kidsOf(t).indexOf(nx);
+      if (!okTgt(t, src)) { status(`Este bloco não recebe elementos (texto, link, botão, desenho, demonstração ao vivo, fora das etapas ou dentro do próprio ${clip ? 'recortado' : 'copiado'}).`); return; }
+      if (cb) { pasteCopy(src, t, i); return; }
+      clip = null; sel = [keyOf(src)]; setMove(src, t, i); fill(); placeAll();
+    }
+    function mvHome() {
+      const ks = sel.filter((k) => E.mov[scope][k]); if (!ks.length) { status(`Nada movido de bloco aqui (${SCN[scope]}).`); return; }
+      ks.forEach((k) => delete E.mov[scope][k]); applyAll(); commit(); status('De volta ao bloco de origem. Ctrl+Z desfaz.');
+    }
+    // grids: the track lists (columns: proportions kept, rows: an empty row to fill or the last explicit one out); tables: rows and cells
+    const gridOf = (el) => [el, el && el.parentElement].find((g) => inPage(g) && /grid/.test(cs(F, g).display)) || null;
+    const trks = (v) => { const out = []; let d = 0, s = ''; for (const ch of String(v).trim()) { if (ch === '(') d++; else if (ch === ')') d--; if (/\s/.test(ch) && !d) { if (s) out.push(s); s = ''; } else s += ch; } if (s) out.push(s); return out; };
+    function trk(ax, d, g0) {   // g0: this grid, in place of the selection's
+      const el = els(refF())[0]; if (!el && !g0) return;
+      const tb = g0 ? null : el.closest('table');
+      if (inPage(tb)) {
+        if (ax === 'r') { const tr = el.closest('tr'); if (!tr) return; if (d > 0) dupEls([tr], true); else rmEls([tr]); status(d > 0 ? 'Linha duplicada.' : 'Linha removida.'); return; }
+        const td = el.closest('td, th'); if (!td) { status('Selecione uma célula da coluna.'); return; }
+        const cells = [...tb.rows].map((r) => r.cells[td.cellIndex]).filter(Boolean); if (d > 0) dupEls(cells, true); else rmEls(cells); status(d > 0 ? 'Coluna duplicada.' : 'Coluna removida.'); return;
+      }
+      const g = g0 || gridOf(el); if (!g) { status('Selecione uma grade (ou um item dela) ou uma célula de tabela.'); return; }
+      const c = cs(F, g), n0 = pxs(c.gridTemplateRows).length;
+      if (ax === 'c') {
+        const w = pxs(c.gridTemplateColumns); if (d < 0 && w.length < 2) { status('A grade já tem uma coluna só.'); return; }
+        setProp('grid-template-columns', frs(d > 0 ? [...w, w.reduce((s, v) => s + v, 0) / w.length] : w.slice(0, -1)), false, g);
+        status(`Grade com ${pxs(cs(F, g).gridTemplateColumns).length} colunas (${SCN[scope]}). Ctrl+Z desfaz.`); return;
+      }
+      const o = ((eff() === 'all' ? E.pat[scope][patOf(g)] : E.els[scope][keyOf(g)]) || {})['grid-template-rows'], h = pxs(c.gridTemplateRows), t = o ? trks(o) : h.map(() => 'auto');
+      if (d > 0) t.push(`minmax(${Math.round(h.reduce((s, v) => s + v, 0) / (h.length || 1)) || 80}px, auto)`);
+      else if (t.length <= 1) { status('A grade já tem uma linha só.'); return; } else t.pop();
+      setProp('grid-template-rows', t.every((x) => x === 'auto') ? '' : t.join(' '), false, g);
+      const n1 = pxs(cs(F, g).gridTemplateRows).length;
+      status(d > 0 ? `Linha vazia no fim da grade (${n1} linhas): arraste itens para ela ou duplique um item.` : n1 < n0 ? `Grade com ${n1} linhas.` : 'A grade cria as linhas que os itens pedem: para tirar esta, remova ou mova os itens dela.');
+    }
+    function trkAt(g, i, d) {   // a grid's column i: one more right after it (the average width) or this one out
+      const w = pxs(cs(F, g).gridTemplateColumns); if (d < 0 && w.length < 2) { status('A grade já tem uma coluna só.'); return; }
+      if (d > 0) w.splice(i + 1, 0, w.reduce((s, v) => s + v, 0) / w.length); else w.splice(i, 1);
+      setProp('grid-template-columns', frs(w), false, g);
+      status(`${d > 0 ? `Coluna nova depois da ${i + 1}` : `Coluna ${i + 1} fora`}: ${w.length} ${w.length === 1 ? 'coluna' : 'colunas'} (${SCN[scope]}). Ctrl+Z desfaz.`);
+    }
+    function colEq() { const el = els(refF())[0], gr = el && gridOf(el); if (!gr) { status('Colunas iguais: selecione uma grade ou um item dela.'); return; } const n = pxs(cs(F, gr).gridTemplateColumns).length; setProp('grid-template-columns', `repeat(${n}, minmax(0, 1fr))`, false, gr); status(`${n} colunas iguais (${SCN[scope]}).`); }
+
+    // ---------- selection ----------
+    function select(el, add, keepFocus) {
+      cancelDel(false); askDrop();
+      if (!keepFocus && D.activeElement && D.activeElement.closest && D.activeElement.closest('#edx')) D.activeElement.blur();
+      modelSel = null;
+      if (!el) sel = [];
+      else { const k = keyOf(el); if (!k) return; if (add) { const i = sel.indexOf(k); if (i >= 0) sel.splice(i, 1); else sel.push(k); } else sel = [k]; }
+      fill(); placeAll();
+    }
+    function sameAs() { const el = els(refF())[0]; if (!el) return; cancelDel(false); try { sel = [...new Set($$(patKey(el)).map(keyOf))]; } catch (e) { /* keep */ } fill(); placeAll(); status(`${sel.length} iguais selecionados.`); }
+    function status(m) { const s = $('#edx-st'); if (s) s.textContent = m; }
+    const usable = (k) => k && k.nodeType === 1 && k.localName !== 'ccm-ph' && shown(k) && !!pickable(k);
+    function selRel(rel) {   // Figma's keys: Enter the first child, Shift+Enter the parent, Tab the next sibling, Shift+Tab the one before
+      const el = els(refF())[0]; if (!el) return;
+      let t = null;
+      if (rel === 'par') { t = el.parentElement; if (!pickable(t)) t = null; }
+      else if (rel === 'kid') t = [...el.children].find(usable) || null;
+      else { const sib = [...el.parentElement.children].filter(usable), i = sib.indexOf(el); if (sib.length > 1) t = sib[(i + (rel === 'next' ? 1 : -1) + sib.length) % sib.length]; }
+      if (t) { select(t, false); reveal(t); } else status(rel === 'par' ? 'Já está no topo.' : rel === 'kid' ? 'Sem elementos dentro.' : 'Sem vizinhos.');
+    }
+    const scrollerOf = (el) => { for (let a = el.parentElement; a && a !== D.body && a !== H; a = a.parentElement) { const c = getComputedStyle(a); if (/(auto|scroll)/.test(c.overflowY) && a.scrollHeight > a.clientHeight + 1) return a; } return null; };
+    const hiddenPart = (s) => { const c = getComputedStyle(s); return c.display === 'none' || c.visibility === 'hidden' || !shown(s); };
+    function reveal(el) {   // its part in view (a part engine moves to it), then the element itself
+      const st = stList(), i = stIdx(el); let wait = 0;
+      if (i >= 0 && PN.go && i !== stCur() && hiddenPart(st[i])) { PN.go(i); wait = 750; }
+      setTimeout(() => {
+        if (wait) fill();
+        if (!el.isConnected || !shown(el)) { placeAll(); return; }
+        const r = el.getBoundingClientRect(), a = area();
+        if (r.top < a.t || r.bottom > a.b) { const sc = scrollerOf(el); if (sc) { const b = sc.getBoundingClientRect(); sc.scrollTop += r.top - b.top - Math.max(16, Math.min(120, (b.height - r.height) / 2)); } else el.scrollIntoView({ block: r.height > a.b - a.t ? 'start' : 'center', behavior: 'smooth' }); }
+        placeAll();
+      }, wait);
+    }
+
+    // ---------- box model ----------
+    const BM = [['Margem', 'xb-m', SIDES.margin], ['Borda', 'xb-bd', BSIDES], ['Padding', 'xb-p', SIDES.padding]];
+    const BMN = { width: 'Largura', height: 'Altura' }; BM.forEach(([n, , ps]) => ps.forEach((p, i) => { BMN[p] = `${n} ${ARW[i]}`; }));
+    let bmK = 'padding-top', bmSc = null;
+    const spin = (p, a) => `<span class="xb-v" role="spinbutton" tabindex="0" data-bm="${p}"${a ? ` data-a="${a}"` : ''} aria-label="${BMN[p]}">0</span>`;
+    function bmHtml() {
+      let inner = `<div class="xb-c" title="Largura × altura">${spin('width')}<span aria-hidden="true">×</span>${spin('height')}</div>`;
+      for (const [n, c, ps] of [...BM].reverse()) inner = `<div class="xb ${c}"><span class="xb-l" aria-hidden="true">${n}</span>${ps.map((p, i) => spin(p, 'trbl'[i])).join('')}${inner}</div>`;
+      return `<div id="edx-bm" role="group" aria-label="Caixa do selecionado: margem, borda, padding e tamanho">${inner}</div>`;
+    }
+    const pxv = (s) => { const n = parseFloat(s); return Number.isFinite(n) ? Math.round(n * 10) / 10 : 0; };
+    const bmCur = (p) => { const f = refF(), el = els(f)[0]; return el ? pxv(cs(f, el).getPropertyValue(p)) : 0; };
+    const bmMin = (p) => (p.startsWith('margin') ? -9999 : 0);
+    function bmStep(p, d) { if (!sel.length) return; setProp(p, String(Math.max(bmMin(p), Math.round((bmCur(p) + d) * 10) / 10))); status(`${BMN[p]}: ${bmCur(p)} px. Ctrl+Z desfaz.`); }
+    function bmFill(f, el) {
+      const c = cs(f, el), o = bagOf(el), ac = D.activeElement;
+      $$('#edx-bm .xb-v').forEach((s) => {
+        const p = s.dataset.bm, v = pxv(c.getPropertyValue(p)), ed = p in o || (BSIDES.includes(p) && 'border-width' in o);
+        if (s !== ac || !bmSc) s.textContent = String(v);
+        s.setAttribute('aria-valuenow', String(v)); s.classList.toggle('on', !!ed); s.classList.toggle('cur', p === bmK);
+        s.title = `${BMN[p]}: ${v} px${ed ? ' (editado)' : ''}. Clique para escolher; arraste ou use ↑ ↓ (Shift = 10).`;
+      });
+      $('#edx-bm-k').textContent = BMN[bmK]; const n = $('#edx-bm-n'); if (n !== ac) n.value = String(pxv(c.getPropertyValue(bmK)));
+      const r = rzCheck(f, el); $('#edx-rz-i').textContent = r.why ? `Redimensionar: não dá, ${r.why}` : `Redimensionar: arraste a alça ${r.w && r.h ? 'da direita, de baixo ou do canto' : r.w ? 'da direita (só a largura muda aqui)' : 'de baixo (só a altura muda aqui)'}; mover: alça quadrada no canto.`;
+    }
+    function bmInit(b) {
+      b.addEventListener('pointerdown', (e) => { const s = e.target.closest('.xb-v'); if (!s || !sel.length) return; e.preventDefault(); s.focus({ preventScroll: true }); try { s.setPointerCapture(e.pointerId); } catch (er) { /* synthetic */ } bmSc = { s, p: s.dataset.bm, x: e.clientX, y: e.clientY, v: bmCur(s.dataset.bm), moved: false }; });
+      b.addEventListener('pointermove', (e) => { if (!bmSc) return; const d = (e.clientX - bmSc.x) - (e.clientY - bmSc.y); if (!bmSc.moved && Math.abs(d) < 3) return; bmSc.moved = true; const nv = Math.max(bmMin(bmSc.p), Math.round(bmSc.v + d / 2)); bmSc.s.textContent = String(nv); setProp(bmSc.p, String(nv), true); });
+      const end = (ok) => { if (!bmSc) return; const c = bmSc; bmSc = null; if (c.moved && ok) { commit(); fill(); status(`${BMN[c.p]}: ${bmCur(c.p)} px. Ctrl+Z desfaz.`); } else { bmK = c.p; fill(); } };
+      b.addEventListener('pointerup', () => end(true)); b.addEventListener('pointercancel', () => end(false));
+      b.addEventListener('keydown', (e) => { const s = e.target.closest('.xb-v'); if (!s) return; const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
+        if (d) { e.preventDefault(); e.stopPropagation(); bmK = s.dataset.bm; bmStep(bmK, d * (e.shiftKey ? 10 : 1)); } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bmK = s.dataset.bm; fill(); } });
+    }
+
+    // ---------- text models: the page's decorative text styles, how many use each, the selection's own in focus ----------
+    const MODELS = A.models || [];
+    let MDL = [];
+    function mdFill(el) {
+      const box = $('#edx-ml'); if (!box || !secOpen('md')) return;
+      MDL = mdList();
+      let cur = el ? mdOf(el, MDL, 6)[0] : -1;
+      if (modelSel) { const i = MDL.findIndex((m) => m.q === modelSel); if (i >= 0) cur = i; }
+      box.innerHTML = MDL.map((m, i) => {
+        const s0 = m.vis[0] || m.all[0], c = getComputedStyle(s0), fam = c.fontFamily.split(',')[0].replace(/["']/g, ''), sz = Math.round(parseFloat(c.fontSize));
+        const sample = hx((s0.textContent || m.n).trim().replace(/\s+/g, ' ').slice(0, 28) || m.n);
+        return `<li><button type="button" class="md${i === cur ? ' is-cur' : ''}${modelSel === m.q ? ' is-on' : ''}" data-x="md" data-i="${i}" title="${hx(m.q)}">` +
+          `<span class="md-h"><b>${hx(m.n)}</b><small>${m.all.length}${m.vis.length !== m.all.length ? ` · ${m.vis.length} na tela` : ''}</small></span>` +
+          `<span class="md-s" style="font-family:${hx(c.fontFamily)};font-weight:${c.fontWeight};font-size:${Math.min(sz, 22)}px;letter-spacing:${c.letterSpacing};text-transform:${c.textTransform};font-style:${c.fontStyle}">${sample}</span>` +
+          `<span class="md-m"><i style="background:${hx(c.color)}"></i>${hx(fam)} · ${sz}px · ${c.fontWeight}${c.textTransform !== 'none' ? ' · ' + c.textTransform : ''}${parseFloat(c.letterSpacing) ? ' · ' + c.letterSpacing : ''}</span></button></li>`;
+      }).join('');
+      const cu = box.querySelector('.is-cur'); if (cu && D.activeElement !== cu) { const r = cu.getBoundingClientRect(), b = box.getBoundingClientRect(); if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - 8; }
+      $('#edx-md-n').textContent = !MODELS.length ? 'Sem modelos de texto definidos pelo site.' : cur >= 0 ? `O selecionado usa: ${MDL[cur].n}. Escolha um modelo para editar todos de uma vez nas propriedades.` : 'Escolha um modelo para selecionar todos os elementos dele e editá-los juntos nas propriedades.';
+    }
+    function mdList() { return MODELS.map(([n, q]) => { let all = []; try { all = $$(q).filter((e) => !e.closest(OWN)); } catch (er) { /* skip */ } return { n, q, all, vis: all.filter(shown) }; }).filter((m) => m.all.length); }
+    function mdOf(el, L, depth) {   // the model of the element or of its nearest ancestor within depth: [index, that element]
+      let cur = -1, best = 99, at = null;
+      L.forEach((m, i) => { for (let a = el, d = 0; a && d < depth; a = a.parentElement, d++) if (m.all.includes(a)) { if (d < best || (d === best && modelSel === m.q)) { best = d; cur = i; at = a; } break; } });
+      return [cur, at];
+    }
+    function pickModel(i) {
+      const m = MDL[i]; if (!m) return;
+      const list = (m.vis.length ? m.vis : m.all).slice(0, 200);
+      modelSel = m.q; many = 'all'; sel = [...new Set(list.map(keyOf).filter(Boolean))];
+      fill(); placeAll(); status(`${m.n}: ${m.all.length} ${m.all.length === 1 ? 'elemento' : 'elementos'}. Tipografia, cores e caixa valem para todos (${SCN[scope]}).`);
+      ['el', 'pr', 'pg3'].forEach((s) => { const d = $(`#edx [data-sec="${s}"]`); if (d) d.open = true; });
+    }
+
+    // ---------- right-click on a text: the catalog's models as a menu, each shown in its own format; one click applies it ----------
+    const cm = D.createElement('div'); cm.id = 'edx-cm'; cm.setAttribute('role', 'menu'); cm.hidden = true;
+    let cmFor = null, cmL = [];
+    const cmIsOpen = () => !cm.hidden;
+    const hasBox = (c) => !/^(transparent|rgba\(\d+, \d+, \d+, 0\))$/.test(c.backgroundColor) || (parseFloat(c.borderTopWidth) > 0 && c.borderTopStyle !== 'none');
+    const look = (c) => [c.fontFamily, c.fontSize, c.fontWeight, c.textTransform, c.letterSpacing, c.color].join('|');
+    const sampleOf = (m, el) => m.vis.find((x) => x !== el && !x.contains(el) && !el.contains(x)) || m.vis[0] || m.all[0];
+    function cmCur(el, L) {   // its class model while it still looks like it; else the model it now looks like (one applied here)
+      const [i] = mdOf(el, L, 4), me = look(getComputedStyle(el));
+      if (i >= 0 && look(getComputedStyle(sampleOf(L[i], el))) === me) return i;
+      const j = L.findIndex((m) => look(getComputedStyle(sampleOf(m, el))) === me); return j >= 0 ? j : i;
+    }
+    function cmClose(back) { if (cm.hidden) return; cm.hidden = true; cms.hidden = true; cmFor = null; if (LY) { LY = null; F.hov = null; place(F); } cm.classList.remove('is-ly'); if (back) { const b = $('#edx [data-x="close"]'); if (b) b.focus({ preventScroll: true }); } }
+    function cmPos(x, y) { cm.style.left = cm.style.top = '0px'; const w = cm.offsetWidth, h = cm.offsetHeight; cm.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + 'px'; cm.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + 'px'; }
+    function cmOpen(el, x, y) {
+      cmL = mdList(); if (!cmL.length) { status('O site não define modelos de texto.'); return; }
+      if (!cm.isConnected) D.body.appendChild(cm);
+      cmFor = el; const cur = cmCur(el, cmL), txt = hx(snip(el) || 'Texto');
+      LY = null; cms.hidden = true; cm.classList.remove('is-pp', 'is-ly'); cm.setAttribute('role', 'menu'); cm.removeAttribute('aria-label');
+      cm.innerHTML = `<p class="cm-h">Modelo de texto para ${hx(short(el))} (${SCN[scope]})<button type="button" class="cm-sw" data-sw="pp">Posição…</button></p>` + cmL.map((m, i) => {
+        const c = getComputedStyle(sampleOf(m, el)), fs = parseFloat(c.fontSize) || 16, k = Math.min(1, 17 / fs), z = (v, mx) => Math.min(mx, (parseFloat(v) || 0) * k).toFixed(1), box = hasBox(c);
+        const st = `font-family:${hx(c.fontFamily)};font-weight:${c.fontWeight};font-style:${c.fontStyle};font-size:${(fs * k).toFixed(1)}px;letter-spacing:${z(c.letterSpacing, 6)}px;text-transform:${c.textTransform};color:${c.color}` +
+          (box ? `;background-color:${c.backgroundColor};border:${z(c.borderTopWidth, 2)}px ${c.borderTopStyle} ${c.borderTopColor};border-radius:${z(c.borderTopLeftRadius, 20)}px;padding:${z(c.paddingTop, 3)}px ${z(c.paddingRight, 10)}px` : '');
+        return `<button type="button" role="menuitemradio" aria-checked="${i === cur}" class="cm-i${i === cur ? ' is-cur' : ''}" data-i="${i}" tabindex="-1"><span class="cm-s" style="${st}">${txt}</span><small>${hx(m.n)}${i === cur ? ' · atual' : ''}</small></button>`;
+      }).join('');
+      cm.hidden = false; cmPos(x, y);
+      const f = cm.querySelector('.is-cur') || cm.querySelector('.cm-i'); f.focus({ preventScroll: true }); f.scrollIntoView({ block: 'nearest' });
+    }
+    const TYP = ['font-family', 'font-size', 'font-weight', 'letter-spacing', 'line-height', 'text-transform', 'color'];
+    const INH = [...TYP, 'text-align'];
+    const BOXP = ['border-style', ...BSIDES, 'border-color', 'border-radius', ...SIDES.padding, 'background-color'];
+    function applyModel(el, m) {   // the model's type and colour; its box (fill, border, padding) when it has one, else none of the box edits
+      const c = getComputedStyle(sampleOf(m, el)), box = hasBox(c), v = (p) => c.getPropertyValue(p).trim();
+      TYP.forEach((p) => setProp(p, v(p), true, el));
+      BOXP.forEach((p) => setProp(p, box ? v(p) : '', true, el));
+      applyAll(); lastCommit = 0; commit(); status(`Modelo "${m.n}" aplicado a ${short(el)} (${SCN[scope]}). Ctrl+Z desfaz.`);
+    }
+    cm.addEventListener('click', (e) => { if (LY) { lyClick(e); return; } if (cm.classList.contains('is-pp')) { ppClick(e); return; } const sw = e.target.closest('.cm-sw'); if (sw && cmFor) { const r = cm.getBoundingClientRect(); ppOpen(cmFor, r.left, r.top); return; } const b = e.target.closest('.cm-i'), el = cmFor; if (!b || !el) return; const m = cmL[+b.dataset.i]; cmClose(); if (m && el.isConnected) applyModel(el, m); });
+    cm.addEventListener('keydown', (e) => {
+      if (LY) { lyKey(e); return; }
+      if (cm.classList.contains('is-pp')) { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); cmClose(true); } return; }
+      const bs = [...cm.querySelectorAll('.cm-i')], i = bs.indexOf(D.activeElement), go = (j) => { const b = bs[(j + bs.length) % bs.length]; b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' }); };
+      const k = e.key; e.stopPropagation();
+      if (k === 'ArrowDown') go(i + 1); else if (k === 'ArrowUp') go(i - 1); else if (k === 'Home') go(0); else if (k === 'End') go(bs.length - 1);
+      else if (k === 'Enter' || k === ' ') { if (bs[i]) bs[i].click(); } else if (k === 'Escape' || k === 'Tab') cmClose(true); else return;
+      e.preventDefault();
+    });
+    cm.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+    // ---------- right-click: the layers under the pointer, L0 (its part) to Ln, each one click away; its actions beside (Layers'
+    // ctxMenuModel / ancestorAt / fitCtx). Shift + right-click: the position controls of the selection at once ----------
+    const cms = D.createElement('div'); cms.id = 'edx-cms'; cms.setAttribute('role', 'menu'); cms.setAttribute('aria-label', 'Ações'); cms.hidden = true;
+    let LY = null, rdown = null;   // LY: the open layer menu { chain, x, y, st }
+    function lyChain(el) { const p = stList().find((q) => q === el || q.contains(el)), out = []; for (let a = el; a && a !== D.body && a !== H; a = a.parentElement) { out.unshift(a); if (a === p) break; } return out; }
+    const sizeOf = (el) => { const r = el.getBoundingClientRect(); return `${Math.round(r.width)}×${Math.round(r.height)}`; };
+    function lyOpen(el, x, y) {
+      const chain = lyChain(el); if (!chain.length) return;
+      const cur = els(F)[0]; if (!cur || !chain.includes(cur)) select(el, false);   // a selection on the way keeps; else the innermost
+      if (!cm.isConnected) D.body.appendChild(cm); if (!cms.isConnected) D.body.appendChild(cms);
+      LY = { chain, x, y, st: stCur() }; cmFor = null; cms.hidden = true;
+      cm.classList.remove('is-pp'); cm.classList.add('is-ly'); cm.setAttribute('role', 'menu'); cm.setAttribute('aria-label', 'Camadas sob o cursor');
+      lyRender(); cm.hidden = false; lyFit();
+      const f = cm.querySelector('.ly-r.is-cur') || cm.querySelector('.ly-r'); if (f) f.focus({ preventScroll: true });
+    }
+    function lyRender() {
+      const cur = els(F)[0], i0 = LY.chain.indexOf(cur), el = i0 >= 0 ? cur : LY.chain[LY.chain.length - 1], st = stList();
+      cm.innerHTML = `<p class="cm-h">Camadas sob o cursor <small>L0–L${LY.chain.length - 1}</small></p>` + LY.chain.map((e, i) => {
+        const hint = i === 0 && st.includes(e) && PN.label ? PN.label(st.indexOf(e)) : (ownT(e) || e.getAttribute('aria-label') || e.getAttribute('alt') || '');
+        return `<button type="button" class="ly-r${i === i0 ? ' is-cur' : ''}" role="menuitemradio" aria-checked="${i === i0}" data-i="${i}" tabindex="-1"><span class="ly-l">L${i}</span><b>${hx(nameOf(e))}</b><small>${hx(hint.slice(0, 34))}</small><em>${sizeOf(e)}</em></button>`;
+      }).join('') + `<button type="button" class="ly-a" aria-haspopup="menu" aria-expanded="${!cms.hidden}" tabindex="-1">Ações de ${hx(short(el))}<span aria-hidden="true">▸</span></button>`;
+      cms.innerHTML = [['pp', 'Posição e alinhamento…'], ...((el.textContent || '').trim() && MODELS.length ? [['md', 'Modelo de texto…']] : []), ['x3', 'Isolar no 3D']]
+        .map(([a, l]) => `<button type="button" class="cm-i" role="menuitem" data-a="${a}" tabindex="-1">${l}</button>`).join('');
+    }
+    function lyFit() {   // fitCtx: the panel and its submenu inside the viewport; the submenu opens right, flips left near the edge
+      const M = 8, OV = 6, vw = innerWidth, vh = innerHeight, W = cm.offsetWidth, sh = cms.hidden;
+      cms.style.visibility = 'hidden'; cms.hidden = false; const SW = cms.offsetWidth, SH = cms.offsetHeight; cms.hidden = sh; cms.style.visibility = '';
+      const flip = LY.x + W + SW - OV + M > vw; let x = LY.x, y = LY.y;
+      const span = () => (flip ? [x - (SW - OV), x + W] : [x, x + W + SW - OV]);
+      if (span()[1] > vw - M) x -= span()[1] - (vw - M); if (span()[0] < M) x += M - span()[0];
+      const h = cm.offsetHeight; if (h + 2 * M > vh) y = M; else if (y + h > vh - M) y = vh - M - h;
+      cm.style.left = x + 'px'; cm.style.top = y + 'px';
+      if (!cms.hidden) { const r = cm.querySelector('.ly-a').getBoundingClientRect(); cms.style.left = (flip ? x - SW + OV : x + W - OV) + 'px'; cms.style.top = Math.max(M, Math.min(r.top, vh - M - SH)) + 'px'; }
+      cms.classList.toggle('is-flip', flip);
+    }
+    function lySub(v, focus) { if (!LY) return; cms.hidden = !v; const a = cm.querySelector('.ly-a'); if (a) a.setAttribute('aria-expanded', String(v)); lyFit(); if (v && focus) { const b = cms.querySelector('.cm-i'); if (b) b.focus({ preventScroll: true }); } }
+    function lyPick(i) {   // ctxPick: the layer becomes the selection; the menu stays
+      const el = LY.chain[i]; if (!el || !el.isConnected) return;
+      if (els(F)[0] !== el) select(el, false);
+      const sub = !cms.hidden; lyRender(); cms.hidden = !sub; lyFit();
+      const b = cm.querySelector(`.ly-r[data-i="${i}"]`); if (b) b.focus({ preventScroll: true });
+      status(`Selecionado: ${labOf(el)} (L${i}).`);
+    }
+    function lyAct(a) {
+      const el = els(F)[0] || LY.chain[LY.chain.length - 1], r = cm.getBoundingClientRect();
+      if (a === 'pp') ppOpen(el, r.left, r.top);
+      else if (a === 'md') { const at = mdOf(el, mdList(), 4)[1] || el; if (at !== el) select(at, false); cmOpen(at, r.left, r.top); }
+      else if (a === 'x3') { X3.iso = el; cmClose(); x3Open(true); }
+    }
+    function lyClick(e) { const r = e.target.closest('.ly-r'); if (r) { lyPick(+r.dataset.i); return; } if (e.target.closest('.ly-a')) lySub(cms.hidden, true); }
+    function lyKey(e) {
+      const bs = [...cm.querySelectorAll('.ly-r, .ly-a')], i = bs.indexOf(D.activeElement), k = e.key, go = (j) => { const b = bs[Math.max(0, Math.min(bs.length - 1, j))]; b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' }); const n = b.dataset.i; F.hov = n != null ? LY.chain[+n] : null; place(F); };
+      e.stopPropagation();
+      if (k === 'ArrowDown') go(i + 1); else if (k === 'ArrowUp') go(i - 1); else if (k === 'Home') go(0); else if (k === 'End') go(bs.length - 1);
+      else if (k === 'Enter' || k === ' ') { const b = bs[i]; if (b && b.classList.contains('ly-a')) lySub(true, true); else if (b) lyPick(+b.dataset.i); }
+      else if (k === 'ArrowRight') lySub(true, true);
+      else if (k === 'ArrowLeft') lySub(false);
+      else if (k === 'Escape' || k === 'Tab') cmClose(); else return;
+      e.preventDefault();
+    }
+    cm.addEventListener('mouseover', (e) => { if (!LY) return; const r = e.target.closest('.ly-r'); if (r) { const el = LY.chain[+r.dataset.i]; if (el !== F.hov) { F.hov = el; place(F); } } else if (e.target.closest('.ly-a')) lySub(true); });
+    cm.addEventListener('mouseleave', () => { if (LY && F.hov) { F.hov = null; place(F); } });
+    cms.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && LY) lyAct(b.dataset.a); });
+    cms.addEventListener('keydown', (e) => {
+      const bs = [...cms.querySelectorAll('.cm-i')], i = bs.indexOf(D.activeElement), k = e.key; e.stopPropagation();
+      if (k === 'ArrowDown') bs[(i + 1) % bs.length].focus(); else if (k === 'ArrowUp') bs[(i - 1 + bs.length) % bs.length].focus();
+      else if (k === 'Enter' || k === ' ') { if (bs[i]) bs[i].click(); }
+      else if (k === 'ArrowLeft' || k === 'Escape') { lySub(false); const a = cm.querySelector('.ly-a'); if (a) a.focus(); } else return;
+      e.preventDefault();
+    });
+    cms.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+    window.addEventListener('contextmenu', (e) => {
+      if (!on) return; const t = e.target; if (!t || !t.closest || t.closest('#edx-cm, #edx-cms')) { e.preventDefault(); return; }
+      if (t.closest(OWN)) return;   // the editor's own panel keeps the browser's menu
+      e.preventDefault(); e.stopImmediatePropagation(); cmClose();
+      const r = rdown; rdown = null; if (r && (Math.abs(e.clientX - r.x) > 3 || Math.abs(e.clientY - r.y) > 3)) return;   // a drag with the right button opens nothing
+      const el = pickable(t); if (!el) return;
+      if (e.shiftKey) { ppOpen(els(F)[0] || el, e.clientX, e.clientY); return; }
+      lyOpen(el, e.clientX, e.clientY);
+    }, true);
+
+    // ---------- right-click on the selection: its position as graphic controls (place in the parent, how its children are
+    // laid out, alignment among the selected, offset); each click edits the selection like the panel does ----------
+    let ppXY = [0, 0];
+    const SV = (b, w = 24) => `<svg viewBox="0 0 ${w} 24" width="${w}" height="24" aria-hidden="true">${b}</svg>`;
+    const PFR = '<rect x="1.5" y="1.5" width="21" height="21" rx="2.5" fill="none" stroke="currentColor" stroke-opacity=".35"/>';
+    const bar = (x, y, w, h, o) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1" fill="currentColor"${o ? ` fill-opacity="${o}"` : ''}/>`;
+    const JC = ['start', 'center', 'end', 'space-between', 'space-around', 'space-evenly'], JCN = ['Início', 'Centro', 'Fim', 'Entre', 'Ao redor', 'Igual'];
+    const AI = ['start', 'center', 'end', 'stretch', 'baseline'], AIN = ['Início', 'Centro', 'Fim', 'Esticar', 'Linha de base'];
+    function jcIcon(m, col) {   // three items packed or spread along the main axis
+      const gp = { 3: 4.5, 4: 3, 5: 2.25 }[m] || 1.5, x0 = m === 1 ? 6 : m === 2 ? 9 : m === 4 ? 4.5 : m === 5 ? 5.25 : 3;
+      let b = PFR; for (let i = 0; i < 3; i++) b += bar(x0 + i * (3 + gp), 7, 3, 10);
+      return SV(col ? `<g transform="rotate(90 12 12)">${b}</g>` : b);
+    }
+    function aiIcon(m, col) {   // three items of different sizes on the cross axis
+      const hs = [6, 11, 8]; let b = PFR;
+      hs.forEach((h, i) => { const x = 5 + i * 5.5, hh = m === 3 ? 18 : h, y = m === 0 ? 3 : m === 1 ? 12 - hh / 2 : m === 3 ? 3 : m === 4 ? 13 - h * .6 : 21 - hh; b += bar(x, y, 3.5, hh); });
+      if (m === 4) b += '<line x1="3" x2="21" y1="13" y2="13" stroke="currentColor" stroke-dasharray="2 1.5"/>';
+      return SV(col ? `<g transform="rotate(90 12 12)">${b}</g>` : b);
+    }
+    function alIcon(ax, m) {   // align the selected to the first: an edge or centre line and two bars on it
+      const x = [3, 12, 21][m], a = m === 0 ? 3 : m === 1 ? 12 - 7 : 21 - 14, c = m === 0 ? 3 : m === 1 ? 12 - 4.5 : 21 - 9;
+      const b = `<line x1="${x}" x2="${x}" y1="2" y2="22" stroke="currentColor"/>${bar(a, 6, 14, 4.5)}${bar(c, 13.5, 9, 4.5, .6)}`;
+      return SV(ax === 'v' ? `<g transform="rotate(90 12 12)">${b}</g>` : b);
+    }
+    const dsIcon = (ax) => SV(ax === 'v' ? `<g transform="rotate(90 12 12)">${PFR.replace('stroke-opacity=".35"', 'stroke-opacity="0"')}${bar(3, 6, 3, 12)}${bar(10.5, 6, 3, 12)}${bar(18, 6, 3, 12)}<path d="M6.5 4h3.5M14 4h3.5" stroke="currentColor" stroke-width="1"/></g>`
+      : `${bar(3, 6, 3, 12)}${bar(10.5, 6, 3, 12)}${bar(18, 6, 3, 12)}<path d="M6.5 4h3.5M14 4h3.5" stroke="currentColor" stroke-width="1"/>`);
+    const spot = (v, stretchy) => (/center/.test(v) ? 1 : /(^|-)end$|right|bottom/.test(v) ? 2 : /stretch/.test(v) || (stretchy && /normal/.test(v)) ? 3 : 0);
+    function ppAxes(el) {   // per axis: how the element is placed in its parent (prop kind) and where it is now (0 start, 1 centre, 2 end, 3 stretch)
+      const p = el.parentElement, c = cs(F, el), pc = p ? cs(F, p) : null, d = pc ? pc.display : 'block', o = (E.els[scope] || {})[sel[0]] || {};
+      const self = (v, items) => spot(v === 'auto' ? items : v, true);
+      if (/grid/.test(d)) return { kind: 'grid', h: { cur: self(c.justifySelf, pc.justifyItems) }, v: { cur: self(c.alignSelf, pc.alignItems) } };
+      if (/flex/.test(d)) {
+        const col = /column/.test(pc.flexDirection), cross = { cur: self(c.alignSelf, pc.alignItems) }, why = 'na linha flex do bloco pai, esta direção vem da distribuição dele';
+        return col ? { kind: 'flex', h: cross, v: null, why } : { kind: 'flex', h: null, v: cross, why };
+      }
+      if (/^inline/.test(c.display)) return { kind: 'block', h: null, v: null, why: 'elemento em linha: alinhe pelo texto do bloco pai' };
+      const ml = o['margin-left'] === 'auto', mr = o['margin-right'] === 'auto';
+      return { kind: 'block', h: { cur: ml && mr ? 1 : ml ? 2 : 0 }, v: null, why: 'num bloco comum a altura segue o conteúdo; a posição vertical vem das margens' };
+    }
+    function ppPlace(ax, i) {   // i: 0 start, 1 centre, 2 end, 3 stretch
+      const el = els(refF())[0]; if (!el) return; const P = ppAxes(el), w = ['start', 'center', 'end', 'stretch'][i];
+      if (P.kind === 'grid') setProp(ax === 'h' ? 'justify-self' : 'align-self', w, true);
+      else if (P.kind === 'flex') setProp('align-self', ['flex-start', 'center', 'flex-end', 'stretch'][i], true);
+      else if (ax === 'h') {   // auto margins; a block that fills its parent shrinks to its content first, else they would be 0
+        const m = [['0', 'auto'], ['auto', 'auto'], ['auto', '0'], ['0', '0']][i], p = el.parentElement, pc = p && cs(F, p), inner = p ? p.clientWidth - pxv(pc.paddingLeft) - pxv(pc.paddingRight) : 0;
+        if (i < 3 && el.getBoundingClientRect().width >= inner - 1) setProp('width', 'fit-content', true);
+        setProp('margin-left', m[0], true); setProp('margin-right', m[1], true); if (i === 3) setProp('width', 'auto', true);
+      }
+    }
+    function ppHtml(el) {
+      const f = refF(), list = els(f), c = cs(F, el), P = ppAxes(el), n = list.length, kids = el.children.length, txt = !!(el.textContent || '').trim();
+      const btn = (a, v, ic, lab, onn, dis) => `<button type="button" class="pp-b${onn ? ' is-on' : ''}" data-pp="${a}" data-v="${v}" title="${hx(lab)}" aria-label="${hx(lab)}"${onn ? ' aria-pressed="true"' : ''}${dis ? ' disabled' : ''}>${ic}</button>`;
+      let h = `<p class="cm-h">Posição de ${hx(short(el))}${n > 1 ? ` e mais ${n - 1}` : ''} (${SCN[scope]})${txt && MODELS.length ? '<button type="button" class="cm-sw" data-pp="md">Modelo de texto…</button>' : ''}</p>`;
+      const hc = P.h ? P.h.cur : -1, vc = P.v ? P.v.cur : -1, pad = [];
+      for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) {
+        const onn = (P.h ? hc === q || (hc === 3 && q === 1) : q === 1) && (P.v ? vc === r || (vc === 3 && r === 1) : r === 1), dis = (!P.h && q !== 1) || (!P.v && r !== 1) || (!P.h && !P.v);
+        pad.push(`<button type="button" class="pp-c${onn ? ' is-on' : ''}${(P.h && hc === 3) || (P.v && vc === 3) ? ' is-st' : ''}" data-pp="pad" data-v="${q}${r}" aria-label="${['esquerda', 'centro', 'direita'][q]}, ${['topo', 'meio', 'base'][r]}"${dis ? ' disabled' : ''}></button>`);
+      }
+      h += `<section class="pp-s"><h4>No bloco pai <small>${P.kind === 'grid' ? 'grade' : P.kind === 'flex' ? 'linha flex' : 'bloco'}</small></h4><div class="pp-r"><div class="pp-pad" role="group" aria-label="Posição no bloco pai">${pad.join('')}</div><div class="pp-col">` +
+        btn('st', 'h', SV(`${PFR}<path d="M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3" fill="none" stroke="currentColor"/>`), 'Esticar na largura', hc === 3, !P.h) +
+        btn('st', 'v', SV(`${PFR}<path d="M12 4v16M9 7l3-3 3 3M9 17l3 3 3-3" fill="none" stroke="currentColor"/>`), 'Esticar na altura', vc === 3, !P.v) +
+        `</div></div>${P.why && (!P.h || !P.v) ? `<p class="pp-n">${hx(P.why)}.${P.kind === 'flex' ? ' <button type="button" class="cm-sw" data-pp="par">Selecionar o bloco pai</button>' : ''}</p>` : ''}</section>`;
+      const d = c.display, fx = /flex/.test(d), gr = /grid/.test(d), col = fx && /column/.test(c.flexDirection);
+      if (fx || gr) {
+        const jc = JC.indexOf(String(c.justifyContent).replace(/^(flex-)?(start|end)$|^normal$|^left$|^right$/, (m, a, b) => b || (m === 'right' ? 'end' : 'start')));
+        const ai = AI.indexOf(String(c.alignItems).replace(/^(flex-|self-)?(start|end)$/, '$2').replace(/^normal$/, 'stretch'));
+        h += `<section class="pp-s"><h4>Os filhos <small>${gr ? 'grade' : col ? 'coluna' : 'linha'}</small></h4>` +
+          (fx ? `<div class="pp-r"><span>Direção</span>${btn('fd', 'row', SV(`${PFR}<path d="M5 12h13M15 9l3 3-3 3" fill="none" stroke="currentColor"/>`), 'Em linha', !col)}${btn('fd', 'column', SV(`${PFR}<path d="M12 5v13M9 15l3 3 3-3" fill="none" stroke="currentColor"/>`), 'Em coluna', col)}</div>` : '') +
+          `<div class="pp-r"><span>Distribuir</span>${JC.map((m, i) => btn('jc', m, jcIcon(i, col), JCN[i], jc === i)).join('')}</div>` +
+          `<div class="pp-r"><span>Alinhar</span>${AI.map((m, i) => btn('ai', m, aiIcon(i, col), AIN[i], ai === i)).join('')}</div>` +
+          `<div class="pp-r"><span>Espaço</span><button type="button" class="pp-t" data-pp="gap" data-v="-4">−</button><input type="text" class="pp-in" data-pp="gapv" value="${pxv(c.columnGap === 'normal' ? 0 : c.columnGap)}" inputmode="decimal" aria-label="Espaço entre os filhos, px"><button type="button" class="pp-t" data-pp="gap" data-v="4">+</button><small>px</small></div></section>`;
+      } else if (kids > 1) {
+        h += `<section class="pp-s"><h4>Os filhos <small>${kids}</small></h4><div class="pp-r"><span>Organizar</span>${btn('lay', 'row', jcIcon(0), 'Em linha (flex)')}${btn('lay', 'column', jcIcon(0, true), 'Em coluna (flex)')}${btn('lay', 'grid', SV(`${PFR}${bar(4, 4, 7, 7)}${bar(13, 4, 7, 7)}${bar(4, 13, 7, 7)}${bar(13, 13, 7, 7)}`), 'Em grade (2 colunas)')}</div></section>`;
+      }
+      h += `<section class="pp-s"><h4>Entre os selecionados <small>${n > 1 ? `o 1º é a referência` : 'Shift + clique soma'}</small></h4><div class="pp-r">` +
+        ['h0', 'h1', 'h2', 'v0', 'v1', 'v2'].map((v) => btn('al', v, alIcon(v[0], +v[1]), `Alinhar ${v[0] === 'h' ? ['à esquerda', 'ao centro (horizontal)', 'à direita'][+v[1]] : ['ao topo', 'ao meio (vertical)', 'à base'][+v[1]]}`, false, n < 2)).join('') +
+        btn('ds', 'h', dsIcon('h'), 'Espaçar igual na horizontal (3 ou mais)', false, n < 3) + btn('ds', 'v', dsIcon('v'), 'Espaçar igual na vertical (3 ou mais)', false, n < 3) + '</div></section>';
+      const t = String(bagOf(el).translate || '0px 0px').split(/\s+/).map((x) => Math.round(parseFloat(x) || 0));
+      h += `<section class="pp-s"><h4>Deslocamento <small>${t[0]}, ${t[1] || 0} px · Shift = 10</small></h4><div class="pp-r"><div class="pp-ar" role="group" aria-label="Mover">` +
+        `<button type="button" class="pp-t" data-pp="mv" data-v="0,-1" aria-label="Para cima">↑</button><button type="button" class="pp-t" data-pp="mv" data-v="-1,0" aria-label="Para a esquerda">←</button><button type="button" class="pp-t" data-pp="home" aria-label="Voltar ao lugar" title="Voltar ao lugar">⟲</button><button type="button" class="pp-t" data-pp="mv" data-v="1,0" aria-label="Para a direita">→</button><button type="button" class="pp-t" data-pp="mv" data-v="0,1" aria-label="Para baixo">↓</button>` +
+        `</div></div></section>`;
+      return h;
+    }
+    function ppOpen(el, x, y, keepPos) {
+      if (!el || !el.isConnected) return;
+      if (!els(F).includes(el)) select(el, false);
+      if (!cm.isConnected) D.body.appendChild(cm);
+      const fk = keepPos && D.activeElement && cm.contains(D.activeElement) ? D.activeElement : null, fsel = fk ? `[data-pp="${fk.dataset.pp}"]${fk.dataset.v != null ? `[data-v="${fk.dataset.v}"]` : ''}` : null;
+      cmFor = el; ppXY = [x, y]; LY = null; cms.hidden = true; cm.classList.remove('is-ly'); cm.classList.add('is-pp'); cm.setAttribute('role', 'dialog'); cm.setAttribute('aria-label', 'Posição e alinhamento');
+      cm.innerHTML = ppHtml(el); cm.hidden = false;
+      if (!keepPos) cmPos(x, y);
+      const f = (fsel && cm.querySelector(fsel)) || (!keepPos && (cm.querySelector('.pp-c.is-on:not(:disabled)') || cm.querySelector('button:not(:disabled)'))); if (f) f.focus({ preventScroll: true });
+    }
+    const ppRe = () => { const el = els(refF())[0]; if (el) ppOpen(el, ppXY[0], ppXY[1], true); else cmClose(); };
+    function ppClick(e) {
+      const b = e.target.closest('[data-pp]'); if (!b || b.disabled || b.tagName === 'INPUT') return; const a = b.dataset.pp, v = b.dataset.v, el = cmFor;
+      if (!el || !el.isConnected) { cmClose(); return; }
+      if (a === 'md') { cmOpen(el, ppXY[0], ppXY[1]); return; }
+      if (a === 'par') { const p = el.parentElement; if (p && pickable(p)) { select(p, false); ppOpen(p, ppXY[0], ppXY[1], true); } return; }
+      if (a === 'pad') { const P = ppAxes(el); if (P.h) ppPlace('h', +v[0]); if (P.v) ppPlace('v', +v[1]); applyAll(); commit(); status('Posição no bloco pai ajustada. Ctrl+Z desfaz.'); }
+      else if (a === 'st') { ppPlace(v, 3); applyAll(); commit(); status(`Esticado na ${v === 'h' ? 'largura' : 'altura'}. Ctrl+Z desfaz.`); }
+      else if (a === 'fd') setProp('flex-direction', v);
+      else if (a === 'jc') setProp('justify-content', /flex/.test(cs(F, el).display) && /^(start|end)$/.test(v) ? 'flex-' + v : v);
+      else if (a === 'ai') setProp('align-items', /flex/.test(cs(F, el).display) && /^(start|end)$/.test(v) ? 'flex-' + v : v);
+      else if (a === 'gap') { const c = cs(F, el), gp = pxv(c.columnGap === 'normal' ? 0 : c.columnGap); setProp('gap', String(Math.max(0, gp + (+v) * (e.shiftKey ? 4 : 1)))); }
+      else if (a === 'lay') { if (v === 'grid') { setProp('display', 'grid', true); setProp('grid-template-columns', 'repeat(2, minmax(0, 1fr))', true); } else { setProp('display', 'flex', true); setProp('flex-direction', v, true); } applyAll(); commit(); status('Filhos organizados. Ctrl+Z desfaz.'); }
+      else if (a === 'al') align(v[0], +v[1]);
+      else if (a === 'ds') distribute(v);
+      else if (a === 'mv') { const s = e.shiftKey ? 10 : 1, d = v.split(','); nudge(+d[0] * s, +d[1] * s); }
+      else if (a === 'home') home();
+      ppRe();
+    }
+    cm.addEventListener('change', (e) => { const t = e.target; if (t.dataset.pp === 'gapv' && t.value.trim()) { setProp('gap', t.value); ppRe(); } });
+    const pageMoved = (e) => { if (cmIsOpen() && !(e.target && e.target.closest && e.target.closest(OWN))) cmClose(); };   // the page scrolls or resizes; the editor's own lists may scroll
+    ['wheel', 'scroll', 'resize'].forEach((tp) => window.addEventListener(tp, pageMoved, { capture: true, passive: true }));
+
+    // ---------- what the page's own CSS sets on an element (DevTools-like, per rule that matches now), for "Definidas" ----------
+    let RULES = null, RULN = -1;
+    const MQC = new Map();
+    function rulesOf() {
+      if (RULES && RULN === D.styleSheets.length) return RULES;
+      const out = [], walk = (rs, mq) => { for (const r of rs) { if (r.selectorText != null && r.style) out.push([r, mq]); else if (r.cssRules) walk(r.cssRules, r.media ? r.media.mediaText : mq); } };
+      for (const sh of D.styleSheets) { const n = sh.ownerNode; if (n && (n === ui || n === R.sheet() || n.id === 've-baked')) continue; let rs; try { rs = sh.cssRules; } catch (e) { continue; } walk(rs, ''); }
+      RULN = D.styleSheets.length; return (RULES = out);
+    }
+    const longP = (n) => (/^border-(top|right|bottom|left)-width$/.test(n) ? 'border-width' : /^border-.*-radius$/.test(n) ? 'border-radius' : /^border-(top|right|bottom|left)-style$/.test(n) ? 'border-style' : /^border-(top|right|bottom|left)-color$/.test(n) ? 'border-color' : /^(row|column)-gap$/.test(n) ? 'gap' : n);
+    const AUT = new WeakMap();
+    function authored(el) {
+      const m = AUT.get(el); if (m && m.g === R.gen) return m.s;
+      const s = new Set(), mm = (q) => { if (!MQC.has(q)) MQC.set(q, matchMedia(q)); return MQC.get(q).matches; };
+      for (const [r, mq] of rulesOf()) { if (mq && !mm(mq)) continue; let ok = false; try { ok = el.matches(r.selectorText); } catch (e) { /* pseudo-element */ } if (!ok) continue; for (const n of r.style) { const p = longP(n); if (PROPS.has(p)) s.add(p); } }
+      if (el.style) for (const n of el.style) { const p = longP(n); if (PROPS.has(p)) s.add(p); }
+      AUT.set(el, { g: R.gen, s }); return s;
+    }
+
+    // ---------- named styles: a look with a name (type, colours, box), applied to many; changing the style changes them all ----------
+    const SYO = new Set();   // open entries
+    let SYL = [], syDel = '', sySig = '';
+    function styNew() {
+      const el = els(refF())[0]; if (!el) { status('Selecione o elemento de onde vem o estilo.'); return; }
+      const k = keyOf(el), n = Object.keys(E.sty).reduce((m, id) => Math.max(m, +id.slice(1) || 0), 0) + 1, id = 's' + n, st = { n: `Estilo ${n}`, b: {}, d: {}, m: {} };
+      let own = false;
+      for (const sc of SCS) { const o = E.els[sc][k]; if (o) for (const p in o) if (!POSP.test(p)) { st[sc][p] = o[p]; own = true; } }
+      if (own) for (const sc of SCS) { const o = E.els[sc][k]; if (!o) continue; for (const p in st[sc]) delete o[p]; if (!Object.keys(o).length) delete E.els[sc][k]; }   // the element's look comes from the style now
+      else { const c = getComputedStyle(el), box = hasBox(c); TYP.forEach((p) => { st.b[p] = CPROPS.includes(p) ? tokOf(c.getPropertyValue(p).trim()) : c.getPropertyValue(p).trim(); }); if (box) BOXP.forEach((p) => { st.b[p] = CPROPS.includes(p) ? tokOf(c.getPropertyValue(p).trim()) : c.getPropertyValue(p).trim(); }); }
+      E.sty[id] = st; sel.forEach((kk) => { E.use[kk] = [...(E.use[kk] || []).filter((x) => x !== id), id]; const e2 = find(F, kk); if (e2) E.lab[kk] = E.lab[kk] || labOf(e2); });
+      SYO.add('s:' + id); const s = $('#edx [data-sec="sty"]'); if (s) s.open = true;
+      applyAll(); lastCommit = 0; commit();
+      status(`"${st.n}" criado com ${Object.keys(st.b).length + Object.keys(st.d).length + Object.keys(st.m).length} propriedades ${own ? '(as edições deste elemento)' : '(o visual atual dele)'}. Renomeie e aplique em outros em Estilos.`);
+      const i = $(`#edx [data-sy-n][data-id="${id}"]`); if (i) { i.focus(); i.select(); }
+    }
+    function styApply(id) {   // on the selection, or off it when every selected already uses it
+      if (!sel.length) { status('Selecione onde aplicar o estilo.'); return; }
+      const all = sel.every((k) => (E.use[k] || []).includes(id));
+      sel.forEach((k) => { const a = (E.use[k] || []).filter((x) => x !== id); if (!all) { a.push(id); const el = find(F, k); if (el) E.lab[k] = E.lab[k] || labOf(el); } if (a.length) E.use[k] = a; else delete E.use[k]; });
+      applyAll(); commit(); status(`"${E.sty[id].n}" ${all ? 'tirado de' : 'aplicado a'} ${sel.length} ${sel.length === 1 ? 'elemento' : 'elementos'}. Ctrl+Z desfaz.`);
+    }
+    function styUsers(id) { return Object.keys(E.use).filter((k) => E.use[k].includes(id)); }
+    const syBag = (x) => (x.t === 's' ? E.sty[x.id] && E.sty[x.id][scope] : E.pat[x.sc][x.k]);
+    function styFill(el) {
+      const box = $('#edx-sy'); if (!box || !secOpen('sty')) return;
+      const s0 = [R.gen, scope, sel.join('|'), syDel, [...SYO].join()].join('#'); if (s0 === sySig) return; sySig = s0;
+      const fk = box.contains(D.activeElement) ? D.activeElement : null, fq = fk && (fk.dataset.syP ? `[data-sy-p="${fk.dataset.syP}"][data-i="${fk.dataset.i}"]` : fk.dataset.syN != null ? `[data-sy-n][data-id="${fk.dataset.id}"]` : null);
+      const mdn = (q) => (MODELS.find((m) => m[1] === q) || [])[0];
+      SYL = [...Object.keys(E.sty).map((id) => ({ t: 's', id })), ...SCS.flatMap((sc) => Object.keys(E.pat[sc]).map((k) => ({ t: 'p', sc, k })))];
+      const opts = `<option value="">+ propriedade…</option>${PG.map(([g, ps]) => `<optgroup label="${hx(g)}">${ps.map(([p, l]) => `<option value="${p}">${hx(l)}</option>`).join('')}</optgroup>`).join('')}`;
+      const mine = new Set(sel.flatMap((k) => E.use[k] || []));
+      box.innerHTML = SYL.length ? SYL.map((x, i) => {
+        const o = syBag(x) || {}, ps = Object.keys(o), named = x.t === 's', st = named ? E.sty[x.id] : null, us = named ? styUsers(x.id).length : 0, key = named ? 's:' + x.id : `p:${x.sc}:${x.k}`;
+        let n2 = 0; if (named) for (const sc of SCS) if (sc !== scope) n2 += Object.keys(st[sc]).length;
+        const nm = named ? st.n : mdn(x.k) || x.k.replace(/ > /g, ' › ');
+        let cnt = 0; if (!named) { try { cnt = $$(x.k).length; } catch (e) { /* not a selector */ } }
+        return `<details class="sy${mine.has(x.id) ? ' is-mine' : ''}" data-i="${i}"${SYO.has(key) ? ' open' : ''}><summary title="${hx(named ? st.n : E.lab[x.k] || x.k)}"><i class="sy-k${named ? ' is-n' : ''}">${named ? 'estilo' : mdn(x.k) ? 'modelo' : 'todos iguais'}</i><b>${hx(nm)}</b><small>${named ? `${us} ${us === 1 ? 'uso' : 'usos'}` : `${cnt} · ${SCN[x.sc]}`}</small></summary><div class="sy-b">` +
+          (named ? `<div class="sy-p"><label for="edx-syn-${i}">Nome</label><input type="text" id="edx-syn-${i}" data-sy-n data-id="${x.id}" data-i="${i}" value="${hx(st.n)}" spellcheck="false"></div>` : `<p class="edx-note sy-q" title="${hx(x.k)}">${hx(x.k)}</p>`) +
+          (ps.length ? ps.map((p) => `<div class="sy-p"><label title="${p}">${hx(PNM[p] || p)}</label><input type="text" data-sy-p="${p}" data-i="${i}" value="${hx(o[p])}" spellcheck="false"><button type="button" class="sy-x" data-x="sydp" data-i="${i}" data-p="${p}" aria-label="Tirar ${hx(PNM[p] || p)}" title="Tirar">×</button></div>`).join('') : `<p class="edx-note">Nada para ${SCN[named ? scope : x.sc]} ainda.</p>`) +
+          `<p class="sy-u">${affTxt(usesOf(named ? styUsers(x.id).map((k) => find(F, k)).filter(Boolean) : patEls(x.k)))} <button type="button" class="edx-b" data-x="syfl" data-i="${i}">Mostrar</button></p>` +
+          (n2 ? `<p class="edx-note">+ ${n2} ${n2 === 1 ? 'valor' : 'valores'} em outro escopo (troque "Vale para").</p>` : '') +
+          `<div class="sy-a"><select data-sy-add data-i="${i}" aria-label="Adicionar propriedade">${opts}</select>` +
+          (named ? `<button type="button" class="edx-b" data-x="syap" data-i="${i}"${sel.length ? '' : ' disabled'}>${mine.has(x.id) && sel.every((k) => (E.use[k] || []).includes(x.id)) ? 'Tirar do selecionado' : 'Aplicar ao selecionado'}</button>` : '') +
+          `<button type="button" class="edx-b" data-x="sysel" data-i="${i}"${named && !us ? ' disabled' : ''}>Selecionar</button><button type="button" class="edx-b${syDel === key ? ' edx-b--d' : ''}" data-x="sydel" data-i="${i}">${syDel === key ? 'Confirmar' : 'Excluir'}</button></div></div></details>`;
+      }).join('') : '<p class="edx-note">Nenhum estilo ainda. Edite um elemento e use "+ Estilo deste", ou edite em "Todos iguais".</p>';
+      $('#edx-sy-n').textContent = SYL.length ? String(SYL.length) : '';
+      if (fq) { const n = box.querySelector(fq); if (n) n.focus(); }
+    }
+    function syClick(b) {
+      const x = SYL[+b.dataset.i]; if (!x) return; const a = b.dataset.x, key = x.t === 's' ? 's:' + x.id : `p:${x.sc}:${x.k}`;
+      if (a === 'syap') styApply(x.id);
+      else if (a === 'syfl') flash(x.t === 's' ? styUsers(x.id).map((k) => find(F, k)).filter(Boolean) : patEls(x.k));
+      else if (a === 'sysel') { let ks = []; if (x.t === 's') ks = styUsers(x.id); else { try { ks = [...new Set($$(x.k).map(keyOf))]; } catch (e) { /* none */ } many = 'all'; if (MODELS.some((m) => m[1] === x.k)) modelSel = x.k; } sel = ks.filter((k) => find(F, k)); if (x.t === 'p' && x.sc !== 'b') scope = x.sc; fill(); placeAll(); status(`${sel.length} ${sel.length === 1 ? 'elemento selecionado' : 'elementos selecionados'}.`); }
+      else if (a === 'sydel') {
+        if (syDel !== key) { syDel = key; sySig = ''; styFill(); setTimeout(() => { if (syDel === key) { syDel = ''; sySig = ''; styFill(); } }, 4000); return; }
+        syDel = ''; if (x.t === 's') { delete E.sty[x.id]; for (const k in E.use) { const u = E.use[k].filter((id) => id !== x.id); if (u.length) E.use[k] = u; else delete E.use[k]; } } else delete E.pat[x.sc][x.k];
+        applyAll(); commit(); status('Estilo excluído. Ctrl+Z desfaz.');
+      } else if (a === 'sydp') { const o = syBag(x); if (o) { delete o[b.dataset.p]; if (x.t === 'p' && !Object.keys(o).length) delete E.pat[x.sc][x.k]; } applyAll(); commit(); }
+    }
+    function syField(t) {
+      const x = SYL[+t.dataset.i]; if (!x) return;
+      if (t.dataset.syN != null) { const v = t.value.trim(); if (v && E.sty[x.id]) { E.sty[x.id].n = v; applyAll(); commit(); } return; }
+      if (t.dataset.syP) { const p = t.dataset.syP, v = valOf(p, CPROPS.includes(p) ? tokOf(t.value) : t.value), o = x.t === 's' ? E.sty[x.id][scope] : E.pat[x.sc][x.k]; if (!o) return; if (v === null) delete o[p]; else o[p] = v; applyAll(); commit(); return; }
+      if (t.dataset.syAdd != null && t.value) {
+        const p = t.value, o = x.t === 's' ? E.sty[x.id][scope] : E.pat[x.sc][x.k]; t.value = '';
+        const src = (x.t === 's' ? styUsers(x.id).map((k) => find(F, k)).find(Boolean) : (() => { try { return $(x.k); } catch (e) { return null; } })()) || els(refF())[0];
+        o[p] = src ? (CPROPS.includes(p) ? tokOf(getComputedStyle(src).getPropertyValue(p).trim()) : getComputedStyle(src).getPropertyValue(p).trim()) || '0px' : '0px';
+        SYO.add(x.t === 's' ? 's:' + x.id : `p:${x.sc}:${x.k}`); applyAll(); commit();
+        const i = $(`#edx [data-sy-p="${p}"][data-i="${t.dataset.i}"]`); if (i) { i.focus(); i.select(); }
+      }
+    }
+
+    // ---------- layer tree: the page by part, every element a row; hover shows it, a click selects it ----------
+    const LT = { open: new Set(), v: 0, q: '', sig: '', selSig: '', rows: [], out: false, foc: null };
+    const NOTREE = /^(script|style|template|noscript|link|meta|br|wbr|ccm-ph)$/;
+    const ltKids = (el) => (isSvg(el) || (WHOLE && el.matches(WHOLE)) ? [] : [...el.children].filter((k) => !NOTREE.test(k.localName)));
+    const ltOuter = () => { const rt = ROOT(), st = stList(); return [...D.body.children].filter((k) => !NOTREE.test(k.localName) && k !== rt && !k.contains(rt) && !st.some((s) => k === s || k.contains(s)) && !k.matches(OWN)); };
+    const edOf = (k) => !!k && (SCS.some((sc) => E.els[sc][k] || E.mov[sc][k] || E.dup[sc][k] || E.del[sc][k]) || !!E.txt[k] || !!E.use[k]);
+    const ownT = (e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join(' ').trim().replace(/\s+/g, ' ');
+    const nameOf = (el) => tagOf(el) + (el.id ? '#' + el.id : '') + (cls(el)[0] ? '.' + cls(el)[0] : '');
+    function ltRow(el, d, part, label, hint, ind) {
+      const i = LT.rows.push(el) - 1, kids = part === 'x' ? [] : ltKids(el), op = LT.open.has(el), k = keyOf(el), sl = sel.includes(k), off = !shown(el), hid = !!(k && E.del[scope][k]);
+      const t = label || nameOf(el), s = hint != null ? hint : part ? '#' + el.id : (ownT(el) || el.getAttribute('aria-label') || el.getAttribute('alt') || '').slice(0, 48);
+      return `<div class="lt-r${part ? ' lt-st' : ''}${sl ? ' is-sel' : ''}${off ? ' is-off' : ''}" role="treeitem" aria-level="${d + 1}" aria-selected="${sl}"${kids.length ? ` aria-expanded="${op}"` : ''} data-n="${i}" style="--d:${ind != null ? ind : Math.min(d, 14)}" tabindex="-1">` +
+        `<span class="lt-c" data-lt="tog" aria-hidden="true">${kids.length ? (op ? '▾' : '▸') : ''}</span><span class="lt-l">L${d}</span><b>${hx(t)}</b><small>${hx(s)}</small>${kids.length ? `<em>${kids.length}</em>` : ''}${edOf(k) ? '<i class="lt-e" title="Com edições"></i>' : ''}` +
+        (!part ? `<button type="button" class="lt-v${hid ? ' is-hid' : ''}" data-lt="eye" tabindex="-1" title="${hid ? 'Mostrar' : 'Ocultar'} (${SCN[scope]})" aria-label="${hid ? 'Mostrar' : 'Ocultar'}">${hid ? IC.eyeOff : IC.eye}</button>` : '') + '</div>';
+    }
+    function ltSub(el, d) { let h = ''; if (!LT.open.has(el)) return h; const ks = ltKids(el); for (const k of ks.slice(0, 400)) { h += ltRow(k, d, '') + ltSub(k, d + 1); } if (ks.length > 400) h += `<p class="edx-note lt-more" style="--d:${d}">+ ${ks.length - 400}</p>`; return h; }
+    function ltSearch() {
+      const q = LT.q.toLowerCase(), out = [], st = stList();
+      for (const r of [...st, ...ltOuter()]) { for (const e of [r, ...r.querySelectorAll('*')]) { if (out.length >= 80) break; if (NOTREE.test(e.localName) || inWhole(e) || (e.closest && e.closest(OWN))) continue; const s = (nameOf(e) + ' ' + cls(e).join(' ') + ' ' + ownT(e) + ' ' + (e.getAttribute('aria-label') || '')).toLowerCase(); if (s.includes(q)) out.push(e); } }
+      if (!out.length) return '<p class="edx-note">Nada encontrado.</p>';
+      out.sort((x, y) => shown(y) - shown(x));
+      return out.map((e) => { const i = stIdx(e); return ltRow(e, i >= 0 ? lvOf(e) : 0, '', '', `${i >= 0 ? (PN.label ? PN.label(i) : '#' + st[i].id) + ' · ' : ''}${(ownT(e) || '').slice(0, 40)}`, 0); }).join('');
+    }
+    function ltFill(el) {
+      const box = $('#edx-tree'); if (!box || !secOpen('ly')) return;
+      const ss = sel.join('|'), s0 = [ss, R.gen, LT.v, LT.q, scope, stCur(), LT.out].join('#');
+      if (s0 === LT.sig) return; LT.sig = s0;
+      const sc = LT.selSig !== ss; LT.selSig = ss;
+      if (el && sc) for (let a = el.parentElement; a && a !== D.body; a = a.parentElement) LT.open.add(a);   // the way down to the selection
+      if (!LT.v && !LT.open.size) { const s = stList()[stCur()]; if (s) LT.open.add(s); }
+      const fr = box.contains(D.activeElement) && D.activeElement.closest('.lt-r'), fe = LT.foc || (fr ? LT.rows[+fr.dataset.n] : null); LT.foc = null;
+      LT.rows = []; let h = '';
+      if (LT.q) h = ltSearch();
+      else {
+        stList().forEach((s, i) => { h += `<div class="lt-g" role="group">${ltRow(s, 0, 'p', PN.label ? PN.label(i) : nameOf(s))}${ltSub(s, 1)}</div>`; });
+        const out = ltOuter(); if (out.length) h += `<div class="lt-g" role="group"><div class="lt-r lt-st lt-ox" data-lt="out" tabindex="-1" style="--d:0"><span class="lt-c">${LT.out ? '▾' : '▸'}</span><b>Fora das etapas</b><em>${out.length}</em></div>${LT.out ? out.map((k) => ltRow(k, 1, '') + ltSub(k, 2)).join('') : ''}</div>`;
+      }
+      box.innerHTML = h;
+      $('#edx-ly-n').textContent = LT.q ? `${box.querySelectorAll('.lt-r').length} achados` : `${stList().length} etapas`;
+      const fi = fe ? LT.rows.indexOf(fe) : -1; if (fi >= 0) box.querySelector(`.lt-r[data-n="${fi}"]`).focus({ preventScroll: true });
+      if (sc && el) { const r = box.querySelector('.lt-r.is-sel'); if (r) { const a = r.getBoundingClientRect(), b = box.getBoundingClientRect(); if (a.top < b.top + 30 || a.bottom > b.bottom) box.scrollTop += a.top - b.top - b.height / 3; } }
+    }
+    function ltRowEl(r) { return r && r.dataset.n != null ? LT.rows[+r.dataset.n] : null; }
+    function ltToggle(el) { if (LT.open.has(el)) LT.open.delete(el); else LT.open.add(el); LT.v++; }
+    function ltInit(box) {
+      box.addEventListener('click', (e) => {
+        const r = e.target.closest('.lt-r'); if (!r) return;
+        if (r.dataset.lt === 'out') { LT.out = !LT.out; LT.v++; ltFill(els(refF())[0]); return; }
+        const el = ltRowEl(r); if (!el || !el.isConnected) return;
+        const a = e.target.closest('[data-lt]'), w = a && a.dataset.lt;
+        if (w === 'tog') { ltToggle(el); LT.foc = el; ltFill(els(refF())[0]); return; }
+        if (w === 'eye') { const k = keyOf(el); if (!k) return; if (E.del[scope][k]) delete E.del[scope][k]; else { E.del[scope][k] = 1; E.lab[k] = E.lab[k] || labOf(el); } applyAll(); commit(); status(`${E.del[scope][k] ? 'Oculto' : 'Visível de novo'} (${SCN[scope]}): ${short(el)}. Ctrl+Z desfaz.`); return; }
+        LT.foc = el; select(el, e.shiftKey || e.ctrlKey || e.metaKey, true); reveal(el);
+      });
+      box.addEventListener('dblclick', (e) => { const el = ltRowEl(e.target.closest('.lt-r')); if (el && !e.target.closest('[data-lt]')) { ltToggle(el); LT.foc = el; ltFill(els(refF())[0]); } });
+      box.addEventListener('mouseover', (e) => { const el = ltRowEl(e.target.closest('.lt-r')); if (el && el !== F.hov && on) { F.hov = el; place(F); x3Hov(el); } });
+      box.addEventListener('mouseleave', () => { F.hov = null; place(F); x3Hov(null); });
+      box.addEventListener('keydown', (e) => {
+        const r = e.target.closest('.lt-r'); if (!r) return; const rows = $$('.lt-r', box), i = rows.indexOf(r), el = ltRowEl(r), go = (j) => { const n = rows[Math.max(0, Math.min(rows.length - 1, j))]; if (n) { n.focus(); n.scrollIntoView({ block: 'nearest' }); } };
+        const k = e.key;
+        if (k === 'ArrowDown') go(i + 1); else if (k === 'ArrowUp') go(i - 1); else if (k === 'Home') go(0); else if (k === 'End') go(rows.length - 1);
+        else if (k === 'ArrowRight') { if (el && ltKids(el).length && !LT.open.has(el)) { ltToggle(el); LT.foc = el; ltFill(els(refF())[0]); } else go(i + 1); }
+        else if (k === 'ArrowLeft') { if (el && LT.open.has(el)) { ltToggle(el); LT.foc = el; ltFill(els(refF())[0]); } else if (el) { const p = el.parentElement, j = LT.rows.indexOf(p); if (j >= 0) box.querySelector(`.lt-r[data-n="${j}"]`).focus(); } }
+        else if (k === 'Enter' || k === ' ') { if (r.dataset.lt === 'out') r.click(); else if (el) { LT.foc = el; select(el, e.shiftKey, true); reveal(el); } }
+        else if (k === 'Escape') { $('#edx-q').focus(); } else return;
+        e.preventDefault(); e.stopPropagation();
+      });
+    }
+
+    // ---------- exploded view: the part's elements as planes, one level of nesting per step in depth (Layers) ----------
+    const X3 = { on: false, iso: null, rx: -12, ry: 28, z: 1, gap: 30, lv: -1, list: [], sig: '', maxD: 0, dr: null, k: 1 };
+    let v3 = null;
+    const x3Root = () => { const st = stList(), s = st[stCur()]; return X3.iso && X3.iso.isConnected && shown(X3.iso) ? X3.iso : s && shown(s) ? s : ROOT(); };
+    const x3Sig = () => [R.gen, stCur(), X3.iso ? keyOf(X3.iso) : '', innerWidth, innerHeight, UI.w, UI.side].join('#');
+    function x3El() {
+      if (v3) return v3;
+      v3 = D.createElement('div'); v3.id = 'edx-3d'; v3.hidden = true; v3.setAttribute('role', 'region'); v3.setAttribute('aria-label', 'Camadas em 3D');
+      v3.innerHTML = `<div class="x3-bar"><span class="x3-pg"><button type="button" data-x3="prev" title="Etapa anterior" aria-label="Etapa anterior">‹</button><b id="x3-t"></b><button type="button" data-x3="next" title="Próxima etapa" aria-label="Próxima etapa">›</button></span>
+        <label class="x3-sl">Distância<input type="range" data-x3="gap" min="0" max="120" step="2"><output id="x3-gv"></output></label>
+        <label class="x3-sl">Zoom<input type="range" data-x3="z" min="30" max="300" step="5"><output id="x3-zv"></output></label>
+        <span class="x3-seg" role="group" aria-label="Câmera"><button type="button" data-x3="cam" data-v="-12,28">3/4</button><button type="button" data-x3="cam" data-v="0,0">Frente</button><button type="button" data-x3="cam" data-v="-8,72">Lado</button><button type="button" data-x3="cam" data-v="58,-8">Cima</button></span>
+        <button type="button" data-x3="iso" id="x3-iso"></button><button type="button" data-x3="close" class="x3-x">Fechar · Esc</button></div>
+        <div class="x3-sc"><div class="x3-cam"></div><p class="x3-hv" id="x3-hv" aria-live="polite"></p></div>
+        <div class="x3-ft"><span>Níveis</span><span id="x3-lv" class="x3-lv"></span><small>Arraste para girar · roda = zoom · clique seleciona · duplo clique isola um ramo (no fundo, volta)</small></div>`;
+      H.appendChild(v3);
+      const sc = $('.x3-sc', v3);
+      sc.addEventListener('pointerdown', (e) => { if (e.button) return; X3.dr = { x: e.clientX, y: e.clientY, rx: X3.rx, ry: X3.ry, moved: false, p: e.target.closest('.x3-p'), id: e.pointerId }; });
+      sc.addEventListener('pointermove', (e) => {
+        const d = X3.dr; if (!d) { x3Hov(null, e.target.closest && e.target.closest('.x3-p')); return; }
+        const dx = e.clientX - d.x, dy = e.clientY - d.y; if (!d.moved && Math.hypot(dx, dy) < 4) return;
+        if (!d.moved) { d.moved = true; try { sc.setPointerCapture(d.id); } catch (er) { /* synthetic */ } sc.classList.add('is-dr'); }
+        X3.ry = d.ry + dx * .35; X3.rx = Math.max(-88, Math.min(88, d.rx - dy * .35)); x3Cam();
+      });
+      const up = (e) => { const d = X3.dr; X3.dr = null; sc.classList.remove('is-dr'); if (!d || d.moved || e.type === 'pointercancel') return; const x = d.p && X3.list[+d.p.dataset.i]; if (x && x.el.isConnected) select(x.el, e.shiftKey || e.ctrlKey || e.metaKey); };
+      sc.addEventListener('pointerup', up); sc.addEventListener('pointercancel', up);
+      sc.addEventListener('dblclick', (e) => { const p = e.target.closest('.x3-p'), x = p && X3.list[+p.dataset.i]; X3.iso = x && x.d > 0 ? x.el : null; x3Build(); });
+      v3.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); if (!e.target.closest('.x3-sc')) return; X3.z = Math.max(.3, Math.min(3, X3.z * Math.exp(-e.deltaY * .0015))); x3Cam(); }, { passive: false });
+      v3.addEventListener('input', (e) => { const t = e.target; if (t.dataset.x3 === 'gap') X3.gap = +t.value; else if (t.dataset.x3 === 'z') X3.z = +t.value / 100; x3Cam(); });
+      v3.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-x3]'); if (!b) return; const a = b.dataset.x3;
+        if (a === 'close') x3Open(false);
+        else if (a === 'prev' || a === 'next') { const i = stCur() + (a === 'next' ? 1 : -1); if (PN.go && i >= 0 && i < stList().length) { X3.iso = null; PN.go(i); setTimeout(() => { if (X3.on) x3Build(); }, 950); } }
+        else if (a === 'cam') { const [rx, ry] = b.dataset.v.split(',').map(Number); X3.rx = rx; X3.ry = ry; x3Cam(); }
+        else if (a === 'iso') { const el = els(refF())[0]; X3.iso = X3.iso ? null : el && x3Root().contains(el) ? el : null; if (!X3.iso && !el) status('Selecione um elemento para isolar o ramo dele.'); x3Build(); }
+        else if (a === 'lv') { const v = +b.dataset.v; X3.lv = X3.lv === v ? -1 : v; x3Sync(); }
+      });
+      return v3;
+    }
+    function x3Open(v) {
+      X3.on = v == null ? !X3.on : !!v;
+      if (X3.on) x3El();
+      if (v3) v3.hidden = !X3.on;
+      const b = $('#edx-3d-b'); if (b) b.setAttribute('aria-pressed', String(X3.on));
+      if (X3.on) { cmClose(); x3Build(); status('Camadas em 3D: arraste para girar, roda = zoom, clique seleciona, duplo clique isola um ramo. L ou Esc fecha.'); }
+      placeAll();
+    }
+    function x3Build() {
+      if (!v3) return;
+      const a = area(); Object.assign(v3.style, { left: a.l + 'px', top: a.t + 'px', width: a.r - a.l + 'px', height: a.b - a.t + 'px' });
+      X3.sig = x3Sig();
+      const root = x3Root(), rr = root.getBoundingClientRect(), list = [];
+      const walk = (el, d) => {
+        if (list.length >= 700 || NOTREE.test(el.localName)) return;
+        if (!shown(el)) { if (getComputedStyle(el).display === 'contents') for (const k of el.children) walk(k, d); return; }
+        const r = el.getBoundingClientRect();
+        if (r.width >= 1 && r.height >= 1 && r.right > rr.left - 40 && r.left < rr.right + 40) list.push({ el, d, r });
+        if (d >= 18 || isSvg(el) || (WHOLE && el.matches(WHOLE))) return;
+        for (const k of el.children) walk(k, d + 1);
+      };
+      walk(root, 0);
+      const cam = $('.x3-cam', v3), scn = $('.x3-sc', v3);
+      if (!list.length) { cam.innerHTML = ''; return; }
+      const bx = Math.min(...list.map((x) => x.r.left)), by = Math.min(...list.map((x) => x.r.top)), bw = Math.max(...list.map((x) => x.r.right)) - bx, bh = Math.max(...list.map((x) => x.r.bottom)) - by;
+      const k = Math.min(1, (scn.clientWidth * .74) / bw, (scn.clientHeight * .8) / bh);
+      X3.k = k; X3.list = list; X3.maxD = Math.max(...list.map((x) => x.d));
+      cam.style.width = bw * k + 'px'; cam.style.height = bh * k + 'px';
+      const transp = /^(transparent|rgba\(\d+, \d+, \d+, 0\))$/;
+      cam.innerHTML = list.map((x, i) => {
+        const c = getComputedStyle(x.el), r = x.r, img = x.el.localName === 'img' && x.el.currentSrc, t = txMode(x.el) ? textOf(x.el).replace(/\s*\n\s*/g, ' ').slice(0, 90) : '';
+        let st = `left:${((r.left - bx) * k).toFixed(1)}px;top:${((r.top - by) * k).toFixed(1)}px;width:${Math.max(1, r.width * k).toFixed(1)}px;height:${Math.max(1, r.height * k).toFixed(1)}px;--l:${x.d}`;
+        if (!transp.test(c.backgroundColor)) st += `;background-color:${c.backgroundColor}`;
+        if (img) st += `;background:url("${img}") center/cover`; else if (/gradient/.test(c.backgroundImage)) st += `;background-image:${c.backgroundImage}`;
+        const br = parseFloat(c.borderTopLeftRadius); if (br) st += `;border-radius:${(br * k).toFixed(1)}px`;
+        if (parseFloat(c.borderTopWidth) > 0 && c.borderTopStyle !== 'none') st += `;border-color:${c.borderTopColor}`;
+        let inner = '';
+        if (t && /text/.test(c.backgroundClip || c.webkitBackgroundClip)) st += ';-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent';
+        if (t) { st += `;color:${c.color};font:${c.fontStyle} ${c.fontWeight} ${Math.max(3, pxv(c.fontSize) * k).toFixed(1)}px/1.2 ${c.fontFamily};text-align:${c.textAlign};text-transform:${c.textTransform}`; inner = hx(t); }
+        else if (x.el.localName === 'svg' && x.el.outerHTML.length < 8000) { st += `;color:${c.color}`; inner = x.el.outerHTML.replace(/\sid="[^"]*"/g, ''); }
+        return `<i class="x3-p" data-i="${i}" data-l="${x.d}" style="${hx(st)}">${inner}</i>`;
+      }).join('');
+      const cnt = []; list.forEach((x) => { cnt[x.d] = (cnt[x.d] || 0) + 1; });
+      if (X3.lv > X3.maxD) X3.lv = -1;
+      $('#x3-lv', v3).innerHTML = cnt.map((n, d) => `<button type="button" data-x3="lv" data-v="${d}"${X3.lv === d ? ' class="is-on" aria-pressed="true"' : ''} title="Destacar o nível ${d}">L${d} <i>${n || 0}</i></button>`).join('');
+      const i = stIdx(root), lab = i >= 0 && PN.label ? PN.label(i) : nameOf(root);
+      $('#x3-t', v3).textContent = X3.iso ? `${lab} › ${short(X3.iso)} (isolado)` : `${lab} · ${list.length} camadas`;
+      $('#x3-iso', v3).textContent = X3.iso ? 'Sair do isolamento' : 'Isolar seleção';
+      $$('[data-x3="prev"], [data-x3="next"]', v3).forEach((b) => { b.disabled = !PN.go || (b.dataset.x3 === 'prev' ? stCur() <= 0 : stCur() >= stList().length - 1); });
+      x3Cam(); x3Sync();
+    }
+    function x3Cam() {
+      if (!v3) return; const cam = $('.x3-cam', v3);
+      cam.style.setProperty('--gap', X3.gap + 'px');
+      cam.style.transform = `translate(-50%, -50%) scale(${X3.z.toFixed(3)}) rotateX(${X3.rx.toFixed(1)}deg) rotateY(${X3.ry.toFixed(1)}deg) translateZ(${(-X3.maxD * X3.gap / 2).toFixed(1)}px)`;
+      const g = $('[data-x3="gap"]', v3), z = $('[data-x3="z"]', v3);
+      if (D.activeElement !== g) g.value = String(X3.gap); if (D.activeElement !== z) z.value = String(Math.round(X3.z * 100));
+      $('#x3-gv', v3).textContent = X3.gap + ' px'; $('#x3-zv', v3).textContent = Math.round(X3.z * 100) + '%';
+    }
+    function x3Sync() {
+      if (!v3 || !X3.on) return; const ss = new Set(els(F));
+      $$('.x3-p', v3).forEach((p) => { const x = X3.list[+p.dataset.i]; p.classList.toggle('is-sel', !!x && ss.has(x.el)); p.classList.toggle('is-dim', X3.lv >= 0 && +p.dataset.l !== X3.lv); });
+      $$('[data-x3="lv"]', v3).forEach((b) => { const o = +b.dataset.v === X3.lv; b.classList.toggle('is-on', o); b.setAttribute('aria-pressed', String(o)); });
+    }
+    function x3Hov(el, p) {
+      if (!X3.on || !v3) return;
+      const i = p ? +p.dataset.i : el ? X3.list.findIndex((x) => x.el === el) : -1, x = X3.list[i];
+      $$('.x3-p.is-hov', v3).forEach((n) => n.classList.remove('is-hov'));
+      if (x) { const n = $(`.x3-p[data-i="${i}"]`, v3); if (n) n.classList.add('is-hov'); }
+      $('#x3-hv', v3).textContent = x ? `${nameOf(x.el)} · L${x.d} · ${Math.round(x.r.width)} × ${Math.round(x.r.height)} px${ownT(x.el) ? ' · ' + ownT(x.el).slice(0, 40) : ''}` : '';
+    }
+
+    // ---------- on-canvas toolbar: the selection's most used controls, on the page beside it ----------
+    const IC = (() => {
+      const s = (d, w = 16, sw = 1.5) => `<svg viewBox="0 0 16 16" width="${w}" height="${w}" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      return { undo: s('M5.5 3.5 2.5 6.5l3 3M2.5 6.5h7a4 4 0 0 1 0 8H7'), redo: s('M10.5 3.5l3 3-3 3M13.5 6.5h-7a4 4 0 0 0 0 8H9'), x3: s('M8 2 14 5 8 8 2 5zM2 8l6 3 6-3M2 11l6 3 6-3'),
+        dockL: s('M2 3h12v10H2zM6.5 3v10M4 6.5h.01M4 9h.01'), dockR: s('M2 3h12v10H2zM9.5 3v10M12 6.5h.01M12 9h.01'), par: s('M4.5 10.5v-6h6M4.5 4.5l7 7'),
+        dup: s('M5.5 5.5h8v8h-8zM3 10.5V3h7.5'), del: s('M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 9h5.8l.6-9'), al: s('M2.5 4h11M2.5 8h7M2.5 12h9'), ac: s('M2.5 4h11M4.5 8h7M3.5 12h9'), ar: s('M2.5 4h11M6.5 8h7M4.5 12h9'),
+        pdm: s('M2.5 2.5h11v11h-11zM5 8h6'), pdp: s('M2.5 2.5h11v11h-11zM5 8h6M8 5v6'), gm: s('M3 3v10M13 3v10M6.5 8h3'), gp: s('M3 3v10M13 3v10M5.5 8h5M8 5.5v5'),
+        row: s('M2 8h11M10 5l3 3-3 3'), col: s('M8 2v11M5 10l3 3 3-3'), more: s('M3.5 8h.01M8 8h.01M12.5 8h.01', 16, 2.4), find: s('M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM10.5 10.5 14 14', 14),
+        eye: s('M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z', 13), eyeOff: s('M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8zM2.5 2.5l11 11', 13) };
+    })();
+    const isTxt = (el) => !!txMode(el) || (!!(el.textContent || '').trim() && el.children.length <= 3 && !el.querySelector('div, p, ul, ol, li, section, article, table, h1, h2, h3, h4, h5, h6, header, footer, nav, figure, button'));
+    function tbFill(el) {   // its controls (rebuilt when the selection or its values change); tbPlace() puts it beside the element
+      const t = F.tb; if (!t) return;
+      if (!el) { t.hidden = true; F.tbH = ''; return; }
+      t.hidden = false;
+      const c = cs(F, el), txt = isTxt(el), fx = /flex/.test(c.display), gr = /grid/.test(c.display), n = sel.length, fs = Math.round(pxv(c.fontSize)), fw = +c.fontWeight || 400, ta = c.textAlign;
+      const B = (a, v, ic, lab, onn, dis) => `<button type="button" data-t="${a}"${v != null ? ` data-v="${v}"` : ''} title="${hx(lab)}" aria-label="${hx(lab)}"${onn ? ' class="is-on" aria-pressed="true"' : ''}${dis ? ' disabled' : ''}>${ic}</button>`;
+      const na = eff() === 'all' ? patEls(patKey(el)).length : 0;
+      let h = `<span class="t-n" title="${hx(labOf(el))}${na ? ` · todos iguais: ${na}` : ''}">${hx(short(el))}${n > 1 ? ` +${n - 1}` : ''}${na ? ` ×${na}` : ''}</span>` + B('par', null, IC.par, 'Selecionar o bloco pai (Shift+Enter)', false, !pickable(el.parentElement));
+      if (txt) h += '<i class="t-s"></i>' + B('fs', -1, 'A−', 'Texto menor (Shift = 4 px)') + `<span class="t-v" title="Tamanho do texto, px">${fs}</span>` + B('fs', 1, 'A+', 'Texto maior (Shift = 4 px)') + B('fw', null, '<b>B</b>', 'Negrito', fw >= 600) +
+        [['left', 'al', 'à esquerda'], ['center', 'ac', 'ao centro'], ['right', 'ar', 'à direita']].map(([v, ic, l]) => B('ta', v, IC[ic], 'Texto ' + l, ta === v || (v === 'left' && ta === 'start'))).join('') + (MODELS.length ? B('md', null, 'Aa', 'Modelo de texto…') : '');
+      h += '<i class="t-s"></i>' + B('pd', -4, IC.pdm, 'Menos espaço interno (padding −4)') + B('pd', 4, IC.pdp, 'Mais espaço interno (padding +4)');
+      if (fx || gr) h += B('gap', -4, IC.gm, 'Menos espaço entre os itens (gap −4)') + B('gap', 4, IC.gp, 'Mais espaço entre os itens (gap +4)');
+      if (fx) h += B('fd', null, /column/.test(c.flexDirection) ? IC.col : IC.row, /column/.test(c.flexDirection) ? 'Itens em coluna: passar para linha' : 'Itens em linha: passar para coluna');
+      if (gr) { const nc = pxs(c.gridTemplateColumns).length; h += B('cols', -1, '−', 'Uma coluna a menos', false, nc < 2) + `<span class="t-v" title="Colunas da grade">${nc}▥</span>` + B('cols', 1, '+', 'Uma coluna a mais'); }
+      h += '<i class="t-s"></i>' + B('dup', null, IC.dup, 'Duplicar (Ctrl+D)', false, !!canMove(el)) + B('del', null, IC.del, 'Remover (Delete; Ctrl+Z desfaz)') + B('pp', null, IC.more, 'Posição e alinhamento… (Shift + botão direito)');
+      if (F.tbH !== h) { const fk = t.contains(D.activeElement) ? `[data-t="${D.activeElement.dataset.t}"]${D.activeElement.dataset.v != null ? `[data-v="${D.activeElement.dataset.v}"]` : ''}` : null; t.innerHTML = h; F.tbH = h; if (fk) { const b = t.querySelector(fk); if (b) b.focus({ preventScroll: true }); } }
+    }
+    function area() {   // the page's visible box, the panel left out
+      const W = innerWidth, Hh = innerHeight; if (!on || pane.hidden) return { l: 0, t: 0, r: W, b: Hh };
+      const p = pane.getBoundingClientRect(); return sheetUI() ? { l: 0, t: 0, r: W, b: Math.max(80, p.top) } : UI.side === 'l' ? { l: p.right, t: 0, r: W, b: Hh } : { l: 0, t: 0, r: p.left, b: Hh };
+    }
+    function tbPlace(el) {
+      const t = F.tb; if (!t) return;
+      if (!el || t.hidden || (drag && drag.moved)) { t.style.display = 'none'; if (F.q && !F.q.hidden && el) { const r = el.getBoundingClientRect(); F.q.style.left = Math.max(4, r.left) + 'px'; F.q.style.top = Math.max(4, r.top - 40) + 'px'; } return; }
+      const r = el.getBoundingClientRect(), a = area(); if ((!r.width && !r.height) || r.bottom < a.t || r.top > a.b) { t.style.display = 'none'; return; }
+      t.style.display = 'flex'; const w = t.offsetWidth, h = t.offsetHeight;
+      let y = r.top - h - 12; if (y < a.t + 4) y = r.bottom + 12; if (y + h > a.b - 4) y = Math.max(a.t + 4, Math.min(r.top + 8, a.b - h - 4));
+      t.style.left = Math.max(a.l + 4, Math.min(r.left, a.r - w - 4)) + 'px'; t.style.top = y + 'px';
+      const q = F.q; if (q && !q.hidden) { q.style.left = t.style.left; q.style.top = Math.min(a.b - q.offsetHeight - 4, y + h + 6) + 'px'; }
+    }
+    function tbClick(e) {
+      const b = e.target.closest('button[data-t]'); if (!b || b.disabled) return; const a = b.dataset.t, v = +b.dataset.v, el = els(refF())[0]; if (!el) return;
+      const r = b.getBoundingClientRect();
+      if (a === 'par') selRel('par');
+      else if (a === 'fs') { setProp('font-size', String(Math.max(6, Math.round(pxv(cs(F, el).fontSize)) + v * (e.shiftKey ? 4 : 1)))); status(`Texto: ${Math.round(pxv(cs(F, el).fontSize))} px (${SCN[scope]}). Ctrl+Z desfaz.`); }
+      else if (a === 'fw') setProp('font-weight', (+cs(F, el).fontWeight || 400) >= 600 ? '400' : '700');
+      else if (a === 'ta') setProp('text-align', b.dataset.v);
+      else if (a === 'md') cmOpen(el, r.left, r.bottom + 6);
+      else if (a === 'pd') { SIDES.padding.forEach((p) => setProp(p, String(Math.max(0, bmCur(p) + v)), true)); applyAll(); commit(); status(`Padding ${v > 0 ? '+' : ''}${v} px nos quatro lados (${SCN[scope]}). Ctrl+Z desfaz.`); }
+      else if (a === 'gap') { const c = cs(F, el); setProp('gap', String(Math.max(0, pxv(c.columnGap === 'normal' ? 0 : c.columnGap) + v))); status(`Espaço entre os itens: ${pxv(cs(F, el).columnGap)} px. Ctrl+Z desfaz.`); }
+      else if (a === 'fd') setProp('flex-direction', /column/.test(cs(F, el).flexDirection) ? 'row' : 'column');
+      else if (a === 'cols') trk('c', v, gridOf(el) === el ? el : null);
+      else if (a === 'dup') dupEls(els(refF()));
+      else if (a === 'del') del();
+      else if (a === 'pp') ppOpen(el, r.left, r.bottom + 6);
+    }
+
+    // ---------- structures: grids, flex rows, lists, tables and the site's own data blocks get + and − on the page ----------
+    const PHR = /^(a|button|label|summary|span|b|strong|em|i|small|code|p|h[1-6]|img|svg|input|select|textarea|ccm-ph)$/;
+    function stKind(g, strong) {
+      if (!g || g.nodeType !== 1 || !inPage(g) || g === ROOT() || stList().includes(g) || PHR.test(g.localName)) return null;
+      const items = kidsOf(g).filter((k) => k.localName !== 'ccm-ph' && shown(k)).slice(0, 60); if (!items.length) return null;
+      const c = cs(F, g), d = c.display, blocky = items.every((k) => !PHR.test(k.localName) || /^(button|a)$/.test(k.localName));
+      if (/grid/.test(d) && items.length > (strong ? 1 : 2)) return { kind: 'grid', g, items };   // around a selected item: data (3 or more), not a two-part layout
+      if (/flex/.test(d) && items.length > 2 && (!strong || blocky)) return { kind: 'flex', g, items };
+      if (/^(ul|ol|dl)$/.test(g.localName) || (STRS && g.matches(STRS))) return { kind: 'list', g, items };
+      return null;
+    }
+    function stCtx(el) {   // the structure the selection organises, or the one it is an item of
+      if (!el) return null;
+      const tb = el.closest('table'); if (tb && inPage(tb) && tb.rows.length) return { kind: 'table', g: tb };
+      let x = stKind(el, true); if (x) return x;
+      for (let a = el, n = 0; a && n < 3; a = a.parentElement, n++) { const p = a.parentElement; x = stKind(p, false); if (x) return x; if (!p || kidsOf(p).length > 1) break; }   // through a one-child wrapper
+      return stKind(el, false);
+    }
+    const ovl = (a, b) => a.top < b.bottom - 2 && a.bottom > b.top + 2;
+    function stPlace(el) {
+      const box = F.sk; if (!box) return;
+      const x = el && !(drag && drag.moved) ? stCtx(el) : null, P = [], a = area();
+      F.stx = x;
+      if (x && x.kind === 'table') {
+        const rows = [...x.g.rows].filter(shown), cells = rows[0] ? [...rows[0].cells] : [];
+        x.rows = rows;
+        cells.forEach((c, i) => { const r = c.getBoundingClientRect(); P.push(['tcrm', i, r.left + r.width / 2 - 11, r.top, `Remover a coluna ${i + 1}`, '−']); P.push(['tcadd', i, r.left + r.width / 2 + 11, r.top, `Coluna nova depois da ${i + 1}`, '+']); });
+        rows.forEach((tr, i) => { const r = tr.getBoundingClientRect(), y = r.top + r.height / 2, l = x.g.getBoundingClientRect().left - 13; P.push(['trrm', i, l, y - 10, `Remover a linha ${i + 1}`, '−']); P.push(['tradd', i, l, y + 10, `Linha nova depois da ${i + 1}`, '+']); if (i === hovI(rows)) P.push(['grip', i, l - 22, y, 'Arraste a linha para outra posição', '⠿']); });   // beside the table, out of its cells
+      } else if (x) {
+        const rs = x.items.map((k) => k.getBoundingClientRect()), hv = hovI(x.items), si = x.items.findIndex((k) => sel.includes(keyOf(k)));
+        x.items.forEach((k, i) => {
+          const r = rs[i], nx = rs[i + 1], pv = rs[i - 1];
+          const row = nx ? ovl(r, nx) : pv ? ovl(r, pv) : r.width < (x.g.getBoundingClientRect().width * .7);
+          let ax, ay;
+          if (nx && ovl(r, nx)) { ax = (r.right + nx.left) / 2; ay = r.top + r.height / 2; }
+          else if (nx && nx.top >= r.bottom - 2 && !row) { ax = r.left + r.width / 2; ay = (r.bottom + nx.top) / 2; }
+          else if (row) { ax = r.right + 4; ay = r.top + r.height / 2; } else { ax = r.left + r.width / 2; ay = r.bottom + 4; }
+          P.push(['add', i, ax, ay, 'Item novo aqui (cópia deste)', '+']);
+          if (i === hv && i !== si) { P.push(['rm', i, r.right, r.top, 'Remover este item (Ctrl+Z desfaz)', '−']); P.push(['grip', i, r.left, r.top, 'Arraste para mudar de lugar', '⠿']); }
+        });
+        if (x.kind === 'grid') {
+          const q = gridBox(x.g), w = pxs(q.c.gridTemplateColumns), gp = parseFloat(q.c.columnGap) || 0; let s = 0;
+          if (w.length) { w.forEach((cw, i) => { const cx = q.l + (s + cw / 2 + i * gp) * q.k; s += cw; P.push(['crm', i, cx - 11, q.r.top, `Remover a coluna ${i + 1}`, '−', 1]); P.push(['cadd', i, cx + 11, q.r.top, `Coluna nova depois da ${i + 1}`, '+', 1]); }); }
+          P.push(['radd', 0, q.r.left + q.r.width / 2, q.r.bottom, 'Uma linha a mais na grade', '+ linha', 1]);
+        }
+      }
+      const pool = F.skm || (F.skm = new Map()), want = new Set();   // one node per role and index: a badge never changes under the pointer
+      P.forEach((p) => {
+        const id = p[0] + p[1]; if (!(p[2] >= a.l - 4 && p[2] <= a.r + 4 && p[3] >= a.t - 4 && p[3] <= a.b + 4)) return;
+        let n = pool.get(id); if (!n) { n = D.createElement('ccm-p'); n.dataset.k = p[0]; n.dataset.i = String(p[1]); if (p[6]) n.dataset.w = '1'; pool.set(id, n); box.appendChild(n); }
+        want.add(id); n.style.display = 'block'; n.style.left = p[2] + 'px'; n.style.top = p[3] + 'px'; if (n.title !== p[4]) n.title = p[4]; if (n.textContent !== p[5]) n.textContent = p[5];
+      });
+      for (const [id, n] of pool) if (!want.has(id)) n.style.display = 'none';
+    }
+    const hovI = (items) => (hovEl ? items.findIndex((k) => k === hovEl || k.contains(hovEl)) : -1);
+    function skClick(n) {
+      const x = F.stx, k = n.dataset.k, i = +n.dataset.i; if (!x) return;
+      if (x.kind === 'table') {
+        const rows = x.rows || [...x.g.rows], cells = rows.map((r) => r.cells[i]).filter(Boolean);
+        if (k === 'tcadd') { dupEls(cells, true); status(`Coluna nova depois da ${i + 1}. Ctrl+Z desfaz.`); }
+        else if (k === 'tcrm') { rmEls(cells); status(`Coluna ${i + 1} removida (${SCN[scope]}). Ctrl+Z desfaz.`); }
+        else if (k === 'tradd') { dupEls([rows[i]], true); status(`Linha nova depois da ${i + 1}. Ctrl+Z desfaz.`); }
+        else if (k === 'trrm') { rmEls([rows[i]]); status(`Linha ${i + 1} removida (${SCN[scope]}). Ctrl+Z desfaz.`); }
+        return;
+      }
+      if (k === 'add') dupEls([x.items[i]]);
+      else if (k === 'rm') { const it = x.items[i], was = sel.includes(keyOf(it)); rmEls([it]); if (was) select(x.g, false); status(`Item removido (${SCN[scope]}). Ctrl+Z desfaz.`); }
+      else if (k === 'cadd' || k === 'crm') trkAt(x.g, i, k === 'cadd' ? 1 : -1);
+      else if (k === 'radd') trk('r', 1, x.g);
+    }
+    function gripDown(e) {   // an item's grip: the same drag as the selection's pink grip, for that item
+      const n = e.target.closest('ccm-p'), x = F.stx; if (!n || !x) return;
+      const it = x.kind === 'table' ? (x.rows || [...x.g.rows])[+n.dataset.i] : x.items[+n.dataset.i]; if (!it) return;
+      const why = canMove(it); if (why) { status('Não dá para mudar de lugar: ' + why); return; }
+      e.preventDefault(); e.stopPropagation(); try { n.setPointerCapture(e.pointerId); } catch (er) { /* synthetic */ }
+      drag = { f: F, d: 'dd', el: it, x: e.clientX, y: e.clientY, moved: false, at: null };
+    }
+
+    // ---------- panel ----------
+    let TOK = null;
+    function tokens() {   // the site's colour tokens (palette and theme blocks on :root)
+      if (TOK) return TOK; const s = new Set();
+      for (const sh of D.styleSheets) { let rs = []; try { rs = sh.cssRules; } catch (e) { continue; } for (const r of rs) if (r.selectorText && /^:root/.test(r.selectorText) && r.style) for (const n of r.style) if (n.startsWith('--') && /^#|rgb|hsl|color-mix|var\(/.test(r.style.getPropertyValue(n).trim())) s.add(n); }
+      return (TOK = [...s]);
+    }
+    const hex = (c) => { const m = (c || '').match(/\d+(\.\d+)?/g); if (!m || m.length < 3) return '#000000'; return '#' + m.slice(0, 3).map((v) => Math.round(+v).toString(16).padStart(2, '0')).join(''); };
+    function numOf(p, ov, c) {
+      const s = ov != null && /^-?\d*\.?\d+(px)?$/.test(ov) ? ov : c.getPropertyValue(p).trim(); let n = parseFloat(s);
+      if (p === 'line-height' && !/^\d*\.?\d+$/.test(s)) n = s === 'normal' || !Number.isFinite(n) ? 1.2 : n / (parseFloat(c.fontSize) || 16);
+      if (p.startsWith('max-') && s === 'none') n = RNG[p][1];
+      return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+    }
+    const pane = D.createElement('aside'); pane.id = 'edx'; pane.setAttribute('aria-label', 'Edição visual'); pane.hidden = true;
+    const secOpen = (id) => { const d = $(`#edx [data-sec="${id}"]`); return !d || d.open; };   // a closed section is not rebuilt
+    const SEC = (id, title, open, body, extra = '') => `<details class="edx-sec" data-sec="${id}"${(UI.sec[id] ?? open) ? ' open' : ''}${extra}><summary>${title}</summary>${body}</details>`;
+    const SUB = (id, title, open, body, cl = '') => `<details data-sec="${id}"${cl ? ` class="${cl}"` : ''}${(UI.sec[id] ?? open) ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
+    function build() {
+      const row = ([prop, lab, opt]) => { const id = 'edx-p-' + prop;
+        const ctl = opt === 'c' ? `<span class="edx-c"><input type="text" id="${id}" data-p="${prop}" spellcheck="false"><input type="color" data-pc="${prop}" aria-label="${lab}: cor livre"><select data-pt="${prop}" aria-label="${lab}: cor do site"><option value="">cor do site…</option></select></span>`
+          : Array.isArray(opt) ? `<select id="${id}" data-p="${prop}">${opt.map((o) => `<option value="${hx(o)}">${hx(o || '(padrão)')}</option>`).join('')}</select>`
+          : RNG[prop] ? `<span class="edx-s"><input type="range" id="${id}-r" data-ps="${prop}" min="${RNG[prop][0]}" max="${RNG[prop][1]}" step="${RNG[prop][2]}" aria-label="${lab}: deslizar"><input type="text" id="${id}" data-p="${prop}" spellcheck="false" title="Número = px; ↑ ↓ mudam (Shift = 10); aceita em, %, auto, var(--token)"></span>`
+          : `<input type="text" id="${id}" data-p="${prop}" spellcheck="false">`;
+        return `<div class="edx-pr" data-row="${prop}"><label for="${id}" title="${prop}${RNG[prop] ? ' · arraste o rótulo para o lado para mudar o número' : ''}"${RNG[prop] ? ' class="is-scrub"' : ''}>${lab}</label>${ctl}</div>`; };
+      pane.innerHTML = `<div class="edx-grip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Tamanho do painel: setas mudam, duplo clique volta ao padrão" title="Arraste para mudar o tamanho do painel · duplo clique: padrão"></div>
+        <header class="edx-top">
+          <div class="edx-hd"><h2>Edição visual</h2><span class="edx-tools">
+            <button type="button" class="edx-i" data-x="undo" id="edx-undo" title="Desfazer (Ctrl+Z)" aria-label="Desfazer">${IC.undo}</button><button type="button" class="edx-i" data-x="redo" id="edx-redo" title="Refazer (Ctrl+Y)" aria-label="Refazer">${IC.redo}</button>
+            <button type="button" class="edx-i" data-x="x3" id="edx-3d-b" aria-pressed="false" title="Camadas em 3D (L)" aria-label="Camadas em 3D">${IC.x3}</button><button type="button" class="edx-i" data-x="dock" id="edx-dock"></button>
+            <button type="button" class="edx-b" data-x="close">Fechar</button></span></div>
+          <button type="button" class="edx-stale" id="edx-stale" data-x="stale" hidden title="Edições cujo elemento sumiu ou mudou: confirme em Alterações"></button>
+          <div class="edx-row" role="group" aria-label="Vale para"><span class="edx-k">Vale para</span><span class="edx-seg">${SCS.map((s) => `<button type="button" data-x="sc" data-v="${s}" title="${s === 'b' ? 'Todas as larguras' : MQ[s]}">${SCN[s]}</button>`).join('')}</span></div>
+          <div class="edx-row" role="group" aria-label="Aplicar a"><span class="edx-k">Aplicar a</span><span class="edx-seg"><button type="button" data-x="one" id="edx-one">Selecionados</button><button type="button" data-x="all" id="edx-all">Todos iguais</button><button type="button" data-x="ask" id="edx-ask" title="Na primeira edição de cada seleção, pergunta: só este ou todos iguais">Perguntar</button></span></div>
+          <p class="edx-aff" id="edx-aff" hidden></p>
+          <div class="edx-row" role="group" aria-label="Seleção"><button type="button" class="edx-b" data-x="add" aria-pressed="false" title="Toque para somar à seleção (mouse: Shift ou Ctrl + clique)">+ Somar</button><button type="button" class="edx-b" data-x="same" title="Selecionar todos os iguais a este">Iguais</button><button type="button" class="edx-b" data-x="none" title="Esc">Limpar</button></div>
+          <p class="edx-who" id="edx-who" aria-live="polite"></p><div class="edx-crumb" id="edx-crumb" aria-label="Caminho do elemento"></div>
+        </header>
+        <div class="edx-body" id="edx-body">
+        ${SEC('ly', 'Camadas <small id="edx-ly-n"></small>', true, `<div class="edx-in"><div class="edx-q">${IC.find}<input type="search" id="edx-q" placeholder="Buscar elemento ou texto  ( / )" aria-label="Buscar nas camadas" spellcheck="false" autocomplete="off"><button type="button" class="edx-b" data-x="lycol" title="Recolher a árvore">Recolher</button></div>
+          <div class="edx-tree" id="edx-tree" role="tree" aria-label="Camadas da página por etapa"></div></div>`)}
+        <div id="edx-el" hidden>
+        ${SEC('el', 'Elemento <small id="edx-el-n"></small>', true, `<div class="edx-in">
+          <div class="edx-ed" id="edx-ed-w" hidden><div class="edx-chips" id="edx-ed" aria-label="Propriedades editadas neste elemento"></div></div>
+          <div class="edx-row"><button type="button" class="edx-b" data-x="synew" title="Guarda o visual deste elemento como um estilo com nome, para aplicar em outros">+ Estilo deste</button><button type="button" class="edx-b" data-x="clr">Limpar edições</button><button type="button" class="edx-b" data-x="del" id="edx-del" title="Delete">Remover</button></div>
+          <div class="edx-cf" id="edx-cf" role="alertdialog" aria-labelledby="edx-cf-t" hidden><p id="edx-cf-t"></p><div class="edx-row"><button type="button" class="edx-b edx-b--d" data-x="delyes" id="edx-cf-ok">Confirmar</button><button type="button" class="edx-b" data-x="delno">Cancelar</button></div></div>
+          ${SUB('tx', 'Texto', true, `<div class="edx-f" id="edx-tx">
+            <label for="edx-t0" id="edx-t0-l">Texto</label><textarea id="edx-t0" data-tx="0" rows="2"></textarea>
+            <label for="edx-t1" id="edx-t1-l">Par</label><textarea id="edx-t1" data-tx="1" rows="2"></textarea>
+            <label for="edx-ta-aria-label">Nome acessível (aria-label)</label><input type="text" id="edx-ta-aria-label" data-ta="aria-label">
+            <label for="edx-ta-title">Dica (title)</label><input type="text" id="edx-ta-title" data-ta="title">
+            <label for="edx-ta-alt">Texto alternativo (alt)</label><input type="text" id="edx-ta-alt" data-ta="alt">
+            <p class="edx-note" id="edx-tx-n"></p></div>`)}
+          ${SUB('bm', 'Caixa', true, `<div class="edx-f">${bmHtml()}
+            <div class="bm-st" role="group" aria-label="Ajustar o valor escolhido"><span id="edx-bm-k"></span><button type="button" class="edx-b" data-x="bm" data-d="-10">−10</button><button type="button" class="edx-b" data-x="bm" data-d="-1">−1</button><input type="text" id="edx-bm-n" inputmode="decimal" spellcheck="false" aria-labelledby="edx-bm-k"><button type="button" class="edx-b" data-x="bm" data-d="1">+1</button><button type="button" class="edx-b" data-x="bm" data-d="10">+10</button></div>
+            <p class="edx-note">Valores atuais em px (sublinhado = editado). Clique num número e ajuste com −/+, arraste o número, ou use ↑ ↓ (Shift = 10).</p><p class="edx-who" id="edx-rz-i"></p></div>`)}
+          ${SUB('pr', 'Propriedades <small id="edx-pr-n"></small>', true, `<div class="edx-f">
+            <div class="edx-row"><span class="edx-seg" role="group" aria-label="Mostrar"><button type="button" data-x="pf" data-v="def" id="edx-pf-d" title="Só o que este elemento tem definido: pelo CSS do site ou editado aqui">Definidas</button><button type="button" data-x="pf" data-v="all">Todas</button></span><span class="edx-note"><i class="edx-dot"></i> editada aqui</span></div>
+            <div id="edx-props">${PG.map(([g, ps], i) => SUB('pg' + i, `${g} <small></small>`, i < 4, `${g === 'Espaçamento' ? '<div class="edx-row"><label class="edx-ck"><input type="checkbox" id="edx-lk-margin"> margens iguais</label><label class="edx-ck"><input type="checkbox" id="edx-lk-padding"> paddings iguais</label></div>' : ''}<div class="edx-grid">${ps.map(row).join('')}</div>`, 'pg')).join('')}</div>
+            <p class="edx-note" id="edx-def-n"></p></div>`)}
+          ${SUB('po', 'Posição e ordem', false, `<div class="edx-f">
+            <div class="edx-row"><span>Alinhar ao 1º</span><button type="button" class="edx-b" data-x="al" data-v="h0">←</button><button type="button" class="edx-b" data-x="al" data-v="h1">↔</button><button type="button" class="edx-b" data-x="al" data-v="h2">→</button><button type="button" class="edx-b" data-x="al" data-v="v0">↑</button><button type="button" class="edx-b" data-x="al" data-v="v1">↕</button><button type="button" class="edx-b" data-x="al" data-v="v2">↓</button></div>
+            <div class="edx-row"><span>Espaçar igual</span><button type="button" class="edx-b" data-x="dh">Na horizontal</button><button type="button" class="edx-b" data-x="dv">Na vertical</button></div>
+            <div class="edx-row"><button type="button" class="edx-b" data-x="home">Voltar ao lugar</button><label class="edx-ck"><input type="checkbox" id="edx-snap"> ímã nas bordas</label></div>
+            <div class="edx-row" role="group" aria-label="Ordem entre os vizinhos"><button type="button" class="edx-b" data-x="ord" data-v="home" title="Alt+Home">Início</button><button type="button" class="edx-b" data-x="ord" data-v="up" title="Alt+↑">Antes</button><button type="button" class="edx-b" data-x="ord" data-v="down" title="Alt+↓">Depois</button><button type="button" class="edx-b" data-x="ord" data-v="end" title="Alt+End">Fim</button><button type="button" class="edx-b" data-x="ordreset">Ordem original</button></div>
+            <p class="edx-who" id="edx-ord-i"></p>
+            <p class="edx-note">Setas movem 1 px (Shift = 10) como deslocamento; a alça quadrada arrasta (Alt solta o ímã). Ordem: CSS order entre vizinhos do mesmo bloco, só visual.</p></div>`)}
+          ${SUB('st', 'Estrutura: blocos, grade e itens', true, `<div class="edx-f">
+            <div class="edx-row"><button type="button" class="edx-b" data-x="stsel" title="Seleciona o bloco de dentro da etapa: as alças mudam largura e altura">Selecionar a seção</button></div>
+            <p class="edx-who" id="edx-gr-i"></p>
+            <div class="edx-row" role="group" aria-label="Colunas"><span>Colunas</span><button type="button" class="edx-b" data-x="trk" data-v="c-1">− coluna</button><button type="button" class="edx-b" data-x="trk" data-v="c1">+ coluna</button><button type="button" class="edx-b" data-x="coleq">Iguais</button></div>
+            <div class="edx-row" role="group" aria-label="Linhas"><span>Linhas</span><button type="button" class="edx-b" data-x="trk" data-v="r-1">− linha</button><button type="button" class="edx-b" data-x="trk" data-v="r1">+ linha</button></div>
+            <div class="edx-row" role="group" aria-label="Item"><span>Item</span><button type="button" class="edx-b" data-x="dup" title="Ctrl+D">Duplicar</button><button type="button" class="edx-b" data-x="del" title="Delete">Remover</button></div>
+            <div class="edx-row" role="group" aria-label="Copiar, recortar e colar"><button type="button" class="edx-b" data-x="copy" title="Ctrl+C">Copiar</button><button type="button" class="edx-b" data-x="cut" title="Ctrl+X">Recortar</button><button type="button" class="edx-b" data-x="pin" title="Ctrl+V: dentro do selecionado se ele for um bloco, senão logo depois">Colar</button><button type="button" class="edx-b" data-x="paf">Colar depois</button><button type="button" class="edx-b" data-x="mvhome">Voltar ao bloco de origem</button></div>
+            <p class="edx-who" id="edx-mv-i"></p>
+            <p class="edx-note">Na página: + entre os itens cria um item (cópia), − e ⠿ aparecem no item sob o mouse (remover, arrastar); em grades, + e − no topo de cada coluna e + linha embaixo; em tabelas, + e − por coluna e por linha. Mudar de bloco: arraste o selecionado (ou a alça rosa ⠿) e solte dentro de outro bloco; para outra etapa, gire a roda ou use PageUp/PageDown durante o arraste. Esc cancela. Divisórias de coluna (barras ciano): arraste para dividir a largura (ímã em ½, ⅓, ¼; Alt solta).</p></div>`)}
+        </div>`)}
+        </div>
+        ${SEC('sty', 'Estilos <small id="edx-sy-n"></small>', true, `<div class="edx-in"><div class="edx-row"><button type="button" class="edx-b" data-x="synew" title="Guarda o visual do selecionado como um estilo com nome">+ Novo estilo do selecionado</button></div><div id="edx-sy"></div>
+          <p class="edx-note">Um estilo guarda tipo, cores e caixa com um nome; aplicado a vários, mudar o estilo muda todos. As edições de "Todos iguais" e dos modelos de texto também aparecem aqui, para editar direto. Valores do escopo de "Vale para".</p></div>`)}
+        ${SEC('md', 'Modelos de texto', false, `<div class="edx-f"><p class="edx-note" id="edx-md-n"></p><ul id="edx-ml"></ul></div>`)}
+        ${SEC('ch', 'Alterações <small id="edx-ch-n"></small>', true, `<div class="edx-in"><ul id="edx-ch"></ul><div class="edx-row"><button type="button" class="edx-b" data-x="undel">Restaurar removidos</button></div></div>`)}
+        ${SEC('io', 'Arquivo', false, `<div class="edx-f">
+          <div class="edx-row"><button type="button" class="edx-b" data-x="exp">Exportar</button><button type="button" class="edx-b" data-x="imp">Importar do texto</button><button type="button" class="edx-b" data-x="rst" id="edx-rst">Apagar todas</button></div>
+          <textarea id="edx-io" rows="5" spellcheck="false" aria-label="JSON das edições visuais"></textarea>
+          <p class="edx-note">Exportar: o CSS pronto para colar, a lista de mudanças e o estado. Importar: cole um JSON exportado aqui e substitua as edições (Ctrl+Z desfaz).</p></div>`)}
+        ${SEC('kb', 'Atalhos', false, `<div class="edx-f"><p class="edx-note">Clique num elemento; Shift ou Ctrl + clique soma. Enter = primeiro filho, Shift+Enter = pai, Tab / Shift+Tab = vizinho, / = buscar nas camadas, L = camadas em 3D. Esc limpa, Delete remove (pede confirmação), Ctrl+Z / Ctrl+Y desfazem e refazem, Alt + setas trocam a ordem, setas deslocam (Shift = 10), Ctrl+D duplica, Ctrl+C / Ctrl+X / Ctrl+V copiam, recortam e colam (a cópia segue o layout de onde entra). Botão direito lista as camadas sob o cursor (L0 a Ln: clique seleciona qualquer uma; ↑ ↓ Enter, → abre as ações: posição, modelo de texto, isolar no 3D); Shift + botão direito abre posição e alinhamento do selecionado. Perguntar: na primeira edição de cada seleção, escolha só este ou todos iguais. Nos campos de número, ↑ ↓ mudam o valor; arrastar o rótulo para o lado também. Valor sem unidade vira px; vazio volta ao original. A roda do mouse sobre a página continua trocando de etapa; sobre o painel, rola o painel. Tudo é salvo sozinho.</p></div>`)}
+        </div>
+        <footer class="edx-foot"><p id="edx-st" role="status" aria-live="polite"></p></footer>`;
+      pane.addEventListener('change', onField);
+      pane.addEventListener('input', (e) => { const t = e.target;
+        if (t.id === 'edx-q') { LT.q = t.value.trim(); ltFill(els(refF())[0]); return; }
+        if (t.dataset.ps) { setProp(t.dataset.ps, t.value, true); const i = $('#edx-p-' + t.dataset.ps); if (i) i.value = UNITLESS.includes(t.dataset.ps) ? t.value : t.value + 'px'; return; }
+        if (t.type === 'color' || t.dataset.tx || t.dataset.ta) onField(e); });
+      pane.addEventListener('click', onBtn);
+      pane.addEventListener('keydown', onKey);
+      pane.addEventListener('toggle', (e) => { const d = e.target; if (d.dataset && d.dataset.sec) { UI.sec[d.dataset.sec] = d.open; uiSave(); if (d.open && /^(ly|sty|ch|md)$/.test(d.dataset.sec)) { LT.sig = sySig = chSig = ''; fill(); } } else if (d.classList && d.classList.contains('sy')) { const x = SYL[+d.dataset.i]; if (x) { const k = x.t === 's' ? 's:' + x.id : `p:${x.sc}:${x.k}`; if (d.open) SYO.add(k); else SYO.delete(k); } } }, true);
+      pane.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });   // the panel scrolls itself: the page's stage wheel stays out
+      scrubInit(); gripInit($('.edx-grip', pane)); ltInit($('#edx-tree'));
+      bmInit($('#edx-bm'));
+      $('#edx-snap').checked = snapOn;
+    }
+    let scrub = null, scrubT = 0;
+    function scrubInit() {   // a number's label dragged sideways changes the number (Shift = 10×), one undo step
+      pane.addEventListener('pointerdown', (e) => { const l = e.target.closest('.edx-pr > label.is-scrub'); if (!l || e.button || !sel.length) return; const p = l.parentElement.dataset.row, el = els(refF())[0]; if (!el) return; scrub = { p, l, x: e.clientX, v: numOf(p, bagOf(el)[p], cs(F, el)), st: RNG[p][2], moved: false, id: e.pointerId }; });
+      pane.addEventListener('pointermove', (e) => { if (!scrub) return; const dx = e.clientX - scrub.x; if (!scrub.moved) { if (Math.abs(dx) < 4) return; scrub.moved = true; try { scrub.l.setPointerCapture(scrub.id); } catch (er) { /* synthetic */ } pane.classList.add('is-scrub'); }
+        const st = scrub.st * (e.shiftKey ? 10 : 1), v = Math.round((scrub.v + Math.round(dx / 2) * st) / scrub.st) * scrub.st, s = String(+v.toFixed(3)); setProp(scrub.p, s, true); const i = $('#edx-p-' + scrub.p); if (i) i.value = UNITLESS.includes(scrub.p) ? s : s + 'px'; });
+      const end = () => { if (!scrub) return; const c = scrub; scrub = null; pane.classList.remove('is-scrub'); if (c.moved) { scrubT = Date.now(); commit(); fill(); status(`${PNM[c.p] || c.p}: ${($('#edx-p-' + c.p) || {}).value || ''}. Ctrl+Z desfaz.`); } };
+      pane.addEventListener('pointerup', end); pane.addEventListener('pointercancel', end);
+      pane.addEventListener('click', (e) => { if (Date.now() - scrubT < 400 && e.target.closest('label.is-scrub')) e.preventDefault(); }, true);   // the label's click after a drag: the field keeps out, Ctrl+Z stays the editor's
+    }
+    function gripInit(gp) {   // the panel's inner edge: its width (a sheet on phones: its height); remembered
+      let rs = null;
+      gp.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); rs = { x: e.clientX, y: e.clientY, w: UI.w, h: pane.offsetHeight, sh: sheetUI(), id: e.pointerId }; try { gp.setPointerCapture(e.pointerId); } catch (er) { /* synthetic */ } H.classList.add('edx-rs'); });
+      gp.addEventListener('pointermove', (e) => { if (!rs) return; if (rs.sh) UI.h = Math.max(160, Math.min(innerHeight * .9, rs.h - (e.clientY - rs.y))); else UI.w = Math.max(280, Math.min(Math.max(320, Math.min(760, innerWidth - 360)), rs.w + (UI.side === 'r' ? rs.x - e.clientX : e.clientX - rs.x))); uiApply(); placeAll(); });
+      const end = () => { if (!rs) return; rs = null; H.classList.remove('edx-rs'); uiSave(); layout(); };
+      gp.addEventListener('pointerup', end); gp.addEventListener('pointercancel', end);
+      gp.addEventListener('dblclick', () => { UI.w = 340; UI.h = 0; uiApply(); uiSave(); layout(); });
+      gp.addEventListener('keydown', (e) => { const d = { ArrowLeft: 1, ArrowRight: -1, ArrowUp: 1, ArrowDown: -1 }[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); const s = e.shiftKey ? 64 : 16; if (sheetUI()) UI.h = Math.max(160, Math.min(innerHeight * .9, (UI.h || pane.offsetHeight) + d * s)); else UI.w = Math.max(280, Math.min(760, UI.w + (UI.side === 'r' ? d : -d) * s)); uiApply(); uiSave(); layout(); });
+    }
+    function uiApply() {
+      H.style.setProperty('--edx-w', Math.round(UI.w) + 'px');
+      if (UI.h) H.style.setProperty('--edx-h', Math.round(UI.h) + 'px'); else H.style.removeProperty('--edx-h');
+      H.classList.toggle('edx-left', on && UI.side === 'l');
+      const d = $('#edx-dock'); if (d) { const l = UI.side === 'l'; d.innerHTML = l ? IC.dockR : IC.dockL; d.title = l ? 'Passar o painel para a direita' : 'Passar o painel para a esquerda'; d.setAttribute('aria-label', d.title); }
+      const g = $('.edx-grip', pane); if (g) g.setAttribute('aria-valuenow', String(Math.round(UI.w)));
+    }
+    function layout() { placeAll(); if (X3.on) x3Build(); if (A.onLayout) A.onLayout(); }
+    let TXB = [];
+    function onField(e) {
+      const t = e.target;
+      if (t.closest('#edx-sy')) { syField(t); return; }
+      if (t.dataset.tx) { const b = TXB[+t.dataset.tx]; if (!b) return; if (b.bind) A.text.set(b.bind, t.value, b.lang); else setTxt(b.el, 't', b.lines ? t.value : t.value.replace(/\s*\n\s*/g, ' ')); }
+      else if (t.dataset.ta) { const el = els(refF())[0]; if (el) setTxt(el, t.dataset.ta, t.value); }
+      else if (t.dataset.ps) setProp(t.dataset.ps, t.value);
+      else if (t.dataset.p) setProp(t.dataset.p, t.value);
+      else if (t.id === 'edx-bm-n') { if (t.value.trim()) setProp(bmK, t.value); }
+      else if (t.dataset.pc) { setProp(t.dataset.pc, t.value); const i = $('#edx-p-' + t.dataset.pc); if (i) i.value = t.value; }
+      else if (t.dataset.pt) { if (t.value) setProp(t.dataset.pt, t.value); t.value = ''; }
+      else if (t.id === 'edx-snap') { snapOn = t.checked; try { localStorage.setItem(UK + '.snap', snapOn ? '1' : '0'); } catch (er) { /* ignore */ } }
+    }
+    function onKey(e) {   // in the panel: ↑ ↓ step a number field (Shift = 10) at once; the search's own keys
+      const t = e.target;
+      if (t.id === 'edx-q') {
+        if (e.key === 'Enter') { e.preventDefault(); const r = $('#edx-tree .lt-r:not([data-lt])'); if (r) r.click(); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); const r = $('#edx-tree .lt-r'); if (r) r.focus(); }
+        else if (e.key === 'Escape' && t.value) { e.preventDefault(); e.stopPropagation(); t.value = ''; LT.q = ''; ltFill(els(refF())[0]); }
+        return;
+      }
+      if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !(t.dataset.p || t.dataset.syP || t.id === 'edx-bm-n') || t.tagName !== 'INPUT') return;
+      const p = t.dataset.p || t.dataset.syP || bmK, raw = t.value.trim() || t.placeholder || '', m = /^(-?\d*\.?\d+)([a-z%]*)$/i.exec(raw); if (!m) return;
+      e.preventDefault(); e.stopPropagation();
+      const st = (RNG[p] ? RNG[p][2] : 1) * (e.shiftKey ? 10 : 1), n = +(parseFloat(m[1]) + (e.key === 'ArrowUp' ? st : -st)).toFixed(3);
+      t.value = n + (m[2] || (UNITLESS.includes(p) ? '' : 'px'));
+      if (t.dataset.syP) syField(t); else if (t.id === 'edx-bm-n') setProp(bmK, t.value); else setProp(p, t.value);
+      t.focus();
+    }
+    let rstSure = 0;
+    function onBtn(e) {
+      const b = e.target.closest('[data-x]'); if (!b || b.disabled) return; const x = b.dataset.x, v = b.dataset.v;
+      if (b.closest('#edx-sy') && /^sy/.test(x)) { syClick(b); return; }
+      if (x === 'close') toggle(false);
+      else if (x === 'add') { addMode = !addMode; b.setAttribute('aria-pressed', String(addMode)); }
+      else if (x === 'same') sameAs(); else if (x === 'none') select(null);
+      else if (x === 'sc') { scope = v; fill(); placeAll(); }
+      else if (x === 'one' || x === 'all' || x === 'ask') { many = x; ask = null; askDrop(); fill(); placeAll(); }
+      else if (x === 'pf') { UI.pf = v; uiSave(); fill(); propsOpen(); }
+      else if (x === 'dock') { UI.side = UI.side === 'l' ? 'r' : 'l'; uiApply(); uiSave(); layout(); status(`Painel à ${UI.side === 'l' ? 'esquerda' : 'direita'}.`); }
+      else if (x === 'x3') x3Open();
+      else if (x === 'lycol') { LT.open.clear(); LT.v++; LT.out = false; ltFill(null); }
+      else if (x === 'bm') bmStep(bmK, Number(b.dataset.d));
+      else if (x === 'undo') undo(); else if (x === 'redo') redo(); else if (x === 'del') askDel();
+      else if (x === 'delyes') { cancelDel(false); del(); } else if (x === 'delno') cancelDel(true);
+      else if (x === 'clr') clearSel();
+      else if (x === 'synew') styNew();
+      else if (x === 'undel') { SCS.forEach((s) => { E.del[s] = {}; }); applyAll(); commit(); status('Removidos restaurados.'); }
+      else if (x === 'al') align(v[0], +v[1]); else if (x === 'dh' || x === 'dv') distribute(x[1]); else if (x === 'home') home();
+      else if (x === 'ord') moveTo(v); else if (x === 'ordreset') ordReset();
+      else if (x === 'trk') trk(v[0], +v.slice(1)); else if (x === 'coleq') colEq();
+      else if (x === 'dup') dupEls(els(refF())); else if (x === 'cut') cut(); else if (x === 'copy') copy(); else if (x === 'pin') paste(null); else if (x === 'paf') paste(false); else if (x === 'mvhome') mvHome();
+      else if (x === 'stsel') { const el = els(refF())[0], st = stList()[stCur()], s = (el && PN.inner && el.closest(PN.inner)) || (st && (PN.inner ? st.querySelector(PN.inner) : st)); if (s) { select(s, false); status('Seção selecionada: as alças da direita e de baixo mudam largura e altura (ímã nas bordas, Alt solta).'); } }
+      else if (x === 'crumb') { let a = els(refF())[0]; for (let n = +b.dataset.n; n > 0 && a; n--) a = a.parentElement; if (a && a !== D.body) select(a, false); }
+      else if (x === 'edgo') { const p = b.dataset.p, r = $(`#edx [data-row="${p}"]`); if (r) { ['el', 'pr'].forEach((s) => { const d = $(`#edx [data-sec="${s}"]`); if (d) d.open = true; }); const g2 = r.closest('details'); if (g2) g2.open = true; const i = $('#edx-p-' + p); if (i) { i.focus(); i.select && i.select(); } } }
+      else if (x === 'edrm') { setProp(b.dataset.p, ''); status(`${PNM[b.dataset.p] || b.dataset.p}: de volta ao original (${SCN[scope]}).`); }
+      else if (x === 'syun') { styApply(b.dataset.id); }
+      else if (x === 'edsy') { SYO.add('s:' + b.dataset.id); sySig = ''; const s = $('#edx [data-sec="sty"]'); if (s) s.open = true; styFill(); const d = $(`#edx-sy [data-sy-n][data-id="${b.dataset.id}"]`); if (d) { d.scrollIntoView({ block: 'center' }); d.focus(); } }
+      else if (x === 'chsel') { const c = CH[+b.dataset.i]; if (!c) return; if (c.kind === 'style-def') { sel = styUsers(c.sel).filter((k) => find(F, k)); } else if (c.kind !== 'css-todos-iguais') { sel = [c.sel]; if (c.scope !== 'b') scope = c.scope; } fill(); placeAll(); const el = els(refF())[0]; if (el) reveal(el); }
+      else if (x === 'chdel' || x === 'chdrop') unChange(CH[+b.dataset.i]);
+      else if (x === 'chkeep') staleKeep(CH[+b.dataset.i]);
+      else if (x === 'stale') { const d = $('#edx [data-sec="ch"]'); d.open = true; chSig = ''; fill(); const r = $('#edx-ch .is-stale'); if (r) r.scrollIntoView({ block: 'center' }); }
+      else if (x === 'affsel' || x === 'afffl') { const el = els(refF())[0], ul = el ? patEls(patKey(el)) : []; if (x === 'afffl') flash(ul); else { sel = [...new Set(ul.map(keyOf).filter(Boolean))]; fill(); placeAll(); status(`${sel.length} selecionados.`); } }
+      else if (x === 'md') pickModel(+b.dataset.i);
+      else if (x === 'exp') { const t = $('#edx-io'); t.value = JSON.stringify({ format: 'bm-site-edits/1', exportedAt: new Date().toISOString(), media: { b: 'all widths', d: MQ.d, m: MQ.m }, css: cssFor(E), changes: summary(E), state: E }, null, 2); t.select(); status('Exportado: copie o texto.'); }
+      else if (x === 'imp') { let o; try { o = JSON.parse($('#edx-io').value); } catch (er) { status('Texto inválido: cole o JSON exportado.'); return; } const s = o && o.state ? o.state : o && o.els ? o : null; if (!s) { status('Nada para importar.'); return; } R.restoreAllTxt(); setE(VE.norm(s)); legacy(); applyAll(); commit(); status('Importado.'); }
+      else if (x === 'rst') {
+        if (Date.now() - rstSure > 4000) { rstSure = Date.now(); b.textContent = 'Clique de novo para apagar'; setTimeout(() => { b.textContent = 'Apagar todas'; }, 4000); return; }
+        rstSure = 0; b.textContent = 'Apagar todas'; R.restoreAllTxt(); setE(VE.newState()); applyAll(); commit(); status('Edições visuais apagadas. Ctrl+Z desfaz.');
+      }
+    }
+    let CH = [];
+    function unChange(c) {
+      if (!c) return;
+      if (c.kind === 'text') { const a = c.prop === 'text' ? 't' : c.prop, o = E.txt[c.sel]; if (o) { R.restoreTxt(c.sel); delete o[a]; if (!Object.keys(o).length) delete E.txt[c.sel]; } }
+      else if (c.kind === 'hide') delete E.del[c.scope][c.sel];
+      else if (c.kind === 'order') delete E.ord[c.scope][c.sel];
+      else if (c.kind === 'move') delete E.mov[c.scope][c.sel];
+      else if (c.kind === 'copy') unDup(c.scope, c.sel);
+      else if (c.kind === 'style') { const u = (E.use[c.sel] || []).filter((id) => id !== c.id); if (u.length) E.use[c.sel] = u; else delete E.use[c.sel]; }
+      else if (c.kind === 'style-def') { const s = E.sty[c.sel]; if (s) delete s[c.scope][c.prop]; }
+      else { const bag = (c.kind === 'css' ? E.els : E.pat)[c.scope], o = bag[c.sel]; if (o) { delete o[c.prop]; if (!Object.keys(o).length) delete bag[c.sel]; } }
+      applyAll(); commit(); status('Alteração desfeita.');
+    }
+    const CHK_LBL = { css: '', 'css-todos-iguais': 'todos iguais · ' };
+    let chSig = '';
+    function chFill() {
+      CH = summary(E); staleCheck();
+      const ns = CH.filter(stOf).length, bd = $('#edx-stale');
+      $('#edx-ch-n').textContent = ns ? `${CH.length} · ${ns} a confirmar` : String(CH.length); bd.hidden = !ns; bd.textContent = `⚠ ${ns} a confirmar`;
+      const s0 = R.gen + '#' + hi + '#' + stlSig; if (s0 === chSig || !secOpen('ch')) return; chSig = s0;
+      $('#edx-ch').innerHTML = CH.length ? CH.map((c, i) => `<li${stOf(c) ? ' class="is-stale"' : ''}><button type="button" class="ch-t" data-x="chsel" data-i="${i}" title="${hx(c.sel)}"><b>${hx(c.label || c.sel)}</b><br>${c.scope !== 'b' ? `[${SCN[c.scope]}] ` : ''}${c.kind === 'hide' ? 'removido' : c.kind === 'order' ? `ordem ${hx(c.from)} → ${hx(c.to)}` : c.kind === 'move' ? `mudou de bloco → ${hx(String(c.to).slice(0, 70))}` : c.kind === 'copy' ? `${hx(c.to)} ${c.to === '1' ? 'cópia' : 'cópias'} logo depois` : c.kind === 'style' ? `usa o estilo <code>${hx(c.to)}</code>` : c.kind === 'style-def' ? `<code>${hx(c.prop)}</code>: ${hx(String(c.to).slice(0, 60))}` : `${hx(CHK_LBL[c.kind] || '')}<code>${hx(c.prop)}</code>: ${hx(String(c.from).slice(0, 40))} → ${hx(String(c.to).slice(0, 60))}`}</button><button type="button" class="ch-x" data-x="chdel" data-i="${i}" aria-label="Desfazer esta alteração" title="Desfazer esta alteração">×</button>${chStale(c, i)}</li>`).join('') : '<li class="edx-note">Nenhuma alteração ainda.</li>';
+    }
+    function chStale(c, i) {   // a row whose element is gone or changed: why, and what to do (nothing goes on its own)
+      const t = stOf(c); if (!t) return '';
+      const why = t.k === 'missing' ? (c.kind === 'move' && STL.get(c.target) && !STL.get(c.sel) ? 'O bloco de destino não existe mais na página.' : 'Não encontrado na página.') : t.k === 'count' ? `O bloco agora tem ${t.n} itens; a ordem foi feita com ${t.o}.` : `Mudou: era ${t.was}; agora ${t.now}.`;
+      return `<div class="ch-w"><p>⚠ ${hx(why)}</p><span><button type="button" class="edx-b" data-x="chdrop" data-i="${i}">Descartar</button>${t.k === 'changed' ? `<button type="button" class="edx-b" data-x="chkeep" data-i="${i}" title="Este elemento é o certo: atualiza a referência">Manter (atualizar)</button>` : ''}</span></div>`;
+    }
+    function btns() { const u = $('#edx-undo'), r = $('#edx-redo'); if (u) u.disabled = hi <= 0; if (r) r.disabled = hi >= hist.length - 1; }
+    let propSel = '';
+    function propsOpen() { $$('#edx-props details.pg').forEach((d) => { if (UI.pf === 'def' && d.querySelector('.edx-pr.is-set')) d.open = true; }); }
+    function fill() {
+      if (!$('#edx-el')) return;
+      const f = refF(), list = els(f), el = list[0];
+      chFill(); btns(); mdFill(el); ltFill(el); styFill(el);
+      $('#edx-el').hidden = !el;
+      $$('#edx [data-x="sc"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === scope)));
+      $$('#edx [data-x="pf"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === UI.pf)));
+      $$('#edx [data-x="synew"]').forEach((b) => { b.disabled = !el; });
+      $('#edx-who').textContent = !sel.length ? 'Clique num elemento da página ou numa camada para selecionar.' : !el ? 'O selecionado não está nesta etapa.' : (list.length > 1 ? `${list.length} selecionados (o primeiro, contorno cheio, mostra os valores)` : 'Selecionado: ' + labOf(el)) + ` · medido no ${F.kind === 'm' ? 'celular' : 'desktop'}`;
+      $('#edx-one').setAttribute('aria-pressed', String(many === 'one')); $('#edx-all').setAttribute('aria-pressed', String(many === 'all')); $('#edx-ask').setAttribute('aria-pressed', String(many === 'ask'));
+      let n = 0; if (el) { try { n = D.querySelectorAll(patKey(el)).length; } catch (e) { n = 0; } }
+      $('#edx-all').textContent = `${modelSel ? 'Todo o modelo' : 'Todos iguais'}${el ? ` (${n})` : ''}`; $('#edx-one').textContent = `Selecionados${el ? ` (${list.length})` : ''}`;
+      tbFill(el);
+      const am = !!el && (eff() === 'all' || many === 'ask' || !!modelSel), ul = am ? patEls(patKey(el)) : [], af = $('#edx-aff');
+      af.hidden = !am; if (am) af.innerHTML = `<span>${eff() === 'all' ? (modelSel ? 'Todo o modelo: ' : 'Todos iguais: ') : 'Se "Todos iguais": '}${affTxt(usesOf(ul))}</span><button type="button" class="edx-b" data-x="affsel">Selecionar</button><button type="button" class="edx-b" data-x="afffl" title="Mostra os contornos deles na página por um instante">Mostrar</button>`;
+      if (X3.on) x3Sync();
+      if (!el) { $('#edx-crumb').innerHTML = ''; return; }
+      const chain = []; for (let a = el, i = 0; a && a !== D.body && i < 7; a = a.parentElement, i++) chain.unshift(`<button type="button" data-x="crumb" data-n="${i}">${hx(a.localName + (cls(a)[0] ? '.' + cls(a)[0] : '') + (a.id ? '#' + a.id : ''))}</button>`);
+      $('#edx-crumb').innerHTML = chain.join('<span aria-hidden="true">›</span>');
+      const r = el.getBoundingClientRect(); $('#edx-el-n').textContent = `${short(el)} · L${lvOf(el)} · ${Math.round(r.width)} × ${Math.round(r.height)}`;
+      const o = bagOf(el), c = cs(f, el), ac = D.activeElement, tk = tokens(), au = authored(el);
+      PROPS.forEach((p) => {
+        const rg = $('#edx-p-' + p + '-r');
+        if (rg && rg !== ac) { const v = numOf(p, o[p], c); if (RNG[p][1] >= 1600) rg.max = String(Math.max(1600, Math.ceil(v * 2))); rg.value = String(v); }
+        const i = $('#edx-p-' + p); if (!i || i === ac) return; i.value = o[p] || ''; if (i.tagName === 'INPUT') i.placeholder = c.getPropertyValue(p).trim().slice(0, 40);
+        const pc = $(`#edx [data-pc="${p}"]`); if (pc) pc.value = hex(c.getPropertyValue(p));
+        const pt = $(`#edx [data-pt="${p}"]`); if (pt && pt.options.length !== tk.length + 1) pt.innerHTML = '<option value="">cor do site…</option>' + tk.map((t) => `<option value="var(${hx(t)})">${hx(t)}</option>`).join('');
+      });
+      // "Definidas": the rows this element sets (the page's CSS or an edit here); edited ones marked
+      let nSet = 0;
+      const inh = isTxt(el) ? INH : [];   // a text shows the type it inherits too
+      $$('#edx-props .edx-pr').forEach((rw) => { const p = rw.dataset.row, ed = p in o || (p === 'border-width' && BSIDES.some((q) => q in o)), a = au.has(p), s = ed || a || inh.includes(p); rw.classList.toggle('is-ed', ed); rw.classList.toggle('is-set', s); rw.classList.toggle('is-inh', s && !ed && !a); if (s) nSet++; });
+      $$('#edx-props details.pg').forEach((d) => { const k = d.querySelectorAll('.edx-pr.is-set').length, e2 = d.querySelectorAll('.edx-pr.is-ed').length; d.querySelector('summary small').textContent = e2 ? `${k} · ${e2} editada${e2 > 1 ? 's' : ''}` : k ? String(k) : ''; d.classList.toggle('is-none', !k); });
+      $('#edx-props').classList.toggle('is-def', UI.pf === 'def');
+      $('#edx-pf-d').textContent = `Definidas (${nSet})`; $('#edx-pr-n').textContent = UI.pf === 'def' ? `${nSet} definidas` : 'todas';
+      $('#edx-def-n').textContent = UI.pf === 'def' ? (nSet ? 'Só as propriedades que o CSS do site ou uma edição definem aqui (em itálico: herdadas pelo texto). "Todas" mostra o resto.' : 'Nada definido além do padrão: use "Todas" para editar qualquer propriedade.') : '';
+      if (propSel !== sel[0]) { propSel = sel[0]; propsOpen(); }
+      edFill(el, o); bmFill(f, el); txFill(el); ordFill(); grFill(el);
+    }
+    function edFill(el, o) {   // the element's own edits first, as chips: a click goes to the field, × puts it back
+      const ks = Object.keys(o), us = sel.length === 1 ? E.use[sel[0]] || [] : [];
+      $('#edx-ed').innerHTML = us.map((id) => `<span class="ed-c is-sty"><button type="button" data-x="edsy" data-id="${hx(id)}" title="Estilo aplicado: editar em Estilos">estilo <b>${hx((E.sty[id] || {}).n || id)}</b></button><button type="button" data-x="syun" data-id="${hx(id)}" aria-label="Tirar o estilo" title="Tirar o estilo">×</button></span>`).join('') +
+        ks.map((p) => `<span class="ed-c"><button type="button" data-x="edgo" data-p="${p}" title="${p}: ir para o campo">${hx(PNM[p] || p)} <code>${hx(String(o[p]).slice(0, 28))}</code></button><button type="button" data-x="edrm" data-p="${p}" aria-label="${hx(PNM[p] || p)}: voltar ao original" title="Voltar ao original">×</button></span>`).join('');
+      $('#edx-ed-w').hidden = !ks.length && !us.length;
+    }
+    function grFill(el) {
+      const tb = el.closest('table'), gr = gridOf(el), x = colCtx(el), why = canMove(el), k = sel[0], mvd = !!E.mov[scope][k], c = cpSrc(k), sx = stCtx(el);
+      const gc = gr && cs(F, gr), nc = gr ? pxs(gc.gridTemplateColumns).length : 0, nr = gr ? pxs(gc.gridTemplateRows).length : 0;
+      $('#edx-gr-i').textContent = inPage(tb) ? `Tabela: ${tb.rows.length} linhas × ${tb.rows[0] ? tb.rows[0].cells.length : 0} colunas; os botões valem para a linha e a coluna da célula selecionada, e + / − aparecem na própria tabela.`
+        : (sx ? `Na página: ${sx.kind === 'grid' ? 'grade' : sx.kind === 'flex' ? 'linha flex' : 'lista'} ${short(sx.g)} com ${sx.items.length} itens, + e − sobre ela. ` : '') + (x ? `Divisórias: ${x.kind === 'grid' ? 'grade' : 'linha flex'} ${short(x.g)}, arraste para mudar as larguras. ` : '') + (gr ? `Botões de coluna e linha: grade ${short(gr)}, ${nc} ${nc === 1 ? 'coluna' : 'colunas'} × ${nr} ${nr === 1 ? 'linha' : 'linhas'}.` : 'Sem grade aqui: selecione uma grade (ou um item dela) para os botões de coluna e linha.');
+      $$('#edx [data-x="trk"],#edx [data-x="coleq"]').forEach((b) => { b.disabled = !(gr || inPage(tb)) || (b.dataset.x === 'coleq' && !gr); });
+      $$('#edx [data-x="dup"],#edx [data-x="cut"],#edx [data-x="copy"]').forEach((b) => { b.disabled = !!why; });
+      $$('#edx [data-x="pin"],#edx [data-x="paf"]').forEach((b) => { b.disabled = !clip && !cb; });
+      $('#edx [data-x="mvhome"]').disabled = !mvd;
+      $('#edx-mv-i').textContent = clip ? `Recortado: ${E.lab[clip] || clip}. Escolha o destino.` : cb ? `1 item copiado: ${E.lab[cb] || cb}. Colar (Ctrl+V) cola uma cópia a cada vez.` : why ? `Mudar de bloco: não dá, ${why}` : `${c ? 'Cópia (Remover apaga a cópia). ' : ''}${R.AP.has(k) ? 'Mudou de bloco' + (mvd ? ` (${SCN[scope]}).` : ' em outro escopo.') : 'Arraste para outro bloco, ou Recortar e Colar.'}`;
+    }
+    function txFill(el) {
+      const T = A.text, L = T && T.langs ? T.langs() : [null], ac = D.activeElement, bound = !!T && T.get(el, L[0]) != null;
+      TXB = bound ? L.slice(0, 2).map((l) => ({ bind: el, lang: l })) : [{ el, lines: txMode(el) === 'lines', ok: !!txMode(el) }];
+      [0, 1].forEach((i) => {
+        const b = TXB[i], ta = $('#edx-t' + i), lb = $('#edx-t' + i + '-l'); ta.hidden = lb.hidden = !b; if (!b) return;
+        if (b.bind) {
+          lb.innerHTML = 'Texto' + (b.lang ? ` <span class="edx-lang">${hx(String(b.lang).toUpperCase())}</span>${i ? ' (outro idioma)' : ' (na tela)'}` : '');
+          ta.disabled = false; ta.rows = 2; if (ta !== ac) { ta.value = T.get(el, b.lang) || ''; ta.placeholder = ''; }
+        } else {
+          lb.innerHTML = 'Texto <span class="edx-lang">deste elemento</span>';
+          ta.disabled = !b.ok; ta.rows = b.lines && textOf(b.el).includes('\n') ? 4 : 2;
+          if (ta !== ac) { ta.value = b.ok ? textOf(b.el) : ''; ta.placeholder = b.ok ? '' : '(sem texto próprio: selecione o trecho de dentro)'; }
+        }
+      });
+      ['aria-label', 'title', 'alt'].forEach((a) => { const i = $('#edx-ta-' + a); if (i !== ac) i.value = el.getAttribute(a) || ''; });
+      $('#edx-tx-n').textContent = bound ? (T.note || 'Texto do site: muda em todo lugar onde aparece.') : 'O texto muda no desktop e no celular.' + (TXB[0].lines ? ' Quebra de linha = <br>.' : '');
+    }
+    function ordFill() {
+      const info = $('#edx-ord-i'), c = sel.length ? ordCtx() : { why: ' ' };
+      $$('#edx [data-x="ord"],#edx [data-x="ordreset"]').forEach((b) => { b.disabled = !!c.why || (b.dataset.x === 'ordreset' && !E.ord[scope][c.pk]); });
+      info.textContent = c.why ? c.why.trim() : `Posição ${c.order.indexOf(c.order.find((n) => c.mine.includes(n))) + 1} de ${c.order.length} em ${labOf(c.par)}${E.ord[scope][c.pk] ? ' (ordem alterada)' : ''}.`;
+    }
+    let tick = 0;
+    function toggle(v) {
+      v = v == null ? !on : !!v;
+      if (!v) { setOn(false); return Promise.resolve(false); }
+      return Promise.all([A.canEdit ? A.canEdit() : true, ready]).then(([ok]) => { if (ok === true) setOn(true); return on; }, () => on);
+    }
+    function setOn(v) {
+      on = v;
+      if (on && !pane.firstChild) { D.body.appendChild(pane); build(); }
+      overlay(); pane.hidden = !on; H.classList.toggle('is-edx', on); H.classList.toggle('ccm-on', on); uiApply();
+      if (!on) { sel = []; drag = null; clip = cb = null; cmClose(); F.hov = null; cancelDel(false); H.classList.remove('ccm-dd'); if (X3.on) x3Open(false); }
+      place(F); if (on) { resetHist(); LT.sig = sySig = chSig = ''; F.tbH = ''; fill(); }
+      clearInterval(tick); if (on) tick = setInterval(placeAll, 160);   // stages, frames and scrolling move things under the outlines
+      if (A.onToggle) A.onToggle(on);
+      if (A.onState) A.onState();
+    }
+    // ---------- keyboard ----------
+    const typing = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+    window.addEventListener('keydown', (e) => {
+      if (on && askQ.length && e.key === 'Escape') { stop(e); askAnswer('x'); return; }
+      if (!on || typing(e.target) || cmIsOpen()) return;
+      if (drag) { if (e.key === 'Escape') { stop(e); hEnd(false); } return; }   // other keys pass: PageUp/PageDown change the stage mid-drag
+      const inOwn = e.target.closest && e.target.closest(OWN), plain = !e.ctrlKey && !e.metaKey && !e.altKey, k = e.key.toLowerCase();
+      if (X3.on) {
+        if (e.key === 'Escape' || (k === 'l' && plain)) { stop(e); x3Open(false); return; }
+        const o = { ArrowLeft: [0, -8], ArrowRight: [0, 8], ArrowUp: [8, 0], ArrowDown: [-8, 0] }[e.key]; if (o && plain && !inOwn) { stop(e); X3.rx = Math.max(-88, Math.min(88, X3.rx + o[0])); X3.ry += o[1]; x3Cam(); return; }
+      }
+      if (k === 'l' && plain && !e.shiftKey) { stop(e); x3Open(); return; }
+      if (e.key === '/' && plain) { stop(e); const s = $('[data-sec="ly"]'); if (s) s.open = true; const q = $('#edx-q'); if (q) { q.focus(); q.select(); } return; }
+      if (!inOwn && sel.length && plain && (e.key === 'Enter' || e.key === 'Tab')) { stop(e); selRel(e.key === 'Enter' ? (e.shiftKey ? 'par' : 'kid') : e.shiftKey ? 'prev' : 'next'); return; }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && ['d', 'x', 'c', 'v'].includes(k) && sel.length) {
+        if (k === 'v' && !clip && !cb) return;
+        stop(e); if (k === 'd') dupEls(els(refF())); else if (k === 'x') cut(); else if (k === 'c') copy(); else paste(null); return;
+      }
+      const mv = { ArrowUp: 'up', ArrowLeft: 'up', ArrowDown: 'down', ArrowRight: 'down', Home: 'home', End: 'end' }[e.key], ar = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+      if (e.altKey && mv && sel.length) { stop(e); moveTo(mv); }
+      else if (ar && sel.length && !e.ctrlKey && !e.metaKey && !(inOwn && e.target.closest('#edx-tree, .xb-v, .edx-grip, #edx-3d'))) { stop(e); const s = e.shiftKey ? 10 : 1; nudge(ar[0] * s, ar[1] * s); }
+      else if (e.key === 'Escape' && cfOpen()) { stop(e); cancelDel(true); }
+      else if (e.key === 'Escape' && sel.length) { stop(e); select(null); }
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) { stop(e); askDel(); }
+      else if ((e.ctrlKey || e.metaKey) && k === 'z') { stop(e); if (e.shiftKey) redo(); else undo(); }
+      else if ((e.ctrlKey || e.metaKey) && k === 'y') { stop(e); redo(); }
+    }, true);
+    addEventListener('resize', () => { if (on) placeAll(); });
+    if (A.onRender) A.onRender(() => { renders++; if (on) { placeAll(); fill(); } });   // the host re-rendered: values and texts follow
+
+    // ---------- boot: the state to edit comes from the host's store (the runtime already shows it) ----------
+    ready = Promise.resolve(A.store && A.store.load ? A.store.load() : R.e).then((s) => {
+      if (s && s !== R.e) { R.restoreAllTxt(); setE(VE.norm(s)); R.applyAll(); } else E = R.e;
+      legacy();
+      if (on) resetHist();
+    }, () => { E = R.e; });
+    return {
+      toggle, on: () => on, count: () => summary(E).length, json: () => JSON.stringify(E), css: () => cssFor(E),
+      refresh() { if (on) { placeAll(); fill(); } }, select(el) { if (on && el) { select(el, false); reveal(el); } }
+    };
+  };
+})(window);

@@ -1,0 +1,364 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ve-state.schema.json",
+  "title": "VE visual-edit state (style.json)",
+  "description": "v4 = v3 + sty/use (named styles) + fp (fingerprints). v2 (no mov/dup) and v3 (no sty/use) files are valid and read as they are. Keys are CSS selectors: tag:nth-child paths anchored at the nearest [data-ve-id], unique id, moved element or copy ([data-ccm-d]). Scopes: b = every width, d = desktop only, m = phone only (the host's media queries).",
+  "type": "object",
+  "properties": {
+    "v": {
+      "type": "integer",
+      "enum": [
+        2,
+        3,
+        4
+      ]
+    },
+    "els": {
+      "$ref": "#/$defs/scoped",
+      "description": "per element: property -> value"
+    },
+    "pat": {
+      "$ref": "#/$defs/scoped",
+      "description": "per pattern (\"Todos iguais\" or a text model's selector): property -> value"
+    },
+    "del": {
+      "$ref": "#/$defs/scopedFlags",
+      "description": "hidden elements (display:none)"
+    },
+    "ord": {
+      "$ref": "#/$defs/scopedOrder",
+      "description": "CSS order among a parent's children"
+    },
+    "mov": {
+      "$ref": "#/$defs/scopedMove",
+      "description": "an element moved into another block"
+    },
+    "dup": {
+      "$ref": "#/$defs/scopedDup",
+      "description": "copies of an element, right after it"
+    },
+    "txt": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/text"
+      },
+      "description": "per element: its own text and attributes (every width)"
+    },
+    "orig": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "the original values, for the change list: scope|key|prop or txt|key|attr"
+    },
+    "lab": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "readable labels per key"
+    },
+    "sty": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/style"
+      },
+      "description": "v4: named styles by id"
+    },
+    "use": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "minItems": 1
+      },
+      "description": "v4: per element key, the ids of the named styles it uses (every width)"
+    },
+    "fp": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "s"
+        ],
+        "properties": {
+          "s": {
+            "type": "string",
+            "description": "tag and first classes, e.g. p.cv-h"
+          },
+          "x": {
+            "type": "string",
+            "description": "a text snippet"
+          },
+          "l": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the page language when stamped"
+          }
+        }
+      },
+      "description": "v4: each edited key's fingerprint when it was edited, to tell a key that now points at another element (stale) from one that still matches"
+    }
+  },
+  "$defs": {
+    "props": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "margin-top",
+          "margin-right",
+          "margin-bottom",
+          "margin-left",
+          "padding-top",
+          "padding-right",
+          "padding-bottom",
+          "padding-left",
+          "gap",
+          "border-width",
+          "border-style",
+          "border-color",
+          "border-radius",
+          "color",
+          "background-color",
+          "fill",
+          "stroke",
+          "font-size",
+          "font-weight",
+          "font-family",
+          "letter-spacing",
+          "line-height",
+          "text-align",
+          "text-transform",
+          "white-space",
+          "width",
+          "height",
+          "min-width",
+          "max-width",
+          "min-height",
+          "max-height",
+          "display",
+          "flex-direction",
+          "flex-wrap",
+          "justify-content",
+          "align-items",
+          "grid-template-columns",
+          "grid-template-rows",
+          "flex-basis",
+          "flex-grow",
+          "flex-shrink",
+          "opacity",
+          "box-shadow",
+          "visibility",
+          "translate",
+          "border-top-width",
+          "border-right-width",
+          "border-bottom-width",
+          "border-left-width",
+          "align-self",
+          "justify-self"
+        ]
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "scoped": {
+      "type": "object",
+      "properties": {
+        "b": {
+          "$ref": "#/$defs/bag"
+        },
+        "d": {
+          "$ref": "#/$defs/bag"
+        },
+        "m": {
+          "$ref": "#/$defs/bag"
+        }
+      },
+      "additionalProperties": false
+    },
+    "bag": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/props"
+      }
+    },
+    "scopedFlags": {
+      "type": "object",
+      "properties": {
+        "b": {
+          "$ref": "#/$defs/flags"
+        },
+        "d": {
+          "$ref": "#/$defs/flags"
+        },
+        "m": {
+          "$ref": "#/$defs/flags"
+        }
+      },
+      "additionalProperties": false
+    },
+    "flags": {
+      "type": "object",
+      "additionalProperties": {
+        "const": 1
+      }
+    },
+    "scopedOrder": {
+      "type": "object",
+      "properties": {
+        "b": {
+          "$ref": "#/$defs/orders"
+        },
+        "d": {
+          "$ref": "#/$defs/orders"
+        },
+        "m": {
+          "$ref": "#/$defs/orders"
+        }
+      },
+      "additionalProperties": false
+    },
+    "orders": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "n",
+          "order"
+        ],
+        "properties": {
+          "n": {
+            "type": "integer",
+            "minimum": 2
+          },
+          "disp": {
+            "type": "string"
+          },
+          "rotulo": {
+            "type": "string"
+          },
+          "orig": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "scopedMove": {
+      "type": "object",
+      "properties": {
+        "b": {
+          "$ref": "#/$defs/moves"
+        },
+        "d": {
+          "$ref": "#/$defs/moves"
+        },
+        "m": {
+          "$ref": "#/$defs/moves"
+        }
+      },
+      "additionalProperties": false
+    },
+    "moves": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "to",
+          "i"
+        ],
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "the target block's key"
+          },
+          "i": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "before its i-th counted child"
+          }
+        }
+      }
+    },
+    "scopedDup": {
+      "type": "object",
+      "properties": {
+        "b": {
+          "$ref": "#/$defs/dups"
+        },
+        "d": {
+          "$ref": "#/$defs/dups"
+        },
+        "m": {
+          "$ref": "#/$defs/dups"
+        }
+      },
+      "additionalProperties": false
+    },
+    "dups": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "minItems": 1,
+        "description": "copy ids; a copy's key is [data-ccm-d=\"<hash of the key>-<id>\"]"
+      }
+    },
+    "text": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "type": "string"
+        },
+        "aria-label": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "alt": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "style": {
+      "type": "object",
+      "required": [
+        "n"
+      ],
+      "properties": {
+        "n": {
+          "type": "string",
+          "description": "its name"
+        },
+        "b": {
+          "$ref": "#/$defs/props"
+        },
+        "d": {
+          "$ref": "#/$defs/props"
+        },
+        "m": {
+          "$ref": "#/$defs/props"
+        }
+      }
+    }
+  }
+}

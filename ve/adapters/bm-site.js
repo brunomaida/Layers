@@ -1,0 +1,83 @@
+  /* ---- VISUAL EDITOR, this site's adapter (the only site-specific part). The runtime (VE, ve/ve-runtime.js, inline) lays the
+     published edits (style.json) for every viewer; the editor (ve/ve-editor.js + .css) loads for the owner on demand, through
+     the one VE.mount() below. Plug or unplug it with EDITOR in build.py; build.py --release bakes the edits into the page. ---- */
+  /*@VE*/
+  var stylePub = null;   // the published style.json; edit.js's queue publishes styleNow() with the other files
+  let styleOut = null, styleWait = [], veLoaded = Promise.resolve();
+  function styleNow() { return styleOut; }
+  function styleSaved() { const w = styleWait; styleWait = []; w.forEach((f) => f()); }
+  const veJ = (s) => { try { return JSON.parse(s); } catch (e) { return null; } };
+  if (VE_STATE) VE.apply(VE_STATE, { scopes: VE_SC, css: false });   // a release: the CSS is baked into the page, the rest inline
+  else {
+    let local = null; try { local = localStorage.getItem('site.style') || null; } catch (e) { /* storage blocked */ }
+    VE.apply(local ? veJ(local) : null, { scopes: VE_SC });   // the owner's unsent edits at once; everyone else gets style.json
+    veLoaded = fetch('style.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((o) => {
+      stylePub = JSON.stringify(VE.norm(o));
+      const lo = local && JSON.stringify(VE.norm(veJ(local)));
+      if (!lo) VE.apply(o);
+      else if (lo === stylePub) store('site.style', '');
+      else { styleOut = lo; save(0); }   // the owner's unsent edits: they go out once the owner is known
+    });
+  }
+  const veRender = [];
+  render = VE.around(render, () => veRender.forEach((f) => f()));   // the page renders on its own structure, the edits laid again after
+  if (VE_EDITOR) {
+    let veEd = null, veP = null, veCopyT = 0;
+    const veKey = (el) => { const n = el.closest('[data-e], [data-t]'); return n ? n.getAttribute('data-e') || n.getAttribute('data-t') : null; };
+    const VE_ADAPTER = {
+      root: '#page', pages: '#page > .st', scopes: VE_SC, own: '#tw, .set', uiKey: 'site.style',
+      pageNav: { current: () => si, go: (i) => go(i), label: (i) => (T.nav && T.nav[STAGES[i]]) || STAGES[i], inner: '.st-in' },
+      whole: '.frame, .dev', snap: 'section, header, footer, .dr', structures: '.bm-ax, .tl-c',
+      models: [
+        ['Nome (capa)', '.cv-n'], ['Título de etapa', '.sh h2'], ['Abertura (lead)', '.sh .lead'], ['Rótulo (kicker)', '.kick'], ['Dica', '.hint'],
+        ['Destaque da capa', '.lw'], ['Frases da capa', '.cv-e li'], ['Botão principal', '.b.is-p'], ['Botão secundário', '.b:not(.is-p)'], ['Chip de filtro', '.chip'],
+        ['Pílula de produto', '.pf-c'], ['Passo do caminho', '.fl li'], ['Passo com barra', '.steps li b'], ['Aba de galeria', '.gal-t'],
+        ['Menu: capítulo', '.tn-c'], ['Menu: subitem', '.tn-s a'], ['Atalho do topo', '.tb-o'], ['Contato do topo', '.tb-m'],
+        ['Iniciativa: nome', '.ini-m'], ['Iniciativa: texto', '.ini-d'], ['Área de expertise', '.ex-n'], ['Cargo: empresa', '.xp-b b'], ['Cargo: função', '.xp-b small'], ['Cargo: período', '.xp-y'],
+        ['Estatística: número', '.figs dt'], ['Estatística: legenda', '.figs dd'], ['Nome de marca', '.bn'], ['Próximo tópico', '.nx small'],
+        ['Painel: título', '.dr-h h2'], ['Painel: texto', '.dr-b .lead'], ['Rodapé', '.end-s']
+      ],
+      tokens: () => ['--accent', '--ink', '--ink-2', '--g1', '--g2', '--g3', '--acc-bg', '--acc-ink', '--ground', '--surface', '--line', '--line-2'],
+      fonts: ['', 'Michroma, sans-serif', '"Space Grotesk", system-ui, sans-serif', '"JetBrains Mono", monospace', 'Inter, system-ui, sans-serif'],
+      text: {   // a COPY text: edited in the copy, per language (copy.json, as the text editing), never by its node
+        get: (el, l) => { const p = veKey(el); if (!p) return null; const v = dig(copyFor(l), p.split('.')); return typeof v === 'string' ? v : ''; },
+        set: (el, v, l) => {
+          const p = veKey(el); if (!p) return;
+          const k = l + '.' + p, q = p.split('.'); let was = dig(COPY[l], q); if (typeof was !== 'string') was = dig(COPY.en, q);
+          v = v.replace(/\s+/g, ' ').trim();
+          if (v === was) delete EDITS[k]; else EDITS[k] = v;
+          mark(k); save(1500);
+          clearTimeout(veCopyT); veCopyT = setTimeout(() => { T = copyFor(LANG); render(); }, 250);
+        },
+        langs: () => [LANG, LANG === 'pt' ? 'en' : 'pt'],
+        note: 'Texto do site: muda em todo lugar onde aparece, no desktop e no celular, e fica no copy.json (o mesmo da edição de textos).'
+      },
+      store: {   // this browser at once; the artifact through edit.js's save queue, as style.json
+        load: () => veLoaded.then(() => VE.state()),
+        save: (st) => {
+          const j = JSON.stringify(st); styleOut = j;
+          try { if (j === stylePub) localStorage.removeItem('site.style'); else localStorage.setItem('site.style', j); } catch (e) { /* memory only */ }
+          if (j === stylePub) return Promise.resolve();
+          save(1500); editNote(); return new Promise((res) => { styleWait.push(res); });
+        }
+      },
+      lang: () => LANG, legacyLang: 'pt',   // the language texts are read in; edits made before fingerprints were read in Portuguese
+      canEdit: () => Promise.resolve(owner),
+      onRender: (cb) => { veRender.push(cb); },
+      onToggle: (on) => { if (on && editing) editMode(false); linkLater(); },   // inline text editing and element editing do not run together
+      onState: editNote, onLayout: () => linkLater()
+    };
+    const veEditor = () => {   // the editor's files, once, for the owner
+      if (!veP) veP = new Promise((res, rej) => {
+        let n = 2; const ok = () => { if (!--n) res(veEd = VE.mount(VE_ADAPTER)); };
+        const add = (tag, ext, q) => {   // versioned first (a fresh copy after a publish); the plain path if the host refuses the query
+          const e = document.createElement(tag), u = VE_EDITOR + ext + (q ? '?v=' + VE_HASH : '');
+          if (tag === 'link') { e.rel = 'stylesheet'; e.href = u; } else e.src = u;
+          e.onload = ok; e.onerror = () => { e.remove(); if (q) add(tag, ext, false); else rej(new Error(u)); }; document.head.appendChild(e);
+        };
+        add('link', '.css', true); add('script', '.js', true);
+      }).catch((e) => { veP = null; throw e; });
+      return veP;
+    };
+    window.__visual = { toggle: (v) => (owner ? veEditor().then((e) => e.toggle(v), () => false) : Promise.resolve(false)), on: () => !!veEd && veEd.on(), count: () => (veEd ? veEd.count() : VE.count()) };
+  }
