@@ -2907,7 +2907,7 @@
       "scaffold",
       "tests"
     ],
-    "progress": 23,
+    "progress": 29,
     "docs": [],
     "children": [
       {
@@ -2948,12 +2948,12 @@
         "name": "Decidir a lógica compartilhada com o core",
         "start": "2026-12-05",
         "end": "2026-12-07",
-        "status": "wip",
-        "statusLabel": "In Progress",
+        "status": "done",
+        "statusLabel": "Completed",
         "tags": [
           "scaffold"
         ],
-        "progress": 60,
+        "progress": 100,
         "docs": [
           {
             "name": "2026-12-05-s10-2-logica-compartilhada.md",
@@ -2962,10 +2962,16 @@
             "title": "Text spec — Lógica compartilhada entre ve/ e o núcleo"
           },
           {
-            "name": "docs-261205-0-s10-2-logica-compartilhada.md",
+            "name": "docs-261205-0-s10-2-logica-compartilhada.md)",
             "type": "report",
-            "path": "/changelog.d/docs-261205-0-s10-2-logica-compartilhada.md",
-            "title": "Changed"
+            "path": "/[](../changelog.d/docs-261205-0-s10-2-logica-compartilhada.md)",
+            "title": "docs-261205-0-s10-2-logica-compartilhada.md)"
+          },
+          {
+            "name": "2026-12-05-s10-2-logica-compartilhada.md",
+            "type": "report",
+            "path": "/docs/superpowers/reports/2026-12-05-s10-2-logica-compartilhada.md",
+            "title": "Implementation Report — s10-2-logica-compartilhada"
           }
         ],
         "reason": "redefined: era unificar; `ve/` repete ideias do core, não código; registrar a decisão na ADR",
