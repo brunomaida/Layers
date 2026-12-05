@@ -2889,6 +2889,12 @@
             "type": "spec",
             "path": "/[](superpowers/specs/2026-12-05-s10-1-importar-ve-design.md)",
             "title": "2026-12-05-s10-1-importar-ve-design.md)"
+          },
+          {
+            "name": "feature-261205-101-s10-1-importar-ve.md",
+            "type": "report",
+            "path": "/changelog.d/feature-261205-101-s10-1-importar-ve.md",
+            "title": "Added"
           }
         ],
         "reason": "ADR, fase no roadmap e `ve/` commitado como está",
