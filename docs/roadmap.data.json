@@ -2900,14 +2900,14 @@
     "type": "phase",
     "name": "Editor visual embutível (layers-ve)",
     "start": "2026-12-05",
-    "end": "2026-12-12",
+    "end": "2026-12-11",
     "status": "wip",
     "statusLabel": "In Progress",
     "tags": [
       "scaffold",
       "tests"
     ],
-    "progress": 29,
+    "progress": 37,
     "docs": [],
     "children": [
       {
@@ -3060,20 +3060,27 @@
         "id": "S10.7",
         "type": "spec",
         "name": "Testes da checagem de edições velhas",
-        "start": "2026-12-10",
-        "end": "2026-12-12",
-        "status": "todo",
-        "statusLabel": "Registered",
+        "start": "2026-12-05",
+        "end": "2026-12-07",
+        "status": "wip",
+        "statusLabel": "In Progress",
         "tags": [
           "scaffold",
           "tests"
         ],
-        "progress": 0,
-        "docs": [],
+        "progress": 60,
+        "docs": [
+          {
+            "name": "2026-12-05-s10-7-checagem-velhas.md)",
+            "type": "spec",
+            "path": "/[](text-specs/2026-12-05-s10-7-checagem-velhas.md)",
+            "title": "2026-12-05-s10-7-checagem-velhas.md)"
+          }
+        ],
         "reason": "`fp`/`staleCheck` sem nenhum teste; 6 casos em `ve/docs/comparacao-layers-ve.md`; antes da S10.3",
         "is_branch": false,
-        "start_synthetic": true,
-        "end_synthetic": true,
+        "start_synthetic": false,
+        "end_synthetic": false,
         "version": "Unreleased"
       }
     ]
