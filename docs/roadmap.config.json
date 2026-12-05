@@ -143,6 +143,18 @@
         "S9.1d",
         "S9.1e"
       ]
+    },
+    {
+      "id": "S10",
+      "name": "Editor visual embutível (layers-ve)",
+      "members": [
+        "S10.1",
+        "S10.2",
+        "S10.3",
+        "S10.4",
+        "S10.5",
+        "S10.6"
+      ]
     }
   ],
   "phase_docs": {

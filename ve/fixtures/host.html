@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>VE · host de teste</title>
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #111418; color: #e9eef4; }
+  #page { padding: 24px 48px; }
+  #page > section { padding: 32px 0; border-bottom: 1px solid #2a2f38; }
+  .title { margin: 0 0 8px; font-size: 40px; }
+  .lead { margin: 0; color: #c4c8d2; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .card { padding: 16px; background: #1b1f26; border-radius: 8px; }
+  .list { display: flex; gap: 8px; padding: 0; list-style: none; }
+  .list li { padding: 4px 10px; border: 1px solid #3a404d; border-radius: 999px; }
+  table { border-collapse: collapse; } td { padding: 6px 12px; border: 1px solid #3a404d; }
+  #ve-open { position: fixed; right: 16px; bottom: 16px; }
+</style>
+</head>
+<body>
+<main id="page">
+  <section id="intro" data-ve-id="intro"><h1 class="title">Título da página</h1><p class="lead">Texto de abertura com uma frase curta.</p></section>
+  <section id="cards"><div class="grid"><div class="card">Alfa</div><div class="card">Beta</div><div class="card">Gama</div></div>
+    <ul class="list"><li>Um</li><li>Dois</li><li>Três</li></ul></section>
+  <section id="table"><table><tr><td>1</td><td>2</td><td>3</td></tr><tr><td>4</td><td>5</td><td>6</td></tr></table></section>
+</main>
+<button type="button" id="ve-open" hidden>Editar</button>
+<script src="../ve-runtime.js"></script>   <!-- in <body>: the runtime observes document.body when it loads -->
+<script src="../adapters/example.js"></script>
+</body>
+</html>
