@@ -25,7 +25,7 @@ Toda mudança continua nascendo numa branch; PR segue disponível.
 | Opção | Por que não |
 |---|---|
 | `git push --no-verify` a cada vez | Pula também o gate de `changelog.d` e as guardas de CDN e `support.js` |
-| Proteção de branch no GitHub | Recusaria o mesmo push que se quer permitir |
+| Proteção de branch no GitHub | Com PR obrigatório recusaria o mesmo push; sem essa exigência só barraria push forçado e exclusão, reforço não adotado agora |
 
 **Consequências.**
 

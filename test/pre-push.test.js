@@ -54,5 +54,18 @@ describe.skipIf(!SH)('pre-push destination ref', () => {
   it('Push_DeleteDevelopRef_Refused', () => {
     const r = run(`(delete) ${ZERO} refs/heads/develop ${SHA}\n`);
     expect(r.code).toBe(1);
+    expect(r.out).toMatch(/refusing to delete 'develop'/);
+  });
+
+  it('Push_DeleteDevelopRefSha256_Refused', () => {
+    const r = run(`(delete) ${'0'.repeat(64)} refs/heads/develop ${SHA}\n`);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/refusing to delete 'develop'/);
+  });
+
+  it('Push_MixedBatchWithDevelopDelete_Refused', () => {
+    const r = run(`refs/heads/feature/x ${SHA} refs/heads/feature/x ${ZERO}\n(delete) ${ZERO} refs/heads/develop ${SHA}\n`);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/refusing to delete 'develop'/);
   });
 });
