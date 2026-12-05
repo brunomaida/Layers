@@ -2868,7 +2868,7 @@
     "tags": [
       "scaffold"
     ],
-    "progress": 10,
+    "progress": 17,
     "docs": [],
     "children": [
       {
@@ -2877,12 +2877,12 @@
         "name": "Importar o subprojeto ve/",
         "start": "2026-12-05",
         "end": "2026-12-07",
-        "status": "wip",
-        "statusLabel": "In Progress",
+        "status": "done",
+        "statusLabel": "Completed",
         "tags": [
           "scaffold"
         ],
-        "progress": 60,
+        "progress": 100,
         "docs": [
           {
             "name": "2026-12-05-s10-1-importar-ve-design.md)",
@@ -2891,10 +2891,10 @@
             "title": "2026-12-05-s10-1-importar-ve-design.md)"
           },
           {
-            "name": "feature-261205-101-s10-1-importar-ve.md",
+            "name": "feature-261205-101-s10-1-importar-ve.md)",
             "type": "report",
-            "path": "/changelog.d/feature-261205-101-s10-1-importar-ve.md",
-            "title": "Added"
+            "path": "/[](../changelog.d/feature-261205-101-s10-1-importar-ve.md)",
+            "title": "feature-261205-101-s10-1-importar-ve.md)"
           }
         ],
         "reason": "ADR, fase no roadmap e `ve/` commitado como está",
