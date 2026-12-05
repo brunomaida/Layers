@@ -79,7 +79,7 @@ undo/redo ──▶ restore ──▶ recalcula LEG ──▶ applyAll ──▶
 
 As três partes são um conjunto e vão no mesmo commit: a 1 sozinha reabre D2, e a 3 sem a 1 deixa D1 permanente.
 
-1. `stampNew()`: para cada chave que tinha `fp` ou estava em `LEG` e saiu do estado, apagar `E.fp[k]`, `E.lab[k]`, a entrada em `LEG` e as entradas de `E.orig` dessa chave nos três escopos e no texto. Casar o prefixo **com a barra final** (`<escopo>|k|` e `txt|k|`), senão `nth-child(1)` apaga também `nth-child(10)` e os descendentes. Sem essa limpeza, a reedição mostra como "de" o valor do elemento antigo, e `setTxt` descarta um texto igual ao antigo. Chaves de "Todos iguais" (`pat`) não entram nesse conjunto.
+1. `stampNew()`: para cada chave que tinha `fp` ou estava em `LEG` e saiu do estado, apagar `E.fp[k]`, `E.lab[k]`, a entrada em `LEG` e as entradas de `E.orig` dessa chave nos três escopos e no texto. Casar o prefixo **com a barra final** (`<escopo>|k|` e `txt|k|`), senão a limpeza alcança os descendentes e os ids com o mesmo prefixo (`#cv` e `#cv2`). Sem essa limpeza, a reedição mostra como "de" o valor do elemento antigo, e `setTxt` descarta um texto igual ao antigo. Chaves de "Todos iguais" (`pat`) não entram nesse conjunto.
 2. `restore()`: chamar `legacy()` logo após `setE()`.
 3. `staleCheck()`: ler o rótulo só de chave antiga: `E.fp[k] || (LEG.has(k) ? fpLab(E.lab[k] || ordLab(k)) : null)`. Isso exige que todo estado vindo de fora passe por `legacy()`: abrir, importar, undo e redo (parte 2) e o ramo de erro do `store.load`, que hoje não chama e passa a ser `() => { E = R.e; legacy(); }`.
 
