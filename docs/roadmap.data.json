@@ -2076,16 +2076,16 @@
     "type": "phase",
     "name": "Release e governança",
     "start": "2026-10-13",
-    "end": "2026-10-23",
-    "status": "done",
-    "statusLabel": "Completed",
+    "end": "2026-10-24",
+    "status": "wip",
+    "statusLabel": "In Progress",
     "tags": [
       "bug",
       "docs",
       "scaffold",
       "tests"
     ],
-    "progress": 100,
+    "progress": 97,
     "docs": [],
     "children": [
       {
@@ -2448,6 +2448,25 @@
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S7.11",
+        "type": "spec",
+        "name": "Push de develop liberado no pre-push",
+        "start": "2026-10-22",
+        "end": "2026-10-24",
+        "status": "wip",
+        "statusLabel": "In Progress",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 60,
+        "docs": [],
+        "reason": "Merge local seguido de push, como nos demais repos; master segue protegido",
+        "is_branch": false,
+        "start_synthetic": true,
+        "end_synthetic": true,
         "version": "Unreleased"
       }
     ]
