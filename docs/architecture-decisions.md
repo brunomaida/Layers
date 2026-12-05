@@ -16,7 +16,8 @@ Registrar o que foi **descartado** e por quê — é o que evita refazer a anál
 repos, onde o fluxo é merge local seguido de push. O motivo anotado (proteção de branch indisponível
 em repo privado) deixou de valer: o repo é público.
 
-**Decisão.** `.githooks/pre-push` guarda só `master`. `develop` aceita push depois do merge local.
+**Decisão.** `.githooks/pre-push` guarda `master`. `develop` aceita push depois do merge local; a
+exclusão da `develop` remota continua recusada.
 Toda mudança continua nascendo numa branch; PR segue disponível.
 
 **Alternativas descartadas.**
@@ -28,7 +29,7 @@ Toda mudança continua nascendo numa branch; PR segue disponível.
 
 **Consequências.**
 
-- Um commit direto em `develop` deixa de ser barrado no push: a disciplina de branch vira convenção.
+- Um commit direto ou um push forçado em `develop` deixa de ser barrado: vira convenção.
 - As guardas de CDN e `support.js` e o gate de `changelog.d` continuam como antes.
 
 ---

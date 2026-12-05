@@ -40,6 +40,13 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       echo "pre-push: refusing to push to '${remote_ref#refs/heads/}'. Branch first, then open a PR."
       fail=1
       ;;
+    refs/heads/develop)
+      # An all-zero local sha means the remote branch is being deleted.
+      case "$local_sha" in
+        *[!0]*) ;;
+        *) echo "pre-push: refusing to delete 'develop'."; fail=1 ;;
+      esac
+      ;;
   esac
 done
 # Invoked by hand without ref lines: fall back to the checked-out branch.
