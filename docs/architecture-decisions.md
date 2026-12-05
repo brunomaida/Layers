@@ -10,6 +10,44 @@ Registrar o que foi **descartado** e por quê — é o que evita refazer a anál
 
 ---
 
+## 2026-12-05 · Hospedar o editor visual embutível (layers-ve) em `ve/`, isolado do app
+
+**Contexto.** O editor visual nasceu dentro do site bm (artefato) e virou um módulo: runtime,
+editor e adaptador, com estado JSON v4. Ele resolve a outra metade do problema do Layers: editar
+ao vivo dentro da página, em vez de ler o projeto de fora. O `CLAUDE.md` da raiz define
+`index.html` + `support.js` como o app inteiro, então um segundo entregável precisa de decisão.
+
+**Decisão.**
+- **Local:** `ve/` é um entregável separado no mesmo repo. O app não o carrega e ele não depende
+  do app em tempo de execução.
+- **Código:** ES2020 sem módulos e sem build. O núcleo (`lib/layers-core.js`) segue ES5/UMD.
+- **Testes:** configs próprias (`ve/vitest.config.js`, `ve/playwright.config.js`), fora do
+  `npm test` e do `testDir` da raiz. O commit que toca `ve/` roda também o unit de VE.
+- **Visual:** a regra de visual congelado vale para o app, não para `ve/`.
+- **Rede:** VE não faz requisição externa; o host fornece o `store`.
+- **Lógica compartilhada:** `ve-editor.js` reimplementa, com outros nomes, a lógica de
+  `countUses` (`usesOf`), de `ancestorAt` e `ctxMenuModel` (`lyChain`, `lyOpen`) e a pendência
+  com hash (marcação por `fp`). A unificação é um trabalho próprio, que decide entre carregar o
+  núcleo inteiro só para o dono (127 KB) e extrair um núcleo menor.
+- **Instruções:** as regras de VE ficam em `ve/CLAUDE.md`; o `CLAUDE.md` da raiz ganha uma linha
+  em `## Regras` apontando para ele.
+
+**Alternativas descartadas.**
+
+| Opção | Por que não |
+|---|---|
+| Repo próprio (`visual-editor`) | Perde o reuso do núcleo e a proximidade com a ponte de gravação |
+| Dentro do `index.html` | O app é React com estilo inline e visual congelado; VE precisa rodar sem React em qualquer host |
+
+**Consequências.**
+
+- Dois entregáveis no repo, cada um com seus testes.
+- Uma correção de lógica compartilhada mexe nos dois lugares até a unificação.
+- A regra de rodar o unit de VE no commit é de convenção: nenhum hook a impõe.
+- O roadmap ganha a fase de VE.
+
+---
+
 ## 2026-10-16 · Manter os defaults de aparência no código
 
 **Contexto.** Os defaults de aparência moravam em `data-props` do `<script data-dc-script>` e eram
