@@ -5,6 +5,7 @@ Leia primeiro: docs/ARCHITECTURE.md e docs/roadmap.md (tracker; o gate da v1 é 
 ## Regras
 
 - index.html + support.js são o app inteiro (arquivo único, CSS inline, classe React via runtime support.js). Não converter para framework/bundler sem decisão explícita. `support.js` é gerado: não editar.
+- `ve/` é o subprojeto layers-ve (editor visual embutível), um entregável separado que o app não carrega; ao trabalhar nele, siga [ve/CLAUDE.md](ve/CLAUDE.md).
 - Estilo inline; só @font-face, @keyframes e resets no <style> do <helmet>.
 - Visual congelado: não alterar cores, tipografia, espaçamentos ou tamanhos do dock/painéis sem pedido. Paletas em THEMES/ACCENTS/SELECTS; defaults visuais e limpeza das chaves `layers/v1/*` em docs/LOCAL-SETUP.md.
 - Toda gravação em disco passa por writeInto/writeText; nunca fora da pasta conectada.
