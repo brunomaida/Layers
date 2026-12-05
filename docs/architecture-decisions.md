@@ -20,7 +20,8 @@ ao vivo dentro da página, em vez de ler o projeto de fora. O `CLAUDE.md` da rai
 **Decisão.**
 - **Local:** `ve/` é um entregável separado no mesmo repo. O app não o carrega e ele não depende
   do app em tempo de execução.
-- **Código:** ES2020 sem módulos e sem build. O núcleo (`lib/layers-core.js`) segue ES5/UMD.
+- **Código:** ES2020 sem módulos e sem build. O núcleo (`lib/layers-core.js`) mantém o estilo
+  `var`/`function` num script clássico.
 - **Testes:** configs próprias (`ve/vitest.config.js`, `ve/playwright.config.js`), fora do
   `npm test` e do `testDir` da raiz. O commit que toca `ve/` roda também o unit de VE.
 - **Visual:** a regra de visual congelado vale para o app, não para `ve/`.
