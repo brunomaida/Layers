@@ -138,7 +138,7 @@ de pasta, que exige gesto. A confirmação em disco real é manual e roda uma ve
 
 ## Hooks do git
 
-- Branch protection no GitHub está inativa (exige GitHub Pro em repo privado); a regra "nunca publicar em develop/master" é local: `.githooks/pre-push` recusa o push cujo destino é `develop` ou `master` (lê o ref de destino que o git passa no stdin, então `git push origin HEAD:develop` também é recusado e apagar uma branch remota estando em `develop` é permitido; não impede commits).
+- Branch protection no GitHub está inativa; a guarda é local: `.githooks/pre-push` recusa o push cujo destino é `master` (lê o ref de destino que o git passa no stdin, então `git push origin HEAD:master` também é recusado e apagar uma branch remota estando em `master` é permitido; não impede commits). `develop` aceita push depois do merge local.
 - Este ambiente tem `core.hooksPath` global (`~/.git-hooks`), que vence o `.git/hooks/` do repositório. `bash scripts/install-hooks.sh` aponta `core.hooksPath` para `.githooks/`.
 - `.githooks/pre-push` delega ao hook global antes das guardas locais (o gate de `changelog.d` continua valendo) e também recusa referências externas (Google Fonts/unpkg) e alteração de `support.js`.
 - O hook é versionado: em uma branch que ainda não tem `.githooks/`, o git não roda hook nenhum, nem o global.
