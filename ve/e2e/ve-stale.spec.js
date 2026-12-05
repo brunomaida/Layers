@@ -250,3 +250,98 @@ test('load_StoreFails_LegacyKeyStillFlagged', async ({ page }) => {
   await open(page, FLAGGED, '?loadfail');
   await expectStale(page, 1);
 });
+
+// a nudged P1 with a legacy label and an original that is not what the element computes now
+const MOVED = (fpP1) => ({ v: 4, els: { b: { [P1]: { translate: '5px 0px' } } }, orig: { ['b|' + P1 + '|translate']: '9px 9px' }, lab: { [P1]: GONE }, ...fpP1 });
+async function reedit(page) { await select(page, P1); await page.keyboard.press('ArrowRight'); }
+async function expectReeditAsNew(page, state) {
+  await open(page, state);
+  await drop(page);
+  await reedit(page);
+  await expectStale(page, 0);   // read right after the re-edit, no other edit in between
+  expect((await saved(page)).orig['b|' + P1 + '|translate']).toBe('none');
+  await settle(page);
+  const st = await saved(page);
+  expect(st.fp[P1].s).toBe('p.old');
+  expect(st.lab[P1].startsWith('p.old · ')).toBe(true);
+}
+
+test('drop_LegacyKeyReedited_NotFlaggedAndFreshOrigin', async ({ page }) => {
+  await expectReeditAsNew(page, MOVED({}));
+});
+
+test('drop_FingerprintedKeyReedited_NotFlagged', async ({ page }) => {
+  await expectReeditAsNew(page, MOVED({ fp: { [P1]: { s: 'p.gone', x: '', l: 'pt-BR' } } }));
+});
+
+test('drop_TextEdit_ForgetsStoredOriginal', async ({ page }) => {
+  await open(page, { v: 4, txt: { [P1]: { t: 'Novo' } }, orig: { ['txt|' + P1 + '|t']: 'valor antigo' }, lab: { [P1]: GONE } });
+  await drop(page);
+  expect((await saved(page)).orig['txt|' + P1 + '|t']).toBeUndefined();
+});
+
+test('undo_AfterKeep_StaysFlagged', async ({ page }) => {
+  await open(page, FLAGGED);
+  await keep(page);
+  await undo(page);
+  await expectStillFlaggedAfterTwoEdits(page);
+});
+
+test('undo_AfterImport_StaysFlagged', async ({ page }) => {
+  await open(page, FLAGGED);
+  await ioSection(page);
+  await page.fill('#edx-io', JSON.stringify(edit(GRID, 'div.grid · 123')));
+  await page.click('[data-x="imp"]');
+  await settle(page);
+  await undo(page);
+  await expectStillFlaggedAfterTwoEdits(page);
+});
+
+test('load_StoreFails_EditsDoNotConfirmLegacyKey', async ({ page }) => {
+  await open(page, FLAGGED, '?loadfail');
+  await expectStillFlaggedAfterTwoEdits(page);
+});
+
+test('paste_FlaggedKey_CopyNotFlagged', async ({ page }) => {
+  await open(page, FLAGGED);
+  await select(page, P1);
+  await page.keyboard.press('Control+c');
+  await select(page, DEST);
+  await page.keyboard.press('Control+v');
+  await settle(page);
+  const moved = Object.keys((await saved(page)).mov.b);
+  expect(moved).toHaveLength(1);
+  expect(moved[0].startsWith('[data-ccm-d=')).toBe(true);
+  await expectStale(page, 2);   // the original: its css row and the "cópias" row the paste adds
+  await showStale(page);
+  await expect(stale(page)).toHaveCount(2);
+  await expect(stale(page).locator('.ch-t[title^="[data-ccm-d="]')).toHaveCount(0);
+  await hide(page, CELL1);
+  await expectStale(page, 2);
+});
+
+test('staleCheck_OrphanLabel_ReeditNotFlagged', async ({ page }) => {
+  await open(page, { v: 4, lab: { [P1]: 'p.gone · x' } });
+  await reedit(page);
+  await expectStale(page, 0);
+});
+
+test('redo_AfterUndoneKeep_StaysConfirmed', async ({ page }) => {
+  await open(page, FLAGGED);
+  await keep(page);
+  await undo(page);
+  await page.click('#edx-redo');
+  await settle(page);
+  await hide(page, CELL1);
+  await expectStale(page, 0);
+  expect((await saved(page)).fp[P1].s).toBe('p.old');
+});
+
+test('drop_Key_KeepsDescendantOrigin', async ({ page }) => {
+  const D = P1 + ' > span:nth-child(1)';
+  await open(page, flaggedPlus({ [D]: RED }, {}, { orig: { ['b|' + D + '|color']: 'rgb(1, 2, 3)' } }));
+  await showStale(page);
+  await stale(page).filter({ hasText: 'Mudou' }).locator('[data-x="chdrop"]').click();
+  await settle(page);
+  expect((await saved(page)).orig['b|' + D + '|color']).toBe('rgb(1, 2, 3)');
+});

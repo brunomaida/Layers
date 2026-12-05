@@ -164,17 +164,22 @@
       for (const k of keysOf(E)) {
         if (!liveKey(k)) continue;
         const el = R.find(k); if (!el) { STL.set(k, { k: 'missing' }); continue; }
-        const f = E.fp[k] || fpLab(E.lab[k] || ordLab(k)); if (!f) continue;
+        const f = E.fp[k] || (LEG.has(k) ? fpLab(E.lab[k] || ordLab(k)) : null); if (!f) continue;   // the label speaks only for keys that came without a fingerprint
         const d = fpDiff(f, el, k); if (d) STL.set(k, { k: 'changed', was: f.s + (f.x ? ' · ' + f.x.slice(0, 30) : ''), now: d });
       }
       for (const sc of SCS) for (const k in E.ord[sc]) { const el = !STL.has(k) && R.find(k); if (el && kidsOf(el).length !== E.ord[sc][k].n) STL.set(k, { k: 'count', n: kidsOf(el).length, o: E.ord[sc][k].n }); }
       for (const sc of SCS) for (const k in E.pat[sc]) if (!patEls(k).length) STL.set('pat|' + k, { k: 'missing' });
     }
     const stOf = (c) => (c.kind === 'css-todos-iguais' ? STL.get('pat|' + c.sel) : c.kind === 'style-def' ? null : STL.get(c.sel) || (c.kind === 'move' && STL.get(c.target)) || null);
-    function stampNew() {   // a key edited in this session gets its fingerprint; keys gone lose theirs
+    function stampNew() {   // a key edited in this session gets its fingerprint; a key gone from the state is forgotten
       const ks = keysOf(E);
       for (const k of ks) if (!E.fp[k] && !LEG.has(k)) { const el = R.find(k); if (el) E.fp[k] = fpOf(el); }
-      for (const k in E.fp) if (!ks.has(k)) delete E.fp[k];
+      for (const k of new Set([...Object.keys(E.fp), ...LEG])) {
+        if (ks.has(k)) continue;
+        delete E.fp[k]; delete E.lab[k]; LEG.delete(k);
+        const pre = [...SCS.map((sc) => `${sc}|${k}|`), `txt|${k}|`];   // the trailing bar spares descendants and ids sharing a prefix (#cv, #cv2)
+        for (const o in E.orig) if (pre.some((p) => o.startsWith(p))) delete E.orig[o];
+      }
     }
     const legacy = () => { LEG.clear(); for (const k of keysOf(E)) if (!E.fp[k]) LEG.add(k); stlSig = ''; };
     function staleKeep(c) {   // "Manter (atualizar)": this element is the right one now
@@ -194,7 +199,7 @@
       if (now - lastCommit < 400 && hi > 0) hist[hi] = j; else { hist.splice(hi + 1); hist.push(j); if (hist.length > 100) hist.shift(); hi = hist.length - 1; }
       lastCommit = now; keep(); btns();
     }
-    function restore(j) { R.restoreAllTxt(Object.keys(E.txt)); setE(VE.norm(JSON.parse(j))); applyAll(); btns(); keep(); }
+    function restore(j) { R.restoreAllTxt(Object.keys(E.txt)); setE(VE.norm(JSON.parse(j))); legacy(); applyAll(); btns(); keep(); }
     function undo() { if (hi > 0) { hi--; lastCommit = 0; restore(hist[hi]); status('Desfeito.'); } }
     function redo() { if (hi < hist.length - 1) { hi++; lastCommit = 0; restore(hist[hi]); status('Refeito.'); } }
 
@@ -1849,7 +1854,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       if (s && s !== R.e) { R.restoreAllTxt(); setE(VE.norm(s)); R.applyAll(); } else E = R.e;
       legacy();
       if (on) resetHist();
-    }, () => { E = R.e; });
+    }, () => { E = R.e; legacy(); });
     return {
       toggle, on: () => on, count: () => summary(E).length, json: () => JSON.stringify(E), css: () => cssFor(E),
       refresh() { if (on) { placeAll(); fill(); } }, select(el) { if (on && el) { select(el, false); reveal(el); } }
