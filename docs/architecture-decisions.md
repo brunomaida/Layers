@@ -10,6 +10,30 @@ Registrar o que foi **descartado** e por quê — é o que evita refazer a anál
 
 ---
 
+## 2026-12-05 · Liberar o push de `develop` no `pre-push`
+
+**Contexto.** O repo recusava push com destino `develop` por um hook local, diferente dos outros
+repos, onde o fluxo é merge local seguido de push. O motivo anotado (proteção de branch indisponível
+em repo privado) deixou de valer: o repo é público.
+
+**Decisão.** `.githooks/pre-push` guarda `master`. `develop` aceita push depois do merge local; a
+exclusão da `develop` remota continua recusada.
+Toda mudança continua nascendo numa branch; PR segue disponível.
+
+**Alternativas descartadas.**
+
+| Opção | Por que não |
+|---|---|
+| `git push --no-verify` a cada vez | Pula também o gate de `changelog.d` e as guardas de CDN e `support.js` |
+| Proteção de branch no GitHub | Com PR obrigatório recusaria o mesmo push; sem essa exigência só barraria push forçado e exclusão, reforço não adotado agora |
+
+**Consequências.**
+
+- Um commit direto ou um push forçado em `develop` deixa de ser barrado: vira convenção.
+- As guardas de CDN e `support.js` e o gate de `changelog.d` continuam como antes.
+
+---
+
 ## 2026-12-05 · Hospedar o editor visual embutível (layers-ve) em `ve/`, isolado do app
 
 **Contexto.** O editor visual nasceu dentro do site bm (artefato) e virou um módulo: runtime,

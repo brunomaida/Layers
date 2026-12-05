@@ -30,15 +30,15 @@ const SHA = '1'.repeat(40);
 const ZERO = '0'.repeat(40);
 
 describe.skipIf(!SH)('pre-push destination ref', () => {
-  it('Push_FeatureToDevelopRef_Refused', () => {
-    const r = run(`refs/heads/feature/x ${SHA} refs/heads/develop ${SHA}\n`);
-    expect(r.code).toBe(1);
-    expect(r.out).toMatch(/refusing to push to 'develop'/);
+  it('Push_DevelopRef_Allowed', () => {
+    const r = run(`refs/heads/develop ${SHA} refs/heads/develop ${SHA}\n`);
+    expect(r.code).toBe(0);
   });
 
   it('Push_FeatureToMasterRef_Refused', () => {
     const r = run(`refs/heads/feature/x ${SHA} refs/heads/master ${SHA}\n`);
     expect(r.code).toBe(1);
+    expect(r.out).toMatch(/refusing to push to 'master'/);
   });
 
   it('Push_FeatureToFeatureRef_Allowed', () => {
@@ -54,5 +54,18 @@ describe.skipIf(!SH)('pre-push destination ref', () => {
   it('Push_DeleteDevelopRef_Refused', () => {
     const r = run(`(delete) ${ZERO} refs/heads/develop ${SHA}\n`);
     expect(r.code).toBe(1);
+    expect(r.out).toMatch(/refusing to delete 'develop'/);
+  });
+
+  it('Push_DeleteDevelopRefSha256_Refused', () => {
+    const r = run(`(delete) ${'0'.repeat(64)} refs/heads/develop ${SHA}\n`);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/refusing to delete 'develop'/);
+  });
+
+  it('Push_MixedBatchWithDevelopDelete_Refused', () => {
+    const r = run(`refs/heads/feature/x ${SHA} refs/heads/feature/x ${ZERO}\n(delete) ${ZERO} refs/heads/develop ${SHA}\n`);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/refusing to delete 'develop'/);
   });
 });

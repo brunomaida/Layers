@@ -26,26 +26,33 @@ fail=0
 branch=$(git rev-parse --abbrev-ref HEAD)
 
 # --- 1. branch protection -------------------------------------------------
-# GitHub refuses to enforce it on a private repo without Pro, so it lives here.
-# CLAUDE.md: never push develop/master directly. git feeds one line per ref on stdin
+# Only master (releases) is guarded; develop takes a local merge followed by a push.
+# git feeds one line per ref on stdin
 # (<local ref> <local sha> <remote ref> <remote sha>), so the destination is checked, not
-# the checked-out branch: `git push origin HEAD:develop` from a feature branch is refused and
-# deleting a feature branch while develop is checked out is allowed.
+# the checked-out branch: `git push origin HEAD:master` from a feature branch is refused and
+# deleting a feature branch while master is checked out is allowed.
 refs=0
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ -n "$remote_ref" ] || continue
   refs=1
   case "$remote_ref" in
-    refs/heads/develop|refs/heads/master)
+    refs/heads/master)
       echo "pre-push: refusing to push to '${remote_ref#refs/heads/}'. Branch first, then open a PR."
       fail=1
+      ;;
+    refs/heads/develop)
+      # An all-zero local sha means the remote branch is being deleted.
+      case "$local_sha" in
+        *[!0]*) ;;
+        *) echo "pre-push: refusing to delete 'develop'."; fail=1 ;;
+      esac
       ;;
   esac
 done
 # Invoked by hand without ref lines: fall back to the checked-out branch.
 if [ "$refs" -eq 0 ]; then
   case "$branch" in
-    develop|master)
+    master)
       echo "pre-push: refusing to push directly to '$branch'. Branch first, then open a PR."
       fail=1
       ;;
