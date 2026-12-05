@@ -58,7 +58,7 @@ ao vivo dentro da página, em vez de ler o projeto de fora. O `CLAUDE.md` da rai
     `index.html`), é aceita.
   - `hsh` (FNV-1a, `ve-runtime.js`) fica congelado: entra nos seletores do CSS gerado e do
     estado salvo, e não é trocado por `hash53`.
-  - A política de `fp` difere de propósito: VE marca por chave e nunca apaga; `restorePlan`
+  - A política de `fp` difere de propósito: VE marca por chave e nunca descarta uma edição sozinho; `restorePlan`
     descarta as mudanças quando o hash das fontes diverge.
   - Reavaliar quando VE precisar de lógica pura já existente no núcleo, como `lineDiff`
     (S10.3 ou S10.5).
@@ -69,7 +69,7 @@ ao vivo dentro da página, em vez de ler o projeto de fora. O `CLAUDE.md` da rai
 
 | Opção | Por que não |
 |---|---|
-| Repo próprio (`visual-editor`) | Perde o reuso do núcleo e a proximidade com a ponte de gravação |
+| Repo próprio (`visual-editor`) | Perde a proximidade com o núcleo (lógica pura a reavaliar) e com a ponte de gravação |
 | Dentro do `index.html` | O app é React com estilo inline e visual congelado; VE precisa rodar sem React em qualquer host |
 
 **Consequências.**

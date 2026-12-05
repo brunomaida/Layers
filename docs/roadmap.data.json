@@ -2900,7 +2900,7 @@
     "type": "phase",
     "name": "Editor visual embutível (layers-ve)",
     "start": "2026-12-05",
-    "end": "2026-12-13",
+    "end": "2026-12-12",
     "status": "wip",
     "statusLabel": "In Progress",
     "tags": [
@@ -2946,27 +2946,40 @@
         "id": "S10.2",
         "type": "spec",
         "name": "Decidir a lógica compartilhada com o core",
-        "start": "2026-12-06",
-        "end": "2026-12-08",
+        "start": "2026-12-05",
+        "end": "2026-12-07",
         "status": "wip",
         "statusLabel": "In Progress",
         "tags": [
           "scaffold"
         ],
         "progress": 60,
-        "docs": [],
+        "docs": [
+          {
+            "name": "2026-12-05-s10-2-logica-compartilhada.md",
+            "type": "spec",
+            "path": "/docs/text-specs/2026-12-05-s10-2-logica-compartilhada.md",
+            "title": "Text spec — Lógica compartilhada entre ve/ e o núcleo"
+          },
+          {
+            "name": "docs-261205-0-s10-2-logica-compartilhada.md",
+            "type": "report",
+            "path": "/changelog.d/docs-261205-0-s10-2-logica-compartilhada.md",
+            "title": "Changed"
+          }
+        ],
         "reason": "redefined: era unificar; `ve/` repete ideias do core, não código; registrar a decisão na ADR",
         "is_branch": false,
-        "start_synthetic": true,
-        "end_synthetic": true,
+        "start_synthetic": false,
+        "end_synthetic": false,
         "version": "Unreleased"
       },
       {
         "id": "S10.3",
         "type": "spec",
         "name": "Revisão antes de publicar",
-        "start": "2026-12-07",
-        "end": "2026-12-09",
+        "start": "2026-12-06",
+        "end": "2026-12-08",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2984,8 +2997,8 @@
         "id": "S10.4",
         "type": "spec",
         "name": "Registro único de ações e atalhos",
-        "start": "2026-12-08",
-        "end": "2026-12-10",
+        "start": "2026-12-07",
+        "end": "2026-12-09",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3003,8 +3016,8 @@
         "id": "S10.5",
         "type": "spec",
         "name": "Ponte para gravar no CSS de origem",
-        "start": "2026-12-09",
-        "end": "2026-12-11",
+        "start": "2026-12-08",
+        "end": "2026-12-10",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3022,8 +3035,8 @@
         "id": "S10.6",
         "type": "spec",
         "name": "Embutir em artefatos e mocks",
-        "start": "2026-12-10",
-        "end": "2026-12-12",
+        "start": "2026-12-09",
+        "end": "2026-12-11",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3041,8 +3054,8 @@
         "id": "S10.7",
         "type": "spec",
         "name": "Testes da checagem de edições velhas",
-        "start": "2026-12-11",
-        "end": "2026-12-13",
+        "start": "2026-12-10",
+        "end": "2026-12-12",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [

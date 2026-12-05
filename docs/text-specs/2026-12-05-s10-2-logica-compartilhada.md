@@ -26,4 +26,4 @@ plano. Junto, registrar a leaf S10.7 (testes da checagem de edições velhas).
 ## Fora do escopo
 
 - `ve/docs/adr-draft.md` mantém o texto antigo, por decisão anterior do usuário.
-- Itens 2 e 7 de `ve/docs/comparacao-layers-ve.md` sem leaf: não registrados.
+- Itens pendentes sem leaf em `ve/docs/comparacao-layers-ve.md` (entre eles 2, 7, 9 e 11): não registrados.
