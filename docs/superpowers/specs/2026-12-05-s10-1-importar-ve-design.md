@@ -2,7 +2,7 @@
 title: "S10.1 — Importar o subprojeto ve/ — design"
 type: spec
 solution: Layers
-status: draft
+status: implemented
 created: 2026-12-05
 ---
 
@@ -36,12 +36,14 @@ Pedido: [text spec](../../text-specs/2026-12-05-s10-1-importar-ve.md). Plano: [S
 
 ## Design: Architecture & Flows
 
+> As-built: see D1
+
 ```
 Layers/
 ┌──────────────────────────────┐          ┌──────────────────────────────┐
 │ APP (sem mudança)            │          │ ve/  [novo no git]           │
 │ index.html · support.js      │          │ ve-runtime.js (visitantes)   │
-│ lib/layers-core.js (ES5/UMD) │ ┄cópia┄▶ │ ve-editor.js/.css (dono)     │
+│ lib/layers-core.js (classic) │ ┄cópia┄▶ │ ve-editor.js/.css (dono)     │
 │ test/ · e2e/                 │ adaptada │ adapters/ · fixtures/        │
 │ gate: npm test               │          │ test/ · e2e/ (configs de ve) │
 └──────────────────────────────┘          └──────────────────────────────┘
@@ -50,6 +52,8 @@ Layers/
 ```
 
 ## Restrições
+
+> As-built: see D2
 
 - Fora de `ve/`: ADR, roadmap (e os arquivos gerados), fragmento de changelog, uma linha no `CLAUDE.md` e os docs do processo.
 - Gates nesta ordem: `npm test`; `npx vitest run --config ve/vitest.config.js` (8); `npx playwright test --config ve/playwright.config.js` (2).
@@ -64,3 +68,12 @@ Layers/
 | S10.4 | Registro único de ações e atalhos |
 | S10.5 | Ponte para gravar no CSS de origem (mock antes da spec) |
 | S10.6 | Embutir em artefatos e mocks, com a correção do caminho do editor em `adapters/example.js` |
+
+## As-built deviations
+
+| ID | Spec ref | Spec said | As built | Cause | Found by | Commit |
+|---|---|---|---|---|---|---|
+| D1 | ADR "Código"; diagrama | Núcleo "ES5/UMD" | Estilo `var`/`function` num script clássico; o núcleo usa `const` e `async` | spec-error | review | 4aa15fb |
+| D2 | Linha no `CLAUDE.md` | "ao trabalhar nele, siga ve/CLAUDE.md" | A linha diz que os overrides de lá valem só dentro de `ve/` | review-finding | review | 619818a |
+
+Pendências sem leaf própria, mantidas por `ve/` ter entrado como está: a tabela "Pendências já conhecidas" do [plano](../plans/2026-12-05-s10-1-importar-ve.md).
