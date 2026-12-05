@@ -2858,6 +2858,136 @@
     ]
   },
   {
+    "id": "S10",
+    "type": "phase",
+    "name": "Editor visual embutível (layers-ve)",
+    "start": "2026-10-22",
+    "end": "2026-10-29",
+    "status": "todo",
+    "statusLabel": "Registered",
+    "tags": [
+      "scaffold"
+    ],
+    "progress": 0,
+    "docs": [],
+    "children": [
+      {
+        "id": "S10.1",
+        "type": "spec",
+        "name": "Importar o subprojeto ve/",
+        "start": "2026-10-22",
+        "end": "2026-10-24",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [],
+        "reason": "ADR, fase no roadmap e `ve/` commitado como está",
+        "is_branch": false,
+        "start_synthetic": true,
+        "end_synthetic": true,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S10.2",
+        "type": "spec",
+        "name": "Unificar lógica compartilhada com o core",
+        "start": "2026-10-23",
+        "end": "2026-10-25",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [],
+        "reason": "`usesOf`, `lyChain`/`lyOpen` e marcação por `fp` em `ve-editor.js` reimplementam `countUses`, `ancestorAt`/`ctxMenuModel` e a pendência com hash",
+        "is_branch": false,
+        "start_synthetic": true,
+        "end_synthetic": true,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S10.3",
+        "type": "spec",
+        "name": "Revisão antes de publicar",
+        "start": "2026-10-24",
+        "end": "2026-10-26",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [],
+        "reason": "Diff, rascunho e aprovar; hoje cada edição publica o `style.json`. Pré-requisito: mock aprovado antes da spec, seguindo o fluxo e o vocabulário de aprovação do Layers",
+        "is_branch": false,
+        "start_synthetic": true,
+        "end_synthetic": true,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S10.4",
+        "type": "spec",
+        "name": "Registro único de ações e atalhos",
+        "start": "2026-10-25",
+        "end": "2026-10-27",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [],
+        "reason": "Atalhos espalhados no handler",
+        "is_branch": false,
+        "start_synthetic": true,
+        "end_synthetic": true,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S10.5",
+        "type": "spec",
+        "name": "Ponte para gravar no CSS de origem",
+        "start": "2026-10-26",
+        "end": "2026-10-28",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [],
+        "reason": "`data-src` e `patchCss`; hoje a release embute CSS gerado. Pré-requisito: mock aprovado antes da spec, com o que o usuário vê entre `ve` e Layers, inclusive recusas de gravação",
+        "is_branch": false,
+        "start_synthetic": true,
+        "end_synthetic": true,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S10.6",
+        "type": "spec",
+        "name": "Embutir em artefatos e mocks",
+        "start": "2026-10-27",
+        "end": "2026-10-29",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [],
+        "reason": "Guia de uso, adaptador genérico, correção do caminho do editor e comando que injeta o VE num HTML; hoje o processo é manual",
+        "is_branch": false,
+        "start_synthetic": true,
+        "end_synthetic": true,
+        "version": "Unreleased"
+      }
+    ]
+  },
+  {
     "id": "PRJ",
     "type": "phase",
     "name": "Project & Cross-cutting Docs",
