@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>VE · checagem de edições velhas</title>
+<link rel="stylesheet" href="../ve-editor.css">
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
+  #page > section { padding: 8px 24px; }
+  .grid > .c { display: inline-block; padding: 4px 10px; }
+  .dest { min-height: 40px; border: 1px dashed #888; }
+</style>
+</head>
+<body>
+<main id="page">
+  <!-- #cv and #soc mimic the bm site AFTER it changed (ve/docs/comparacao-layers-ve.md) -->
+  <section id="cv"><h2>Currículo</h2><p class="cv-t">Frase nova, no lugar da antiga.</p><p class="cv-h">Tecnologia, gestão de portfólio e projetos</p><p>Fim do bloco.</p><section><h3>Antes</h3></section><section><h3>Depois</h3><ul><li><a href="#"><span><span><span>um</span></span></span></a></li><li><a href="#"><span><span><span>dois</span><span class="bn">SportCore</span></span></span></a></li></ul></section></section>
+  <section id="soc"><p><span>Rede</span> <span>·</span> <span>Projetos esportivos · desde 2023</span></p></section>
+  <section id="lab"><p class="old">Alfa texto original</p><p>Sem classe texto atual</p><div class="grid"><span class="c">1</span><span class="c">2</span><span class="c">3</span></div><div class="dest"></div><p class="on">Estado ativo</p></section>
+</main>
+<script src="../ve-runtime.js"></script>   <!-- in <body>: the runtime observes document.body when it loads -->
+<script src="../ve-editor.js"></script>
+<script src="stale-adapter.js"></script>
+</body>
+</html>
