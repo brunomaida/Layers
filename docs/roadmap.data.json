@@ -2076,16 +2076,16 @@
     "type": "phase",
     "name": "Release e governança",
     "start": "2026-10-13",
-    "end": "2026-10-24",
-    "status": "wip",
-    "statusLabel": "In Progress",
+    "end": "2026-12-07",
+    "status": "done",
+    "statusLabel": "Completed",
     "tags": [
       "bug",
       "docs",
       "scaffold",
       "tests"
     ],
-    "progress": 97,
+    "progress": 100,
     "docs": [],
     "children": [
       {
@@ -2454,19 +2454,38 @@
         "id": "S7.11",
         "type": "spec",
         "name": "Push de develop liberado no pre-push",
-        "start": "2026-10-22",
-        "end": "2026-10-24",
-        "status": "wip",
-        "statusLabel": "In Progress",
+        "start": "2026-12-05",
+        "end": "2026-12-07",
+        "status": "done",
+        "statusLabel": "Completed",
         "tags": [
           "scaffold"
         ],
-        "progress": 60,
-        "docs": [],
+        "progress": 100,
+        "docs": [
+          {
+            "name": "2026-12-05-s7-11-push-develop.md",
+            "type": "spec",
+            "path": "/docs/text-specs/2026-12-05-s7-11-push-develop.md",
+            "title": "Text spec — Push de develop liberado no pre-push"
+          },
+          {
+            "name": "chore-261205-0-s7-11-push-develop.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/chore-261205-0-s7-11-push-develop.md)",
+            "title": "chore-261205-0-s7-11-push-develop.md)"
+          },
+          {
+            "name": "2026-12-05-s7-11-push-develop.md",
+            "type": "report",
+            "path": "/docs/superpowers/reports/2026-12-05-s7-11-push-develop.md",
+            "title": "Implementation Report — s7-11-push-develop"
+          }
+        ],
         "reason": "Merge local seguido de push, como nos demais repos; master segue protegido",
         "is_branch": false,
-        "start_synthetic": true,
-        "end_synthetic": true,
+        "start_synthetic": false,
+        "end_synthetic": false,
         "version": "Unreleased"
       }
     ]
