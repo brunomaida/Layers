@@ -50,10 +50,18 @@ ao vivo dentro da página, em vez de ler o projeto de fora. O `CLAUDE.md` da rai
   `npm test` e do `testDir` da raiz. O commit que toca `ve/` roda também o unit de VE.
 - **Visual:** a regra de visual congelado vale para o app, não para `ve/`.
 - **Rede:** VE não faz requisição externa; o host fornece o `store`.
-- **Lógica compartilhada:** `ve-editor.js` reimplementa, com outros nomes, a lógica de
-  `countUses` (`usesOf`), de `ancestorAt` e `ctxMenuModel` (`lyChain`, `lyOpen`) e a pendência
-  com hash (marcação por `fp`). A unificação é um trabalho próprio, que decide entre carregar o
-  núcleo inteiro só para o dono (127 KB) e extrair um núcleo menor.
+- **Lógica compartilhada (revisto na S10.2):** não há código a unificar. VE e o núcleo aplicam
+  ideias parecidas a dados diferentes: VE lê o DOM vivo (`usesOf`, `lyChain`, `lyRender`); o
+  núcleo lê a árvore de nós do Layers (`countUses`, `ancestorAt`, `ctxMenuModel`). O VE não
+  carrega `lib/layers-core.js`: ele é embutido em hosts onde `lib/` não existe.
+  - A única cópia real, cerca de 6 linhas de posicionamento do menu (`lyFit` e `fitCtx` do
+    `index.html`), é aceita.
+  - `hsh` (FNV-1a, `ve-runtime.js`) fica congelado: entra nos seletores do CSS gerado e do
+    estado salvo, e não é trocado por `hash53`.
+  - A política de `fp` difere de propósito: VE marca por chave e nunca apaga; `restorePlan`
+    descarta as mudanças quando o hash das fontes diverge.
+  - Reavaliar quando VE precisar de lógica pura já existente no núcleo, como `lineDiff`
+    (S10.3 ou S10.5).
 - **Instruções:** as regras de VE ficam em `ve/CLAUDE.md`; o `CLAUDE.md` da raiz ganha uma linha
   em `## Regras` apontando para ele.
 
@@ -67,7 +75,7 @@ ao vivo dentro da página, em vez de ler o projeto de fora. O `CLAUDE.md` da rai
 **Consequências.**
 
 - Dois entregáveis no repo, cada um com seus testes.
-- Uma correção de lógica compartilhada mexe nos dois lugares até a unificação.
+- Uma correção no posicionamento do menu mexe nos dois lugares.
 - A regra de rodar o unit de VE no commit é de convenção: nenhum hook a impõe.
 - O roadmap ganha a fase de VE.
 
