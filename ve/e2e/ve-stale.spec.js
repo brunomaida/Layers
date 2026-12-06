@@ -345,3 +345,91 @@ test('drop_Key_KeepsDescendantOrigin', async ({ page }) => {
   await settle(page);
   expect((await saved(page)).orig['b|' + D + '|color']).toBe('rgb(1, 2, 3)');
 });
+
+// a legacy key whose only label is the order's rotulo
+const OLD_ORD = 'div.antiga · 123';
+const ORD_ONLY = { v: 4, ord: { b: { [GRID]: ORD(3, OLD_ORD) } } };
+async function expectOldLabelKept(page, rows) {
+  await expectStale(page, rows);
+  const st = await saved(page);
+  expect(st.lab[GRID]).toBe(OLD_ORD);
+  expect(st.fp?.[GRID]).toBeUndefined();
+}
+async function nudgeGridThenHide(page) {
+  await select(page, GRID);
+  await page.keyboard.press('ArrowRight');
+  await settle(page);
+  await hide(page, CELL1);
+}
+
+test('staleCheck_OrderLabelKeyNudged_StaysFlagged', async ({ page }) => {
+  await open(page, ORD_ONLY);
+  await expectStale(page, 1);
+  expect(await page.evaluate(() => window.veSaves)).toBe(0);   // opening writes nothing
+  expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe(JSON.stringify(ORD_ONLY));
+  await nudgeGridThenHide(page);
+  await expectOldLabelKept(page, 2);   // the order row and the new translate row
+});
+
+test('copy_OrderLabelKeyThenUnrelatedEdit_StaysFlagged', async ({ page }) => {
+  await open(page, ORD_ONLY);
+  await select(page, GRID);
+  await page.keyboard.press('Control+c');
+  await hide(page, CELL1);
+  await expectOldLabelKept(page, 1);
+});
+
+test('staleCheck_OrderLabelKeyNudgedThenReload_StaysFlagged', async ({ page }) => {
+  await open(page, ORD_ONLY);
+  await nudgeGridThenHide(page);
+  await page.reload();
+  await openEditor(page);
+  await expectOldLabelKept(page, 2);
+});
+
+test('moveTo_StaleCountOrderRedone_KeepsOldLabel', async ({ page }) => {
+  // flex on the grid: the order can be redone there
+  await open(page, { v: 4, els: { b: { [GRID]: { display: 'flex' } } }, ord: { b: { [GRID]: ORD(4, OLD_ORD) } } });
+  await select(page, CELL1);
+  await page.keyboard.press('Alt+ArrowRight');
+  await settle(page);
+  expect((await saved(page)).ord.b[GRID].n).toBe(3);   // the order was redone
+  await expectOldLabelKept(page, 2);
+});
+
+// a flagged P1 copied and pasted for phones only while the window is desktop wide
+async function pasteForPhones(page) {
+  await open(page, FLAGGED);
+  await page.click('#edx [data-x="sc"][data-v="m"]');
+  await select(page, P1);
+  await page.keyboard.press('Control+c');
+  await select(page, DEST);
+  await page.keyboard.press('Control+v');
+  await settle(page);
+  expect(Object.keys((await saved(page)).mov.m)).toHaveLength(1);
+}
+async function expectOnlyOriginalFlagged(page) {
+  await expectStale(page, 2);   // the original: its css row and the "cópias" row the paste adds
+  await showStale(page);
+  await expect(stale(page)).toHaveCount(2);
+  await expect(stale(page).locator('.ch-t[title^="[data-ccm-d="]')).toHaveCount(0);
+}
+
+test('paste_OtherScopeThenUndoRedo_CopyNotFlagged', async ({ page }) => {
+  await pasteForPhones(page);
+  await undo(page);
+  await page.click('#edx-redo');
+  await settle(page);
+  await page.setViewportSize({ width: 960, height: 900 });
+  await settle(page);
+  await page.evaluate(() => window.veStale.refresh());   // a resize alone does not re-run the check
+  await expectOnlyOriginalFlagged(page);
+});
+
+test('paste_OtherScopeThenReload_CopyNotFlagged', async ({ page }) => {
+  await pasteForPhones(page);
+  await page.setViewportSize({ width: 960, height: 900 });
+  await page.reload();
+  await openEditor(page);
+  await expectOnlyOriginalFlagged(page);
+});

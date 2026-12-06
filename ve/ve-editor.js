@@ -181,7 +181,15 @@
         for (const o in E.orig) if (pre.some((p) => o.startsWith(p))) delete E.orig[o];
       }
     }
-    const legacy = () => { LEG.clear(); for (const k of keysOf(E)) if (!E.fp[k]) LEG.add(k); stlSig = ''; };
+    const legacy = () => {
+      LEG.clear();
+      for (const k of keysOf(E)) {
+        if (E.fp[k]) continue;
+        LEG.add(k);
+        const o = !E.lab[k] && ordLab(k); if (o) E.lab[k] = o;   // an order's own label goes to lab: later edits keep it, a redone order rewrites rotulo
+      }
+      stlSig = '';
+    };
     function staleKeep(c) {   // "Manter (atualizar)": this element is the right one now
       if (!c) return; const k = STL.get(c.sel) ? c.sel : c.target, el = k && R.find(k); if (!el) return;
       E.fp[k] = fpOf(el); E.lab[k] = labOf(el); LEG.delete(k); stlSig = '';
@@ -691,6 +699,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       const ids = SCS.flatMap((sc) => E.dup[sc][base] || []), id = (ids.length ? Math.max(...ids) : 0) + 1, ck = cpKey(base, id);
       (E.dup[scope][base] = E.dup[scope][base] || []).push(id); E.lab[base] = E.lab[base] || labOf(src);
       carry(k, ck); E.mov[scope][ck] = { to: keyOf(t), i }; E.lab[keyOf(t)] = E.lab[keyOf(t)] || labOf(t);
+      for (const n of keysOf(E)) if (n === ck || n.startsWith(ck + ' > ')) { const el = R.find(k + n.slice(ck.length)); if (el) E.fp[n] = fpOf(el); }   // stamped from the source: the copy may not render at this width
       applyAll(); sel = [ck]; lastCommit = 0; commit(); fill(); placeAll();   // each paste is its own undo step
       status(`Colado em ${short(t)}, posição ${i + 1} (${SCN[scope]}): a cópia segue o layout de lá. Ctrl+V cola outra; Ctrl+Z desfaz.`);
     }
