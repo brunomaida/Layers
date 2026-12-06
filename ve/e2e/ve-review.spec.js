@@ -235,6 +235,7 @@ test('back_AddedCopySelected_GoneWithoutErrors', async ({ page }) => {
   await settle(page);
   await expect(title(page)).toHaveText('Rascunho · 1 mudança sem publicar');
   await review(page);
+  await expect(list(page)).toContainText('segue a cópia');
   await expect(page.locator('[data-x="rvback"]')).toHaveText(/\(\+1\)$/);
   await page.click('[data-x="rvback"]');
   await expect(page.locator('.card')).toHaveCount(3);
@@ -307,4 +308,48 @@ test('back_PublishedNotCompared_ButtonDisabled', async ({ page }) => {
   await open(page, { pub: st('#ttl', RED), draft: st('#ttl', GREEN), query: '?owner&loadfail' });
   await review(page);
   await expect(page.locator('[data-x="rvback"]')).toBeDisabled();
+});
+
+test('review_DeleteWhileOpen_NoPendingRemovalAfterwards', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED), draft: st('#ttl', GREEN) });
+  await page.evaluate((s) => window.veReview.select(window.VE.rt.find(s)), CARD1);
+  await review(page);
+  await page.keyboard.press('Delete');
+  await rows(page).first().locator('[data-x="rvsel"]').click();
+  await review(page);
+  await expect(page.locator('#edx-cf')).toBeHidden();
+  await expect(page.locator('#ttl')).toBeVisible();
+  await expect(page.locator('#edx-rv-t')).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('back_OneGroupAmongOthers_OthersKeptAndUndo', async ({ page }) => {
+  await open(page, { pub: st('#lead', RED), draft: st('#lead', RED, { del: { b: { '#ttl': 1 } } }) });
+  await page.evaluate((s) => window.veReview.select(window.VE.rt.find(s)), CARD1);
+  await page.keyboard.press('Control+d');
+  await page.fill('#edx-t0', 'Cópia nova');
+  await settle(page);
+  await expect(page.locator('.card')).toHaveCount(4);
+  await review(page);
+  await page.locator('[data-x="rvback"]', { hasText: '(+1)' }).click();
+  await expect(page.locator('.card')).toHaveCount(3);
+  await expect(page.locator('#ttl')).toBeHidden();
+  await expect(page.locator('#edx-rv-t')).toBeFocused();
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.card')).toHaveCount(4);
+});
+
+test('paste_PublishedCopyRemoved_NewIdNotReused', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED, { dup: { b: { [CARD1]: [1] } } }), draft: st('#ttl', RED) });
+  await page.evaluate((s) => window.veReview.select(window.VE.rt.find(s)), CARD1);
+  await page.keyboard.press('Control+c');
+  await page.evaluate((s) => window.veReview.select(window.VE.rt.find(s)), '#grid > div:nth-child(2)');
+  await page.keyboard.press('Control+v');
+  await settle(page);
+  expect((await stored(page, DRAFT)).dup.b[CARD1]).toEqual([2]);
+});
+
+test('back_NeverPublished_RowSaysTakeOut', async ({ page }) => {
+  await open(page, { draft: st('#ttl', RED) });
+  await review(page);
+  await expect(page.locator('[data-x="rvback"]')).toHaveText('Tirar do rascunho');
 });

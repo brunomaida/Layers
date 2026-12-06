@@ -487,18 +487,19 @@
     }
 
     // ---------- review view: the list of what differs from the published state, with "back to published" per row ----------
-    let rvOn = false, rvSig = '';
+    let rvOn = false, rvSig = '', rvGen = 0;   // rvGen: bump on every assignment of rv.pub
     const rvBlocked = () => rv.load !== 'ok' || rv.found === null || !!(rv.sent && rv.sent.k === 'busy') || rv.flag === 'tabs' || rv.flag === 'moved';
     function rvStale() { staleCheck(); return rvRows().filter((r) => r.op !== 'remove' && stOf(r)).length; }   // flagged rows of the draft
     const rvAt = (b) => { const g = rvGrp()[+b.dataset.i], j = +b.dataset.j; return g && (j < 0 ? g.row : g.children[j]); };
     function rvShow(v) {
-      rvOn = v; $('#edx-body').hidden = v; $('#edx-review').hidden = !v; $('#edx-rv-acts').hidden = !v;
-      $('#edx-rv-t').textContent = v ? 'Voltar a editar' : 'Revisar';
+      cancelDel(false); rvOn = v; $('#edx-body').hidden = v; $('#edx-review').hidden = !v; $('#edx-rv-acts').hidden = !v;
+      $('#edx-rv-t').textContent = v ? 'Voltar a editar' : 'Revisar'; $('#edx-rv-t').setAttribute('aria-expanded', String(v));
       rvSig = ''; rvView();
     }
     const RVG = [['add', 'Novas', 'NOVA', 'is-add'], ['change', 'Mudadas', 'MUDOU', 'is-chg'], ['remove', 'Saem do publicado', 'SAI DO PUBLICADO', 'is-del']];
     function rvLab(r) {
-      if (r.kind === 'style-def' || r.kind === 'style-name') { const y = E.sty[r.sel] || (rv.pub && rv.pub.sty[r.sel]); return 'estilo ' + (y ? y.n : r.sel); }
+      if (r.kind === 'style-name') return 'estilo';   // whatOf names it
+      if (r.kind === 'style-def') { const y = E.sty[r.sel] || (rv.pub && rv.pub.sty[r.sel]); return 'estilo ' + (y ? y.n : r.sel); }
       return r.kind === 'rule-order' ? 'Ordem das regras' : E.lab[r.sel] || (rv.pub && rv.pub.lab[r.sel]) || r.sel;
     }
     function rvRow(g, i, j) {   // j = -1: the parent row (the one with the button); else the index of a child
@@ -511,16 +512,16 @@
     function rvView() {
       if (!rvOn || !REV) return;
       staleCheck(); rvRows();
-      const sig = [rvMemo && rvMemo.k, stlSig, rv.load, rv.pub === null, rvBlocked()].join('#');
-      if (sig === rvSig && rvMemo && rvMemo.p === rv.pub) return; rvSig = sig;
+      const sig = [rvMemo && rvMemo.k, stlSig, rv.load, rvGen, rv.pub === null, rvBlocked()].join('#');
+      if (sig === rvSig) return; rvSig = sig;
       const ok = rv.load === 'ok', g = ok ? rvGrp() : [];
       let h = '';
       for (const [op, nm] of RVG) {
         const ix = g.map((x, i) => i).filter((i) => g[i].row.op === op); if (!ix.length) continue;
-        h += `<p class="edx-grp">${nm} · ${ix.length}</p><ul class="edx-rvu">${ix.map((i) => rvRow(g[i], i, -1) + g[i].children.map((c, j) => rvRow(g[i], i, j)).join('')).join('')}</ul>`;
+        h += `<p class="edx-grp" role="heading" aria-level="3">${nm} · ${ix.length}</p><ul class="edx-rvu">${ix.map((i) => rvRow(g[i], i, -1) + g[i].children.map((c, j) => rvRow(g[i], i, j)).join('')).join('')}</ul>`;
       }
       const dk = new Set(ok ? rvRows().map(rowId) : []), old = ok ? summary(E).filter((c) => stOf(c) && !dk.has(rowId(c))) : [];   // published, flagged, not in the draft diff
-      if (old.length) h += `<p class="edx-grp">Já publicadas, a confirmar · ${old.length}</p><ul class="edx-rvu">${old.map((c) => `<li class="edx-rvl is-stale"><span><b>${hx(c.label || c.sel)}</b><br>${c.scope !== 'b' ? `[${SCN[c.scope]}] ` : ''}${whatOf(c)}</span><span class="edx-note">não bloqueia</span><div class="ch-w"><p>⚠ ${hx(whyOf(c))} Resolva em Alterações.</p></div></li>`).join('')}</ul>`;
+      if (old.length) h += `<p class="edx-grp" role="heading" aria-level="3">Já publicadas, a confirmar · ${old.length}</p><ul class="edx-rvu">${old.map((c) => `<li class="edx-rvl is-stale"><span><b>${hx(c.label || c.sel)}</b><br>${c.scope !== 'b' ? `[${SCN[c.scope]}] ` : ''}${whatOf(c)}</span><span class="edx-note">não bloqueia</span><div class="ch-w"><p>⚠ ${hx(whyOf(c))} Resolva em Alterações.</p></div></li>`).join('')}</ul>`;
       $('#edx-rv-empty').hidden = !(ok && !g.length);
       $('#edx-rv-list').innerHTML = h;
     }
@@ -822,6 +823,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     }
     const cfOpen = () => !$('#edx-cf').hidden;
     function askDel() {
+      if (rvOn) return;   // the removal confirmation lives in the hidden editing body
       const list = els(refF()); if (!list.length) return;
       const s = $('[data-sec="el"]'); if (s) s.open = true;
       $('#edx-cf-t').textContent = `Remover ${list.length} ${list.length === 1 ? 'elemento' : 'elementos'} (${SCN[scope]})? ${labOf(list[0])}. Dá para desfazer (Ctrl+Z ou Desfazer).`;
@@ -1856,7 +1858,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
           <div class="edx-row" role="group" aria-label="Seleção"><button type="button" class="edx-b" data-x="add" aria-pressed="false" title="Toque para somar à seleção (mouse: Shift ou Ctrl + clique)">+ Somar</button><button type="button" class="edx-b" data-x="same" title="Selecionar todos os iguais a este">Iguais</button><button type="button" class="edx-b" data-x="none" title="Esc">Limpar</button></div>
           <p class="edx-who" id="edx-who" aria-live="polite"></p><div class="edx-crumb" id="edx-crumb" aria-label="Caminho do elemento"></div>
         </header>
-        <div class="edx-draft" id="edx-draft"${REV ? '' : ' hidden'}><span class="edx-draft-t"><span id="edx-draft-s"></span><small id="edx-draft-n"></small></span><button type="button" class="edx-b" id="edx-rv-t" data-x="rv">Revisar</button></div>
+        <div class="edx-draft" id="edx-draft"${REV ? '' : ' hidden'}><span class="edx-draft-t"><span id="edx-draft-s"></span><small id="edx-draft-n"></small></span><button type="button" class="edx-b" id="edx-rv-t" data-x="rv" aria-expanded="false" aria-controls="edx-review">Revisar</button></div>
         <div class="edx-body" id="edx-review" hidden><div id="edx-rv-msg" role="status"></div><p class="edx-note" id="edx-rv-empty" hidden>Nada a publicar. O rascunho é igual ao que os visitantes veem.</p><div id="edx-rv-list"></div></div>
         <div class="edx-body" id="edx-body">
         ${SEC('ly', 'Camadas <small id="edx-ly-n"></small>', true, `<div class="edx-in"><div class="edx-q">${IC.find}<input type="search" id="edx-q" placeholder="Buscar elemento ou texto  ( / )" aria-label="Buscar nas camadas" spellcheck="false" autocomplete="off"><button type="button" class="edx-b" data-x="lycol" title="Recolher a árvore">Recolher</button></div>
@@ -2011,7 +2013,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       else if (x === 'rv') rvShow(!rvOn);
       else if (x === 'rvsel') goTo(rvAt(b));
       else if (x === 'rvkeep') staleKeep(rvAt(b));
-      else if (x === 'rvback') { const g = rvGrp()[+b.dataset.i]; if (!g || rvBlocked()) return; rvApply(VE.review.revert(rv.pub, E, [g.row, ...g.children])); status('De volta ao publicado. Ctrl+Z desfaz.'); }
+      else if (x === 'rvback') { const g = rvGrp()[+b.dataset.i]; if (!g || rvBlocked()) return; rvApply(VE.review.revert(rv.pub, E, [g.row, ...g.children])); status('De volta ao publicado. Ctrl+Z desfaz.'); ($(`#edx-rv-list [data-x="rvback"][data-i="${b.dataset.i}"]`) || $('#edx-rv-t')).focus(); }
       else if (x === 'chdel' || x === 'chdrop') unChange(CH[+b.dataset.i]);
       else if (x === 'chkeep') staleKeep(CH[+b.dataset.i]);
       else if (x === 'stale') { const d = $('#edx [data-sec="ch"]'); d.open = true; chSig = ''; fill(); const r = $('#edx-ch .is-stale'); if (r) r.scrollIntoView({ block: 'center' }); }
@@ -2054,6 +2056,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     }
     function goTo(c) {   // select what the row edits and bring it into view
       if (!c || c.kind === 'rule-order') return;
+      cancelDel(false);
       if (c.kind === 'style-def' || c.kind === 'style-name') { sel = styUsers(c.sel).filter((k) => find(F, k)); } else if (c.kind !== 'css-todos-iguais') { sel = [c.sel]; if (c.scope !== 'b') scope = c.scope; }
       fill(); placeAll(); const el = els(refF())[0]; if (el) reveal(el);
     }
@@ -2062,7 +2065,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       CH = summary(E); staleCheck();
       const ns = CH.filter(stOf).length, bd = $('#edx-stale');
       $('#edx-ch-n').textContent = ns ? `${CH.length} · ${ns} a confirmar` : String(CH.length); bd.hidden = !ns; bd.textContent = `⚠ ${ns} a confirmar`;
-      const s0 = R.gen + '#' + hi + '#' + stlSig + '#' + rv.load + '#' + (rv.pub === null); if (s0 === chSig || !secOpen('ch')) return; chSig = s0;
+      const s0 = R.gen + '#' + hi + '#' + stlSig + '#' + rv.load + '#' + rvGen; if (s0 === chSig || !secOpen('ch')) return; chSig = s0;
       const dk = REV && rv.pub !== undefined ? new Set(rvRows().map(rowId)) : null;   // a row of the draft diff is "rascunho", the rest is already published
       $('#edx-ch').innerHTML = CH.length ? CH.map((c, i) => `<li${stOf(c) ? ' class="is-stale"' : ''}><button type="button" class="ch-t" data-x="chsel" data-i="${i}" title="${hx(c.sel)}"><b>${hx(c.label || c.sel)}</b>${dk ? ` <small class="ch-k">${dk.has(rowId(c)) ? 'rascunho' : 'publicada'}</small>` : ''}<br>${c.scope !== 'b' ? `[${SCN[c.scope]}] ` : ''}${whatOf(c)}</button><button type="button" class="ch-x" data-x="chdel" data-i="${i}" aria-label="${dk ? 'Remover a edição' : 'Desfazer esta alteração'}" title="${dk ? 'Remover a edição' : 'Desfazer esta alteração'}">×</button>${chStale(c, i)}</li>`).join('') : '<li class="edx-note">Nenhuma alteração ainda.</li>';
     }
@@ -2206,7 +2209,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       if (on) resetHist();
     }, () => { E = R.e; legacy(); if (REV) { rv.found = null; lastKept = rvForm(null); bootSnap = snap(); } });
     if (REV) {
-      const pubRead = rvRead().then((p) => { rv.pub = p; rv.load = 'ok'; }, () => { rv.load = 'fail'; });
+      const pubRead = rvRead().then((p) => { rv.pub = p; rvGen++; rv.load = 'ok'; }, () => { rv.load = 'fail'; });
       Promise.all([ready, pubRead]).then(() => { rvBoot(); rvPaint(); if (on) fill(); });
     }
     return {
