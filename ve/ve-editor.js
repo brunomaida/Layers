@@ -34,7 +34,212 @@
  */
 (function (g) {
   'use strict';
-  const VE = g.VE; if (!VE || !VE.rt) return;
+  const VE = g.VE; if (!VE) return;
+
+  // ---------- VE.review: the published state against the draft, pure (no DOM): the diff, its groups and the revert ----------
+  VE.review = (() => {
+    const SCS = VE.SCS, has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+    const eq = (a, b) => a === b || (Array.isArray(a) ? Array.isArray(b) && a.length === b.length && a.every((x, i) => eq(x, b[i]))
+      : isObj(a) && isObj(b) && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => has(b, k) && eq(a[k], b[k])));
+    const cl = (x) => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
+    const form = (x) => JSON.stringify(VE.norm(x));
+    const keys = (a, b) => { const o = Object.keys(a || {}); for (const k of Object.keys(b || {})) if (!a || !has(a, k)) o.push(k); return o; };
+    const get = (o, k) => (o && has(o, k) ? o[k] : undefined);
+    const nm = (e, id) => (e.sty[id] || {}).n || id;
+    const mvTx = (e, m) => (m ? `${e.lab[m.to] || m.to} · posição ${m.i + 1}` : '');
+    const fpTx = (f) => (f ? f.s + (f.x ? ' · ' + String(f.x).slice(0, 30) : '') : '');
+    const usedIds = (e) => { const s = new Set(); for (const k in e.use) e.use[k].forEach((id) => s.add(id)); return s; };
+    const counted = (e, u, id) => has(e.sty, id) && (u.has(id) || SCS.some((sc) => Object.keys(e.sty[id][sc] || {}).length > 0));
+
+    // ---- the readable change list: labels and display only, never compared ----
+    function summary(e, mq) {
+      const out = [];
+      for (const sc of SCS) {
+        for (const [bag, kind] of [['els', 'css'], ['pat', 'css-todos-iguais']]) for (const k in e[bag][sc]) for (const p in e[bag][sc][k]) out.push({ kind, scope: sc, media: mq[sc] || '', sel: k, label: e.lab[k] || '', prop: p, from: e.orig[sc + '|' + k + '|' + p] ?? '', to: e[bag][sc][k][p] });
+        for (const k in e.del[sc]) out.push({ kind: 'hide', scope: sc, media: mq[sc] || '', sel: k, label: e.lab[k] || '', prop: 'display', from: '', to: 'none' });
+        for (const k in e.ord[sc]) { const o = e.ord[sc][k]; out.push({ kind: 'order', scope: sc, media: mq[sc] || '', sel: k, label: o.rotulo || '', prop: 'order', from: (o.orig || []).join(','), to: o.order.join(',') }); }
+        for (const k in e.mov[sc]) { const m = e.mov[sc][k]; out.push({ kind: 'move', scope: sc, media: mq[sc] || '', sel: k, label: e.lab[k] || '', prop: 'bloco', from: '', to: `${e.lab[m.to] || m.to} · posição ${m.i + 1}`, target: m.to, index: m.i }); }
+        for (const k in e.dup[sc]) out.push({ kind: 'copy', scope: sc, media: mq[sc] || '', sel: k, label: e.lab[k] || '', prop: 'cópias', from: '0', to: String(e.dup[sc][k].length), ids: e.dup[sc][k].slice() });
+        for (const id in e.sty) for (const p in e.sty[id][sc]) out.push({ kind: 'style-def', scope: sc, media: mq[sc] || '', sel: id, label: 'estilo ' + e.sty[id].n, prop: p, from: '', to: e.sty[id][sc][p] });
+      }
+      for (const k in e.txt) for (const a in e.txt[k]) out.push({ kind: 'text', scope: 'b', media: '', sel: k, label: e.lab[k] || '', prop: a === 't' ? 'text' : a, from: e.orig['txt|' + k + '|' + a] ?? '', to: e.txt[k][a] });
+      for (const k in e.use) e.use[k].forEach((id) => out.push({ kind: 'style', scope: 'b', media: '', sel: k, label: e.lab[k] || '', prop: 'estilo', from: '', to: (e.sty[id] || {}).n || id, id }));
+      return out;
+    }
+    function keysOf(e) {   // every element key the state edits
+      const out = new Set();
+      for (const sc of SCS) { for (const b of ['els', 'del', 'dup', 'ord']) for (const k in e[b][sc]) out.add(k); for (const k in e.mov[sc]) { out.add(k); out.add(e.mov[sc][k].to); } }
+      for (const k in e.txt) out.add(k); for (const k in e.use) out.add(k);
+      return out;
+    }
+
+    // ---- diff: one row per entry that differs (published a, draft b) ----
+    const opOf = (a, b) => (a === undefined ? 'add' : b === undefined ? 'remove' : 'change');
+    const each = (pa, da, same, fn) => {   // the keys of both sides; fn gets the ones that differ
+      for (const k of keys(da, pa)) { const a = get(pa, k), b = get(da, k); if (a === undefined || b === undefined || !same(a, b)) fn(k, a, b, opOf(a, b)); }
+    };
+    const allKeys = (o) => Object.keys(o).filter((k) => Object.keys(o[k]).length);
+    const sameOrder = (a, b) => { const x = a.filter((k) => b.includes(k)), y = b.filter((k) => a.includes(k)); return x.every((k, i) => k === y[i]); };
+    function ruleOrder(P, D) {   // the common keys, or the properties of a common key, in another order
+      const u = [usedIds(P), usedIds(D)], both = Object.keys(D.sty).filter((id) => counted(P, u[0], id) && counted(D, u[1], id));
+      if (!sameOrder(Object.keys(P.sty).filter((id) => both.includes(id)), Object.keys(D.sty).filter((id) => both.includes(id)))) return true;
+      for (const sc of SCS) {
+        for (const bag of ['els', 'pat']) {
+          if (!sameOrder(allKeys(P[bag][sc]), allKeys(D[bag][sc]))) return true;
+          for (const k in D[bag][sc]) if (has(P[bag][sc], k) && !sameOrder(Object.keys(P[bag][sc][k]), Object.keys(D[bag][sc][k]))) return true;
+        }
+        for (const id of both) if (!sameOrder(Object.keys(P.sty[id][sc] || {}), Object.keys(D.sty[id][sc] || {}))) return true;
+      }
+      return false;
+    }
+    function diff(pub, draft) {
+      const P = pub || VE.newState(), D = draft || VE.newState(), out = [];
+      const add = (kind, op, scope, sel, prop, from, to, x) => out.push({ rid: JSON.stringify([kind, scope, sel, prop, (x && x.id) || '']), kind, op, scope, sel, prop, ...x, from, to });
+      for (const sc of SCS) {
+        for (const [bag, kind] of [['els', 'css'], ['pat', 'css-todos-iguais']]) {
+          each(P[bag][sc], D[bag][sc], () => false, (k) => each(get(P[bag][sc], k), get(D[bag][sc], k), eq, (p, a, b, op) => add(kind, op, sc, k, p, a ?? D.orig[sc + '|' + k + '|' + p] ?? P.orig[sc + '|' + k + '|' + p] ?? '', b ?? '')));
+        }
+        each(P.del[sc], D.del[sc], () => true, (k, a, b, op) => add('hide', op, sc, k, 'display', a === undefined ? '' : 'none', b === undefined ? '' : 'none'));
+        each(P.ord[sc], D.ord[sc], (a, b) => a.n === b.n && eq(a.order, b.order) && (a.disp || '') === (b.disp || ''),
+          (k, a, b, op) => add('order', op, sc, k, 'order', (a ? a.order : (b.orig || [])).join(','), b ? b.order.join(',') : ''));
+        each(P.mov[sc], D.mov[sc], (a, b) => a.to === b.to && a.i === b.i, (k, a, b, op) => add('move', op, sc, k, 'bloco', mvTx(P, a), mvTx(D, b), { target: (b || a).to }));
+        each(P.dup[sc], D.dup[sc], eq, (k, a, b, op) => add('copy', op, sc, k, 'cópias', a ? String(a.length) : '', b ? String(b.length) : ''));
+        each(P.sty, D.sty, () => false, (id) => each(get(get(P.sty, id), sc), get(get(D.sty, id), sc), eq, (p, a, b, op) => add('style-def', op, sc, id, p, a ?? '', b ?? '')));
+      }
+      each(P.txt, D.txt, () => false, (k) => each(get(P.txt, k), get(D.txt, k), eq, (a, x, y, op) => add('text', op, 'b', k, a === 't' ? 'text' : a, x ?? D.orig['txt|' + k + '|' + a] ?? P.orig['txt|' + k + '|' + a] ?? '', y ?? '')));
+      each(P.use, D.use, () => false, (k) => {
+        const pa = P.use[k] || [], da = D.use[k] || [];
+        for (const id of new Set([...da, ...pa])) if (pa.includes(id) !== da.includes(id)) add('style', da.includes(id) ? 'add' : 'remove', 'b', k, 'estilo', pa.includes(id) ? nm(P, id) : '', da.includes(id) ? nm(D, id) : '', { id });
+      });
+      const up = usedIds(P), ud = usedIds(D);
+      for (const id of new Set([...Object.keys(D.sty), ...Object.keys(P.sty)])) {
+        const cp = counted(P, up, id), cd = counted(D, ud, id);
+        if ((cp || cd) && !(cp && cd && P.sty[id].n === D.sty[id].n)) add('style-name', cp ? (cd ? 'change' : 'remove') : 'add', 'b', id, 'nome', cp ? P.sty[id].n : '', cd ? D.sty[id].n : '');
+      }
+      const kp = keysOf(P);
+      for (const k of keysOf(D)) if (kp.has(k) && D.fp[k] !== undefined && !eq(D.fp[k], P.fp[k])) add('ref', 'change', 'b', k, 'fp', fpTx(P.fp[k]), fpTx(D.fp[k]));
+      if (ruleOrder(P, D)) add('rule-order', 'change', 'b', '', '', '', '');
+      return out;
+    }
+
+    // ---- group: edits inside a copy, and the parts of a style, follow their parent row ----
+    const under = (pf) => (k) => k === pf || k.startsWith(pf + ' > ');
+    const copyIds = (P, D, r) => { const a = get(P.dup[r.scope], r.sel) || [], b = get(D.dup[r.scope], r.sel) || []; return [a.filter((i) => !b.includes(i)), b.filter((i) => !a.includes(i))]; };   // [taken out, added]
+    function group(rows, pub, draft) {
+      const P = pub || VE.newState(), D = draft || VE.newState(), parent = new Map(), kids = new Map();
+      const give = (root, r) => {   // r joins root with the rows it had already gathered
+        const sub = kids.get(r) || []; kids.delete(r); parent.set(r, root); sub.forEach((x) => parent.set(x, root));
+        kids.set(root, [...(kids.get(root) || []), r, ...sub]);
+      };
+      const copies = rows.filter((r) => r.kind === 'copy').sort((a, b) => a.sel.length - b.sel.length);
+      for (const c of copies) {
+        const root = parent.get(c) || c, [gone, made] = copyIds(P, D, c), homes = new Set();
+        for (const id of [...gone, ...made]) {
+          const u = under(VE.cpKey(c.sel, id));
+          for (const r of rows) if (r !== c && !parent.has(r) && (u(r.sel) || (r.kind === 'move' && u(r.target)))) give(root, r);
+          if (!gone.includes(id)) continue;
+          for (const sc of SCS) for (const k in D.mov[sc]) {
+            const m = D.mov[sc][k];
+            if (u(m.to) && !rows.some((r) => r.kind === 'move' && r.scope === sc && r.sel === k) && !homes.has(sc + k)) { homes.add(sc + k); give(root, { rid: JSON.stringify(['move-home', sc, k, 'bloco', '']), kind: 'move-home', op: 'change', scope: sc, sel: k, prop: 'bloco', target: m.to, from: mvTx(D, m), to: '' }); }
+          }
+        }
+      }
+      for (const s of rows.filter((r) => r.kind === 'style-name' && r.op !== 'change')) for (const r of rows) if (!parent.has(r) && ((r.kind === 'style' && r.id === s.sel) || (r.kind === 'style-def' && r.sel === s.sel))) give(s, r);
+      return rows.filter((r) => !parent.has(r)).map((r) => ({ row: r, children: kids.get(r) || [] }));
+    }
+
+    // ---- revert: a deep copy of the draft with the chosen rows back at the published value; never touches either input ----
+    const at = (o, p) => p.reduce((x, k) => (x == null ? undefined : x[k]), o);
+    const reorder = (dv, pv) => { if (!isObj(pv)) return dv; const o = {}; for (const k of Object.keys(pv)) if (has(dv, k)) o[k] = dv[k]; for (const k of Object.keys(dv)) if (!has(o, k)) o[k] = dv[k]; return o; };
+    function revert(pub, draft, rows) {
+      const P = pub || VE.newState(), before = draft || VE.newState(), D = cl(before), T = new Set();
+      const kBefore = keysOf(before), pf = (r) => (r.kind === 'css' ? 'els' : 'pat');
+      const touch = (p) => { for (let i = 1; i <= p.length; i++) T.add(JSON.stringify(p.slice(0, i))); };
+      const sync = (p) => {   // the entry at p takes the published value, or goes
+        const pv = at(P, p), last = p[p.length - 1];
+        if (pv !== undefined) { let o = D; for (const k of p.slice(0, -1)) { if (!isObj(o[k])) o[k] = {}; o = o[k]; } o[last] = cl(pv); }
+        else { const par = at(D, p.slice(0, -1)); if (isObj(par)) delete par[last]; }
+        touch(p);
+      };
+      const prune = (p) => { const o = at(D, p); if (isObj(o) && !Object.keys(o).length) delete at(D, p.slice(0, -1))[p[p.length - 1]]; };
+      const revertCopy = (r) => {
+        const [gone, made] = copyIds(P, D, r), todo = [...gone, ...made].map((id) => VE.cpKey(r.sel, id)), seen = new Set();
+        while (todo.length) {   // a copy inside the copy goes or comes back with it
+          const pfx = todo.pop(); if (seen.has(pfx)) continue; seen.add(pfx);
+          const u = under(pfx), uo = (o) => { const s = o.slice(o.indexOf('|') + 1); return s.startsWith(pfx + '|') || s.startsWith(pfx + ' > '); };
+          const swap = (bag, sc, test) => {   // what sits under the copy goes; the published one comes back
+            const d = sc ? D[bag][sc] : D[bag], p = sc ? P[bag][sc] : P[bag];
+            for (const k of Object.keys(d)) if (test(k)) delete d[k];
+            for (const k of Object.keys(p)) if (test(k)) d[k] = cl(p[k]);
+            touch(sc ? [bag, sc] : [bag]);
+          };
+          for (const sc of SCS) for (const e of [D, P]) for (const k of Object.keys(e.dup[sc])) if (u(k)) e.dup[sc][k].forEach((id) => todo.push(VE.cpKey(k, id)));
+          for (const sc of SCS) {
+            for (const bag of ['els', 'del', 'ord', 'mov', 'dup']) swap(bag, sc, u);
+            for (const k of keys(D.mov[sc], P.mov[sc])) {   // moves into the copy follow the published
+              if (!u((get(D.mov[sc], k) || { to: '' }).to) && !u((get(P.mov[sc], k) || { to: '' }).to)) continue;
+              if (has(P.mov[sc], k)) D.mov[sc][k] = cl(P.mov[sc][k]); else delete D.mov[sc][k];
+            }
+          }
+          for (const bag of ['txt', 'use', 'lab', 'fp']) swap(bag, null, u);
+          swap('orig', null, uo);
+        }
+        sync(['dup', r.scope, r.sel]);
+      };
+      const styleOf = (id) => { if (!D.sty[id] && P.sty[id]) D.sty[id] = { n: P.sty[id].n, b: {}, d: {}, m: {} }; return D.sty[id]; };
+      let ordered = false;
+      const one = (r) => {
+        switch (r.kind) {
+          case 'css': case 'css-todos-iguais': sync([pf(r), r.scope, r.sel, r.prop]); prune([pf(r), r.scope, r.sel]); break;
+          case 'hide': sync(['del', r.scope, r.sel]); break;
+          case 'order': sync(['ord', r.scope, r.sel]); break;
+          case 'move': sync(['mov', r.scope, r.sel]); break;
+          case 'text': { const a = r.prop === 'text' ? 't' : r.prop; sync(['txt', r.sel, a]); prune(['txt', r.sel]); break; }
+          case 'style': {
+            const want = (P.use[r.sel] || []).includes(r.id), arr = (D.use[r.sel] || []).filter((x) => x !== r.id);
+            if (want) arr.push(r.id);
+            if (arr.length) D.use[r.sel] = arr; else delete D.use[r.sel];
+            touch(['use']); break;
+          }
+          case 'style-def': if (styleOf(r.sel)) { sync(['sty', r.sel, r.scope, r.prop]); } break;
+          case 'style-name':
+            if (r.op === 'add') { if (P.sty[r.sel]) D.sty[r.sel] = cl(P.sty[r.sel]); else delete D.sty[r.sel]; for (const k of Object.keys(D.use)) { D.use[k] = D.use[k].filter((x) => x !== r.sel); if (!D.use[k].length) delete D.use[k]; } touch(['use']); }
+            else if (r.op === 'remove') { D.sty[r.sel] = cl(P.sty[r.sel]); for (const k in P.use) if (P.use[k].includes(r.sel) && !(D.use[k] || []).includes(r.sel)) D.use[k] = [...(D.use[k] || []), r.sel]; touch(['use']); }
+            else if (styleOf(r.sel)) D.sty[r.sel].n = P.sty[r.sel].n;
+            touch(['sty']); break;
+          case 'ref': sync(['fp', r.sel]); sync(['lab', r.sel]); break;
+          case 'rule-order': ordered = true; break;
+          default: break;   // move-home: the copy comes back with its own row
+        }
+      };
+      rows.filter((r) => r.kind === 'copy').forEach(revertCopy);
+      rows.filter((r) => r.kind !== 'copy').forEach(one);
+      const kp = keysOf(P);
+      for (const k of keysOf(D)) {   // a key that comes back takes its published label, fingerprint and originals; one still edited keeps its own
+        if (kBefore.has(k) || !kp.has(k)) continue;
+        for (const bag of ['lab', 'fp']) if (has(P[bag], k)) D[bag][k] = cl(P[bag][k]);
+        for (const o of Object.keys(P.orig)) if ([...SCS.map((sc) => `${sc}|${k}|`), `txt|${k}|`].some((x) => o.startsWith(x))) D.orig[o] = cl(P.orig[o]);
+      }
+      if (ordered) for (const sc of SCS) {
+        for (const bag of ['els', 'pat']) { touch([bag, sc]); for (const k of Object.keys(D[bag][sc])) touch([bag, sc, k]); }
+        touch(['sty']); for (const id of Object.keys(D.sty)) touch(['sty', id, sc]);
+      }
+      for (const p of [...T].map((x) => JSON.parse(x)).sort((a, b) => b.length - a.length)) { const v = at(D, p); if (isObj(v)) at(D, p.slice(0, -1))[p[p.length - 1]] = reorder(v, at(P, p)); }
+      const state = VE.norm(D);
+      return { state, txt: Object.keys(before.txt).filter((k) => !eq(before.txt[k], state.txt[k])) };
+    }
+
+    // 1 + the biggest id of a copy of key, in any scope of the draft and of the published state: an id never comes back
+    function nextId(draft, pub, key) {
+      let m = 0;
+      for (const e of [draft, pub]) if (e && e.dup) for (const sc of SCS) for (const n of get(e.dup[sc], key) || []) if (n > m) m = n;
+      return m + 1;
+    }
+    return { summary, keysOf, form, diff, group, revert, nextId };
+  })();
+
+  if (!VE.rt) return;
   VE.mount = function (A) {
     A = A || {};
     const R = VE.rt, D = document, H = D.documentElement;
@@ -120,20 +325,7 @@
     R.hooks.push(() => { if (on) placeAll(); });   // the page rendered parts again (language, a stage, a drawer)
 
     // ---------- readable change list ----------
-    function summary(e) {
-      const out = [];
-      for (const sc of SCS) {
-        for (const [bag, kind] of [['els', 'css'], ['pat', 'css-todos-iguais']]) for (const k in e[bag][sc]) for (const p in e[bag][sc][k]) out.push({ kind, scope: sc, media: MQ[sc] || '', sel: k, label: e.lab[k] || '', prop: p, from: e.orig[sc + '|' + k + '|' + p] ?? '', to: e[bag][sc][k][p] });
-        for (const k in e.del[sc]) out.push({ kind: 'hide', scope: sc, media: MQ[sc] || '', sel: k, label: e.lab[k] || '', prop: 'display', from: '', to: 'none' });
-        for (const k in e.ord[sc]) { const o = e.ord[sc][k]; out.push({ kind: 'order', scope: sc, media: MQ[sc] || '', sel: k, label: o.rotulo || '', prop: 'order', from: (o.orig || []).join(','), to: o.order.join(',') }); }
-        for (const k in e.mov[sc]) { const m = e.mov[sc][k]; out.push({ kind: 'move', scope: sc, media: MQ[sc] || '', sel: k, label: e.lab[k] || '', prop: 'bloco', from: '', to: `${e.lab[m.to] || m.to} · posição ${m.i + 1}`, target: m.to, index: m.i }); }
-        for (const k in e.dup[sc]) out.push({ kind: 'copy', scope: sc, media: MQ[sc] || '', sel: k, label: e.lab[k] || '', prop: 'cópias', from: '0', to: String(e.dup[sc][k].length), ids: e.dup[sc][k].slice() });
-        for (const id in e.sty) for (const p in e.sty[id][sc]) out.push({ kind: 'style-def', scope: sc, media: MQ[sc] || '', sel: id, label: 'estilo ' + e.sty[id].n, prop: p, from: '', to: e.sty[id][sc][p] });
-      }
-      for (const k in e.txt) for (const a in e.txt[k]) out.push({ kind: 'text', scope: 'b', media: '', sel: k, label: e.lab[k] || '', prop: a === 't' ? 'text' : a, from: e.orig['txt|' + k + '|' + a] ?? '', to: e.txt[k][a] });
-      for (const k in e.use) e.use[k].forEach((id) => out.push({ kind: 'style', scope: 'b', media: '', sel: k, label: e.lab[k] || '', prop: 'estilo', from: '', to: (e.sty[id] || {}).n || id, id }));
-      return out;
-    }
+    const summary = (e) => VE.review.summary(e, MQ);
 
     // ---------- stale edits: a key that no longer resolves, or now points at another element (Layers' pending hash and its
     // "confirm", per key). Each new key gets a fingerprint (tag, first classes, text) when edited; older keys are read from lab ----------
@@ -150,12 +342,7 @@
       if (!c0.length && f.l && f.l === lang() && !E.txt[k]) { const a = nt(f.x), b = nt(snip(el)); if (a && b && !a.startsWith(b) && !b.startsWith(a)) return sigOf(el) + ' · ' + snip(el).slice(0, 30); }   // no classes: the text tells
       return '';
     }
-    function keysOf(e) {   // every element key the state edits
-      const out = new Set();
-      for (const sc of SCS) { for (const b of ['els', 'del', 'dup', 'ord']) for (const k in e[b][sc]) out.add(k); for (const k in e.mov[sc]) { out.add(k); out.add(e.mov[sc][k].to); } }
-      for (const k in e.txt) out.add(k); for (const k in e.use) out.add(k);
-      return out;
-    }
+    const keysOf = VE.review.keysOf;
     const liveKey = (k) => { const m = /^\[data-ccm-d="[^"]+"\]/.exec(k), c = m && cpSrc(m[0]); return !c || c.sc === 'b' || c.sc === R.cur(); };   // inside a copy of another width: not here now
     const ordLab = (k) => { for (const sc of SCS) if (E.ord[sc][k]) return E.ord[sc][k].rotulo; return ''; };
     function staleCheck() {   // read-only: marks, never edits or saves
@@ -1869,4 +2056,4 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       refresh() { if (on) { placeAll(); fill(); } }, select(el) { if (on && el) { select(el, false); reveal(el); } }
     };
   };
-})(window);
+})(typeof window !== 'undefined' ? window : globalThis);
