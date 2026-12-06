@@ -701,3 +701,45 @@ test('retry_AfterReloadFromOtherTab_AsksAboutMovedAgain', async ({ page }) => {
   expect(await pubs(page)).toBe(1);
   expect((await stored(page, PUB)).del.b[LI3]).toBe(1);
 });
+
+test('reload_LoadFailedWhileComparing_KeepsPageNoEmptyDraft', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED), query: '?owner&loadfail&pubhold' });
+  await review(page);
+  await expect(msg(page)).toContainText('outra aba');
+  await msg(page).getByRole('button', { name: 'Recarregar rascunho' }).click();
+  await expect(msg(page)).not.toContainText('outra aba');
+  await settle(page);
+  await expect(page.locator('#ttl')).toHaveCSS('color', 'rgb(255, 0, 0)');
+  expect(await stored(page, DRAFT)).toBeNull();
+  await page.evaluate(() => window.veRelease());
+  await expect(title(page)).toHaveText('Publicado · sem rascunho');
+  await expect(page.locator('#ttl')).toHaveCSS('color', 'rgb(255, 0, 0)');
+  expect(await stored(page, DRAFT)).toBeNull();
+});
+
+test('reload_LoadFailedStaleBase_WarnsPublishedMoved', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED), draft: st('#ttl', GREEN), base: 'outro', query: '?owner&loadfail' });
+  await review(page);
+  await msg(page).getByRole('button', { name: 'Recarregar rascunho' }).click();
+  await expect(page.locator('#edx-rv-pub')).toBeDisabled();
+  await expect(msg(page)).toContainText('O publicado mudou');
+  expect(await pubs(page)).toBe(0);
+  expect(await dbase(page)).toBe('outro');
+});
+
+test('reload_DuringPublish_NoButtonUntilDone', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED) });
+  await hide(page, CARD1);
+  await review(page);
+  await hold(page);
+  await page.click('#edx-rv-pub');
+  await expect(page.locator('#edx-rv-pub')).toHaveText('Publicando…');
+  await other(page, st('#ttl', GREEN));
+  await review(page);
+  await hide(page, LI3);
+  await review(page);
+  await expect(msg(page)).toContainText('mudou em outra aba');
+  await expect(msg(page).getByRole('button', { name: 'Recarregar rascunho' })).toHaveCount(0);
+  await go(page);
+  await expect(msg(page).getByRole('button', { name: 'Recarregar rascunho' })).toHaveCount(1);
+});

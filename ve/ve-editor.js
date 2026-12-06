@@ -553,7 +553,7 @@
     const rvTime = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
     function rvMsg() {
       const n = rvGrp().length, s = rv.sent;
-      const m = (cl, role, tx, bt = []) => `<div class="edx-msg ${cl}"${role ? ` role="${role}"` : ''}>${tx}${bt.length ? `<div class="edx-row">${bt.map(([x, t]) => `<button type="button" class="edx-b" data-x="${x}">${t}</button>`).join('')}</div>` : ''}</div>`;
+      const m = (cl, role, tx, bt = []) => { if (rvBusy) bt = []; return `<div class="edx-msg ${cl}"${role ? ` role="${role}"` : ''}>${tx}${bt.length ? `<div class="edx-row">${bt.map(([x, t]) => `<button type="button" class="edx-b" data-x="${x}">${t}</button>`).join('')}</div>` : ''}</div>`; };   // no buttons while publishing
       if (rv.load === 'fail') return m('is-err', 'alert', 'Não foi possível ler a versão publicada, então não há o que comparar. As edições continuam no rascunho.', [['rvretry', 'Tentar de novo']]);
       if (rv.flag === 'tabs' || rv.found === null) return m('is-err', 'alert', 'O rascunho mudou em outra aba. Recarregue antes de publicar.', [['rvreload', 'Recarregar rascunho']]);   // an unreadable draft blocks the same way
       if (s && s.k === 'fail' && s.over && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', [['rvretry', 'Tentar de novo'], ['rvsee', 'Ver a diferença atual']]);   // a failed overwrite, not the conflict again
@@ -620,9 +620,12 @@
       status('Rascunho descartado. Ctrl+Z desfaz.'); rvPaint(); $('#edx-rv-t').focus();
     }
     async function rvReload() {   // take the draft another tab wrote (or the published state if none): nothing pending survives
+      if (rvBusy) return;
+      const boot = rv.found === null;   // the boot read failed: the boot rules have not run yet
       let d; try { d = await A.store.load(); } catch (e) { status('Não foi possível ler o rascunho.'); return; }
       lastKept = rvForm(d); rv.found = d != null; rv.flag = null; rv.sent = null; rvPend = null;
-      rvApply({ state: cp(d ?? rv.pub ?? VE.newState()), txt: Object.keys(E.txt) });   // in Ctrl+Z; lastKept is already the stored draft, so the drain does not flag tabs again
+      if (d != null || !boot) rvApply({ state: cp(d ?? rv.pub ?? VE.newState()), txt: Object.keys(E.txt) });   // in Ctrl+Z; lastKept is already the stored draft, so the drain does not flag tabs again
+      if (boot) { bootSnap = snap(); rvBoot(); }   // still comparing: the pending boot join calls rvBoot with these values
       rvPaint(); if (on) fill();
     }
     function rvSee() { rvSetPub(rv.next ?? rv.pub); rvBase(); rv.flag = null; rv.next = null; rv.sent = null; rvPaint(); }   // a pending retry (maybe an overwrite) does not survive

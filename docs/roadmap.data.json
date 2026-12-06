@@ -2995,10 +2995,16 @@
         "progress": 60,
         "docs": [
           {
-            "name": "2026-12-05-s10-3-revisao-antes-publicar.md)",
+            "name": "2026-12-05-s10-3-revisao-antes-publicar-design.md)",
             "type": "spec",
-            "path": "/[](text-specs/2026-12-05-s10-3-revisao-antes-publicar.md)",
-            "title": "2026-12-05-s10-3-revisao-antes-publicar.md)"
+            "path": "/[](superpowers/specs/2026-12-05-s10-3-revisao-antes-publicar-design.md)",
+            "title": "2026-12-05-s10-3-revisao-antes-publicar-design.md)"
+          },
+          {
+            "name": "feature-261205-0-s10-3-revisao-antes-publicar.md",
+            "type": "report",
+            "path": "/changelog.d/feature-261205-0-s10-3-revisao-antes-publicar.md",
+            "title": "Added"
           }
         ],
         "reason": "Diff, rascunho e aprovar; hoje cada edição publica o `style.json`. Pré-requisito: mock aprovado antes da spec, seguindo o fluxo e o vocabulário de aprovação do Layers",

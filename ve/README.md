@@ -55,7 +55,7 @@ store: {
 
 **Obrigações do host**
 
-- `store.load` é **obrigatório** para o fluxo do rascunho. O editor não exige: sem ele o rascunho nunca é restaurado ao reabrir.
+- `store.load` é **obrigatório** para o fluxo do rascunho. O editor não exige, mas sem `load` nada é guardado nem publicado (um host com `published` e `publish` precisa implementar `load`).
 - Visitante nunca recebe o rascunho: a página aplica o rascunho só ao dono e o publicado a todos os outros (o adaptador lê `published` para quem não é dono).
 - `published()` **rejeita** (nunca devolve `null`) quando o publicado não pode ser lido ou está corrompido; o editor mostra "Não foi possível ler a versão publicada" e não publica nada. `null` significa só "nunca publicado".
 - `load()` devolve o rascunho ou `null` e rejeita se a leitura falhar. Ele só resolve depois que a página aplicou o publicado.
