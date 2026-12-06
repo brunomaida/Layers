@@ -1,11 +1,13 @@
-/* Minimal host adapter for VE: the state in localStorage, the owner via ?owner, the editor files loaded on first open.
+/* Minimal host adapter for VE: the published state and the owner's draft in localStorage, the owner via ?owner, the editor files loaded on first open.
+ * The published state (ve.example) is what visitors get; the draft (ve.example.draft) is the owner's, kept by store.save and published by store.publish.
  * To plug VE into another page: load ve-runtime.js inline, copy this file, change root/pages/own/models/store/canEdit.
  * Unplug: drop this file (the runtime alone still lays the saved edits) or drop both (the page as written). */
 (function () {
   'use strict';
-  const KEY = 've.example', SC = { b: null, d: '(min-width: 981px)', m: '(max-width: 980px)' };
-  const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } };
-  VE.apply(read(), { scopes: SC });   // every visitor: the saved edits, no editor
+  const PUB = 've.example', DRAFT = 've.example.draft', SC = { b: null, d: '(min-width: 981px)', m: '(max-width: 980px)' };
+  const owner = new URLSearchParams(location.search).has('owner');
+  const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+  VE.apply(owner ? read(DRAFT) || read(PUB) : read(PUB), { scopes: SC });   // visitors: the published edits; the owner: the draft if any
   const base = ((document.currentScript && document.currentScript.src) || '').replace(/adapters\/example\.js.*$/, '');
   let ed = null, p = null;
   function load() {   // the editor's two files, once, then the one mount
@@ -17,12 +19,17 @@
     }).then(() => (ed = VE.mount({
       root: '#page', pages: '#page > section', scopes: SC, own: '#ve-open',
       models: [['Título', '.title'], ['Abertura', '.lead'], ['Cartão', '.card']],
-      store: { load: () => Promise.resolve(read()), save: (st) => { localStorage.setItem(KEY, JSON.stringify(st)); return Promise.resolve(); } },
-      canEdit: () => Promise.resolve(new URLSearchParams(location.search).has('owner'))
+      store: {
+        load: () => Promise.resolve(read(DRAFT)),   // the draft, re-read on every call; a corrupt one reads as none
+        save: (st) => { localStorage.setItem(DRAFT, JSON.stringify(st)); return Promise.resolve(); },   // keeps the draft, publishes nothing
+        published: () => { try { return Promise.resolve(JSON.parse(localStorage.getItem(PUB) || 'null')); } catch (e) { return Promise.reject(e); } },   // corrupt = cannot read
+        publish: (st) => { localStorage.setItem(PUB, JSON.stringify(st)); return Promise.resolve(); }
+      },
+      canEdit: () => Promise.resolve(owner)
     })));
     return p;
   }
   window.veExample = { open: () => load().then(() => ed.toggle(true)), editor: () => ed };
   const b = document.getElementById('ve-open');
-  if (b) { b.hidden = !new URLSearchParams(location.search).has('owner'); b.addEventListener('click', () => window.veExample.open()); }
+  if (b) { b.hidden = !owner; b.addEventListener('click', () => window.veExample.open()); }
 })();

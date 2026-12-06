@@ -6,6 +6,7 @@
  *   host = VE.around(host, after?) a function that re-renders page parts runs on the page's own structure, the edits laid after
  *   VE.css(state, scopes)          the stylesheet alone, pure: node uses it to bake a release
  *   VE.norm(state) · VE.count(state) · VE.state() · VE.rt (the engine, for ve-editor.js)
+ *   VE.isCp(key) · VE.cpKey(key, id)   a copy's key ([data-ccm-d="<hsh>-<id>"]) and its test (a key inside a copy too); pure, used by ve-editor.js's VE.review
  *
  * State v4 (ve-state.schema.json): { v, els, pat, del, ord, mov, dup: { b|d|m: { key: ... } }, txt, orig, lab, sty, use, fp };
  * v2 and v3 files read as they are. Keys: tag:nth-child paths anchored at the nearest [data-ve-id] or unique id.

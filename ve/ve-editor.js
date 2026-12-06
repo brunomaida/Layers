@@ -15,7 +15,8 @@
  *     tokens: () => ['--accent'],          // colour tokens tried first when a picked colour equals a theme value
  *     text: { get: (el, lang) => string | null, set: (el, value, lang) => {}, langs: () => ['pt', 'en'], note: '' },
  *                                          // optional: texts bound to a translation table (get null = not bound)
- *     store: { load: () => Promise<state>, save: (state) => Promise },   // the state to edit; keep it (at once) and publish it
+ *     store: { load: () => Promise<state|null>, save: (state) => Promise,   // the state to edit; keep it (at once) and publish it
+ *              published: () => Promise<state|null>, publish: (state) => Promise },   // optional, both or none: see "Draft and publish"
  *     canEdit: () => Promise<boolean>,     // asked when the editor opens
  *     onRender: (cb) => {},                // optional: call cb after the host re-renders (the panel follows)
  *     onToggle: (on) => {}, onState: () => {}, onLayout: () => {},   // optional: opened/closed; count changed; panel resized
@@ -30,6 +31,25 @@
  * The host makes room for the panel with what the editor puts on <html>: .is-edx while open, .edx-left when docked left,
  * --edx-l / --edx-r (the panel's room on each side; 0 on phones, where it is a bottom sheet). A page in normal flow can add:
  *   html.is-edx body { margin-left: var(--edx-l); margin-right: var(--edx-r); }
+ *
+ * Draft and publish: with BOTH store.published and store.publish the edits stay a draft in this browser and "Revisar" lists what differs
+ * from the published state; without them load/save work as before (save publishes). With them the host must guarantee:
+ *   load()      the draft kept by save, re-read on every call (a new object); null = none; rejects when it cannot be read. Required for the draft to come back
+ *   save(state) keeps the draft only; never publishes
+ *   published() what the visitors see; null = never published; rejects (never null) when unreadable or corrupt
+ *   publish(s)  resolves only once the state is live (durable); rejects only after withdrawing a pending send
+ * Visitors must never be given the draft (the page applies the draft for the owner, the published state for everyone else).
+ * The editor keeps the published state the draft came from in localStorage['<uiKey>.draftBase'] (an interface key, not in the v4 state).
+ *
+ * VE.review (pure, no DOM; defined before the editor mounts, so Vitest can load it):
+ *   diff(pub, draft) → rows {op: add|change|remove, kind, scope, sel, ...}; pub null = empty state; lab, orig and the like never count
+ *   group(rows, pub, draft) → [{ row, children }]: rows under a created or removed copy or style follow their parent
+ *   revert(pub, draft, rows) → { state, txt }: the draft with those rows back at the published value (deep copies; the DOM is untouched)
+ *   nextId(draft, pub, key) → the next copy id of key: 1 + the biggest in the draft and in pub, so an id never comes back
+ *   form(state) → JSON.stringify(VE.norm(state)): the one comparison form (queue, hash)
+ *   summary(state, mq) → the readable change list (labels and display only, never compared)
+ *   keysOf(state) → Set of every element key the state edits
+ *
  * Plug, unplug and release: see ve-runtime.js and build.py.
  */
 (function (g) {
