@@ -6,6 +6,7 @@
  *   host = VE.around(host, after?) a function that re-renders page parts runs on the page's own structure, the edits laid after
  *   VE.css(state, scopes)          the stylesheet alone, pure: node uses it to bake a release
  *   VE.norm(state) · VE.count(state) · VE.state() · VE.rt (the engine, for ve-editor.js)
+ *   VE.isCp(key) · VE.cpKey(key, id)   a copy's key ([data-ccm-d="<hsh>-<id>"]) and its test (a key inside a copy too); pure, used by ve-editor.js's VE.review
  *
  * State v4 (ve-state.schema.json): { v, els, pat, del, ord, mov, dup: { b|d|m: { key: ... } }, txt, orig, lab, sty, use, fp };
  * v2 and v3 files read as they are. Keys: tag:nth-child paths anchored at the nearest [data-ve-id] or unique id.
@@ -52,6 +53,8 @@
     'opacity', 'box-shadow', 'visibility', 'translate', 'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width', 'align-self', 'justify-self']);
   const clean = (v) => String(v).replace(/[;{}<>]/g, '').trim();
   const hsh = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
+  const isCp = (k) => k.startsWith('[data-ccm-d=');   // a copy's key and a key inside it
+  const cpKey = (k, id) => `[data-ccm-d="${hsh(k)}-${id}"]`;
   const hasStruct = (e) => SCS.some((sc) => Object.keys(e.mov[sc]).length || Object.keys(e.dup[sc]).length);
   const rwk = (k, rw) => (rw ? k.replace(/:nth-child\((\d+)\)/g, `:nth-child($1 of ${NX})`) : k);
   function alts(k, e, rw) {   // the key as written, and under each moved ancestor (any scope) by that ancestor's anchor
@@ -78,7 +81,7 @@
     }
     return out;
   }
-  Object.assign(VE, { newState, norm, count, css, PROPS, SCS, hsh, clean });
+  Object.assign(VE, { newState, norm, count, css, PROPS, SCS, hsh, clean, isCp, cpKey });
   if (typeof document === 'undefined') return;   // node: the release bake needs css() alone
 
   // ---------- the engine on the page ----------
@@ -157,8 +160,6 @@
 
   // structure: moves (a hidden placeholder keeps the source slot) and copies, for the current width
   const cur = () => (PH.matches ? 'm' : 'd');
-  const isCp = (k) => k.startsWith('[data-ccm-d=');
-  const cpKey = (k, id) => `[data-ccm-d="${hsh(k)}-${id}"]`;
   function cpSrc(k) {   // a copy's key: its original's key, the scope that holds it and its id
     const m = /^\[data-ccm-d="([a-z0-9]+)-(\d+)"\]$/.exec(k); if (!m) return null;
     for (const sc of SCS) for (const s in R.e.dup[sc]) if (hsh(s) === m[1] && R.e.dup[sc][s].includes(+m[2])) return { k: s, sc, id: +m[2] };

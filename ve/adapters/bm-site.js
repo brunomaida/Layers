@@ -1,11 +1,13 @@
   /* ---- VISUAL EDITOR, this site's adapter (the only site-specific part). The runtime (VE, ve/ve-runtime.js, inline) lays the
      published edits (style.json) for every viewer; the editor (ve/ve-editor.js + .css) loads for the owner on demand, through
-     the one VE.mount() below. Plug or unplug it with EDITOR in build.py; build.py --release bakes the edits into the page. ---- */
+     the one VE.mount() below. Plug or unplug it with EDITOR in build.py; build.py --release bakes the edits into the page.
+     Draft and publish (store below): written from the contract, NOT verified against the host's edit.js, which is not in this repo.
+     A publish() resolves only after a queue cycle that read the style (styleNow) has finished; a cycle that did not read it settles nothing. ---- */
   /*@VE*/
-  var stylePub = null;   // the published style.json; edit.js's queue publishes styleNow() with the other files
-  let styleOut = null, styleWait = [], veLoaded = Promise.resolve();
-  function styleNow() { return styleOut; }
-  function styleSaved() { const w = styleWait; styleWait = []; w.forEach((f) => f()); }
+  var stylePub = null;   // the published style.json (the text of VE.norm of it); edit.js's queue publishes styleNow() with the other files: the owner's approved state while a publish() is pending, null otherwise
+  let styleOut = null, styleTaken = false, styleWait = [], veLoaded = Promise.resolve();   // styleTaken: the running queue cycle read styleOut
+  function styleNow() { if (styleOut !== null) styleTaken = true; return styleOut; }
+  function styleSaved() { if (!styleTaken) return; styleTaken = false; const w = styleWait; styleWait = []; w.forEach((f) => f()); }   // only a cycle that sent the style settles a publish
   const veJ = (s) => { try { return JSON.parse(s); } catch (e) { return null; } };
   if (VE_STATE) VE.apply(VE_STATE, { scopes: VE_SC, css: false });   // a release: the CSS is baked into the page, the rest inline
   else {
@@ -13,10 +15,9 @@
     VE.apply(local ? veJ(local) : null, { scopes: VE_SC });   // the owner's unsent edits at once; everyone else gets style.json
     veLoaded = fetch('style.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((o) => {
       stylePub = JSON.stringify(VE.norm(o));
-      const lo = local && JSON.stringify(VE.norm(veJ(local)));
+      const d = local && veJ(local), lo = d && JSON.stringify(VE.norm(d));   // a corrupt local copy reads as none
       if (!lo) VE.apply(o);
-      else if (lo === stylePub) store('site.style', '');
-      else { styleOut = lo; save(0); }   // the owner's unsent edits: they go out once the owner is known
+      else if (lo === stylePub) store('site.style', '');   // equal to the published: no draft; otherwise the draft stays local until the owner approves it
     });
   }
   const veRender = [];
@@ -52,14 +53,15 @@
         langs: () => [LANG, LANG === 'pt' ? 'en' : 'pt'],
         note: 'Texto do site: muda em todo lugar onde aparece, no desktop e no celular, e fica no copy.json (o mesmo da edição de textos).'
       },
-      store: {   // this browser at once; the artifact through edit.js's save queue, as style.json
-        load: () => veLoaded.then(() => VE.state()),
-        save: (st) => {
-          const j = JSON.stringify(st); styleOut = j;
-          try { if (j === stylePub) localStorage.removeItem('site.style'); else localStorage.setItem('site.style', j); } catch (e) { /* memory only */ }
-          if (j === stylePub) return Promise.resolve();
-          save(1500); editNote(); return new Promise((res) => { styleWait.push(res); });
-        }
+      store: {   // the draft stays in this browser; only publish() sends it, through edit.js's save queue, as style.json
+        load: () => veLoaded.then(() => veJ(localStorage.getItem('site.style') || 'null')),   // the draft, re-read on every call; null = none
+        save: (st) => { localStorage.setItem('site.style', JSON.stringify(st)); editNote(); return Promise.resolve(); },   // the draft only: nothing is published
+        published: () => fetch('style.json', { cache: 'no-store' }).then((r) => (r.status === 404 ? null : r.ok ? r.json() : Promise.reject(new Error('style.json ' + r.status)))),   // 404 = never published
+        publish: (st) => new Promise((res, rej) => {   // resolves once edit.js's queue has stored it; no answer in 30 s: withdrawn, then rejected
+          const w = () => { clearTimeout(t); styleOut = null; stylePub = JSON.stringify(VE.norm(st)); res(); };   // the queue must not resend the state with other files
+          const t = setTimeout(() => { styleWait = styleWait.filter((f) => f !== w); styleOut = null; styleTaken = false; rej(new Error('publish timeout')); }, 30000);
+          styleOut = JSON.stringify(st); styleTaken = false; styleWait.push(w); save(1500);
+        })
       },
       lang: () => LANG, legacyLang: 'pt',   // the language texts are read in; edits made before fingerprints were read in Portuguese
       canEdit: () => Promise.resolve(owner),

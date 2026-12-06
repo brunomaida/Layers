@@ -15,7 +15,8 @@
  *     tokens: () => ['--accent'],          // colour tokens tried first when a picked colour equals a theme value
  *     text: { get: (el, lang) => string | null, set: (el, value, lang) => {}, langs: () => ['pt', 'en'], note: '' },
  *                                          // optional: texts bound to a translation table (get null = not bound)
- *     store: { load: () => Promise<state>, save: (state) => Promise },   // the state to edit; keep it (at once) and publish it
+ *     store: { load: () => Promise<state|null>, save: (state) => Promise,   // the state to edit; keep it at once (without review: publish it)
+ *              published: () => Promise<state|null>, publish: (state) => Promise },   // optional, both or none: see "Draft and publish"
  *     canEdit: () => Promise<boolean>,     // asked when the editor opens
  *     onRender: (cb) => {},                // optional: call cb after the host re-renders (the panel follows)
  *     onToggle: (on) => {}, onState: () => {}, onLayout: () => {},   // optional: opened/closed; count changed; panel resized
@@ -30,11 +31,241 @@
  * The host makes room for the panel with what the editor puts on <html>: .is-edx while open, .edx-left when docked left,
  * --edx-l / --edx-r (the panel's room on each side; 0 on phones, where it is a bottom sheet). A page in normal flow can add:
  *   html.is-edx body { margin-left: var(--edx-l); margin-right: var(--edx-r); }
+ *
+ * Draft and publish: with BOTH store.published and store.publish the edits stay a draft in this browser and "Revisar" lists what differs
+ * from the published state; without them load/save work as before (save publishes). With them the host must guarantee:
+ *   load()      the draft kept by save, re-read on every call (a new object); null = none; rejects when it cannot be read. Required for the draft to come back
+ *   save(state) keeps the draft only; never publishes
+ *   published() what the visitors see; null = never published; rejects (never null) when unreadable or corrupt
+ *   publish(s)  resolves only once the state is live (durable); rejects only after withdrawing a pending send
+ * Visitors must never be given the draft (the page applies the draft for the owner, the published state for everyone else).
+ * The editor keeps the published state the draft came from in localStorage['<uiKey>.draftBase'] (an interface key, not in the v4 state).
+ *
+ * VE.review (pure, no DOM; defined before the editor mounts, so Vitest can load it):
+ *   diff(pub, draft) → rows {op: add|change|remove, kind, scope, sel, ...}; pub null = empty state; lab, orig and the like never count
+ *   group(rows, pub, draft) → [{ row, children }]: rows under a created or removed copy or style follow their parent
+ *   revert(pub, draft, rows) → { state, txt }: the draft with those rows back at the published value (deep copies; the DOM is untouched)
+ *   nextId(draft, pub, key) → the next copy id of key: 1 + the biggest in the draft and in pub, so an id never comes back
+ *   form(state) → JSON.stringify(VE.norm(state)): the one comparison form (queue, hash)
+ *   summary(state, mq) → the readable change list (labels and display only, never compared)
+ *   keysOf(state) → Set of every element key the state edits
+ *
  * Plug, unplug and release: see ve-runtime.js and build.py.
  */
 (function (g) {
   'use strict';
-  const VE = g.VE; if (!VE || !VE.rt) return;
+  const VE = g.VE; if (!VE) return;
+
+  // ---------- VE.review: the published state against the draft, pure (no DOM): the diff, its groups and the revert ----------
+  VE.review = (() => {
+    const SCS = VE.SCS, has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+    const eq = (a, b) => a === b || (Array.isArray(a) ? Array.isArray(b) && a.length === b.length && a.every((x, i) => eq(x, b[i]))
+      : isObj(a) && isObj(b) && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => has(b, k) && eq(a[k], b[k])));
+    const cl = (x) => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
+    const form = (x) => JSON.stringify(VE.norm(x));
+    const keys = (a, b) => { const o = Object.keys(a || {}); for (const k of Object.keys(b || {})) if (!a || !has(a, k)) o.push(k); return o; };
+    const get = (o, k) => (o && has(o, k) ? o[k] : undefined);
+    const nm = (e, id) => (e.sty[id] || {}).n || id;
+    const mvTx = (e, m) => (m ? `${e.lab[m.to] || m.to} · posição ${m.i + 1}` : '');
+    const fpTx = (f) => (f ? f.s + (f.x ? ' · ' + String(f.x).slice(0, 30) : '') : '');
+    const usedIds = (e) => { const s = new Set(); for (const k in e.use) e.use[k].forEach((id) => s.add(id)); return s; };
+    const counted = (e, u, id) => has(e.sty, id) && (u.has(id) || SCS.some((sc) => Object.keys(e.sty[id][sc] || {}).length > 0));
+
+    // ---- the readable change list: labels and display only, never compared ----
+    function summary(e, mq) {
+      const out = [];
+      for (const sc of SCS) {
+        for (const [bag, kind] of [['els', 'css'], ['pat', 'css-todos-iguais']]) for (const k in e[bag][sc]) for (const p in e[bag][sc][k]) out.push({ kind, scope: sc, media: mq[sc] || '', sel: k, label: e.lab[k] || '', prop: p, from: e.orig[sc + '|' + k + '|' + p] ?? '', to: e[bag][sc][k][p] });
+        for (const k in e.del[sc]) out.push({ kind: 'hide', scope: sc, media: mq[sc] || '', sel: k, label: e.lab[k] || '', prop: 'display', from: '', to: 'none' });
+        for (const k in e.ord[sc]) { const o = e.ord[sc][k]; out.push({ kind: 'order', scope: sc, media: mq[sc] || '', sel: k, label: o.rotulo || '', prop: 'order', from: (o.orig || []).join(','), to: o.order.join(',') }); }
+        for (const k in e.mov[sc]) { const m = e.mov[sc][k]; out.push({ kind: 'move', scope: sc, media: mq[sc] || '', sel: k, label: e.lab[k] || '', prop: 'bloco', from: '', to: `${e.lab[m.to] || m.to} · posição ${m.i + 1}`, target: m.to, index: m.i }); }
+        for (const k in e.dup[sc]) out.push({ kind: 'copy', scope: sc, media: mq[sc] || '', sel: k, label: e.lab[k] || '', prop: 'cópias', from: '0', to: String(e.dup[sc][k].length), ids: e.dup[sc][k].slice() });
+        for (const id in e.sty) for (const p in e.sty[id][sc]) out.push({ kind: 'style-def', scope: sc, media: mq[sc] || '', sel: id, label: 'estilo ' + e.sty[id].n, prop: p, from: '', to: e.sty[id][sc][p] });
+      }
+      for (const k in e.txt) for (const a in e.txt[k]) out.push({ kind: 'text', scope: 'b', media: '', sel: k, label: e.lab[k] || '', prop: a === 't' ? 'text' : a, from: e.orig['txt|' + k + '|' + a] ?? '', to: e.txt[k][a] });
+      for (const k in e.use) e.use[k].forEach((id) => out.push({ kind: 'style', scope: 'b', media: '', sel: k, label: e.lab[k] || '', prop: 'estilo', from: '', to: (e.sty[id] || {}).n || id, id }));
+      return out;
+    }
+    function keysOf(e) {   // every element key the state edits
+      const out = new Set();
+      for (const sc of SCS) { for (const b of ['els', 'del', 'dup', 'ord']) for (const k in e[b][sc]) out.add(k); for (const k in e.mov[sc]) { out.add(k); out.add(e.mov[sc][k].to); } }
+      for (const k in e.txt) out.add(k); for (const k in e.use) out.add(k);
+      return out;
+    }
+
+    // ---- diff: one row per entry that differs (published a, draft b) ----
+    const opOf = (a, b) => (a === undefined ? 'add' : b === undefined ? 'remove' : 'change');
+    const each = (pa, da, same, fn) => {   // the keys of both sides; fn gets the ones that differ
+      for (const k of keys(da, pa)) { const a = get(pa, k), b = get(da, k); if (a === undefined || b === undefined || !same(a, b)) fn(k, a, b, opOf(a, b)); }
+    };
+    const allKeys = (o) => Object.keys(o).filter((k) => Object.keys(o[k]).length);
+    const sameOrder = (a, b) => { const x = a.filter((k) => b.includes(k)), y = b.filter((k) => a.includes(k)); return x.every((k, i) => k === y[i]); };
+    function ruleOrder(P, D) {   // the common keys, or the properties of a common key, in another order
+      const u = [usedIds(P), usedIds(D)], both = Object.keys(D.sty).filter((id) => counted(P, u[0], id) && counted(D, u[1], id));
+      if (!sameOrder(Object.keys(P.sty).filter((id) => both.includes(id)), Object.keys(D.sty).filter((id) => both.includes(id)))) return true;
+      for (const sc of SCS) {
+        for (const bag of ['els', 'pat']) {
+          if (!sameOrder(allKeys(P[bag][sc]), allKeys(D[bag][sc]))) return true;
+          for (const k in D[bag][sc]) if (has(P[bag][sc], k) && !sameOrder(Object.keys(P[bag][sc][k]), Object.keys(D[bag][sc][k]))) return true;
+        }
+        for (const id of both) if (!sameOrder(Object.keys(P.sty[id][sc] || {}), Object.keys(D.sty[id][sc] || {}))) return true;
+      }
+      return false;
+    }
+    function diff(pub, draft) {
+      const P = pub || VE.newState(), D = draft || VE.newState(), out = [];
+      const add = (kind, op, scope, sel, prop, from, to, x) => out.push({ rid: JSON.stringify([kind, scope, sel, prop, (x && x.id) || '']), kind, op, scope, sel, prop, ...x, from, to });
+      for (const sc of SCS) {
+        for (const [bag, kind] of [['els', 'css'], ['pat', 'css-todos-iguais']]) {
+          each(P[bag][sc], D[bag][sc], () => false, (k) => each(get(P[bag][sc], k), get(D[bag][sc], k), eq, (p, a, b, op) => add(kind, op, sc, k, p, a ?? D.orig[sc + '|' + k + '|' + p] ?? P.orig[sc + '|' + k + '|' + p] ?? '', b ?? '')));
+        }
+        each(P.del[sc], D.del[sc], () => true, (k, a, b, op) => add('hide', op, sc, k, 'display', a === undefined ? '' : 'none', b === undefined ? '' : 'none'));
+        each(P.ord[sc], D.ord[sc], (a, b) => a.n === b.n && eq(a.order, b.order) && (a.disp || '') === (b.disp || ''),
+          (k, a, b, op) => add('order', op, sc, k, 'order', (a ? a.order : (b.orig || [])).join(','), b ? b.order.join(',') : ''));
+        each(P.mov[sc], D.mov[sc], (a, b) => a.to === b.to && a.i === b.i, (k, a, b, op) => add('move', op, sc, k, 'bloco', mvTx(P, a), mvTx(D, b), { target: (b || a).to }));
+        each(P.dup[sc], D.dup[sc], eq, (k, a, b, op) => add('copy', op, sc, k, 'cópias', a ? String(a.length) : '', b ? String(b.length) : ''));
+        each(P.sty, D.sty, () => false, (id) => each(get(get(P.sty, id), sc), get(get(D.sty, id), sc), eq, (p, a, b, op) => add('style-def', op, sc, id, p, a ?? '', b ?? '')));
+      }
+      each(P.txt, D.txt, () => false, (k) => each(get(P.txt, k), get(D.txt, k), eq, (a, x, y, op) => add('text', op, 'b', k, a === 't' ? 'text' : a, x ?? D.orig['txt|' + k + '|' + a] ?? P.orig['txt|' + k + '|' + a] ?? '', y ?? '')));
+      each(P.use, D.use, () => false, (k) => {
+        const pa = P.use[k] || [], da = D.use[k] || [];
+        for (const id of new Set([...da, ...pa])) if (pa.includes(id) !== da.includes(id)) add('style', da.includes(id) ? 'add' : 'remove', 'b', k, 'estilo', pa.includes(id) ? nm(P, id) : '', da.includes(id) ? nm(D, id) : '', { id });
+      });
+      const up = usedIds(P), ud = usedIds(D);
+      for (const id of new Set([...Object.keys(D.sty), ...Object.keys(P.sty)])) {
+        const cp = counted(P, up, id), cd = counted(D, ud, id);
+        if ((cp || cd) && !(cp && cd && P.sty[id].n === D.sty[id].n)) add('style-name', cp ? (cd ? 'change' : 'remove') : 'add', 'b', id, 'nome', cp ? P.sty[id].n : '', cd ? D.sty[id].n : '');
+      }
+      const kp = keysOf(P);
+      for (const k of keysOf(D)) if (kp.has(k) && D.fp[k] !== undefined && !eq(D.fp[k], P.fp[k])) add('ref', 'change', 'b', k, 'fp', fpTx(P.fp[k]), fpTx(D.fp[k]));
+      if (ruleOrder(P, D)) add('rule-order', 'change', 'b', '', '', '', '');
+      return out;
+    }
+
+    // ---- group: edits inside a copy, and the parts of a style, follow their parent row ----
+    const under = (pf) => (k) => k === pf || k.startsWith(pf + ' > ');
+    const copyIds = (P, D, r) => { const a = get(P.dup[r.scope], r.sel) || [], b = get(D.dup[r.scope], r.sel) || []; return [a.filter((i) => !b.includes(i)), b.filter((i) => !a.includes(i))]; };   // [taken out, added]
+    const movesInto = (P, D, u) => {   // the moves, in either state, whose target sits under the copy: group and revert share it
+      const out = new Set();
+      for (const sc of SCS) for (const k of keys(D.mov[sc], P.mov[sc])) if (u((get(D.mov[sc], k) || { to: '' }).to) || u((get(P.mov[sc], k) || { to: '' }).to)) out.add(sc + k);
+      return out;
+    };
+    function group(rows, pub, draft) {
+      const P = pub || VE.newState(), D = draft || VE.newState(), parent = new Map(), kids = new Map();
+      const give = (root, r) => {   // r joins root with the rows it had already gathered
+        const sub = kids.get(r) || []; kids.delete(r); parent.set(r, root); sub.forEach((x) => parent.set(x, root));
+        kids.set(root, [...(kids.get(root) || []), r, ...sub]);
+      };
+      const copies = rows.filter((r) => r.kind === 'copy').sort((a, b) => a.sel.length - b.sel.length);
+      for (const c of copies) {
+        const root = parent.get(c) || c, [gone, made] = copyIds(P, D, c), homes = new Set();
+        for (const id of [...gone, ...made]) {
+          const u = under(VE.cpKey(c.sel, id)), into = movesInto(P, D, u);
+          for (const r of rows) if (r !== c && !parent.has(r) && (u(r.sel) || (r.kind === 'move' && into.has(r.scope + r.sel)))) give(root, r);
+          if (!gone.includes(id)) continue;
+          for (const sc of SCS) for (const k in D.mov[sc]) {
+            const m = D.mov[sc][k];
+            if (u(m.to) && !rows.some((r) => r.kind === 'move' && r.scope === sc && r.sel === k) && !homes.has(sc + k)) { homes.add(sc + k); give(root, { rid: JSON.stringify(['move-home', sc, k, 'bloco', '']), kind: 'move-home', op: 'change', scope: sc, sel: k, prop: 'bloco', target: m.to, from: mvTx(D, m), to: '' }); }
+          }
+        }
+      }
+      for (const s of rows.filter((r) => r.kind === 'style-name' && r.op !== 'change')) for (const r of rows) if (!parent.has(r) && ((r.kind === 'style' && r.id === s.sel) || (r.kind === 'style-def' && r.sel === s.sel))) give(s, r);
+      return rows.filter((r) => !parent.has(r)).map((r) => ({ row: r, children: kids.get(r) || [] }));
+    }
+
+    // ---- revert: a deep copy of the draft with the chosen rows back at the published value; never touches either input ----
+    const at = (o, p) => p.reduce((x, k) => (x == null ? undefined : x[k]), o);
+    const reorder = (dv, pv) => { if (!isObj(pv)) return dv; const o = {}; for (const k of Object.keys(pv)) if (has(dv, k)) o[k] = dv[k]; for (const k of Object.keys(dv)) if (!has(o, k)) o[k] = dv[k]; return o; };
+    function revert(pub, draft, rows) {
+      const P = pub || VE.newState(), before = draft || VE.newState(), D = cl(before), T = new Set();
+      const kBefore = keysOf(before), pf = (r) => (r.kind === 'css' ? 'els' : 'pat');
+      const touch = (p) => { if (p.length) T.add(JSON.stringify(p)); };   // only an object whose key set changed is rebuilt in published order
+      const put = (o, p, k, v) => { if (!has(o, k)) touch(p); o[k] = v; };
+      const drop = (o, p, k) => { if (has(o, k)) { touch(p); delete o[k]; } };
+      const sync = (p) => {   // the entry at p takes the published value, or goes
+        const pv = at(P, p), last = p[p.length - 1], up = p.slice(0, -1);
+        if (pv !== undefined) { let o = D; up.forEach((k, i) => { if (!isObj(o[k])) put(o, up.slice(0, i), k, {}); o = o[k]; }); put(o, up, last, cl(pv)); }
+        else { const par = at(D, up); if (isObj(par)) drop(par, up, last); }
+      };
+      const prune = (p) => { const o = at(D, p); if (isObj(o) && !Object.keys(o).length) drop(at(D, p.slice(0, -1)), p.slice(0, -1), p[p.length - 1]); };
+      const revertCopy = (r) => {
+        const [gone, made] = copyIds(P, D, r), todo = [...gone, ...made].map((id) => VE.cpKey(r.sel, id)), seen = new Set();
+        while (todo.length) {   // a copy inside the copy goes or comes back with it
+          const pfx = todo.pop(); if (seen.has(pfx)) continue; seen.add(pfx);
+          const u = under(pfx), into = movesInto(P, D, u), uo = (o) => { const s = o.slice(o.indexOf('|') + 1); return s.startsWith(pfx + '|') || s.startsWith(pfx + ' > '); };
+          const swap = (bag, sc, test) => {   // what sits under the copy goes; the published one comes back
+            const d = sc ? D[bag][sc] : D[bag], p = sc ? P[bag][sc] : P[bag], at0 = sc ? [bag, sc] : [bag];
+            for (const k of Object.keys(d)) if (test(k)) { if (has(p, k)) d[k] = cl(p[k]); else drop(d, at0, k); }
+            for (const k of Object.keys(p)) if (test(k)) put(d, at0, k, cl(p[k]));
+          };
+          for (const sc of SCS) for (const e of [D, P]) for (const k of Object.keys(e.dup[sc])) if (u(k)) e.dup[sc][k].forEach((id) => todo.push(VE.cpKey(k, id)));
+          for (const sc of SCS) {
+            for (const bag of ['els', 'del', 'ord', 'mov', 'dup']) swap(bag, sc, u);
+            for (const x of into) if (x[0] === sc) { const k = x.slice(1); if (has(P.mov[sc], k)) put(D.mov[sc], ['mov', sc], k, cl(P.mov[sc][k])); else drop(D.mov[sc], ['mov', sc], k); }   // moves into the copy follow the published
+          }
+          for (const bag of ['txt', 'use', 'lab', 'fp']) swap(bag, null, u);
+          swap('orig', null, uo);
+        }
+        sync(['dup', r.scope, r.sel]);
+      };
+      const styleOf = (id) => { if (!D.sty[id] && P.sty[id]) put(D.sty, ['sty'], id, { n: P.sty[id].n, b: {}, d: {}, m: {} }); return D.sty[id]; };
+      let ordered = false;
+      const one = (r) => {
+        switch (r.kind) {
+          case 'css': case 'css-todos-iguais': sync([pf(r), r.scope, r.sel, r.prop]); prune([pf(r), r.scope, r.sel]); break;
+          case 'hide': sync(['del', r.scope, r.sel]); break;
+          case 'order': sync(['ord', r.scope, r.sel]); break;
+          case 'move': sync(['mov', r.scope, r.sel]); break;
+          case 'text': { const a = r.prop === 'text' ? 't' : r.prop; sync(['txt', r.sel, a]); prune(['txt', r.sel]); break; }
+          case 'style': {
+            const want = (P.use[r.sel] || []).includes(r.id), arr = (D.use[r.sel] || []).filter((x) => x !== r.id);
+            if (want) arr.push(r.id);
+            if (arr.length) put(D.use, ['use'], r.sel, arr); else drop(D.use, ['use'], r.sel);
+            break;
+          }
+          case 'style-def': if (styleOf(r.sel)) { sync(['sty', r.sel, r.scope, r.prop]); } break;
+          case 'style-name':
+            if (r.op === 'add') {
+              if (P.sty[r.sel]) D.sty[r.sel] = cl(P.sty[r.sel]); else drop(D.sty, ['sty'], r.sel);
+              for (const k of Object.keys(D.use)) { const a = D.use[k].filter((x) => x !== r.sel); if (a.length) D.use[k] = a; else drop(D.use, ['use'], k); }
+            } else if (r.op === 'remove') {
+              put(D.sty, ['sty'], r.sel, cl(P.sty[r.sel]));
+              for (const k in P.use) if (P.use[k].includes(r.sel) && !(D.use[k] || []).includes(r.sel)) put(D.use, ['use'], k, [...(D.use[k] || []), r.sel]);
+            } else if (styleOf(r.sel)) D.sty[r.sel].n = P.sty[r.sel].n;
+            break;
+          case 'ref': sync(['fp', r.sel]); sync(['lab', r.sel]); break;
+          case 'rule-order': ordered = true; break;
+          default: break;   // move-home: the copy comes back with its own row
+        }
+      };
+      rows.filter((r) => r.kind === 'copy').forEach(revertCopy);
+      rows.filter((r) => r.kind !== 'copy').forEach(one);
+      const kp = keysOf(P);
+      for (const k of keysOf(D)) {   // a key that comes back takes its published label, fingerprint and originals; one still edited keeps its own
+        if (kBefore.has(k) || !kp.has(k)) continue;
+        for (const bag of ['lab', 'fp']) if (has(P[bag], k)) D[bag][k] = cl(P[bag][k]);
+        for (const o of Object.keys(P.orig)) if ([...SCS.map((sc) => `${sc}|${k}|`), `txt|${k}|`].some((x) => o.startsWith(x))) D.orig[o] = cl(P.orig[o]);
+      }
+      if (ordered) for (const sc of SCS) {
+        for (const bag of ['els', 'pat']) { touch([bag, sc]); for (const k of Object.keys(D[bag][sc])) touch([bag, sc, k]); }
+        touch(['sty']); for (const id of Object.keys(D.sty)) touch(['sty', id, sc]);   // rule-order: every rule list back in published order
+      }
+      for (const p of [...T].map((x) => JSON.parse(x)).sort((a, b) => b.length - a.length)) { const v = at(D, p); if (isObj(v)) at(D, p.slice(0, -1))[p[p.length - 1]] = reorder(v, at(P, p)); }
+      const state = VE.norm(D);
+      return { state, txt: Object.keys(before.txt).filter((k) => !eq(before.txt[k], state.txt[k])) };
+    }
+
+    // 1 + the biggest id of a copy of key, in any scope of the draft and of the published state: an id never comes back
+    function nextId(draft, pub, key) {
+      let m = 0;
+      for (const e of [draft, pub]) if (e && e.dup) for (const sc of SCS) for (const n of get(e.dup[sc], key) || []) if (n > m) m = n;
+      return m + 1;
+    }
+    return { summary, keysOf, form, diff, group, revert, nextId };
+  })();
+
+  if (!VE.rt) return;
   VE.mount = function (A) {
     A = A || {};
     const R = VE.rt, D = document, H = D.documentElement;
@@ -120,20 +351,7 @@
     R.hooks.push(() => { if (on) placeAll(); });   // the page rendered parts again (language, a stage, a drawer)
 
     // ---------- readable change list ----------
-    function summary(e) {
-      const out = [];
-      for (const sc of SCS) {
-        for (const [bag, kind] of [['els', 'css'], ['pat', 'css-todos-iguais']]) for (const k in e[bag][sc]) for (const p in e[bag][sc][k]) out.push({ kind, scope: sc, media: MQ[sc] || '', sel: k, label: e.lab[k] || '', prop: p, from: e.orig[sc + '|' + k + '|' + p] ?? '', to: e[bag][sc][k][p] });
-        for (const k in e.del[sc]) out.push({ kind: 'hide', scope: sc, media: MQ[sc] || '', sel: k, label: e.lab[k] || '', prop: 'display', from: '', to: 'none' });
-        for (const k in e.ord[sc]) { const o = e.ord[sc][k]; out.push({ kind: 'order', scope: sc, media: MQ[sc] || '', sel: k, label: o.rotulo || '', prop: 'order', from: (o.orig || []).join(','), to: o.order.join(',') }); }
-        for (const k in e.mov[sc]) { const m = e.mov[sc][k]; out.push({ kind: 'move', scope: sc, media: MQ[sc] || '', sel: k, label: e.lab[k] || '', prop: 'bloco', from: '', to: `${e.lab[m.to] || m.to} · posição ${m.i + 1}`, target: m.to, index: m.i }); }
-        for (const k in e.dup[sc]) out.push({ kind: 'copy', scope: sc, media: MQ[sc] || '', sel: k, label: e.lab[k] || '', prop: 'cópias', from: '0', to: String(e.dup[sc][k].length), ids: e.dup[sc][k].slice() });
-        for (const id in e.sty) for (const p in e.sty[id][sc]) out.push({ kind: 'style-def', scope: sc, media: MQ[sc] || '', sel: id, label: 'estilo ' + e.sty[id].n, prop: p, from: '', to: e.sty[id][sc][p] });
-      }
-      for (const k in e.txt) for (const a in e.txt[k]) out.push({ kind: 'text', scope: 'b', media: '', sel: k, label: e.lab[k] || '', prop: a === 't' ? 'text' : a, from: e.orig['txt|' + k + '|' + a] ?? '', to: e.txt[k][a] });
-      for (const k in e.use) e.use[k].forEach((id) => out.push({ kind: 'style', scope: 'b', media: '', sel: k, label: e.lab[k] || '', prop: 'estilo', from: '', to: (e.sty[id] || {}).n || id, id }));
-      return out;
-    }
+    const summary = (e) => VE.review.summary(e, MQ);
 
     // ---------- stale edits: a key that no longer resolves, or now points at another element (Layers' pending hash and its
     // "confirm", per key). Each new key gets a fingerprint (tag, first classes, text) when edited; older keys are read from lab ----------
@@ -150,12 +368,7 @@
       if (!c0.length && f.l && f.l === lang() && !E.txt[k]) { const a = nt(f.x), b = nt(snip(el)); if (a && b && !a.startsWith(b) && !b.startsWith(a)) return sigOf(el) + ' · ' + snip(el).slice(0, 30); }   // no classes: the text tells
       return '';
     }
-    function keysOf(e) {   // every element key the state edits
-      const out = new Set();
-      for (const sc of SCS) { for (const b of ['els', 'del', 'dup', 'ord']) for (const k in e[b][sc]) out.add(k); for (const k in e.mov[sc]) { out.add(k); out.add(e.mov[sc][k].to); } }
-      for (const k in e.txt) out.add(k); for (const k in e.use) out.add(k);
-      return out;
-    }
+    const keysOf = VE.review.keysOf;
     const liveKey = (k) => { const m = /^\[data-ccm-d="[^"]+"\]/.exec(k), c = m && cpSrc(m[0]); return !c || c.sc === 'b' || c.sc === R.cur(); };   // inside a copy of another width: not here now
     const ordLab = (k) => { for (const sc of SCS) if (E.ord[sc][k]) return E.ord[sc][k].rotulo; return ''; };
     function staleCheck() {   // read-only: marks, never edits or saves
@@ -199,7 +412,11 @@
     // ---------- history + persistence (the host's store keeps it at once and publishes it) ----------
     const snap = () => JSON.stringify(E);
     function resetHist() { hist = [snap()]; hi = 0; lastCommit = 0; btns(); }
-    function keep() { if (A.store && A.store.save) Promise.resolve(A.store.save(E)).catch(() => { status('Não foi possível publicar agora: as edições ficam neste navegador.'); }); if (A.onState) A.onState(); }
+    function keep() {
+      if (REV) { rvPend = snap(); rvDrain(); }
+      else if (A.store && A.store.save) Promise.resolve(A.store.save(E)).catch(() => { status('Não foi possível publicar agora: as edições ficam neste navegador.'); });
+      if (A.onState) A.onState();
+    }
     function commit() {
       stampNew();
       const j = snap(), now = Date.now();
@@ -210,6 +427,214 @@
     function restore(j) { R.restoreAllTxt(Object.keys(E.txt)); setE(VE.norm(JSON.parse(j))); legacy(); applyAll(); btns(); keep(); }
     function undo() { if (hi > 0) { hi--; lastCommit = 0; restore(hist[hi]); status('Desfeito.'); } }
     function redo() { if (hi < hist.length - 1) { hi++; lastCommit = 0; restore(hist[hi]); status('Refeito.'); } }
+
+    // ---------- review before publish: a local draft beside the published state (only when the host has published + publish) ----------
+    const REV = !!(A.store && A.store.published && A.store.publish);
+    const rv = { load: 'loading', pub: undefined, flag: null, next: null, sent: null, found: false };   // pub: undefined = not read, null = never published
+    const cp = (x) => VE.norm(JSON.parse(JSON.stringify(x)));
+    const rvForm = VE.review.form, rvKey = UK + '.draftBase';
+    let rvPend = null, rvRun = null, lastKept = '', bootSnap = '', rvMemo = null;
+    const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+    const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* memory only */ } };
+    function rvRead() {   // what the visitors see: null stays null, the rest is a normalized copy; gives up after 10 s
+      return new Promise((res, rej) => {
+        const t = setTimeout(() => rej(new Error('published timeout')), 10000);
+        Promise.resolve().then(() => A.store.published()).then((x) => { clearTimeout(t); res(x == null ? null : cp(x)); }, (e) => { clearTimeout(t); rej(e); });
+      });
+    }
+    function rvApply({ state, txt }, { keep = true } = {}) {   // the restore path: texts first, then the state; legacy() before commit() so no old key is stamped
+      txt.forEach(R.restoreTxt);
+      setE(state); legacy(); applyAll();
+      sel = sel.filter((k) => R.find(k));
+      lastCommit = 0;
+      if (keep) commit();
+    }
+    function rvRows() {   // memoized by the snapshot and the identity of pub: E is mutated in place
+      if (rv.pub === undefined) return [];
+      const k = snap();
+      if (!rvMemo || rvMemo.k !== k || rvMemo.p !== rv.pub) rvMemo = { k, p: rv.pub, r: VE.review.diff(rv.pub, E) };
+      return rvMemo.r;
+    }
+    function rvGrp() {   // the rows grouped under their parent (a copy, a new style); memoized beside the rows
+      const r = rvRows(); if (rv.pub === undefined) return [];
+      if (!rvMemo.g) rvMemo.g = VE.review.group(r, rv.pub, E);
+      return rvMemo.g;
+    }
+    const rvBase = () => lsSet(rvKey, VE.hsh(rvForm(rv.pub)));
+    function rvDrain() {   // one write at a time, only the last pending snapshot; re-reads the store first so another tab is never overwritten
+      if (rvRun) return rvRun;
+      return (rvRun = (async () => {
+        await 0;
+        try {
+          while (rvPend !== null && rv.flag !== 'tabs') {
+            const j = rvPend; rvPend = null;
+            try {
+              if (rvForm(await A.store.load()) !== lastKept) { rv.flag = 'tabs'; break; }
+              if (!rv.found && rv.pub === undefined && lsGet(rvKey) == null) lsSet(rvKey, '?');
+              await A.store.save(JSON.parse(j));
+              try { lastKept = rvForm(await A.store.load()); } catch (e) { lastKept = rvForm(JSON.parse(j)); }
+            } catch (e) { status('Não foi possível guardar o rascunho.'); }
+            rvPaint();
+          }
+          if (rv.flag === 'tabs') rvPend = null;
+        } finally { rvRun = null; rvPaint(); }
+      })());
+    }
+    const rvN = (n) => (n === 1 ? '1 mudança' : `${n} mudanças`);
+    function rvPaint() {
+      const t = $('#edx-draft-s'); if (!REV || !on || !t) return;
+      const n = rvGrp().length, strip = $('#edx-draft'), nt = $('#edx-draft-n');
+      const title = rv.load === 'loading' ? 'Comparando…' : rv.load === 'fail' ? 'Rascunho · não comparado'
+        : rv.pub === null && n ? `Nada publicado ainda · ${rvN(n)} no rascunho` : n ? `Rascunho · ${rvN(n)} sem publicar` : 'Publicado · sem rascunho';
+      const note = [rv.flag === 'tabs' ? 'As edições desta aba não estão sendo guardadas.' : n ? 'Rascunho salvo neste navegador.' : '', A.text ? 'Textos do site publicam na hora.' : ''].filter(Boolean).join(' ');
+      if (t.textContent !== title) t.textContent = title;
+      if (nt.textContent !== note) nt.textContent = note;
+      strip.classList.toggle('is-clean', rv.load === 'ok' && !n);
+      rvView();
+    }
+    function rvAdopt(keep) {   // E becomes a copy of the published state
+      rvApply({ state: rv.pub === null ? VE.newState() : cp(rv.pub), txt: Object.keys(E.txt) }, { keep });
+      if (on) resetHist();
+    }
+    function rvBoot() {   // both the draft and the published state are in
+      if (rv.load !== 'ok' || rv.found === null) return;   // a failed draft read is not "no draft": E stays what the page shows
+      const edited = snap() !== bootSnap, mark = () => { if (rv.flag !== 'tabs') rvBase(); };   // a conflict keeps draftBase as it is
+      if (!rv.found) { mark(); if (!edited) rvAdopt(false); return; }
+      if (!rvRows().length) { mark(); return; }
+      const base = lsGet(rvKey);
+      if (VE.hsh(rvForm(rv.pub)) === base) return;
+      if (!edited && VE.hsh(rvForm(E)) === base) { rvAdopt(true); mark(); } else rv.flag = 'moved';
+    }
+
+    // ---------- review view: the list of what differs from the published state, with "back to published" per row ----------
+    let rvOn = false, rvSig = '', rvGen = 0, rvBusy = false, rvMsgH = '';   // rvGen: bumped by rvSetPub, the only place rv.pub is assigned
+    function rvSetPub(p) { rv.pub = p; rvGen++; }
+    const rvBlocked = () => rv.load !== 'ok' || rv.found === null || rvBusy || !!(rv.sent && rv.sent.k === 'busy') || rv.flag === 'tabs' || rv.flag === 'moved';
+    function rvStale() { staleCheck(); return rvRows().filter((r) => r.op !== 'remove' && stOf(r)).length; }   // flagged rows of the draft
+    const rvAt = (b) => { const g = rvGrp()[+b.dataset.i], j = +b.dataset.j; return g && (j < 0 ? g.row : g.children[j]); };
+    function rvShow(v) {
+      cancelDel(false); if (!v) rv.ask = null; rvOn = v; $('#edx-body').hidden = v; $('#edx-review').hidden = !v; $('#edx-rv-acts').hidden = !v;
+      $('#edx-rv-t').textContent = v ? 'Voltar a editar' : 'Revisar'; $('#edx-rv-t').setAttribute('aria-expanded', String(v));
+      rvSig = ''; rvView();
+    }
+    const RVG = [['add', 'Novas', 'NOVA', 'is-add'], ['change', 'Mudadas', 'MUDOU', 'is-chg'], ['remove', 'Saem do publicado', 'SAI DO PUBLICADO', 'is-del']];
+    function rvLab(r) {
+      if (r.kind === 'style-name') return 'estilo';   // whatOf names it
+      if (r.kind === 'style-def') { const y = E.sty[r.sel] || (rv.pub && rv.pub.sty[r.sel]); return 'estilo ' + (y ? y.n : r.sel); }
+      return r.kind === 'rule-order' ? 'Ordem das regras' : E.lab[r.sel] || (rv.pub && rv.pub.lab[r.sel]) || r.sel;
+    }
+    function rvRow(g, i, j) {   // j = -1: the parent row (the one with the button); else the index of a child
+      const r = j < 0 ? g.row : g.children[j], t = stOf(r), why = whyOf(r), [, , tag, cl] = RVG.find((x) => x[0] === r.op);
+      const act = j >= 0 ? `<span class="edx-note">${r.kind === 'move-home' ? 'volta ao bloco de origem' : g.row.kind === 'copy' ? 'segue a cópia' : 'segue o estilo'}</span>`
+        : `<button type="button" class="edx-b" data-x="rvback" data-i="${i}" data-j="-1"${rvBlocked() ? ' disabled' : ''} title="Tira esta mudança do rascunho">${rv.pub === null ? 'Tirar do rascunho' : 'Voltar ao publicado'}${g.children.length ? ` (+${g.children.length})` : ''}</button>`;
+      const keep = t && t.k === 'changed' ? `<button type="button" class="edx-b" data-x="rvkeep" data-i="${i}" data-j="${j}" title="Este elemento é o certo: atualiza a referência">Manter (atualizar)</button>` : '';
+      return `<li class="edx-rvl${t ? ' is-stale' : ''}${j >= 0 ? ' is-child' : ''}"><button type="button" class="ch-t rv-t" data-x="rvsel" data-i="${i}" data-j="${j}" title="${hx(r.sel)}"><b><span class="edx-tag ${cl}">${tag}</span>${hx(rvLab(r))}</b><br>${r.scope !== 'b' ? `[${SCN[r.scope]}] ` : ''}${whatOf(r)}</button>${act}${why ? `<div class="ch-w"><p>⚠ ${hx(why)}</p>${keep ? `<span>${keep}</span>` : ''}</div>` : ''}</li>`;
+    }
+    function rvView() {
+      if (!rvOn || !REV) return;
+      staleCheck(); rvRows(); rvActs();
+      const sig = [rvMemo && rvMemo.k, stlSig, rv.load, rvGen, rv.pub === null, rvBlocked()].join('#');
+      if (sig === rvSig) return; rvSig = sig;
+      const ok = rv.load === 'ok', g = ok ? rvGrp() : [];
+      let h = '';
+      for (const [op, nm] of RVG) {
+        const ix = g.map((x, i) => i).filter((i) => g[i].row.op === op); if (!ix.length) continue;
+        h += `<p class="edx-grp" role="heading" aria-level="3">${nm} · ${ix.length}</p><ul class="edx-rvu">${ix.map((i) => rvRow(g[i], i, -1) + g[i].children.map((c, j) => rvRow(g[i], i, j)).join('')).join('')}</ul>`;
+      }
+      const dk = new Set(ok ? rvRows().map(rowId) : []), old = ok ? summary(E).filter((c) => stOf(c) && !dk.has(rowId(c))) : [];   // published, flagged, not in the draft diff
+      if (old.length) h += `<p class="edx-grp" role="heading" aria-level="3">Já publicadas, a confirmar · ${old.length}</p><ul class="edx-rvu">${old.map((c) => `<li class="edx-rvl is-stale"><span><b>${hx(c.label || c.sel)}</b><br>${c.scope !== 'b' ? `[${SCN[c.scope]}] ` : ''}${whatOf(c)}</span><span class="edx-note">não bloqueia</span><div class="ch-w"><p>⚠ ${hx(whyOf(c))} Resolva em Alterações.</p></div></li>`).join('')}</ul>`;
+      $('#edx-rv-empty').hidden = !(ok && !g.length);
+      const ul = $('#edx-rv-list'), ae = D.activeElement, fx = ae && ul.contains(ae) && ae.dataset.x, same = (x) => $$(`[data-x="${x}"]`, ul), at = fx ? same(fx).indexOf(ae) : -1;
+      ul.innerHTML = h;
+      if (at >= 0) { const bs = same(fx); if (bs.length) bs[Math.min(at, bs.length - 1)].focus(); }   // a re-render keeps the focus on the same kind of button, by position
+    }
+
+    // approve, discard, conflicts: the buttons, the one message and the confirmation box follow the state (rv, rvBusy), never the other way
+    const rvTime = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    function rvMsg() {
+      const n = rvGrp().length, s = rv.sent;
+      const m = (cl, role, tx, bt = []) => { if (rvBusy) bt = []; return `<div class="edx-msg ${cl}"${role ? ` role="${role}"` : ''}>${tx}${bt.length ? `<div class="edx-row">${bt.map(([x, t]) => `<button type="button" class="edx-b" data-x="${x}">${t}</button>`).join('')}</div>` : ''}</div>`; };   // no buttons while publishing
+      if (rv.load === 'fail') return m('is-err', 'alert', 'Não foi possível ler a versão publicada, então não há o que comparar. As edições continuam no rascunho.', [['rvretry', 'Tentar de novo']]);
+      if (rv.flag === 'tabs' || rv.found === null) return m('is-err', 'alert', 'O rascunho mudou em outra aba. Recarregue antes de publicar.', [['rvreload', 'Recarregar rascunho']]);   // an unreadable draft blocks the same way
+      if (s && s.k === 'fail' && s.over && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', [['rvretry', 'Tentar de novo'], ['rvsee', 'Ver a diferença atual']]);   // a failed overwrite, not the conflict again
+      if (rv.flag === 'moved') return m('is-warn', 'alert', 'O publicado mudou desde o seu rascunho (outro aparelho ou release). Publicar agora sobrescreve essas mudanças.', [['rvsee', 'Ver a diferença atual'], ['rvover', 'Publicar por cima']]);
+      if (s && s.k === 'fail' && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', [['rvretry', 'Tentar de novo']]);
+      if (s && s.k === 'ok') return m('is-ok', 'status', `Publicado às ${s.at}. ` + (!n ? 'Os visitantes já veem esta versão.' : n === 1 ? 'A mudança abaixo é nova desde então e ainda não está no ar.' : `As ${n} mudanças abaixo são novas desde então e ainda não estão no ar.`));
+      if (rv.found && rv.pub !== null && n) return m('is-warn', '', 'Há edições neste navegador que ainda não foram publicadas. Os visitantes não as veem.');   // a never-published page gets the "first publication" message instead
+      if (rv.pub === null && n) return m('is-warn', '', 'Primeira publicação: nada foi publicado ainda, tudo é novo.');
+      const q = n ? rvStale() : 0;
+      return q ? m('is-warn', '', `⚠ ${q} a confirmar nesta publicação. Resolva antes ou confirme ao publicar.`) : '';
+    }
+    function rvActs() {
+      const mh = rvMsg(); if (mh !== rvMsgH) { rvMsgH = mh; $('#edx-rv-msg').innerHTML = mh; }
+      const n = rvRows().length, q = n ? rvStale() : 0, set = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
+      let a = rv.ask;
+      const pub = $('#edx-rv-pub'), drop = $('#edx-rv-drop'), cf = $('#edx-rv-cf');
+      set('#edx-rv-pub', rvBusy ? 'Publicando…' : q ? `Publicar com ${q} a confirmar` : 'Aprovar e publicar');
+      pub.disabled = !n || rvBlocked();
+      drop.disabled = !n || rv.load !== 'ok' || rv.found === null || rvBusy || rv.flag === 'tabs';
+      if (a && (!n || rv.load !== 'ok' || rv.found === null || rv.flag === 'tabs' || (a.drop && rvBusy))) { rv.ask = null; a = null; }   // a box the state no longer allows closes
+      cf.hidden = !a;
+      if (a) {
+        set('#edx-rv-cf-t', a.drop ? `Descartar ${rvN(rvGrp().length)} sem publicar?` : `Publicar com ${q} a confirmar?`);
+        set('#edx-rv-cf-d', a.drop ? 'A página volta ao que os visitantes veem. Ctrl+Z desfaz enquanto o editor estiver aberto; não desfaz uma publicação.' : 'Esses alvos sumiram ou mudaram: o ajuste pode cair no lugar errado ou não aparecer. Nada é descartado.');
+        set('#edx-rv-cf-ok', a.drop ? 'Descartar rascunho' : 'Publicar assim mesmo');
+        $('#edx-rv-cf-ok').classList.toggle('edx-b--d', !!a.drop); $('#edx-rv-cf-ok').classList.toggle('edx-b--go', !a.drop);
+      }
+    }
+    function rvAsk(a, back) {   // the confirmation box: open it (focus on its action) or close it (focus back on the button that opened it)
+      rv.ask = a; rvPaint();
+      const f = a ? $('#edx-rv-cf-ok') : back && $(back); if (f && !f.disabled) f.focus();
+    }
+    const rvNo = () => rvAsk(null, rv.ask && rv.ask.drop ? '#edx-rv-drop' : '#edx-rv-pub');
+    function rvYes() { const a = rv.ask; if (!a) return; if (a.drop) rvDiscard(); else rvApprove({ over: a.over, confirmed: true }); }
+    function rvBack(b) {
+      const g = rvGrp()[+b.dataset.i]; if (!g || rvBlocked()) return;
+      const pos = $$('#edx-rv-list [data-x="rvback"]').indexOf(b);   // groups render by kind, not by index: focus goes by position
+      rvApply(VE.review.revert(rv.pub, E, [g.row, ...g.children])); status('De volta ao publicado. Ctrl+Z desfaz.');
+      const bs = $$('#edx-rv-list [data-x="rvback"]'); (bs[Math.min(pos, bs.length - 1)] || $('#edx-rv-t')).focus();
+    }
+    async function rvApprove({ over = false, confirmed = false } = {}) {
+      if (rvBusy || rv.load !== 'ok' || rv.found === null || rv.flag === 'tabs' || (rv.flag === 'moved' && !over) || !rvRows().length) return;
+      rvBusy = true; rv.ask = null; rvPaint();
+      try {
+        await rvDrain();
+        let d; try { d = await A.store.load(); } catch (e) { rv.found = null; return; }   // the draft cannot be checked: blocked until reloaded
+        if (rv.flag === 'tabs' || rvForm(d) !== lastKept) { rv.flag = 'tabs'; return; }
+        let cur; try { cur = await rvRead(); } catch (e) { rv.load = 'fail'; return; }
+        if (!over && VE.review.diff(cur, rv.pub).length) { rv.flag = 'moved'; rv.next = cur; return; }
+        if (!confirmed && rvStale() > 0) { rvAsk({ over }); return; }
+        const j = snap(); rv.sent = { k: 'busy' }; rvPaint();
+        let ok = false;
+        try { await A.store.publish(JSON.parse(j)); ok = true; }
+        catch (e) { try { ok = !VE.review.diff(await rvRead(), cp(JSON.parse(j))).length; } catch (e2) { /* unknown: counts as failed */ } }   // it may have arrived before the error
+        if (!ok) { rv.sent = { k: 'fail', over }; return; }
+        rvSetPub(cp(JSON.parse(j))); if (rv.flag !== 'tabs') { rv.flag = null; rvBase(); } rv.next = null; rv.found = false; rv.sent = { k: 'ok', at: rvTime() };
+      } finally { rvBusy = false; rvPaint(); }
+    }
+    function rvDiscard() {   // after the confirmation; Ctrl+Z brings the draft back while the editor stays open
+      if (!rvRows().length || rv.load !== 'ok' || rv.found === null || rvBusy || rv.flag === 'tabs') { rv.ask = null; rvPaint(); return; }
+      rv.ask = null; rv.flag = null; rv.sent = null; rv.found = false;
+      if (rv.next) { rvSetPub(rv.next); rv.next = null; }
+      rvApply({ state: rv.pub ? cp(rv.pub) : VE.newState(), txt: Object.keys(E.txt) }); rvBase();
+      status('Rascunho descartado. Ctrl+Z desfaz.'); rvPaint(); $('#edx-rv-t').focus();
+    }
+    async function rvReload() {   // take the draft another tab wrote (or the published state if none): nothing pending survives
+      if (rvBusy) return;
+      const boot = rv.found === null;   // the boot read failed: the boot rules have not run yet
+      let d; try { d = await A.store.load(); } catch (e) { status('Não foi possível ler o rascunho.'); return; }
+      lastKept = rvForm(d); rv.found = d != null; rv.flag = null; rv.sent = null; rvPend = null;
+      if (d != null || !boot) rvApply({ state: cp(d ?? rv.pub ?? VE.newState()), txt: Object.keys(E.txt) });   // in Ctrl+Z; lastKept is already the stored draft, so the drain does not flag tabs again
+      if (boot) { if (d != null) bootSnap = snap(); rvBoot(); }   // still comparing: the pending boot join calls rvBoot with these values
+      rvPaint(); if (on) fill();
+    }
+    function rvSee() { rvSetPub(rv.next ?? rv.pub); rvBase(); rv.flag = null; rv.next = null; rv.sent = null; rvPaint(); }   // a pending retry (maybe an overwrite) does not survive
+    async function rvRetry() {
+      if (rv.load !== 'fail') { rvApprove({ over: !!(rv.sent && rv.sent.over) }); return; }
+      rv.load = 'loading'; rvPaint();
+      try { rvSetPub(await rvRead()); rv.load = 'ok'; rvBoot(); } catch (e) { rv.load = 'fail'; }   // only the comparison again: load() is never re-read
+      rvPaint(); if (on) fill();
+    }
 
     // ---------- overlay: outlines, hover tag, guides, handles, the on-canvas toolbar and the structure badges (under <html>) ----------
     const ui = D.createElement('style'); ui.textContent = `#ccm-ov{position:fixed;inset:0;z-index:2147483640;pointer-events:none;display:block}
@@ -508,6 +933,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     }
     const cfOpen = () => !$('#edx-cf').hidden;
     function askDel() {
+      if (rvOn) return;   // the removal confirmation lives in the hidden editing body
       const list = els(refF()); if (!list.length) return;
       const s = $('[data-sec="el"]'); if (s) s.open = true;
       $('#edx-cf-t').textContent = `Remover ${list.length} ${list.length === 1 ? 'elemento' : 'elementos'} (${SCN[scope]})? ${labOf(list[0])}. Dá para desfazer (Ctrl+Z ou Desfazer).`;
@@ -671,7 +1097,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       for (const el of list) {
         const why = canMove(el); if (why) { status('Não dá para duplicar: ' + why); continue; }
         let k = keyOf(el); const c = cpSrc(k); if (c) k = c.k;
-        const ids = SCS.flatMap((sc) => E.dup[sc][k] || []), id = (ids.length ? Math.max(...ids) : 0) + 1;
+        const id = VE.review.nextId(E, rv.pub, k);
         (E.dup[scope][k] = E.dup[scope][k] || []).push(id); E.lab[k] = E.lab[k] || labOf(el); made.push(cpKey(k, id));
       }
       if (!made.length) return;
@@ -696,7 +1122,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     }
     function pasteCopy(src, t, i) {
       const k = cb, c = cpSrc(k), base = c ? c.k : k;
-      const ids = SCS.flatMap((sc) => E.dup[sc][base] || []), id = (ids.length ? Math.max(...ids) : 0) + 1, ck = cpKey(base, id);
+      const id = VE.review.nextId(E, rv.pub, base), ck = cpKey(base, id);
       (E.dup[scope][base] = E.dup[scope][base] || []).push(id); E.lab[base] = E.lab[base] || labOf(src);
       carry(k, ck); E.mov[scope][ck] = { to: keyOf(t), i }; E.lab[keyOf(t)] = E.lab[keyOf(t)] || labOf(t);
       for (const n of keysOf(E)) if (n === ck || n.startsWith(ck + ' > ')) { const el = R.find(k + n.slice(ck.length)); if (el) E.fp[n] = fpOf(el); }   // stamped from the source: the copy may not render at this width
@@ -1542,6 +1968,8 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
           <div class="edx-row" role="group" aria-label="Seleção"><button type="button" class="edx-b" data-x="add" aria-pressed="false" title="Toque para somar à seleção (mouse: Shift ou Ctrl + clique)">+ Somar</button><button type="button" class="edx-b" data-x="same" title="Selecionar todos os iguais a este">Iguais</button><button type="button" class="edx-b" data-x="none" title="Esc">Limpar</button></div>
           <p class="edx-who" id="edx-who" aria-live="polite"></p><div class="edx-crumb" id="edx-crumb" aria-label="Caminho do elemento"></div>
         </header>
+        <div class="edx-draft" id="edx-draft"${REV ? '' : ' hidden'}><span class="edx-draft-t"><span id="edx-draft-s"></span><small id="edx-draft-n"></small></span><button type="button" class="edx-b" id="edx-rv-t" data-x="rv" aria-expanded="false" aria-controls="edx-review">Revisar</button></div>
+        <div class="edx-body" id="edx-review" hidden><div id="edx-rv-msg"></div><p class="edx-note" id="edx-rv-empty" hidden>Nada a publicar. O rascunho é igual ao que os visitantes veem.</p><div id="edx-rv-list"></div></div>
         <div class="edx-body" id="edx-body">
         ${SEC('ly', 'Camadas <small id="edx-ly-n"></small>', true, `<div class="edx-in"><div class="edx-q">${IC.find}<input type="search" id="edx-q" placeholder="Buscar elemento ou texto  ( / )" aria-label="Buscar nas camadas" spellcheck="false" autocomplete="off"><button type="button" class="edx-b" data-x="lycol" title="Recolher a árvore">Recolher</button></div>
           <div class="edx-tree" id="edx-tree" role="tree" aria-label="Camadas da página por etapa"></div></div>`)}
@@ -1591,6 +2019,10 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
           <textarea id="edx-io" rows="5" spellcheck="false" aria-label="JSON das edições visuais"></textarea>
           <p class="edx-note">Exportar: o CSS pronto para colar, a lista de mudanças e o estado. Importar: cole um JSON exportado aqui e substitua as edições (Ctrl+Z desfaz).</p></div>`)}
         ${SEC('kb', 'Atalhos', false, `<div class="edx-f"><p class="edx-note">Clique num elemento; Shift ou Ctrl + clique soma. Enter = primeiro filho, Shift+Enter = pai, Tab / Shift+Tab = vizinho, / = buscar nas camadas, L = camadas em 3D. Esc limpa, Delete remove (pede confirmação), Ctrl+Z / Ctrl+Y desfazem e refazem, Alt + setas trocam a ordem, setas deslocam (Shift = 10), Ctrl+D duplica, Ctrl+C / Ctrl+X / Ctrl+V copiam, recortam e colam (a cópia segue o layout de onde entra). Botão direito lista as camadas sob o cursor (L0 a Ln: clique seleciona qualquer uma; ↑ ↓ Enter, → abre as ações: posição, modelo de texto, isolar no 3D); Shift + botão direito abre posição e alinhamento do selecionado. Perguntar: na primeira edição de cada seleção, escolha só este ou todos iguais. Nos campos de número, ↑ ↓ mudam o valor; arrastar o rótulo para o lado também. Valor sem unidade vira px; vazio volta ao original. A roda do mouse sobre a página continua trocando de etapa; sobre o painel, rola o painel. Tudo é salvo sozinho.</p></div>`)}
+        </div>
+        <div class="edx-acts" id="edx-rv-acts" hidden>
+          <div class="edx-cf" id="edx-rv-cf" role="alertdialog" aria-labelledby="edx-rv-cf-t" hidden><p id="edx-rv-cf-t"></p><p id="edx-rv-cf-d"></p><div class="edx-row"><button type="button" class="edx-b" data-x="rvno" id="edx-rv-cf-no">Cancelar</button><button type="button" class="edx-b" data-x="rvyes" id="edx-rv-cf-ok"></button></div></div>
+          <button type="button" class="edx-b edx-b--go" data-x="rvpub" id="edx-rv-pub">Aprovar e publicar</button><button type="button" class="edx-b edx-b--no" data-x="rvdrop" id="edx-rv-drop">Descartar rascunho</button>
         </div>
         <footer class="edx-foot"><p id="edx-st" role="status" aria-live="polite"></p></footer>`;
       pane.addEventListener('change', onField);
@@ -1690,7 +2122,14 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       else if (x === 'edrm') { setProp(b.dataset.p, ''); status(`${PNM[b.dataset.p] || b.dataset.p}: de volta ao original (${SCN[scope]}).`); }
       else if (x === 'syun') { styApply(b.dataset.id); }
       else if (x === 'edsy') { SYO.add('s:' + b.dataset.id); sySig = ''; const s = $('#edx [data-sec="sty"]'); if (s) s.open = true; styFill(); const d = $(`#edx-sy [data-sy-n][data-id="${b.dataset.id}"]`); if (d) { d.scrollIntoView({ block: 'center' }); d.focus(); } }
-      else if (x === 'chsel') { const c = CH[+b.dataset.i]; if (!c) return; if (c.kind === 'style-def') { sel = styUsers(c.sel).filter((k) => find(F, k)); } else if (c.kind !== 'css-todos-iguais') { sel = [c.sel]; if (c.scope !== 'b') scope = c.scope; } fill(); placeAll(); const el = els(refF())[0]; if (el) reveal(el); }
+      else if (x === 'chsel') goTo(CH[+b.dataset.i]);
+      else if (x === 'rv') rvShow(!rvOn);
+      else if (x === 'rvsel') goTo(rvAt(b));
+      else if (x === 'rvkeep') staleKeep(rvAt(b));
+      else if (x === 'rvback') rvBack(b);
+      else if (x === 'rvpub') rvApprove(); else if (x === 'rvover') rvApprove({ over: true });
+      else if (x === 'rvdrop') rvAsk({ drop: true }); else if (x === 'rvyes') rvYes(); else if (x === 'rvno') rvNo();
+      else if (x === 'rvsee') rvSee(); else if (x === 'rvreload') rvReload(); else if (x === 'rvretry') rvRetry();
       else if (x === 'chdel' || x === 'chdrop') unChange(CH[+b.dataset.i]);
       else if (x === 'chkeep') staleKeep(CH[+b.dataset.i]);
       else if (x === 'stale') { const d = $('#edx [data-sec="ch"]'); d.open = true; chSig = ''; fill(); const r = $('#edx-ch .is-stale'); if (r) r.scrollIntoView({ block: 'center' }); }
@@ -1717,18 +2156,38 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       applyAll(); commit(); status('Alteração desfeita.');
     }
     const CHK_LBL = { css: '', 'css-todos-iguais': 'todos iguais · ' };
+    const rowId = (c) => JSON.stringify([c.kind, c.scope, c.sel, c.prop, c.id || '']);   // a summary row and a diff row of the same entry share it
+    function whatOf(c) {   // what a row says it does; shared by the changes list and the review
+      const k = c.kind;
+      if (k === 'rule-order') return 'A ordem das regras mudou';
+      if (k === 'ref') return 'referência atualizada';
+      if (k === 'style-name') return c.op === 'change' ? `nome: ${hx(c.from)} → ${hx(c.to)}` : `estilo <code>${hx(c.to || c.from)}</code>`;
+      if (k === 'move-home') return `mudou de bloco → ${hx(String(c.from).slice(0, 70))}`;
+      if (c.op === 'remove') return k === 'hide' ? 'deixa de estar removido; volta a aparecer' : 'volta ao original';
+      return k === 'hide' ? 'removido' : k === 'order' ? `ordem ${hx(c.from)} → ${hx(c.to)}` : k === 'move' ? `mudou de bloco → ${hx(String(c.to).slice(0, 70))}` : k === 'copy' ? `${hx(c.to)} ${c.to === '1' ? 'cópia' : 'cópias'} logo depois` : k === 'style' ? `usa o estilo <code>${hx(c.to)}</code>` : k === 'style-def' ? `<code>${hx(c.prop)}</code>: ${hx(String(c.to).slice(0, 60))}` : `${hx(CHK_LBL[k] || '')}<code>${hx(c.prop)}</code>: ${hx(String(c.from).slice(0, 40))} → ${hx(String(c.to).slice(0, 60))}`;
+    }
+    function whyOf(c) {   // why a row is flagged, or null
+      const t = stOf(c); if (!t) return null;
+      return t.k === 'missing' ? (c.kind === 'move' && STL.get(c.target) && !STL.get(c.sel) ? 'O bloco de destino não existe mais na página.' : 'Não encontrado na página.') : t.k === 'count' ? `O bloco agora tem ${t.n} itens; a ordem foi feita com ${t.o}.` : `Mudou: era ${t.was}; agora ${t.now}.`;
+    }
+    function goTo(c) {   // select what the row edits and bring it into view
+      if (!c || c.kind === 'rule-order') return;
+      cancelDel(false);
+      if (c.kind === 'style-def' || c.kind === 'style-name') { sel = styUsers(c.sel).filter((k) => find(F, k)); } else if (c.kind !== 'css-todos-iguais') { sel = [c.sel]; if (c.scope !== 'b') scope = c.scope; }
+      fill(); placeAll(); const el = els(refF())[0]; if (el) reveal(el);
+    }
     let chSig = '';
     function chFill() {
       CH = summary(E); staleCheck();
       const ns = CH.filter(stOf).length, bd = $('#edx-stale');
       $('#edx-ch-n').textContent = ns ? `${CH.length} · ${ns} a confirmar` : String(CH.length); bd.hidden = !ns; bd.textContent = `⚠ ${ns} a confirmar`;
-      const s0 = R.gen + '#' + hi + '#' + stlSig; if (s0 === chSig || !secOpen('ch')) return; chSig = s0;
-      $('#edx-ch').innerHTML = CH.length ? CH.map((c, i) => `<li${stOf(c) ? ' class="is-stale"' : ''}><button type="button" class="ch-t" data-x="chsel" data-i="${i}" title="${hx(c.sel)}"><b>${hx(c.label || c.sel)}</b><br>${c.scope !== 'b' ? `[${SCN[c.scope]}] ` : ''}${c.kind === 'hide' ? 'removido' : c.kind === 'order' ? `ordem ${hx(c.from)} → ${hx(c.to)}` : c.kind === 'move' ? `mudou de bloco → ${hx(String(c.to).slice(0, 70))}` : c.kind === 'copy' ? `${hx(c.to)} ${c.to === '1' ? 'cópia' : 'cópias'} logo depois` : c.kind === 'style' ? `usa o estilo <code>${hx(c.to)}</code>` : c.kind === 'style-def' ? `<code>${hx(c.prop)}</code>: ${hx(String(c.to).slice(0, 60))}` : `${hx(CHK_LBL[c.kind] || '')}<code>${hx(c.prop)}</code>: ${hx(String(c.from).slice(0, 40))} → ${hx(String(c.to).slice(0, 60))}`}</button><button type="button" class="ch-x" data-x="chdel" data-i="${i}" aria-label="Desfazer esta alteração" title="Desfazer esta alteração">×</button>${chStale(c, i)}</li>`).join('') : '<li class="edx-note">Nenhuma alteração ainda.</li>';
+      const s0 = R.gen + '#' + hi + '#' + stlSig + '#' + rv.load + '#' + rvGen; if (s0 === chSig || !secOpen('ch')) return; chSig = s0;
+      const dk = REV && rv.pub !== undefined ? new Set(rvRows().map(rowId)) : null;   // a row of the draft diff is "rascunho", the rest is already published
+      $('#edx-ch').innerHTML = CH.length ? CH.map((c, i) => `<li${stOf(c) ? ' class="is-stale"' : ''}><button type="button" class="ch-t" data-x="chsel" data-i="${i}" title="${hx(c.sel)}"><b>${hx(c.label || c.sel)}</b>${dk ? ` <small class="ch-k">${dk.has(rowId(c)) ? 'rascunho' : 'publicada'}</small>` : ''}<br>${c.scope !== 'b' ? `[${SCN[c.scope]}] ` : ''}${whatOf(c)}</button><button type="button" class="ch-x" data-x="chdel" data-i="${i}" aria-label="${dk ? 'Remover a edição' : 'Desfazer esta alteração'}" title="${dk ? 'Remover a edição' : 'Desfazer esta alteração'}">×</button>${chStale(c, i)}</li>`).join('') : '<li class="edx-note">Nenhuma alteração ainda.</li>';
     }
     function chStale(c, i) {   // a row whose element is gone or changed: why, and what to do (nothing goes on its own)
-      const t = stOf(c); if (!t) return '';
-      const why = t.k === 'missing' ? (c.kind === 'move' && STL.get(c.target) && !STL.get(c.sel) ? 'O bloco de destino não existe mais na página.' : 'Não encontrado na página.') : t.k === 'count' ? `O bloco agora tem ${t.n} itens; a ordem foi feita com ${t.o}.` : `Mudou: era ${t.was}; agora ${t.now}.`;
-      return `<div class="ch-w"><p>⚠ ${hx(why)}</p><span><button type="button" class="edx-b" data-x="chdrop" data-i="${i}">Descartar</button>${t.k === 'changed' ? `<button type="button" class="edx-b" data-x="chkeep" data-i="${i}" title="Este elemento é o certo: atualiza a referência">Manter (atualizar)</button>` : ''}</span></div>`;
+      const why = whyOf(c); if (!why) return '';
+      return `<div class="ch-w"><p>⚠ ${hx(why)}</p><span><button type="button" class="edx-b" data-x="chdrop" data-i="${i}">Descartar</button>${stOf(c).k === 'changed' ? `<button type="button" class="edx-b" data-x="chkeep" data-i="${i}" title="Este elemento é o certo: atualiza a referência">Manter (atualizar)</button>` : ''}</span></div>`;
     }
     function btns() { const u = $('#edx-undo'), r = $('#edx-redo'); if (u) u.disabled = hi <= 0; if (r) r.disabled = hi >= hist.length - 1; }
     let propSel = '';
@@ -1736,7 +2195,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function fill() {
       if (!$('#edx-el')) return;
       const f = refF(), list = els(f), el = list[0];
-      chFill(); btns(); mdFill(el); ltFill(el); styFill(el);
+      rvPaint(); chFill(); btns(); mdFill(el); ltFill(el); styFill(el);
       $('#edx-el').hidden = !el;
       $$('#edx [data-x="sc"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === scope)));
       $$('#edx [data-x="pf"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === UI.pf)));
@@ -1821,7 +2280,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       on = v;
       if (on && !pane.firstChild) { D.body.appendChild(pane); build(); }
       overlay(); pane.hidden = !on; H.classList.toggle('is-edx', on); H.classList.toggle('ccm-on', on); uiApply();
-      if (!on) { sel = []; drag = null; clip = cb = null; cmClose(); F.hov = null; cancelDel(false); H.classList.remove('ccm-dd'); if (X3.on) x3Open(false); }
+      if (!on) { sel = []; drag = null; clip = cb = null; cmClose(); F.hov = null; cancelDel(false); rv.ask = null; H.classList.remove('ccm-dd'); if (X3.on) x3Open(false); }
       place(F); if (on) { resetHist(); LT.sig = sySig = chSig = ''; F.tbH = ''; fill(); }
       clearInterval(tick); if (on) tick = setInterval(placeAll, 160);   // stages, frames and scrolling move things under the outlines
       if (A.onToggle) A.onToggle(on);
@@ -1849,6 +2308,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       const mv = { ArrowUp: 'up', ArrowLeft: 'up', ArrowDown: 'down', ArrowRight: 'down', Home: 'home', End: 'end' }[e.key], ar = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
       if (e.altKey && mv && sel.length) { stop(e); moveTo(mv); }
       else if (ar && sel.length && !e.ctrlKey && !e.metaKey && !(inOwn && e.target.closest('#edx-tree, .xb-v, .edx-grip, #edx-3d'))) { stop(e); const s = e.shiftKey ? 10 : 1; nudge(ar[0] * s, ar[1] * s); }
+      else if (e.key === 'Escape' && rv.ask) { stop(e); rvNo(); }
       else if (e.key === 'Escape' && cfOpen()) { stop(e); cancelDel(true); }
       else if (e.key === 'Escape' && sel.length) { stop(e); select(null); }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) { stop(e); askDel(); }
@@ -1860,13 +2320,18 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
 
     // ---------- boot: the state to edit comes from the host's store (the runtime already shows it) ----------
     ready = Promise.resolve(A.store && A.store.load ? A.store.load() : R.e).then((s) => {
-      if (s && s !== R.e) { R.restoreAllTxt(); setE(VE.norm(s)); R.applyAll(); } else E = R.e;
+      if (s && s !== R.e) { R.restoreAllTxt(); setE(REV ? cp(s) : VE.norm(s)); R.applyAll(); } else E = R.e;
       legacy();
+      if (REV) { lastKept = rvForm(s); rv.found = s != null; bootSnap = snap(); }
       if (on) resetHist();
-    }, () => { E = R.e; legacy(); });
+    }, () => { E = R.e; legacy(); if (REV) { rv.found = null; lastKept = rvForm(null); bootSnap = snap(); } });
+    if (REV) {
+      const pubRead = rvRead().then((p) => { rvSetPub(p); rv.load = 'ok'; }, () => { rv.load = 'fail'; });
+      Promise.all([ready, pubRead]).then(() => { rvBoot(); rvPaint(); if (on) fill(); });
+    }
     return {
       toggle, on: () => on, count: () => summary(E).length, json: () => JSON.stringify(E), css: () => cssFor(E),
       refresh() { if (on) { placeAll(); fill(); } }, select(el) { if (on && el) { select(el, false); reveal(el); } }
     };
   };
-})(window);
+})(typeof window !== 'undefined' ? window : globalThis);
