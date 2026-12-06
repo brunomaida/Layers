@@ -20,6 +20,7 @@ Origem: o editor do site bm (artefato "Bruno Maida", v1), em 05/12/2026. Compara
 | `adapters/example.js` | Adaptador mínimo comentado: estado em `localStorage`, dono por `?owner`, editor carregado no primeiro uso. |
 | `adapters/bm-site.js` | Adaptador real do site bm, como referência. Depende do build do site (`/*@VE*/`) e não roda sozinho. |
 | `fixtures/host.html` | Página host dos testes e2e. |
+| `fixtures/stale.html`, `fixtures/stale-adapter.js` | Página host dos testes da checagem de edições velhas (`e2e/ve-stale.spec.js`). |
 | `fixtures/bm-style.v3.json` | Estado publicado do site bm: fixture de compatibilidade (v3) e baseline do CSS. |
 | `test/`, `e2e/` | Vitest e Playwright do subprojeto, fora dos gates da raiz. |
 | `tools/serve.mjs` | Servidor estático de `ve/` para os e2e (porta 5181). |
