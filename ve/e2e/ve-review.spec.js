@@ -183,3 +183,128 @@ test('edit_DuringComparingDraftEqualsBase_KeptNotAdopted', async ({ page }) => {
   expect(d.els.b['#ttl']).toEqual(RED);
   expect(await dbase(page)).toBe(base);
 });
+
+const review = (page) => page.click('#edx-rv-t');
+const rows = (page) => page.locator('#edx-rv-list li');
+const EMPTY = 'Nada a publicar. O rascunho é igual ao que os visitantes veem.';
+const list = (page) => page.locator('#edx-rv-list');
+const OLD_FP = { fp: { '#lead': { s: 'p.velha', x: 'x', l: 'pt-BR' } } };
+
+test('review_ThreeKinds_Grouped', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED, { del: { b: { [LI3]: 1 } } }), draft: st('#ttl', GREEN, { del: { b: { [CARD1]: 1 } } }) });
+  await review(page);
+  await expect(page.locator('#edx-rv-t')).toHaveText('Voltar a editar');
+  await expect(page.locator('#edx-body')).toBeHidden();
+  await expect(list(page)).toContainText('Novas · 1');
+  await expect(list(page)).toContainText('Mudadas · 1');
+  await expect(list(page)).toContainText('Saem do publicado · 1');
+  await expect(list(page)).toContainText('deixa de estar removido; volta a aparecer');
+  await review(page);
+  await expect(page.locator('#edx-body')).toBeVisible();
+  await expect(page.locator('#edx-rv-t')).toHaveText('Revisar');
+});
+
+test('back_ChangedRow_PagePublishedAndUndo', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED), draft: st('#ttl', GREEN) });
+  await review(page);
+  await expect(page.locator('#ttl')).toHaveCSS('color', 'rgb(0, 128, 0)');
+  await page.click('[data-x="rvback"]');
+  await expect(page.locator('#ttl')).toHaveCSS('color', 'rgb(255, 0, 0)');
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.locator('#edx-review')).toContainText(EMPTY);
+  await expect(page.locator('#edx-st')).toHaveText('De volta ao publicado. Ctrl+Z desfaz.');
+  await page.click('#edx-undo');
+  await expect(page.locator('#ttl')).toHaveCSS('color', 'rgb(0, 128, 0)');
+});
+
+test('back_TextRow_PublishedTextNotOriginal', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED, { txt: { '#lead': { t: 'Publicado.' } } }), draft: st('#ttl', RED, { txt: { '#lead': { t: 'Rascunho.' } } }) });
+  await expect(page.locator('#lead')).toHaveText('Rascunho.');
+  await review(page);
+  await page.click('[data-x="rvback"]');
+  await expect(page.locator('#lead')).toHaveText('Publicado.');
+});
+
+test('back_AddedCopySelected_GoneWithoutErrors', async ({ page }) => {
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  await open(page, { pub: st('#ttl', RED) });
+  await page.evaluate((s) => window.veReview.select(window.VE.rt.find(s)), CARD1);
+  await page.keyboard.press('Control+d');
+  await expect(page.locator('.card')).toHaveCount(4);
+  await page.fill('#edx-t0', 'Cópia nova');
+  await settle(page);
+  await expect(title(page)).toHaveText('Rascunho · 1 mudança sem publicar');
+  await review(page);
+  await expect(page.locator('[data-x="rvback"]')).toHaveText(/\(\+1\)$/);
+  await page.click('[data-x="rvback"]');
+  await expect(page.locator('.card')).toHaveCount(3);
+  await settle(page);
+  expect(errs).toEqual([]);
+});
+
+test('row_Click_SelectsElement', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED), draft: st('#ttl', GREEN) });
+  await review(page);
+  await rows(page).first().locator('[data-x="rvsel"]').click();
+  await expect(page.locator('#edx-who')).toContainText('h1.title');
+});
+
+test('keep_ChangedDraftRow_ClearsWarning', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED), draft: st('#ttl', RED, { ...OLD_FP, els: { b: { '#ttl': RED, '#lead': GREEN } } }) });
+  await review(page);
+  await expect(list(page)).toContainText('⚠ Mudou');
+  await page.click('[data-x="rvkeep"]');
+  await expect(list(page)).not.toContainText('⚠');
+});
+
+test('keep_PublishedStale_BecomesRefRow', async ({ page }) => {
+  const s = st('#lead', GREEN, OLD_FP);
+  await open(page, { pub: s, draft: s });
+  await page.evaluate(() => { document.querySelector('#edx [data-sec="ch"]').open = true; });
+  await page.click('#edx-ch [data-x="chkeep"]');
+  await review(page);
+  await expect(list(page)).toContainText('referência atualizada');
+});
+
+test('review_PublishedStale_ListedApart', async ({ page }) => {
+  const s = st('#nada', RED);
+  await open(page, { pub: s, draft: s });
+  await review(page);
+  await expect(list(page)).toContainText('Já publicadas, a confirmar · 1');
+  await expect(list(page)).toContainText('não bloqueia');
+  await expect(list(page)).toContainText('Resolva em Alterações.');
+  await expect(title(page)).toHaveText('Publicado · sem rascunho');
+});
+
+test('back_LegacyKeyRestored_StaysFlagged', async ({ page }) => {
+  const pub = { v: 4, els: { b: { '#ttl': RED, '#lead': GREEN } }, lab: { '#lead': 'span.x · outro texto' } };
+  await open(page, { pub, draft: st('#ttl', RED) });
+  await expect(page.locator('#edx-stale')).toBeHidden();
+  await review(page);
+  await rows(page).filter({ hasText: 'SAI DO PUBLICADO' }).locator('[data-x="rvback"]').click();
+  await expect(page.locator('#edx-stale')).toHaveText('⚠ 1 a confirmar');
+});
+
+test('changes_Labels_PublishedAndDraft', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED), draft: { v: 4, els: { b: { '#ttl': RED, '#lead': GREEN } } } });
+  await page.evaluate(() => { document.querySelector('#edx [data-sec="ch"]').open = true; });
+  const li = page.locator('#edx-ch li');
+  await expect(li).toHaveCount(2);
+  await expect(li.filter({ hasText: 'publicada' })).toHaveCount(1);
+  await expect(li.filter({ hasText: 'rascunho' })).toHaveCount(1);
+  await expect(li.first().locator('.ch-x')).toHaveAttribute('aria-label', 'Remover a edição');
+});
+
+test('duplicate_PublishedCopyRemoved_NewIdNotReused', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED, { dup: { b: { [CARD1]: [1] } } }), draft: st('#ttl', RED) });
+  await page.evaluate((s) => window.veReview.select(window.VE.rt.find(s)), CARD1);
+  await page.keyboard.press('Control+d');
+  await settle(page);
+  expect((await stored(page, DRAFT)).dup.b[CARD1]).toEqual([2]);
+});
+
+test('back_PublishedNotCompared_ButtonDisabled', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED), draft: st('#ttl', GREEN), query: '?owner&loadfail' });
+  await review(page);
+  await expect(page.locator('[data-x="rvback"]')).toBeDisabled();
+});
