@@ -21,3 +21,6 @@ Siga com 10.3, mock para aprovar (valide se com /web-ui-mock mas local/artefato 
 | Onde fica o rascunho até a aprovação | Só neste navegador; visitantes veem a última versão publicada |
 | Aprovar tudo ou item a item | Tudo de uma vez; o que não se quer é descartado antes |
 | Desfazer uma publicação | Fora desta leaf; só descartar o rascunho |
+| Mock aprovado | Proposta A, faixa no painel ([mock](../../ve/docs/mock/s10-3-revisao.html), Artifact `https://claude.ai/artifact/1DFeiohkTH21EftDNWaazP`) |
+| Publicar com itens a confirmar | Sim, com uma confirmação extra |
+| Textos do site (copy.json, host bm) | Publicam na hora, como hoje |
