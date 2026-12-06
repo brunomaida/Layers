@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>VE · revisão</title>
+<link rel="stylesheet" href="../ve-editor.css">
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
+  #page > section { padding: 8px 24px; }
+  .grid > .c { display: inline-block; padding: 4px 10px; }
+  .dest { min-height: 40px; border: 1px dashed #888; }
+</style>
+</head>
+<body>
+<main id="page">
+  <section id="intro"><h1 class="title" id="ttl">Título da página</h1><p class="lead" id="lead">Texto de abertura.</p></section>
+  <section id="cards"><div class="grid" id="grid"><div class="card">Alfa</div><div class="card">Beta</div><div class="card">Gama</div></div>
+    <ul class="list" id="list"><li>Um</li><li>Dois</li><li>Três</li></ul></section>
+</main>
+<script src="../ve-runtime.js"></script>   <!-- in <body>: the runtime observes document.body when it loads -->
+<script src="../ve-editor.js"></script>
+<script src="review-adapter.js"></script>
+</body>
+</html>

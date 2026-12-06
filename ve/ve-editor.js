@@ -392,7 +392,11 @@
     // ---------- history + persistence (the host's store keeps it at once and publishes it) ----------
     const snap = () => JSON.stringify(E);
     function resetHist() { hist = [snap()]; hi = 0; lastCommit = 0; btns(); }
-    function keep() { if (A.store && A.store.save) Promise.resolve(A.store.save(E)).catch(() => { status('Não foi possível publicar agora: as edições ficam neste navegador.'); }); if (A.onState) A.onState(); }
+    function keep() {
+      if (REV) { rvPend = snap(); rvDrain(); }
+      else if (A.store && A.store.save) Promise.resolve(A.store.save(E)).catch(() => { status('Não foi possível publicar agora: as edições ficam neste navegador.'); });
+      if (A.onState) A.onState();
+    }
     function commit() {
       stampNew();
       const j = snap(), now = Date.now();
@@ -403,6 +407,78 @@
     function restore(j) { R.restoreAllTxt(Object.keys(E.txt)); setE(VE.norm(JSON.parse(j))); legacy(); applyAll(); btns(); keep(); }
     function undo() { if (hi > 0) { hi--; lastCommit = 0; restore(hist[hi]); status('Desfeito.'); } }
     function redo() { if (hi < hist.length - 1) { hi++; lastCommit = 0; restore(hist[hi]); status('Refeito.'); } }
+
+    // ---------- review before publish: a local draft beside the published state (only when the host has published + publish) ----------
+    const REV = !!(A.store && A.store.published && A.store.publish);
+    const rv = { load: 'loading', pub: undefined, flag: null, next: null, sent: null, found: false };   // pub: undefined = not read, null = never published
+    const cp = (x) => VE.norm(JSON.parse(JSON.stringify(x)));
+    const rvForm = VE.review.form, rvKey = UK + '.draftBase';
+    let rvPend = null, rvRun = null, lastKept = '', bootSnap = '', rvMemo = null;
+    const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+    const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* memory only */ } };
+    function rvRead() {   // what the visitors see: null stays null, the rest is a normalized copy; gives up after 10 s
+      return new Promise((res, rej) => {
+        const t = setTimeout(() => rej(new Error('published timeout')), 10000);
+        Promise.resolve().then(() => A.store.published()).then((x) => { clearTimeout(t); res(x == null ? null : cp(x)); }, (e) => { clearTimeout(t); rej(e); });
+      });
+    }
+    function rvApply({ state, txt }, { keep = true } = {}) {   // the restore path: texts first, then the state; legacy() before commit() so no old key is stamped
+      txt.forEach(R.restoreTxt);
+      setE(state); legacy(); applyAll();
+      sel = sel.filter((k) => R.find(k));
+      lastCommit = 0;
+      if (keep) commit();
+    }
+    function rvRows() {   // memoized by the snapshot and the identity of pub: E is mutated in place
+      if (rv.pub === undefined) return [];
+      const k = snap();
+      if (!rvMemo || rvMemo.k !== k || rvMemo.p !== rv.pub) rvMemo = { k, p: rv.pub, r: VE.review.diff(rv.pub, E) };
+      return rvMemo.r;
+    }
+    const rvBase = () => lsSet(rvKey, VE.hsh(rvForm(rv.pub)));
+    function rvDrain() {   // one write at a time, only the last pending snapshot; re-reads the store first so another tab is never overwritten
+      if (rvRun) return rvRun;
+      return (rvRun = (async () => {
+        await 0;
+        try {
+          while (rvPend !== null && rv.flag !== 'tabs') {
+            const j = rvPend; rvPend = null;
+            try {
+              if (rvForm(await A.store.load()) !== lastKept) { rv.flag = 'tabs'; break; }
+              if (!rv.found && rv.pub === undefined && lsGet(rvKey) == null) lsSet(rvKey, '?');
+              await A.store.save(JSON.parse(j));
+              try { lastKept = rvForm(await A.store.load()); } catch (e) { lastKept = rvForm(JSON.parse(j)); }
+            } catch (e) { status('Não foi possível guardar o rascunho.'); }
+            rvPaint();
+          }
+          if (rv.flag === 'tabs') rvPend = null;
+        } finally { rvRun = null; rvPaint(); }
+      })());
+    }
+    const rvN = (n) => (n === 1 ? '1 mudança' : `${n} mudanças`);
+    function rvPaint() {
+      const t = $('#edx-draft-s'); if (!REV || !on || !t) return;
+      const n = rvRows().length, strip = $('#edx-draft'), nt = $('#edx-draft-n');
+      const title = rv.load === 'loading' ? 'Comparando…' : rv.load === 'fail' ? 'Rascunho · não comparado'
+        : rv.pub === null && n ? `Nada publicado ainda · ${rvN(n)} no rascunho` : n ? `Rascunho · ${rvN(n)} sem publicar` : 'Publicado · sem rascunho';
+      const note = [rv.flag === 'tabs' ? 'As edições desta aba não estão sendo guardadas.' : n ? 'Rascunho salvo neste navegador.' : '', A.text ? 'Textos do site publicam na hora.' : ''].filter(Boolean).join(' ');
+      if (t.textContent !== title) t.textContent = title;
+      if (nt.textContent !== note) nt.textContent = note;
+      strip.classList.toggle('is-clean', rv.load === 'ok' && !n);
+    }
+    function rvAdopt(keep) {   // E becomes a copy of the published state
+      rvApply({ state: rv.pub === null ? VE.newState() : cp(rv.pub), txt: Object.keys(E.txt) }, { keep });
+      if (on) resetHist();
+    }
+    function rvBoot() {   // both the draft and the published state are in
+      if (rv.load !== 'ok') return;
+      const edited = snap() !== bootSnap;
+      if (!rv.found) { rvBase(); if (!edited) rvAdopt(false); return; }
+      if (!rvRows().length) { rvBase(); return; }
+      const base = lsGet(rvKey);
+      if (VE.hsh(rvForm(rv.pub)) === base) return;
+      if (!edited && VE.hsh(rvForm(E)) === base) { rvAdopt(true); rvBase(); } else rv.flag = 'moved';
+    }
 
     // ---------- overlay: outlines, hover tag, guides, handles, the on-canvas toolbar and the structure badges (under <html>) ----------
     const ui = D.createElement('style'); ui.textContent = `#ccm-ov{position:fixed;inset:0;z-index:2147483640;pointer-events:none;display:block}
@@ -1735,6 +1811,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
           <div class="edx-row" role="group" aria-label="Seleção"><button type="button" class="edx-b" data-x="add" aria-pressed="false" title="Toque para somar à seleção (mouse: Shift ou Ctrl + clique)">+ Somar</button><button type="button" class="edx-b" data-x="same" title="Selecionar todos os iguais a este">Iguais</button><button type="button" class="edx-b" data-x="none" title="Esc">Limpar</button></div>
           <p class="edx-who" id="edx-who" aria-live="polite"></p><div class="edx-crumb" id="edx-crumb" aria-label="Caminho do elemento"></div>
         </header>
+        <div class="edx-draft" id="edx-draft"${REV ? '' : ' hidden'}><span class="edx-draft-t"><span id="edx-draft-s"></span><small id="edx-draft-n"></small></span></div>
         <div class="edx-body" id="edx-body">
         ${SEC('ly', 'Camadas <small id="edx-ly-n"></small>', true, `<div class="edx-in"><div class="edx-q">${IC.find}<input type="search" id="edx-q" placeholder="Buscar elemento ou texto  ( / )" aria-label="Buscar nas camadas" spellcheck="false" autocomplete="off"><button type="button" class="edx-b" data-x="lycol" title="Recolher a árvore">Recolher</button></div>
           <div class="edx-tree" id="edx-tree" role="tree" aria-label="Camadas da página por etapa"></div></div>`)}
@@ -1929,7 +2006,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function fill() {
       if (!$('#edx-el')) return;
       const f = refF(), list = els(f), el = list[0];
-      chFill(); btns(); mdFill(el); ltFill(el); styFill(el);
+      rvPaint(); chFill(); btns(); mdFill(el); ltFill(el); styFill(el);
       $('#edx-el').hidden = !el;
       $$('#edx [data-x="sc"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === scope)));
       $$('#edx [data-x="pf"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === UI.pf)));
@@ -2053,10 +2130,15 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
 
     // ---------- boot: the state to edit comes from the host's store (the runtime already shows it) ----------
     ready = Promise.resolve(A.store && A.store.load ? A.store.load() : R.e).then((s) => {
-      if (s && s !== R.e) { R.restoreAllTxt(); setE(VE.norm(s)); R.applyAll(); } else E = R.e;
+      if (s && s !== R.e) { R.restoreAllTxt(); setE(REV ? cp(s) : VE.norm(s)); R.applyAll(); } else E = R.e;
       legacy();
+      if (REV) { lastKept = rvForm(s); rv.found = s != null; bootSnap = snap(); }
       if (on) resetHist();
-    }, () => { E = R.e; legacy(); });
+    }, () => { E = R.e; legacy(); if (REV) { lastKept = rvForm(null); bootSnap = snap(); } });
+    if (REV) {
+      const pubRead = rvRead().then((p) => { rv.pub = p; rv.load = 'ok'; }, () => { rv.load = 'fail'; });
+      Promise.all([ready, pubRead]).then(() => { rvBoot(); rvPaint(); });
+    }
     return {
       toggle, on: () => on, count: () => summary(E).length, json: () => JSON.stringify(E), css: () => cssFor(E),
       refresh() { if (on) { placeAll(); fill(); } }, select(el) { if (on && el) { select(el, false); reveal(el); } }

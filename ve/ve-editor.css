@@ -295,3 +295,11 @@ label.is-scrub { cursor: ew-resize; user-select: none; }
 #edx-ch .ch-w p { margin: 0; color: var(--warn); overflow-wrap: anywhere; }
 #edx-ch .ch-w span { display: flex; flex-wrap: wrap; gap: 4px; }
 #edx-ch .ch-w .edx-b { min-height: 22px; padding: 0 8px; font-size: 11px; }
+#edx .edx-draft { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--gold) 12%, var(--panel)); }
+#edx .edx-draft.is-clean { background: color-mix(in srgb, var(--ok) 10%, var(--panel)); }
+#edx .edx-draft[hidden] { display: none; }
+#edx .edx-draft-t { display: grid; min-width: 0; }
+#edx .edx-draft-t small { color: var(--muted); }
+#edx .edx-draft-t small:empty { display: none; }
+#edx-draft-s::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 4px; background: var(--gold); }
+#edx .is-clean #edx-draft-s::before { background: var(--ok); }
