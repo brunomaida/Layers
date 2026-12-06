@@ -65,7 +65,7 @@ store: {
 **Fluxo de "Aprovar e publicar"**
 
 1. Espera a fila de gravação do rascunho esvaziar e relê `load()`. Se o rascunho guardado não é o que esta aba gravou por último, mostra "O rascunho mudou em outra aba" e só libera depois de "Recarregar rascunho".
-2. Relê `published()`. Se rejeitar, mostra "não foi possível ler" e nada é publicado. Se o publicado mudou desde o rascunho, mostra "O publicado mudou" com duas saídas: "Ver a diferença atual" (o publicado novo vira a base da comparação) ou "Publicar por cima".
+2. Relê `published()`. Se rejeitar, mostra "não foi possível ler" e nada é publicado. Se o publicado mudou desde a última leitura do editor, mostra "O publicado mudou" com duas saídas: "Ver a diferença atual" (o publicado novo vira a base da comparação) ou "Publicar por cima".
 3. Se há itens "a confirmar" (alvo que sumiu ou mudou), pede uma confirmação extra, "Publicar assim mesmo", também no "por cima". Nada é descartado.
 4. Chama `publish(cópia do rascunho)`. Se rejeitar, o editor relê `published()` uma vez: se já está igual à cópia enviada, conta como publicado; senão mostra "Não foi possível publicar" e o rascunho continua, com "Tentar de novo". Editar durante a publicação é permitido e o que vier depois fica no rascunho.
 

@@ -3,7 +3,7 @@
      the one VE.mount() below. Plug or unplug it with EDITOR in build.py; build.py --release bakes the edits into the page.
      Draft and publish (store below): written from the contract, NOT verified against the host's edit.js, which is not in this repo. ---- */
   /*@VE*/
-  var stylePub = null;   // the published style.json (the text of VE.norm of it); edit.js's queue publishes styleNow(), only the owner's approved state, with the other files
+  var stylePub = null;   // the published style.json (the text of VE.norm of it); edit.js's queue publishes styleNow() with the other files: the owner's approved state while a publish() is pending, null otherwise
   let styleOut = null, styleWait = [], veLoaded = Promise.resolve();
   function styleNow() { return styleOut; }
   function styleSaved() { const w = styleWait; styleWait = []; w.forEach((f) => f()); }
@@ -14,7 +14,7 @@
     VE.apply(local ? veJ(local) : null, { scopes: VE_SC });   // the owner's unsent edits at once; everyone else gets style.json
     veLoaded = fetch('style.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((o) => {
       stylePub = JSON.stringify(VE.norm(o));
-      const lo = local && JSON.stringify(VE.norm(veJ(local)));
+      const d = local && veJ(local), lo = d && JSON.stringify(VE.norm(d));   // a corrupt local copy reads as none
       if (!lo) VE.apply(o);
       else if (lo === stylePub) store('site.style', '');   // equal to the published: no draft; otherwise the draft stays local until the owner approves it
     });
@@ -57,7 +57,7 @@
         save: (st) => { localStorage.setItem('site.style', JSON.stringify(st)); editNote(); return Promise.resolve(); },   // the draft only: nothing is published
         published: () => fetch('style.json', { cache: 'no-store' }).then((r) => (r.status === 404 ? null : r.ok ? r.json() : Promise.reject(new Error('style.json ' + r.status)))),   // 404 = never published
         publish: (st) => new Promise((res, rej) => {   // resolves once edit.js's queue has stored it; no answer in 30 s: withdrawn, then rejected
-          const w = () => { clearTimeout(t); stylePub = JSON.stringify(VE.norm(st)); res(); };
+          const w = () => { clearTimeout(t); styleOut = null; stylePub = JSON.stringify(VE.norm(st)); res(); };   // the queue must not resend the state with other files
           const t = setTimeout(() => { styleWait = styleWait.filter((f) => f !== w); styleOut = null; rej(new Error('publish timeout')); }, 30000);
           styleOut = JSON.stringify(st); styleWait.push(w); save(1500);
         })

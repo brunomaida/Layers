@@ -15,7 +15,7 @@
  *     tokens: () => ['--accent'],          // colour tokens tried first when a picked colour equals a theme value
  *     text: { get: (el, lang) => string | null, set: (el, value, lang) => {}, langs: () => ['pt', 'en'], note: '' },
  *                                          // optional: texts bound to a translation table (get null = not bound)
- *     store: { load: () => Promise<state|null>, save: (state) => Promise,   // the state to edit; keep it (at once) and publish it
+ *     store: { load: () => Promise<state|null>, save: (state) => Promise,   // the state to edit; keep it at once (without review: publish it)
  *              published: () => Promise<state|null>, publish: (state) => Promise },   // optional, both or none: see "Draft and publish"
  *     canEdit: () => Promise<boolean>,     // asked when the editor opens
  *     onRender: (cb) => {},                // optional: call cb after the host re-renders (the panel follows)

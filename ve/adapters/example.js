@@ -6,7 +6,7 @@
   'use strict';
   const PUB = 've.example', DRAFT = 've.example.draft', SC = { b: null, d: '(min-width: 981px)', m: '(max-width: 980px)' };
   const owner = new URLSearchParams(location.search).has('owner');
-  const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+  const read = (k, t) => { try { return JSON.parse((t === undefined ? localStorage.getItem(k) : t) || 'null'); } catch (e) { return null; } };
   VE.apply(owner ? read(DRAFT) || read(PUB) : read(PUB), { scopes: SC });   // visitors: the published edits; the owner: the draft if any
   const base = ((document.currentScript && document.currentScript.src) || '').replace(/adapters\/example\.js.*$/, '');
   let ed = null, p = null;
@@ -20,7 +20,7 @@
       root: '#page', pages: '#page > section', scopes: SC, own: '#ve-open',
       models: [['Título', '.title'], ['Abertura', '.lead'], ['Cartão', '.card']],
       store: {
-        load: () => Promise.resolve(read(DRAFT)),   // the draft, re-read on every call; a corrupt one reads as none
+        load: () => new Promise((res) => { const t = localStorage.getItem(DRAFT); res(read(DRAFT, t)); }),   // the draft, re-read on every call; corrupt = none, unreadable storage rejects
         save: (st) => { localStorage.setItem(DRAFT, JSON.stringify(st)); return Promise.resolve(); },   // keeps the draft, publishes nothing
         published: () => { try { return Promise.resolve(JSON.parse(localStorage.getItem(PUB) || 'null')); } catch (e) { return Promise.reject(e); } },   // corrupt = cannot read
         publish: (st) => { localStorage.setItem(PUB, JSON.stringify(st)); return Promise.resolve(); }

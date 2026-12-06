@@ -53,5 +53,7 @@ test('owner_CorruptDraft_OpensWithPublished', async ({ page }) => {
   await expect(page.locator('#edx')).toBeVisible();
   await expect(page.locator('.title')).toHaveCSS('color', 'rgb(255, 0, 0)');
   await expect(page.locator('#edx-draft-s')).toHaveText('Publicado · sem rascunho');
+  await page.click('#edx-rv-t');   // a rejecting load() would read as "outra aba" here: a corrupt draft must read as none
+  await expect(page.locator('#edx-rv-msg')).not.toContainText('outra aba');
   expect(errs).toEqual([]);
 });
