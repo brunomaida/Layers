@@ -536,7 +536,7 @@
       const m = (cl, role, tx, bt = []) => `<div class="edx-msg ${cl}"${role ? ` role="${role}"` : ''}>${tx}${bt.length ? `<div class="edx-row">${bt.map(([x, t]) => `<button type="button" class="edx-b" data-x="${x}">${t}</button>`).join('')}</div>` : ''}</div>`;
       if (rv.load === 'fail') return m('is-err', 'alert', 'Não foi possível ler a versão publicada, então não há o que comparar. As edições continuam no rascunho.', [['rvretry', 'Tentar de novo']]);
       if (rv.flag === 'tabs' || rv.found === null) return m('is-err', 'alert', 'O rascunho mudou em outra aba. Recarregue antes de publicar.', [['rvreload', 'Recarregar rascunho']]);   // an unreadable draft blocks the same way
-      if (s && s.k === 'fail' && s.over && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', [['rvretry', 'Tentar de novo']]);   // a failed overwrite, not the conflict again
+      if (s && s.k === 'fail' && s.over && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', [['rvretry', 'Tentar de novo'], ['rvsee', 'Ver a diferença atual']]);   // a failed overwrite, not the conflict again
       if (rv.flag === 'moved') return m('is-warn', 'alert', 'O publicado mudou desde o seu rascunho (outro aparelho ou release). Publicar agora sobrescreve essas mudanças.', [['rvsee', 'Ver a diferença atual'], ['rvover', 'Publicar por cima']]);
       if (s && s.k === 'fail' && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', [['rvretry', 'Tentar de novo']]);
       if (s && s.k === 'ok') return m('is-ok', 'status', `Publicado às ${s.at}. ` + (!n ? 'Os visitantes já veem esta versão.' : n === 1 ? 'A mudança abaixo é nova desde então e ainda não está no ar.' : `As ${n} mudanças abaixo são novas desde então e ainda não estão no ar.`));
@@ -601,11 +601,11 @@
     }
     async function rvReload() {   // take the draft another tab wrote (or the published state if none): nothing pending survives
       let d; try { d = await A.store.load(); } catch (e) { status('Não foi possível ler o rascunho.'); return; }
-      lastKept = rvForm(d); rv.found = d != null; rv.flag = null; rvPend = null;
+      lastKept = rvForm(d); rv.found = d != null; rv.flag = null; rv.sent = null; rvPend = null;
       rvApply({ state: cp(d ?? rv.pub ?? VE.newState()), txt: Object.keys(E.txt) });   // in Ctrl+Z; lastKept is already the stored draft, so the drain does not flag tabs again
       rvPaint(); if (on) fill();
     }
-    function rvSee() { rvSetPub(rv.next ?? rv.pub); rvBase(); rv.flag = null; rv.next = null; rvPaint(); }
+    function rvSee() { rvSetPub(rv.next ?? rv.pub); rvBase(); rv.flag = null; rv.next = null; rv.sent = null; rvPaint(); }   // a pending retry (maybe an overwrite) does not survive
     async function rvRetry() {
       if (rv.load !== 'fail') { rvApprove({ over: !!(rv.sent && rv.sent.over) }); return; }
       rv.load = 'loading'; rvPaint();

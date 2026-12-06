@@ -650,6 +650,7 @@ test('approve_OverFails_MessageAndRetryOverwrites', async ({ page }) => {
   await msg(page).getByRole('button', { name: 'Publicar por cima' }).click();
   await expect(msg(page)).toContainText('Não foi possível publicar.');
   await expect(msg(page)).not.toContainText('O publicado mudou');
+  await expect(msg(page).getByRole('button', { name: 'Ver a diferença atual' })).toBeVisible();
   await ctl(page, 'publishFail', false);
   await msg(page).getByRole('button', { name: 'Tentar de novo' }).click();
   await expect(msg(page)).toContainText('Publicado às');
@@ -679,4 +680,24 @@ test('retry_ReadFailedOnce_ComparesWithoutRereadingDraft', async ({ page }) => {
   await expect(page.locator('#edx-rv-pub')).toBeEnabled();
   await expect(page.locator('#ttl')).toHaveCSS('color', 'rgb(0, 128, 0)');
   expect(await page.evaluate(() => window.veLoads)).toBe(loads);
+});
+
+test('retry_AfterReloadFromOtherTab_AsksAboutMovedAgain', async ({ page }) => {
+  const BLUE = { color: 'rgb(0, 0, 255)' };
+  await moved(page);
+  await ctl(page, 'publishFail', true);
+  await msg(page).getByRole('button', { name: 'Publicar por cima' }).click();
+  await expect(msg(page)).toContainText('Não foi possível publicar.');
+  await ctl(page, 'publishFail', false);
+  await other(page, st('#ttl', BLUE));
+  await page.evaluate((s) => window.veReview.select(window.VE.rt.find(s)), CARD1);
+  await page.keyboard.press('ArrowRight');
+  await expect(msg(page)).toContainText('outra aba');
+  await msg(page).getByRole('button', { name: 'Recarregar rascunho' }).click();
+  await expect(msg(page)).not.toContainText('outra aba');
+  await expect(msg(page).getByRole('button', { name: 'Tentar de novo' })).toHaveCount(0);
+  await page.click('#edx-rv-pub');
+  await expect(msg(page)).toContainText('O publicado mudou');
+  expect(await pubs(page)).toBe(1);
+  expect((await stored(page, PUB)).del.b[LI3]).toBe(1);
 });
