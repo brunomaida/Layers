@@ -2904,10 +2904,11 @@
     "status": "wip",
     "statusLabel": "In Progress",
     "tags": [
+      "bug",
       "scaffold",
       "tests"
     ],
-    "progress": 37,
+    "progress": 43,
     "docs": [],
     "children": [
       {
@@ -3062,19 +3063,26 @@
         "name": "Testes da checagem de edições velhas",
         "start": "2026-12-05",
         "end": "2026-12-07",
-        "status": "wip",
-        "statusLabel": "In Progress",
+        "status": "done",
+        "statusLabel": "Completed",
         "tags": [
+          "bug",
           "scaffold",
           "tests"
         ],
-        "progress": 60,
+        "progress": 100,
         "docs": [
           {
             "name": "2026-12-05-s10-7-checagem-velhas.md)",
             "type": "spec",
             "path": "/[](text-specs/2026-12-05-s10-7-checagem-velhas.md)",
             "title": "2026-12-05-s10-7-checagem-velhas.md)"
+          },
+          {
+            "name": "fix-261205-0-s10-7-checagem-velhas.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/fix-261205-0-s10-7-checagem-velhas.md)",
+            "title": "fix-261205-0-s10-7-checagem-velhas.md)"
           }
         ],
         "reason": "`fp`/`staleCheck` sem nenhum teste; 6 casos em `ve/docs/comparacao-layers-ve.md`; antes da S10.3",
