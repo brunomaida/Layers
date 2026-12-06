@@ -1,6 +1,6 @@
 /* Test host for review-before-publish. Query: ?owner (applies the draft), ?pubfail / ?pubhang (published rejects / never settles),
  * ?erase (save drops a draft equal to the published one), ?norev (host without published/publish), ?loadfail (the first load() rejects),
- * ?pubhold (published() waits for window.veRelease()).
+ * ?pubhold (published() waits for window.veRelease()), ?pubonce (only the first published() rejects). window.veLoads counts load() calls.
  * The editor mounts only for the owner: a visitor never runs store.load().
  * window.veCtl toggles at run time: saveFail, publishFail (rejects, nothing published), publishLate (publishes, then rejects), publishHold (a promise to await). */
 (function () {
@@ -9,11 +9,11 @@
   const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
   const ctl = window.veCtl = { saveFail: false, publishFail: false, publishLate: false, publishHold: null };
-  window.veSaves = 0; window.vePublishes = 0;
-  let loadFailed = false, release; const held = new Promise((r) => { release = r; }); window.veRelease = () => release();
+  window.veSaves = 0; window.vePublishes = 0; window.veLoads = 0;
+  let loadFailed = false, pubFailed = false, release; const held = new Promise((r) => { release = r; }); window.veRelease = () => release();
   VE.apply(Q.has('owner') ? read(DRAFT) || read(PUB) : read(PUB), { scopes: SC });
   const store = {
-    load: () => (Q.has('loadfail') && !loadFailed ? (loadFailed = true, Promise.reject(new Error('load'))) : Promise.resolve(read(DRAFT))),
+    load: () => (window.veLoads++, Q.has('loadfail') && !loadFailed ? (loadFailed = true, Promise.reject(new Error('load'))) : Promise.resolve(read(DRAFT))),
     save: (st) => {
       if (ctl.saveFail) return Promise.reject(new Error('quota'));
       window.veSaves++;
@@ -22,7 +22,7 @@
     }
   };
   if (!Q.has('norev')) {
-    store.published = () => (Q.has('pubfail') ? Promise.reject(new Error('net')) : Q.has('pubhang') ? new Promise(() => {}) : Q.has('pubhold') ? held.then(() => read(PUB)) : Promise.resolve(read(PUB)));
+    store.published = () => (Q.has('pubfail') || (Q.has('pubonce') && !pubFailed && (pubFailed = true)) ? Promise.reject(new Error('net')) : Q.has('pubhang') ? new Promise(() => {}) : Q.has('pubhold') ? held.then(() => read(PUB)) : Promise.resolve(read(PUB)));
     store.publish = async (st) => {
       window.vePublishes++; await ctl.publishHold;
       if (ctl.publishFail) throw new Error('publish');

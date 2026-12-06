@@ -489,7 +489,7 @@
     // ---------- review view: the list of what differs from the published state, with "back to published" per row ----------
     let rvOn = false, rvSig = '', rvGen = 0, rvBusy = false, rvMsgH = '';   // rvGen: bumped by rvSetPub, the only place rv.pub is assigned
     function rvSetPub(p) { rv.pub = p; rvGen++; }
-    const rvBlocked = () => rv.load !== 'ok' || rv.found === null || !!(rv.sent && rv.sent.k === 'busy') || rv.flag === 'tabs' || rv.flag === 'moved';
+    const rvBlocked = () => rv.load !== 'ok' || rv.found === null || rvBusy || !!(rv.sent && rv.sent.k === 'busy') || rv.flag === 'tabs' || rv.flag === 'moved';
     function rvStale() { staleCheck(); return rvRows().filter((r) => r.op !== 'remove' && stOf(r)).length; }   // flagged rows of the draft
     const rvAt = (b) => { const g = rvGrp()[+b.dataset.i], j = +b.dataset.j; return g && (j < 0 ? g.row : g.children[j]); };
     function rvShow(v) {
@@ -536,8 +536,9 @@
       const m = (cl, role, tx, bt = []) => `<div class="edx-msg ${cl}"${role ? ` role="${role}"` : ''}>${tx}${bt.length ? `<div class="edx-row">${bt.map(([x, t]) => `<button type="button" class="edx-b" data-x="${x}">${t}</button>`).join('')}</div>` : ''}</div>`;
       if (rv.load === 'fail') return m('is-err', 'alert', 'Não foi possível ler a versão publicada, então não há o que comparar. As edições continuam no rascunho.', [['rvretry', 'Tentar de novo']]);
       if (rv.flag === 'tabs' || rv.found === null) return m('is-err', 'alert', 'O rascunho mudou em outra aba. Recarregue antes de publicar.', [['rvreload', 'Recarregar rascunho']]);   // an unreadable draft blocks the same way
+      if (s && s.k === 'fail' && s.over && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', [['rvretry', 'Tentar de novo']]);   // a failed overwrite, not the conflict again
       if (rv.flag === 'moved') return m('is-warn', 'alert', 'O publicado mudou desde o seu rascunho (outro aparelho ou release). Publicar agora sobrescreve essas mudanças.', [['rvsee', 'Ver a diferença atual'], ['rvover', 'Publicar por cima']]);
-      if (s && s.k === 'fail') return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', [['rvretry', 'Tentar de novo']]);
+      if (s && s.k === 'fail' && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', [['rvretry', 'Tentar de novo']]);
       if (s && s.k === 'ok') return m('is-ok', 'status', `Publicado às ${s.at}. ` + (!n ? 'Os visitantes já veem esta versão.' : n === 1 ? 'A mudança abaixo é nova desde então e ainda não está no ar.' : `As ${n} mudanças abaixo são novas desde então e ainda não estão no ar.`));
       if (rv.found && rv.pub !== null && n) return m('is-warn', '', 'Há edições neste navegador que ainda não foram publicadas. Os visitantes não as veem.');   // a never-published page gets the "first publication" message instead
       if (rv.pub === null && n) return m('is-warn', '', 'Primeira publicação: nada foi publicado ainda, tudo é novo.');
@@ -546,11 +547,13 @@
     }
     function rvActs() {
       const mh = rvMsg(); if (mh !== rvMsgH) { rvMsgH = mh; $('#edx-rv-msg').innerHTML = mh; }
-      const n = rvRows().length, q = n ? rvStale() : 0, a = rv.ask, set = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
+      const n = rvRows().length, q = n ? rvStale() : 0, set = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
+      let a = rv.ask;
       const pub = $('#edx-rv-pub'), drop = $('#edx-rv-drop'), cf = $('#edx-rv-cf');
       set('#edx-rv-pub', rvBusy ? 'Publicando…' : q ? `Publicar com ${q} a confirmar` : 'Aprovar e publicar');
-      pub.disabled = !n || rvBlocked() || rvBusy;
+      pub.disabled = !n || rvBlocked();
       drop.disabled = !n || rv.load !== 'ok' || rv.found === null || rvBusy || rv.flag === 'tabs';
+      if (a && (!n || rv.load !== 'ok' || rv.found === null || rv.flag === 'tabs' || (a.drop && rvBusy))) { rv.ask = null; a = null; }   // a box the state no longer allows closes
       cf.hidden = !a;
       if (a) {
         set('#edx-rv-cf-t', a.drop ? `Descartar ${rvN(rvGrp().length)} sem publicar?` : `Publicar com ${q} a confirmar?`);
@@ -585,11 +588,12 @@
         let ok = false;
         try { await A.store.publish(JSON.parse(j)); ok = true; }
         catch (e) { try { ok = !VE.review.diff(await rvRead(), cp(JSON.parse(j))).length; } catch (e2) { /* unknown: counts as failed */ } }   // it may have arrived before the error
-        if (!ok) { rv.sent = { k: 'fail' }; return; }
-        rvSetPub(cp(JSON.parse(j))); rvBase(); rv.flag = null; rv.next = null; rv.found = false; rv.sent = { k: 'ok', at: rvTime() };
+        if (!ok) { rv.sent = { k: 'fail', over }; return; }
+        rvSetPub(cp(JSON.parse(j))); if (rv.flag !== 'tabs') { rv.flag = null; rvBase(); } rv.next = null; rv.found = false; rv.sent = { k: 'ok', at: rvTime() };
       } finally { rvBusy = false; rvPaint(); }
     }
     function rvDiscard() {   // after the confirmation; Ctrl+Z brings the draft back while the editor stays open
+      if (!rvRows().length || rv.load !== 'ok' || rv.found === null || rvBusy || rv.flag === 'tabs') { rv.ask = null; rvPaint(); return; }
       rv.ask = null; rv.flag = null; rv.sent = null; rv.found = false;
       if (rv.next) { rvSetPub(rv.next); rv.next = null; }
       rvApply({ state: rv.pub ? cp(rv.pub) : VE.newState(), txt: Object.keys(E.txt) }); rvBase();
@@ -598,13 +602,12 @@
     async function rvReload() {   // take the draft another tab wrote (or the published state if none): nothing pending survives
       let d; try { d = await A.store.load(); } catch (e) { status('Não foi possível ler o rascunho.'); return; }
       lastKept = rvForm(d); rv.found = d != null; rv.flag = null; rvPend = null;
-      rvApply({ state: cp(d ?? rv.pub ?? VE.newState()), txt: Object.keys(E.txt) }, { keep: false });
-      if (on) resetHist();
+      rvApply({ state: cp(d ?? rv.pub ?? VE.newState()), txt: Object.keys(E.txt) });   // in Ctrl+Z; lastKept is already the stored draft, so the drain does not flag tabs again
       rvPaint(); if (on) fill();
     }
     function rvSee() { rvSetPub(rv.next ?? rv.pub); rvBase(); rv.flag = null; rv.next = null; rvPaint(); }
     async function rvRetry() {
-      if (rv.load !== 'fail') { rvApprove(); return; }
+      if (rv.load !== 'fail') { rvApprove({ over: !!(rv.sent && rv.sent.over) }); return; }
       rv.load = 'loading'; rvPaint();
       try { rvSetPub(await rvRead()); rv.load = 'ok'; rvBoot(); } catch (e) { rv.load = 'fail'; }   // only the comparison again: load() is never re-read
       rvPaint(); if (on) fill();
