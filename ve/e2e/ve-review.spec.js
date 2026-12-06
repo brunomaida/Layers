@@ -743,3 +743,16 @@ test('reload_DuringPublish_NoButtonUntilDone', async ({ page }) => {
   await go(page);
   await expect(msg(page).getByRole('button', { name: 'Recarregar rascunho' })).toHaveCount(1);
 });
+
+test('reload_LoadFailedSaveFailedNoDraft_KeepsEditsAndUndo', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED), query: '?owner&loadfail' });
+  await ctl(page, 'saveFail', true);
+  await hide(page, CARD1);
+  await ctl(page, 'saveFail', false);
+  await review(page);
+  await msg(page).getByRole('button', { name: 'Recarregar rascunho' }).click();
+  await expect(msg(page)).not.toContainText('outra aba');
+  await expect(title(page)).toHaveText('Rascunho · 1 mudança sem publicar');
+  await expect(page.locator(CARD1)).toBeHidden();
+  await expect(page.locator('#edx-undo')).toBeEnabled();
+});
