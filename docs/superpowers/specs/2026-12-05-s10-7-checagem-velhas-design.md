@@ -2,7 +2,7 @@
 title: "S10.7 — Testes da checagem de edições velhas — design"
 type: spec
 solution: Layers
-status: draft
+status: implemented
 created: 2026-12-05
 ---
 
@@ -25,6 +25,8 @@ Defeitos reproduzidos em 2026-12-05 com scripts descartáveis (D1 e D2 por mim; 
 | D3 | Copiar e colar uma edição antiga marcada, ou reeditar chave com rótulo órfão | A chave nova nasce marcada e é confirmada sozinha depois | Chave nova não é marcada |
 
 D2 quebra o contrato. D2 e D3 foram achados na própria leaf e aprovados com esta spec.
+
+> As-built: see DV1
 
 Causa:
 - `LEG` (chaves sem `fp`) só é recalculado ao abrir e ao importar. `restore()` (undo e redo) não o recalcula, então `stampNew()` carimba uma chave antiga restaurada (D2).
@@ -77,6 +79,8 @@ undo/redo ──▶ restore ──▶ recalcula LEG ──▶ applyAll ──▶
 
 ### Correção (`ve/ve-editor.js`)
 
+> As-built: see DV1, DV2
+
 As três partes são um conjunto e vão no mesmo commit: a 1 sozinha reabre D2, e a 3 sem a 1 deixa D1 permanente.
 
 1. `stampNew()`: para cada chave que tinha `fp` ou estava em `LEG` e saiu do estado, apagar `E.fp[k]`, `E.lab[k]`, a entrada em `LEG` e as entradas de `E.orig` dessa chave nos três escopos e no texto. Casar o prefixo **com a barra final** (`<escopo>|k|` e `txt|k|`), senão a limpeza alcança os descendentes e os ids com o mesmo prefixo (`#cv` e `#cv2`). Sem essa limpeza, a reedição mostra como "de" o valor do elemento antigo, e `setTxt` descarta um texto igual ao antigo. Chaves de "Todos iguais" (`pat`) não entram nesse conjunto.
@@ -127,6 +131,8 @@ Nomes no padrão `Metodo_Cenario_Esperado`. Cuidados da automação:
 
 ### Critério de pronto
 
+> As-built: see DV1
+
 - Antes da correção: D1, D2 e D3 falham, o resto passa.
 - Depois: `npx playwright test --config ve/playwright.config.js` todo verde, também com `--repeat-each=3`.
 - `npm test` e `npx vitest run --config ve/vitest.config.js` verdes; o baseline de CSS não muda.
@@ -157,3 +163,17 @@ Nomes no padrão `Metodo_Cenario_Esperado`. Cuidados da automação:
 | Issue no GitHub | Não: defeitos achados e corrigidos na mesma branch |
 | Fase | `S10.7` (meso, sob S10), com a correção de D1, D2 e D3; Unreleased |
 | Execução do plano | Subagent-driven |
+
+## As-built deviations
+
+| ID | Spec ref | Spec said | As built | Cause | Found by | Commit |
+|---|---|---|---|---|---|---|
+| DV1 | § Context, § Correção, § Critério de pronto | Três defeitos (D1 a D3) e correção em três partes | Quarto defeito (D4): uma chave antiga marcada só pelo rótulo da ordem era confirmada sem ação do dono (deslocar, Ctrl+C, refazer a ordem). `legacy()` passou a copiar esse rótulo para `E.lab` em memória | review-finding | review | c78176e |
+| DV2 | § Correção, D3 | As três partes bastam para a cópia colada não ser marcada | Colar em outro escopo de largura ainda marcava a cópia após undo/redo ou recarga; `pasteCopy` passou a gravar a `fp` da cópia a partir do elemento de origem | review-finding | review | c78176e |
+
+Adiado, sem leaf própria:
+
+- S10.3: o rótulo copiado para `E.lab` (DV1) vai junto na próxima gravação. Editar e desfazer num estado com chave só de ordem salva um estado que difere do publicado só por `lab`; a revisão antes de publicar vai mostrar essa diferença. `bm-style.v3.json` não tem `ord`.
+- O painel de mover mostra o rótulo antigo e a mensagem de `copy()` mostra o atual (só texto).
+- Estado editado à mão com chave órfã de cópia: colar pode reusar o mesmo id.
+- Sem teste: ids irmãos com o mesmo prefixo na limpeza de `orig`; `ed.json()` ao abrir um estado só de ordem (difere pelo `lab` de DV1).

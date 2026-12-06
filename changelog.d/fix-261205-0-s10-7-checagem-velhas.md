@@ -9,7 +9,7 @@ adr: none
   Root-cause: #NA · Regression-test: ve/e2e/ve-stale.spec.js::undo_AfterKeep_StaysFlagged
 - Colar uma edição marcada, ou reeditar uma chave com rótulo órfão, marcava a chave nova e depois a confirmava sozinha. Ela não é mais marcada, nem a cópia colada em outro escopo de largura após undo/redo ou recarga.
   Root-cause: #NA · Regression-test: ve/e2e/ve-stale.spec.js::paste_FlaggedKey_CopyNotFlagged
-- Uma edição antiga marcada só pelo rótulo da ordem (sem `lab`) era confirmada sem ação do dono ao deslocar o elemento ou teclar Ctrl+C, e o aviso não voltava após recarregar. Agora ele fica.
+- Uma edição antiga marcada só pelo rótulo da ordem (sem `lab`) era confirmada sem ação do dono ao deslocar o elemento, teclar Ctrl+C ou refazer a ordem, e o aviso não voltava após recarregar. Agora ele fica.
   Root-cause: #NA · Regression-test: ve/e2e/ve-stale.spec.js::staleCheck_OrderLabelKeyNudged_StaysFlagged
 
 ### Perf
