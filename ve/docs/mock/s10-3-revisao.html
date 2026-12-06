@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revisão antes de publicar</title>
+<style>
+/* S10.3 proposal mock. Tokens copied from ve/ve-editor.css; the editor is always dark. Layout: controls, 1440x900 stage scaled to fit, notes. */
+:root { color-scheme: dark; --bg:#14171c; --band2:#2c313c; --panel:#1b1f26; --line:#3a404d; --line2:#525a6c; --ink:#f1f2f6; --ink2:#c4c8d2; --muted:#8b909c; --gold:#f5c518; --cyan:#2ee6d6; --ok:#5fcf80; --warn:#f5a524; --bad:#f47368; --mono:"JetBrains Mono",ui-monospace,monospace; --sans:"Space Grotesk",system-ui,sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0c0e12; color: var(--ink); font: 13px/1.45 var(--sans); padding: 16px; }
+h1 { font-size: 18px; margin: 0 0 4px; text-wrap: balance; }
+h2 { font-size: 14px; margin: 18px 0 6px; }
+p { margin: 0 0 6px; }
+.sub { color: var(--muted); max-width: 80ch; }
+.ctl { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 12px 0; }
+.ctl label { color: var(--muted); }
+button, select { font: inherit; color: var(--ink); cursor: pointer; }
+button:disabled { cursor: default; opacity: .4; }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+.b { border: 1px solid var(--line2); background: var(--band2); border-radius: 6px; min-height: 26px; padding: 2px 10px; font-size: 12px; }
+.b:hover:not(:disabled) { border-color: var(--cyan); }
+.b.go { background: var(--cyan); border-color: var(--cyan); color: #06201d; font-weight: 700; }
+.b.no { border-color: var(--bad); color: var(--bad); background: none; }
+.b.del { background: var(--bad); border-color: var(--bad); color: #24090b; font-weight: 700; }
+.b.sm { min-height: 22px; padding: 0 8px; font-size: 11px; }
+.seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: var(--band2); color: var(--ink2); padding: 4px 12px; }
+.seg button + button { border-left: 1px solid var(--line2); }
+.seg button[aria-pressed=true] { background: var(--cyan); color: #06201d; font-weight: 700; }
+select { background: var(--band2); border: 1px solid var(--line2); border-radius: 6px; padding: 4px 8px; }
+.wrap { width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; }
+.stage { position: relative; width: 1440px; height: 900px; transform-origin: 0 0; background: #111418; font-size: 12px; line-height: 1.35; }
+.site { position: absolute; inset: 0 340px 0 0; padding: 24px 48px; font: 16px/1.5 system-ui, sans-serif; color: #e9eef4; }
+.site section { padding: 32px 0; border-bottom: 1px solid #2a2f38; }
+.site h3 { margin: 0 0 8px; font-size: 40px; }
+.site .lead { margin: 0; color: #c4c8d2; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.card { padding: 16px; background: #1b1f26; border-radius: 8px; }
+.list { display: flex; gap: 8px; padding: 0; list-style: none; }
+.list li { padding: 4px 10px; border: 1px solid #3a404d; border-radius: 999px; }
+.chg { position: relative; outline: 2px dashed var(--cyan); outline-offset: 3px; }
+.chg::after { content: attr(data-n); position: absolute; top: -11px; right: -11px; min-width: 20px; height: 20px; border-radius: 10px; background: var(--cyan); color: #06201d; font: 700 11px/20px var(--sans); text-align: center; }
+.chg.gone { opacity: .45; }
+.panel { position: absolute; top: 0; right: 0; bottom: 0; width: 340px; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); }
+.top { display: grid; gap: 6px; padding: 10px 12px 8px; border-bottom: 1px solid var(--line); }
+.hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.hd b { font-size: 15px; }
+.row { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.muted { color: var(--muted); }
+.body { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 14px; }
+.sec { border-top: 1px solid var(--line); padding: 7px 0; font-weight: 700; display: flex; justify-content: space-between; gap: 8px; }
+.sec small { color: var(--muted); font: 11px var(--mono); }
+.foot { min-height: 30px; padding: 6px 12px 8px; border-top: 1px solid var(--line); color: var(--gold); }
+.draft { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; background: color-mix(in srgb, var(--gold) 12%, var(--panel)); border-bottom: 1px solid var(--line); }
+.draft.clean { background: color-mix(in srgb, var(--ok) 10%, var(--panel)); }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 4px; background: var(--gold); margin-right: 6px; }
+.clean .dot { background: var(--ok); }
+ul.ch { list-style: none; margin: 0; padding: 0; }
+ul.ch li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: start; padding: 6px 0; border-bottom: 1px solid var(--line); color: var(--ink2); overflow-wrap: anywhere; }
+ul.ch li b { color: var(--ink); display: block; }
+ul.ch code { font: 11px var(--mono); color: var(--cyan); }
+ul.ch li.stale { background: color-mix(in srgb, var(--warn) 9%, transparent); box-shadow: inset 2px 0 var(--warn); padding-left: 6px; }
+.why { grid-column: 1 / -1; color: var(--warn); }
+.tag { display: inline-block; font: 700 10px/16px var(--mono); padding: 0 5px; border-radius: 4px; margin-right: 4px; }
+.tag.novo { background: #12352a; color: var(--ok); }
+.tag.mud { background: #33300f; color: var(--gold); }
+.tag.des { background: #3a2412; color: #ffd7a8; }
+.num { display: inline-block; min-width: 18px; height: 18px; border-radius: 9px; background: var(--cyan); color: #06201d; font: 700 11px/18px var(--sans); text-align: center; margin-right: 4px; }
+.grp { margin: 10px 0 0; font: 700 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.acts { display: grid; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); }
+.msg { padding: 8px 10px; border-radius: 6px; font-weight: 600; margin-top: 8px; }
+.msg.warn { background: #3a2412; color: #ffd7a8; }
+.msg.ok { background: #12352a; color: #a9f0c0; }
+.msg.err { background: #3a1517; color: #ffc4bd; }
+.msg .row { margin-top: 6px; }
+.veil { position: absolute; inset: 0; background: rgba(6, 8, 11, .7); display: grid; place-items: center; z-index: 5; }
+.dlg { width: 640px; max-height: 760px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; overflow: hidden; }
+.dlg.sm-d { width: 420px; }
+.dlg header { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.dlg header b { font-size: 15px; }
+.dlg .scroll { padding: 0 16px 12px; overflow: auto; max-height: 560px; }
+.dlg details { margin-top: 10px; color: var(--muted); }
+ul.ch li.child { padding-left: 18px; }
+.tag.des { white-space: nowrap; }
+.diff { font: 11px/1.7 var(--mono); margin: 10px 0 0; white-space: pre-wrap; }
+.diff span { display: block; padding: 0 6px; }
+.diff .a { background: #12352a; color: #a9f0c0; }
+.diff .r { background: #3a1517; color: #ffc4bd; }
+.dlg footer { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--line); }
+.dlg .pad { padding: 14px 16px; }
+.bar { position: absolute; left: 50%; bottom: 20px; margin-left: -170px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.5); white-space: nowrap; z-index: 3; }
+table { border-collapse: collapse; width: 100%; max-width: 900px; }
+th, td { text-align: left; vertical-align: top; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; }
+.tw { overflow-x: auto; }
+</style>
+</head>
+<body>
+<h1>Revisão antes de publicar (editor do ve, S10.3)</h1>
+<p class="sub">Três propostas para o mesmo fluxo. A edição passa a ser rascunho neste navegador; os visitantes só veem o que for aprovado (os textos do site dependem da pergunta 3). A página e os dados são de exemplo. Os botões dentro da tela respondem.</p>
+<div class="ctl">
+  <span class="seg" id="vars" role="group" aria-label="Proposta">
+    <button type="button" data-v="A" aria-pressed="true">A · Faixa no painel</button>
+    <button type="button" data-v="B" aria-pressed="false">B · Diálogo</button>
+    <button type="button" data-v="C" aria-pressed="false">C · Antes e depois</button>
+  </span>
+  <label for="st">Estado</label>
+  <select id="st">
+    <option value="normal">Rascunho com mudanças</option>
+    <option value="stale">Com itens a confirmar</option>
+    <option value="confirmpub">Confirmar publicação com itens a confirmar</option>
+    <option value="first">Primeira publicação</option>
+    <option value="found">Rascunho encontrado ao abrir</option>
+    <option value="empty">Nada a publicar</option>
+    <option value="busy">Publicando</option>
+    <option value="ok">Publicado</option>
+    <option value="newer">Publicado, com mudanças novas depois</option>
+    <option value="conflict">O publicado mudou por fora</option>
+    <option value="tabs">Rascunho mudou em outra aba</option>
+    <option value="err">Falha ao publicar</option>
+    <option value="discard">Confirmar descarte</option>
+    <option value="noload">Publicado não carregou</option>
+  </select>
+  <label><input type="checkbox" id="open" checked> revisão aberta</label>
+</div>
+<p class="sub" id="about"></p>
+<div class="wrap" id="wrap"><div class="stage" id="stage"></div></div>
+
+<h2>O que vale nas três</h2>
+<div class="tw"><table>
+  <tr><th>Regra</th><th>Comportamento mostrado</th></tr>
+  <tr><td>O que a revisão lista</td><td>A diferença entre o publicado e o rascunho: nova, mudada ou sai do publicado (volta ao original).</td></tr>
+  <tr><td>Voltar ao publicado</td><td>Tira uma mudança do rascunho e devolve o valor que os visitantes veem. Entra no Ctrl+Z.</td></tr>
+  <tr><td>Descartar rascunho</td><td>Pede confirmação e volta tudo ao publicado. Entra no Ctrl+Z.</td></tr>
+  <tr><td>Aprovar e publicar</td><td>Publica o rascunho inteiro. Se falhar, o rascunho fica.</td></tr>
+  <tr><td>Itens a confirmar</td><td>Proposta: os do rascunho não bloqueiam, mas publicar pede confirmação. Os já publicados aparecem à parte e não contam. Na revisão não há "Descartar".</td></tr>
+  <tr><td>Dependentes</td><td>Cópia, ou estilo novo, volta ao publicado junto com o que depende dela.</td></tr>
+  <tr><td>Quando há rascunho</td><td>Só quando a lista tem linhas; dado interno (rótulo, impressão) não conta.</td></tr>
+  <tr><td>Aprovar</td><td>Congela o que foi revisado; edições feitas depois ficam no rascunho.</td></tr>
+  <tr><td>Visitantes</td><td>Nunca recebem o rascunho: nada é enviado sozinho ao abrir a página.</td></tr>
+  <tr><td>Host sem publicação separada</td><td>Continua como hoje, sem faixa nem revisão.</td></tr>
+  <tr><td>Publicado não carregou</td><td>Sem comparação não há aprovação. As edições continuam no rascunho.</td></tr>
+</table></div>
+<h2>Para aprovar</h2>
+<p class="sub">1. Qual proposta (A, B ou C, ou uma mistura). 2. Se publicar com itens a confirmar pode, com a confirmação. 3. Textos do site que vão para o copy.json (host bm): continuam publicando na hora, como hoje (proposta), ou entram no rascunho. Entrar no rascunho exige que o host forneça a diferença desses textos, porque eles ficam fora do estado do editor.</p>
+
+<script>
+'use strict';
+const CH = [
+  { n: 1, g: 'mud', el: 'h1.title · Título da página', sc: '', what: '<code>font-size</code>: 40px → 48px' },
+  { n: 2, g: 'novo', el: 'p.lead · Texto de abertura com uma frase', sc: '', what: '<code>color</code>: #c4c8d2 → #f5c518' },
+  { n: 3, g: 'novo', el: 'div.card · Gama', sc: '', what: 'removido' },
+  { n: 4, g: 'des', el: 'li · Três', sc: '', what: 'deixa de estar removido; volta a aparecer' },
+  { n: 5, g: 'novo', el: 'div.card · Alfa', sc: '[Só celular] ', what: '<code>padding</code>: 16px → 10px' },
+  { n: 6, g: 'novo', el: 'div.card · Beta', sc: '', what: '1 cópia logo depois', deps: [7] },
+  { n: 7, g: 'novo', el: 'div.card · Beta (cópia)', sc: '', what: '<code>color</code>: #e9eef4 → #2ee6d6', child: true }
+];
+const STALE = { 2: 'Mudou: era p.lead; agora p.sub.', 3: 'Não encontrado na página.' };
+const GL = { novo: ['NOVA', 'Novas'], mud: ['MUDOU', 'Mudadas'], des: ['SAI DO PUBLICADO', 'Saem do publicado'] };
+const ABOUT = {
+  A: 'A (recomendada na revisão): uma faixa fixa no painel diz o que falta publicar. "Revisar" troca o corpo do painel pela lista, com a página à vista. Menor mudança no editor atual.',
+  B: 'B: "Revisar e aprovar" abre um diálogo com a mesma lista e o CSS gerado recolhido. Cabe mais texto; cobre a página.',
+  C: 'C: a própria página alterna entre Publicado e Rascunho, com as mudanças visíveis numeradas. Itens removidos, de só celular ou de outra etapa ficam fora da tela.'
+};
+const S = { v: 'A', st: 'normal', open: true, view: 'draft', gone: new Set() };
+const $ = (q) => document.querySelector(q);
+const list = () => {
+  if (S.st === 'empty' || S.st === 'ok') return [];
+  let l = CH.filter((c) => !S.gone.has(c.n));
+  if (S.st === 'newer') l = l.filter((c) => c.n === 1 || c.n === 5);
+  if (S.st === 'first') l = l.filter((c) => c.g !== 'des').map((c) => ({ ...c, g: 'novo' }));
+  return l;
+};
+const isStale = () => S.st === 'stale' || S.st === 'confirmpub';
+const nStale = () => (isStale() ? list().filter((c) => STALE[c.n]).length : 0);
+const blocked = () => ['busy', 'noload', 'tabs', 'conflict'].includes(S.st);
+const plural = (n) => (n === 1 ? '1 mudança' : n + ' mudanças');
+
+function row(c, num) {
+  const st = isStale() && STALE[c.n];
+  const back = c.child ? '<span class="muted">segue a cópia</span>' : `<button type="button" class="b sm" data-back="${c.n}"${blocked() ? ' disabled' : ''} title="Tira esta mudança do rascunho">${S.st === 'first' ? 'Tirar do rascunho' : 'Voltar ao publicado'}${c.deps ? ` (+${c.deps.length})` : ''}</button>`;
+  const keep = st && st.startsWith('Mudou') ? ' <button type="button" class="b sm">Manter (atualizar)</button>' : '';
+  return `<li class="${st ? 'stale' : ''}${c.child ? ' child' : ''}" title="Clique: ir à etapa e selecionar o elemento"><span><b>${num ? `<span class="num">${c.n}</span>` : ''}<span class="tag ${c.g}">${GL[c.g][0]}</span>${c.el}</b>${c.sc}${c.what}</span>${back}${st ? `<span class="why">⚠ ${st}${keep}</span>` : ''}</li>`;
+}
+function oldStale() {
+  return isStale() ? '<p class="grp">Já publicadas, a confirmar · 1</p><ul class="ch"><li class="stale"><span><b>span.bn · SportCore ↗</b>texto</span><span class="muted">não bloqueia</span><span class="why">⚠ Não encontrado na página. Resolva em Alterações.</span></li></ul>' : '';
+}
+function grouped(num) {
+  const l = list();
+  if (!l.length) return '<p class="muted" style="margin-top:12px">Nada a publicar. O rascunho é igual ao que os visitantes veem.</p>' + oldStale();
+  return Object.keys(GL).map((g) => { const r = l.filter((c) => c.g === g); return r.length ? `<p class="grp">${GL[g][1]} · ${r.length}</p><ul class="ch">${r.map((c) => row(c, num)).join('')}</ul>` : ''; }).join('') + oldStale();
+}
+function message() {
+  if (S.st === 'ok') return '<div class="msg ok" role="status">Publicado às 22:41. Os visitantes já veem esta versão.</div>';
+  if (S.st === 'err') return '<div class="msg err" role="alert">Não foi possível publicar. O rascunho continua neste navegador.<div class="row"><button type="button" class="b sm" data-do="pub">Tentar de novo</button></div></div>';
+  if (S.st === 'noload') return '<div class="msg err" role="alert">Não foi possível ler a versão publicada, então não há o que comparar. As edições continuam no rascunho.<div class="row"><button type="button" class="b sm" data-st="normal">Tentar de novo</button></div></div>';
+  if (S.st === 'newer') return '<div class="msg ok" role="status">Publicado às 22:41. As 2 mudanças abaixo são novas desde então e ainda não estão no ar.</div>';
+  if (S.st === 'first') return '<div class="msg warn">Primeira publicação: nada foi publicado ainda, tudo é novo.</div>';
+  if (S.st === 'found') return '<div class="msg warn">Há edições neste navegador, de 03/12, que ainda não foram publicadas. Os visitantes não as veem.</div>';
+  if (S.st === 'tabs') return '<div class="msg err" role="alert">O rascunho mudou em outra aba. Recarregue antes de publicar.<div class="row"><button type="button" class="b sm" data-st="normal">Recarregar rascunho</button></div></div>';
+  if (S.st === 'conflict') return '<div class="msg warn" role="alert">O publicado mudou desde o seu rascunho (outro aparelho ou release). Publicar agora sobrescreve essas mudanças.<div class="row"><button type="button" class="b sm" data-st="normal">Ver a diferença atual</button><button type="button" class="b sm" data-do="over">Publicar por cima</button></div></div>';
+  if (nStale()) return `<div class="msg warn">⚠ ${nStale()} a confirmar nesta publicação. Resolva antes ou confirme ao publicar.</div>`;
+  return '';
+}
+function pubBtn() {
+  const off = !list().length || blocked();
+  const t = S.st === 'busy' ? 'Publicando…' : nStale() ? `Publicar com ${nStale()} a confirmar` : 'Aprovar e publicar';
+  return `<button type="button" class="b go" data-do="pub"${off ? ' disabled' : ''}>${t}</button>`;
+}
+const dropBtn = () => `<button type="button" class="b no" data-st="discard"${!list().length || S.st === 'busy' || S.st === 'noload' || S.st === 'tabs' ? ' disabled' : ''}>Descartar rascunho</button>`;
+function status() {
+  if (S.st === 'noload') return ['', 'Rascunho · não comparado'];
+  const n = list().length;
+  if (S.st === 'first') return ['', `Nada publicado ainda · ${plural(n)} no rascunho`];
+  return n ? ['', `Rascunho · ${plural(n)} sem publicar`] : [' clean', 'Publicado · sem rascunho'];
+}
+
+function site() {
+  const pubView = S.v === 'C' && S.open && S.view === 'pub';
+  const l = list(), has = (n) => l.some((c) => c.n === n), done = S.st === 'ok';
+  const on = (n) => (done || has(n)) && !pubView;
+  const mark = (n) => (S.v === 'C' && S.open && has(n) && n !== 5 ? ` data-n="${n}"` : '');
+  const cls = (n) => (S.v === 'C' && S.open && has(n) && n !== 5 ? ' chg' : '');
+  const card = (n, t, extra = '') => `<div class="card${cls(n)}"${mark(n)}${extra}>${t}</div>`;
+  return `<div class="site">
+    <section><h3 class="${cls(1).trim()}"${mark(1)} style="font-size:${on(1) ? 48 : 40}px">Título da página</h3><p class="lead${cls(2)}"${mark(2)} style="color:${on(2) ? '#f5c518' : '#c4c8d2'}">Texto de abertura com uma frase curta.</p></section>
+    <section><div class="grid">${card(5, 'Alfa')}<div class="card">Beta</div>${on(6) ? card(6, 'Beta', ' style="color:#2ee6d6"') : ''}${on(3) ? '' : '<div class="card">Gama</div>'}</div>
+    <ul class="list"><li>Um</li><li>Dois</li>${on(4) || done || S.st === 'first' ? `<li class="${cls(4).trim()}"${mark(4)}>Três</li>` : ''}</ul></section></div>`;
+}
+function panel(body, acts) {
+  const [c, t] = status();
+  const head = `<div class="top"><div class="hd"><b>Edição visual</b><span class="row"><button type="button" class="b">↶</button><button type="button" class="b">↷</button><button type="button" class="b">Fechar</button></span></div>
+    <div class="row"><span class="muted">Vale para</span><span class="seg"><button type="button" aria-pressed="true">Ambos</button><button type="button" aria-pressed="false">Só desktop</button><button type="button" aria-pressed="false">Só celular</button></span></div></div>
+    <div class="draft${c}"><span><span class="dot"></span>${t}<br><small class="muted">Rascunho salvo neste navegador.</small></span>${S.v === 'B' ? '<button type="button" class="b sm go" data-open="1">Revisar e aprovar</button>' : `<button type="button" class="b sm" data-open="${S.open ? 0 : 1}">${S.open ? 'Voltar a editar' : 'Revisar'}</button>`}</div>`;
+  const foot = S.st === 'ok' ? 'Publicado.' : S.st === 'busy' ? 'Publicando…' : 'Selecionado: h1.title';
+  return `<aside class="panel">${head}<div class="body">${body}</div>${acts || ''}<div class="foot">${foot}</div></aside>`;
+}
+const editing = () => `<div class="sec">▸ Camadas <small>3 etapas</small></div><div class="sec">▾ Elemento <small>h1.title · L2</small></div><p class="muted">Texto, caixa e propriedades como hoje.</p><div class="sec">▸ Estilos</div><div class="sec">▸ Modelos de texto</div><div class="sec">▾ Alterações <small>12 · contra a página original</small></div><p class="muted">A lista atual continua, com etiqueta "publicada" ou "rascunho". O × passa a se chamar "Remover a edição".</p><div class="sec">▸ Arquivo</div>`;
+
+function dialog() {
+  const css = '#page>section:nth-child(1)>h1:nth-child(1){font-size:48px!important}\n#page>section:nth-child(1)>p:nth-child(2){color:#f5c518!important}\n#page>section:nth-child(2)>div:nth-child(1)>div:nth-child(3){display:none!important}';
+  return `<div class="veil"><div class="dlg" role="dialog" aria-label="Revisar antes de publicar"><header><span><b>Revisar antes de publicar</b> <span class="muted">${plural(list().length)}</span></span><button type="button" class="b" data-open="0">Fechar</button></header>
+    <div class="scroll">${message()}${grouped(false)}<details><summary>Ver CSS gerado (técnico)</summary><pre class="diff">${css}</pre></details></div>
+    <footer>${dropBtn()}${pubBtn()}</footer></div></div>`;
+}
+function bar() {
+  const dis = S.st === 'noload' ? ' disabled' : '';
+  return `<div class="bar"><span class="seg" role="group" aria-label="Ver a página"><button type="button" data-view="pub" aria-pressed="${S.view === 'pub'}"${dis}>Publicado</button><button type="button" data-view="draft" aria-pressed="${S.view === 'draft'}">Rascunho</button></span><span class="muted">${plural(list().length)} · fora da tela: ${list().filter((c) => c.n === 3 || c.n === 5).length}${S.view === 'pub' ? ' · somente leitura' : ''}</span>${dropBtn()}${pubBtn()}</div>`;
+}
+function confirmBox() {
+  return `<div class="veil"><div class="dlg sm-d" role="alertdialog" aria-label="Descartar rascunho"><div class="pad"><p><b>Descartar ${plural(list().length)} sem publicar?</b></p><p class="muted">A página volta ao que os visitantes veem. Ctrl+Z desfaz enquanto o editor estiver aberto; não desfaz uma publicação.</p></div><footer><button type="button" class="b" data-st="normal">Cancelar</button><button type="button" class="b del" data-do="drop">Descartar rascunho</button></footer></div></div>`;
+}
+
+function confirmPub() {
+  return `<div class="veil"><div class="dlg sm-d" role="alertdialog" aria-label="Publicar com itens a confirmar"><div class="pad"><p><b>Publicar com ${nStale()} a confirmar?</b></p><p class="muted">Esses alvos sumiram ou mudaram: o ajuste pode cair no lugar errado ou não aparecer. Nada é descartado.</p></div><footer><button type="button" class="b" data-st="stale">Cancelar</button><button type="button" class="b go" data-do="over">Publicar assim mesmo</button></footer></div></div>`;
+}
+
+function draw() {
+  let html = site();
+  if (S.v === 'A') {
+    html += S.open
+      ? panel(message() + grouped(false), `<div class="acts">${pubBtn()}${dropBtn()}</div>`)
+      : panel(editing());
+  } else if (S.v === 'B') {
+    html += panel((S.open ? '' : message()) + editing()) + (S.open ? dialog() : '');
+  } else {
+    html += panel(S.open ? message() + grouped(true) : editing()) + (S.open ? bar() : '');
+  }
+  if (S.st === 'discard') html += confirmBox();
+  if (S.st === 'confirmpub') html += confirmPub();
+  $('#stage').innerHTML = html;
+  $('#about').textContent = ABOUT[S.v];
+  $('#st').value = S.st;
+  $('#open').checked = S.open;
+  document.querySelectorAll('#vars button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === S.v)));
+}
+function fit() { const k = $('#wrap').clientWidth / 1440; $('#stage').style.transform = `scale(${k})`; $('#wrap').style.height = Math.ceil(900 * k) + 2 + 'px'; }
+function set(st) { S.st = st; if (!['ok', 'empty', 'discard', 'confirmpub'].includes(st)) S.gone.clear(); draw(); }
+
+$('#vars').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { S.v = b.dataset.v; draw(); } });
+$('#st').addEventListener('change', (e) => set(e.target.value));
+$('#open').addEventListener('change', (e) => { S.open = e.target.checked; draw(); });
+$('#stage').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  const d = b.dataset;
+  if (d.open !== undefined) S.open = d.open === '1';
+  else if (d.view) S.view = d.view;
+  else if (d.back) { const c = CH.find((x) => x.n === Number(d.back)); [c.n, ...(c.deps || [])].forEach((n) => S.gone.add(n)); if (!list().length) S.st = 'empty'; }
+  else if (d.st) S.st = d.st;
+  else if (d.do === 'drop') S.st = 'empty';
+  else if (d.do === 'pub' && nStale()) S.st = 'confirmpub';
+  else if (d.do === 'pub' || d.do === 'over') { S.st = 'busy'; setTimeout(() => { if (S.st === 'busy') { S.st = 'ok'; draw(); } }, 1200); }
+  draw();
+});
+addEventListener('resize', fit);
+draw(); fit();
+</script>
+</body>
+</html>
