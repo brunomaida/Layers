@@ -32,8 +32,8 @@ const CARD1 = '#grid > div:nth-child(1)', LI3 = '#list > li:nth-child(3)';
 
 test('boot_NoDraft_PublishedStatusClean', async ({ page }) => {
   await open(page, { pub: st('#ttl', RED) });
-  expect(await stored(page, DRAFT)).toBeNull();
   await expect(title(page)).toHaveText('Publicado · sem rascunho');
+  expect(await stored(page, DRAFT)).toBeNull();
   await expect(page.locator('#edx-draft')).toHaveClass(/is-clean/);
 });
 
@@ -134,4 +134,52 @@ test('save_PublishedNotLoaded_FirstSaveWritesQuestionMark', async ({ page }) => 
   await hide(page, CARD1);
   expect(await page.evaluate((k) => localStorage.getItem(k), DBASE)).toBe('?');
   expect((await stored(page, DRAFT)).del.b[CARD1]).toBe(1);
+});
+
+const dbase = (page) => page.evaluate((k) => localStorage.getItem(k), DBASE);
+const hashOf = (page, x) => page.evaluate((o) => window.VE.hsh(window.VE.review.form(o)), x);
+
+test('boot_LoadRejects_DraftBaseUntouched', async ({ page }) => {
+  await open(page, { draft: st('#ttl', RED), pub: st('#ttl', GREEN), base: 'old-base', query: '?owner&loadfail' });
+  await expect(title(page)).toHaveText(/^Rascunho · /);
+  await expect(title(page)).not.toHaveText('Publicado · sem rascunho');
+  expect(await dbase(page)).toBe('old-base');
+  expect((await stored(page, DRAFT)).els.b['#ttl']).toEqual(RED);
+});
+
+test('boot_DraftBaseDiffers_KeepsDraftAndBase', async ({ page }) => {
+  await open(page, { draft: st('#ttl', RED), pub: st('#ttl', GREEN), base: 'outro', query: '?owner&pubhold' });
+  await expect(title(page)).toHaveText('Comparando…');
+  await page.evaluate(() => window.veRelease());
+  await expect(title(page)).toHaveText('Rascunho · 1 mudança sem publicar');
+  await expect(page.locator('#ttl')).toHaveCSS('color', 'rgb(255, 0, 0)');
+  expect((await stored(page, DRAFT)).els.b['#ttl']).toEqual(RED);
+  expect(await dbase(page)).toBe('outro');
+});
+
+test('edit_DuringComparingNoDraft_KeptAndBaseIsPublished', async ({ page }) => {
+  const pub = st('#ttl', RED);
+  await open(page, { pub, query: '?owner&pubhold' });
+  await expect(title(page)).toHaveText('Comparando…');
+  await hide(page, CARD1);
+  await page.evaluate(() => window.veRelease());
+  await expect(title(page)).toHaveText('Rascunho · 1 mudança sem publicar');
+  await expect(page.locator(CARD1)).toBeHidden();
+  expect((await stored(page, DRAFT)).del.b[CARD1]).toBe(1);
+  expect(await dbase(page)).toBe(await hashOf(page, pub));
+});
+
+test('edit_DuringComparingDraftEqualsBase_KeptNotAdopted', async ({ page }) => {
+  const draft = st('#ttl', RED);
+  await open(page, { draft, pub: st('#ttl', GREEN), base: 'draft', query: '?owner&pubhold' });
+  const base = await dbase(page);
+  await hide(page, CARD1);
+  await page.evaluate(() => window.veRelease());
+  await expect(title(page)).toHaveText('Rascunho · 2 mudanças sem publicar');
+  await expect(page.locator(CARD1)).toBeHidden();
+  await expect(page.locator('#ttl')).toHaveCSS('color', 'rgb(255, 0, 0)');
+  const d = await stored(page, DRAFT);
+  expect(d.del.b[CARD1]).toBe(1);
+  expect(d.els.b['#ttl']).toEqual(RED);
+  expect(await dbase(page)).toBe(base);
 });

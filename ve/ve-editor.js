@@ -471,13 +471,13 @@
       if (on) resetHist();
     }
     function rvBoot() {   // both the draft and the published state are in
-      if (rv.load !== 'ok') return;
-      const edited = snap() !== bootSnap;
-      if (!rv.found) { rvBase(); if (!edited) rvAdopt(false); return; }
-      if (!rvRows().length) { rvBase(); return; }
+      if (rv.load !== 'ok' || rv.found === null) return;   // a failed draft read is not "no draft": E stays what the page shows
+      const edited = snap() !== bootSnap, mark = () => { if (rv.flag !== 'tabs') rvBase(); };   // a conflict keeps draftBase as it is
+      if (!rv.found) { mark(); if (!edited) rvAdopt(false); return; }
+      if (!rvRows().length) { mark(); return; }
       const base = lsGet(rvKey);
       if (VE.hsh(rvForm(rv.pub)) === base) return;
-      if (!edited && VE.hsh(rvForm(E)) === base) { rvAdopt(true); rvBase(); } else rv.flag = 'moved';
+      if (!edited && VE.hsh(rvForm(E)) === base) { rvAdopt(true); mark(); } else rv.flag = 'moved';
     }
 
     // ---------- overlay: outlines, hover tag, guides, handles, the on-canvas toolbar and the structure badges (under <html>) ----------
@@ -2134,7 +2134,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       legacy();
       if (REV) { lastKept = rvForm(s); rv.found = s != null; bootSnap = snap(); }
       if (on) resetHist();
-    }, () => { E = R.e; legacy(); if (REV) { lastKept = rvForm(null); bootSnap = snap(); } });
+    }, () => { E = R.e; legacy(); if (REV) { rv.found = null; lastKept = rvForm(null); bootSnap = snap(); } });
     if (REV) {
       const pubRead = rvRead().then((p) => { rv.pub = p; rv.load = 'ok'; }, () => { rv.load = 'fail'; });
       Promise.all([ready, pubRead]).then(() => { rvBoot(); rvPaint(); });
