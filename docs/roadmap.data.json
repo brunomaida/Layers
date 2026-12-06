@@ -2494,8 +2494,8 @@
     "id": "S8",
     "type": "phase",
     "name": "Trilha MCP e plugin",
-    "start": "2026-12-06",
-    "end": "2026-12-13",
+    "start": "2026-12-07",
+    "end": "2026-12-14",
     "status": "todo",
     "statusLabel": "Registered",
     "tags": [
@@ -2515,8 +2515,8 @@
         "id": "S8.1",
         "type": "spec",
         "name": "Spike de servidor MCP stdio sobre o core",
-        "start": "2026-12-06",
-        "end": "2026-12-08",
+        "start": "2026-12-07",
+        "end": "2026-12-09",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2534,8 +2534,8 @@
         "id": "S8.2",
         "type": "spec",
         "name": "Spike Playwright: data-vite-dev-id sobrevive",
-        "start": "2026-12-07",
-        "end": "2026-12-09",
+        "start": "2026-12-08",
+        "end": "2026-12-10",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2553,8 +2553,8 @@
         "id": "S8.3",
         "type": "spec",
         "name": "Snapshot headless (slice 3)",
-        "start": "2026-12-08",
-        "end": "2026-12-10",
+        "start": "2026-12-09",
+        "end": "2026-12-11",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2572,8 +2572,8 @@
         "id": "S8.4",
         "type": "spec",
         "name": "apply_patch e porta Node de writeText",
-        "start": "2026-12-09",
-        "end": "2026-12-11",
+        "start": "2026-12-10",
+        "end": "2026-12-12",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2591,8 +2591,8 @@
         "id": "S8.5",
         "type": "spec",
         "name": "Proveniência SPA via data-vite-dev-id",
-        "start": "2026-12-10",
-        "end": "2026-12-12",
+        "start": "2026-12-11",
+        "end": "2026-12-13",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2610,8 +2610,8 @@
         "id": "S8.6",
         "type": "spec",
         "name": "Re-snapshot sem renovar mtimes com changes pendentes",
-        "start": "2026-12-11",
-        "end": "2026-12-13",
+        "start": "2026-12-12",
+        "end": "2026-12-14",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2900,7 +2900,7 @@
     "type": "phase",
     "name": "Editor visual embutível (layers-ve)",
     "start": "2026-12-05",
-    "end": "2026-12-10",
+    "end": "2026-12-11",
     "status": "wip",
     "statusLabel": "In Progress",
     "tags": [
@@ -2908,7 +2908,7 @@
       "scaffold",
       "tests"
     ],
-    "progress": 51,
+    "progress": 57,
     "docs": [],
     "children": [
       {
@@ -2987,12 +2987,12 @@
         "name": "Revisão antes de publicar",
         "start": "2026-12-05",
         "end": "2026-12-07",
-        "status": "wip",
-        "statusLabel": "In Progress",
+        "status": "done",
+        "statusLabel": "Completed",
         "tags": [
           "scaffold"
         ],
-        "progress": 60,
+        "progress": 100,
         "docs": [
           {
             "name": "2026-12-05-s10-3-revisao-antes-publicar-design.md)",
@@ -3001,10 +3001,10 @@
             "title": "2026-12-05-s10-3-revisao-antes-publicar-design.md)"
           },
           {
-            "name": "feature-261205-0-s10-3-revisao-antes-publicar.md",
+            "name": "feature-261205-0-s10-3-revisao-antes-publicar.md)",
             "type": "report",
-            "path": "/changelog.d/feature-261205-0-s10-3-revisao-antes-publicar.md",
-            "title": "Added"
+            "path": "/[](../changelog.d/feature-261205-0-s10-3-revisao-antes-publicar.md)",
+            "title": "feature-261205-0-s10-3-revisao-antes-publicar.md)"
           }
         ],
         "reason": "Diff, rascunho e aprovar; hoje cada edição publica o `style.json`. Pré-requisito: mock aprovado antes da spec, seguindo o fluxo e o vocabulário de aprovação do Layers",
@@ -3017,8 +3017,8 @@
         "id": "S10.4",
         "type": "spec",
         "name": "Registro único de ações e atalhos",
-        "start": "2026-12-06",
-        "end": "2026-12-08",
+        "start": "2026-12-07",
+        "end": "2026-12-09",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3036,8 +3036,8 @@
         "id": "S10.5",
         "type": "spec",
         "name": "Ponte para gravar no CSS de origem",
-        "start": "2026-12-07",
-        "end": "2026-12-09",
+        "start": "2026-12-08",
+        "end": "2026-12-10",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3055,8 +3055,8 @@
         "id": "S10.6",
         "type": "spec",
         "name": "Embutir em artefatos e mocks",
-        "start": "2026-12-08",
-        "end": "2026-12-10",
+        "start": "2026-12-09",
+        "end": "2026-12-11",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3117,7 +3117,7 @@
     "type": "phase",
     "name": "Project & Cross-cutting Docs",
     "start": "2026-09-12",
-    "end": "2026-12-13",
+    "end": "2026-12-14",
     "statusLabel": "Reference",
     "tags": [
       "bdn",
