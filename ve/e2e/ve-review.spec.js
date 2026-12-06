@@ -315,6 +315,7 @@ test('review_DeleteWhileOpen_NoPendingRemovalAfterwards', async ({ page }) => {
   await page.evaluate((s) => window.veReview.select(window.VE.rt.find(s)), CARD1);
   await review(page);
   await page.keyboard.press('Delete');
+  await expect(page.locator('#edx-cf')).toBeHidden();
   await rows(page).first().locator('[data-x="rvsel"]').click();
   await review(page);
   await expect(page.locator('#edx-cf')).toBeHidden();
@@ -333,7 +334,7 @@ test('back_OneGroupAmongOthers_OthersKeptAndUndo', async ({ page }) => {
   await page.locator('[data-x="rvback"]', { hasText: '(+1)' }).click();
   await expect(page.locator('.card')).toHaveCount(3);
   await expect(page.locator('#ttl')).toBeHidden();
-  await expect(page.locator('#edx-rv-t')).toBeFocused();
+  await expect(page.locator('#edx-rv-list [data-x="rvback"]')).toBeFocused();   // the one left: focus goes by position
   await page.keyboard.press('Control+z');
   await expect(page.locator('.card')).toHaveCount(4);
 });
@@ -352,4 +353,218 @@ test('back_NeverPublished_RowSaysTakeOut', async ({ page }) => {
   await open(page, { draft: st('#ttl', RED) });
   await review(page);
   await expect(page.locator('[data-x="rvback"]')).toHaveText('Tirar do rascunho');
+});
+
+const approve = async (page) => { if (await page.locator('#edx-review').isHidden()) await review(page); await page.click('#edx-rv-pub'); };
+const msg = (page) => page.locator('#edx-rv-msg');
+const hold = (page) => page.evaluate(() => { window.veCtl.publishHold = new Promise((r) => { window.veHoldGo = r; }); });
+const go = (page) => page.evaluate(() => window.veHoldGo());
+const pubs = (page) => page.evaluate(() => window.vePublishes);
+const ctl = (page, k, v) => page.evaluate(([a, b]) => { window.veCtl[a] = b; }, [k, v]);
+const STALE_DRAFT = st('#ttl', RED, { ...OLD_FP, els: { b: { '#ttl': RED, '#lead': GREEN } } });
+
+test('back_FocusFollowsPosition_NotIndex', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED, { del: { b: { [LI3]: 1 } } }), draft: st('#ttl', GREEN, { del: { b: { [CARD1]: 1 } } }) });
+  await review(page);
+  const backs = page.locator('#edx-rv-list [data-x="rvback"]');
+  await expect(backs).toHaveCount(3);
+  await expect(backs.first()).not.toHaveAttribute('data-i', '0');
+  await backs.first().click();
+  await expect(backs).toHaveCount(2);
+  await expect(backs.first()).toBeFocused();
+});
+
+test('approve_Draft_PublishesAndClean', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED) });
+  await hide(page, CARD1);
+  await approve(page);
+  await expect(msg(page)).toContainText('Os visitantes já veem esta versão.');
+  expect((await stored(page, PUB)).del.b[CARD1]).toBe(1);
+  await expect(title(page)).toHaveText('Publicado · sem rascunho');
+});
+
+test('approve_DoubleClick_PublishesOnce', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED) });
+  await hide(page, CARD1);
+  await review(page);
+  await hold(page);
+  await page.evaluate(() => { const b = document.querySelector('#edx-rv-pub'); b.click(); b.click(); });
+  await expect(page.locator('#edx-rv-pub')).toHaveText('Publicando…');
+  await expect(page.locator('#edx-rv-pub')).toBeDisabled();
+  await go(page);
+  await expect(msg(page)).toContainText('Publicado às');
+  expect(await pubs(page)).toBe(1);
+});
+
+test('approve_EditWhilePublishing_StaysDraft', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED) });
+  await hide(page, CARD1);
+  await hold(page);
+  await approve(page);
+  await expect(page.locator('#edx-rv-pub')).toHaveText('Publicando…');
+  await review(page);
+  await hide(page, LI3);
+  await go(page);
+  await review(page);
+  await expect(msg(page)).toContainText('A mudança abaixo é nova');
+  await expect(title(page)).toHaveText('Rascunho · 1 mudança sem publicar');
+  const p = await stored(page, PUB);
+  expect(p.del.b[CARD1]).toBe(1);
+  expect(p.del.b[LI3]).toBeUndefined();
+});
+
+test('approve_Fails_DraftStays', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED) });
+  await hide(page, CARD1);
+  await ctl(page, 'publishFail', true);
+  await approve(page);
+  await expect(msg(page)).toContainText('O rascunho continua neste navegador.');
+  expect((await stored(page, PUB)).del).toBeUndefined();
+  await expect(title(page)).toHaveText('Rascunho · 1 mudança sem publicar');
+  await ctl(page, 'publishFail', false);
+  await msg(page).getByRole('button', { name: 'Tentar de novo' }).click();
+  await expect(msg(page)).toContainText('Publicado às');
+  expect((await stored(page, PUB)).del.b[CARD1]).toBe(1);
+});
+
+test('approve_RejectsButArrived_CountsAsPublished', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED) });
+  await hide(page, CARD1);
+  await ctl(page, 'publishLate', true);
+  await approve(page);
+  await expect(msg(page)).toContainText('Publicado às');
+  await expect(title(page)).toHaveText('Publicado · sem rascunho');
+});
+
+test('approve_WithStale_AsksFirst', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED), draft: STALE_DRAFT });
+  await review(page);
+  await expect(page.locator('#edx-rv-pub')).toHaveText('Publicar com 1 a confirmar');
+  await page.click('#edx-rv-pub');
+  await expect(page.locator('#edx-rv-cf')).toBeVisible();
+  await expect(page.locator('#edx-rv-cf')).toContainText('Publicar com 1 a confirmar?');
+  expect(await pubs(page)).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#edx-rv-cf')).toBeHidden();
+  expect(await pubs(page)).toBe(0);
+  await approve(page);
+  await page.click('#edx-rv-cf-ok');
+  await expect(msg(page)).toContainText('Publicado às');
+  expect(await pubs(page)).toBe(1);
+});
+
+const MOVED = st('#ttl', RED, { del: { b: { [LI3]: 1 } } });
+const moveOutside = (page) => page.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), [PUB, MOVED]);
+
+test('approve_PublishedChangedOutside_AsksThenOver', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED), draft: st('#ttl', GREEN) });
+  await review(page);
+  await moveOutside(page);
+  await approve(page);
+  await expect(msg(page)).toContainText('O publicado mudou');
+  await expect(page.locator('#edx-rv-pub')).toBeDisabled();
+  expect(await pubs(page)).toBe(0);
+  await msg(page).getByRole('button', { name: 'Publicar por cima' }).click();
+  await expect(msg(page)).toContainText('Publicado às');
+  expect((await stored(page, PUB)).els.b['#ttl']).toEqual(GREEN);
+});
+
+test('see_CurrentDifference_NewBaseAndBackEnabled', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED), draft: st('#ttl', GREEN) });
+  await review(page);
+  await moveOutside(page);
+  await approve(page);
+  await expect(msg(page)).toContainText('O publicado mudou');
+  await expect(page.locator('[data-x="rvback"]').first()).toBeDisabled();
+  await msg(page).getByRole('button', { name: 'Ver a diferença atual' }).click();
+  await expect(msg(page)).not.toContainText('O publicado mudou');
+  await expect(page.locator('[data-x="rvback"]').first()).toBeEnabled();
+  await expect(page.locator('#edx-rv-pub')).toBeEnabled();
+});
+
+test('boot_PublishedMovedUnderDraft_Warns', async ({ page }) => {
+  await open(page, { pub: st('#ttl', GREEN), draft: st('#ttl', RED), base: 'outro' });
+  await review(page);
+  await expect(msg(page)).toContainText('O publicado mudou');
+});
+
+test('boot_NoDraftBaseMarker_Warns', async ({ page }) => {
+  await open(page, { pub: st('#ttl', GREEN), draft: st('#ttl', RED), base: '?' });
+  await review(page);
+  await expect(msg(page)).toContainText('O publicado mudou');
+});
+
+test('approve_OtherTab_ReloadTakesItsDraft', async ({ page, context }) => {
+  await open(page, { draft: st('#ttl', RED) });
+  const b = await context.newPage();
+  await b.goto('/fixtures/review.html?owner');
+  await b.evaluate(() => window.veReview.toggle(true));
+  await expect(b.locator('#edx')).toBeVisible();
+  await hide(b, CARD1);
+  await approve(page);
+  await expect(msg(page)).toContainText('mudou em outra aba');
+  await expect(page.locator('#edx-rv-pub')).toBeDisabled();
+  await expect(page.locator('#edx-rv-drop')).toBeDisabled();
+  await msg(page).getByRole('button', { name: 'Recarregar rascunho' }).click();
+  await expect(page.locator(CARD1)).toBeHidden();
+  await expect(msg(page)).not.toContainText('mudou em outra aba');
+  expect(await pubs(page)).toBe(0);
+});
+
+test('discard_Confirmed_BackToPublishedAndUndo', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED) });
+  await hide(page, CARD1);
+  await review(page);
+  await page.click('#edx-rv-drop');
+  await expect(page.locator('#edx-rv-cf')).toContainText('Descartar 1 mudança sem publicar?');
+  await page.click('#edx-rv-cf-ok');
+  await expect(page.locator(CARD1)).toBeVisible();
+  await expect.poll(async () => ((await stored(page, DRAFT)).del || { b: {} }).b[CARD1]).toBeUndefined();
+  await page.click('#edx-undo');
+  await expect(page.locator(CARD1)).toBeHidden();
+  await expect.poll(async () => (await stored(page, DRAFT)).del.b[CARD1]).toBe(1);
+});
+
+test('discard_Cancelled_KeepsDraft', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED) });
+  await hide(page, CARD1);
+  await review(page);
+  await page.click('#edx-rv-drop');
+  await page.click('#edx-rv-cf-no');
+  await expect(page.locator('#edx-rv-cf')).toBeHidden();
+  await expect(page.locator('#edx-rv-drop')).toBeFocused();
+  await expect(page.locator(CARD1)).toBeHidden();
+});
+
+test('found_DraftAtBoot_MessageShown', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED), draft: st('#ttl', GREEN) });
+  await review(page);
+  await expect(msg(page)).toContainText('Há edições neste navegador que ainda não foram publicadas.');
+});
+
+test('first_NeverPublished_MessageAndLabel', async ({ page }) => {
+  await open(page, { draft: st('#ttl', RED) });
+  await review(page);
+  await expect(msg(page)).toContainText('Primeira publicação');
+  await expect(page.locator('[data-x="rvback"]')).toHaveText('Tirar do rascunho');
+});
+
+test('readFailed_Review_ButtonsOffNoList', async ({ page }) => {
+  await open(page, { query: '?owner&pubfail', draft: st('#ttl', RED) });
+  await review(page);
+  await expect(msg(page)).toContainText('Não foi possível ler a versão publicada');
+  await expect(page.locator('#edx-rv-pub')).toBeDisabled();
+  await expect(page.locator('#edx-rv-drop')).toBeDisabled();
+  await expect(rows(page)).toHaveCount(0);
+});
+
+test('readFailed_Draft_ReloadUnblocks', async ({ page }) => {
+  await open(page, { pub: st('#ttl', RED), draft: st('#ttl', GREEN), query: '?owner&loadfail' });
+  await review(page);
+  await expect(msg(page)).toContainText('Recarregar rascunho');
+  await expect(page.locator('#edx-rv-pub')).toBeDisabled();
+  await expect(page.locator('#edx-rv-drop')).toBeDisabled();
+  await msg(page).getByRole('button', { name: 'Recarregar rascunho' }).click();
+  await expect(page.locator('#edx-rv-pub')).toBeEnabled();
+  await expect(page.locator('#ttl')).toHaveCSS('color', 'rgb(0, 128, 0)');
 });

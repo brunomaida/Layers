@@ -487,12 +487,13 @@
     }
 
     // ---------- review view: the list of what differs from the published state, with "back to published" per row ----------
-    let rvOn = false, rvSig = '', rvGen = 0;   // rvGen: bump on every assignment of rv.pub
+    let rvOn = false, rvSig = '', rvGen = 0, rvBusy = false, rvMsgH = '';   // rvGen: bumped by rvSetPub, the only place rv.pub is assigned
+    function rvSetPub(p) { rv.pub = p; rvGen++; }
     const rvBlocked = () => rv.load !== 'ok' || rv.found === null || !!(rv.sent && rv.sent.k === 'busy') || rv.flag === 'tabs' || rv.flag === 'moved';
     function rvStale() { staleCheck(); return rvRows().filter((r) => r.op !== 'remove' && stOf(r)).length; }   // flagged rows of the draft
     const rvAt = (b) => { const g = rvGrp()[+b.dataset.i], j = +b.dataset.j; return g && (j < 0 ? g.row : g.children[j]); };
     function rvShow(v) {
-      cancelDel(false); rvOn = v; $('#edx-body').hidden = v; $('#edx-review').hidden = !v; $('#edx-rv-acts').hidden = !v;
+      cancelDel(false); if (!v) rv.ask = null; rvOn = v; $('#edx-body').hidden = v; $('#edx-review').hidden = !v; $('#edx-rv-acts').hidden = !v;
       $('#edx-rv-t').textContent = v ? 'Voltar a editar' : 'Revisar'; $('#edx-rv-t').setAttribute('aria-expanded', String(v));
       rvSig = ''; rvView();
     }
@@ -511,7 +512,7 @@
     }
     function rvView() {
       if (!rvOn || !REV) return;
-      staleCheck(); rvRows();
+      staleCheck(); rvRows(); rvActs();
       const sig = [rvMemo && rvMemo.k, stlSig, rv.load, rvGen, rv.pub === null, rvBlocked()].join('#');
       if (sig === rvSig) return; rvSig = sig;
       const ok = rv.load === 'ok', g = ok ? rvGrp() : [];
@@ -523,7 +524,90 @@
       const dk = new Set(ok ? rvRows().map(rowId) : []), old = ok ? summary(E).filter((c) => stOf(c) && !dk.has(rowId(c))) : [];   // published, flagged, not in the draft diff
       if (old.length) h += `<p class="edx-grp" role="heading" aria-level="3">Já publicadas, a confirmar · ${old.length}</p><ul class="edx-rvu">${old.map((c) => `<li class="edx-rvl is-stale"><span><b>${hx(c.label || c.sel)}</b><br>${c.scope !== 'b' ? `[${SCN[c.scope]}] ` : ''}${whatOf(c)}</span><span class="edx-note">não bloqueia</span><div class="ch-w"><p>⚠ ${hx(whyOf(c))} Resolva em Alterações.</p></div></li>`).join('')}</ul>`;
       $('#edx-rv-empty').hidden = !(ok && !g.length);
-      $('#edx-rv-list').innerHTML = h;
+      const ul = $('#edx-rv-list'), ae = D.activeElement, fx = ae && ul.contains(ae) && ae.dataset.x, same = (x) => $$(`[data-x="${x}"]`, ul), at = fx ? same(fx).indexOf(ae) : -1;
+      ul.innerHTML = h;
+      if (at >= 0) { const bs = same(fx); if (bs.length) bs[Math.min(at, bs.length - 1)].focus(); }   // a re-render keeps the focus on the same kind of button, by position
+    }
+
+    // approve, discard, conflicts: the buttons, the one message and the confirmation box follow the state (rv, rvBusy), never the other way
+    const rvTime = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    function rvMsg() {
+      const n = rvGrp().length, s = rv.sent;
+      const m = (cl, role, tx, bt = []) => `<div class="edx-msg ${cl}"${role ? ` role="${role}"` : ''}>${tx}${bt.length ? `<div class="edx-row">${bt.map(([x, t]) => `<button type="button" class="edx-b" data-x="${x}">${t}</button>`).join('')}</div>` : ''}</div>`;
+      if (rv.load === 'fail') return m('is-err', 'alert', 'Não foi possível ler a versão publicada, então não há o que comparar. As edições continuam no rascunho.', [['rvretry', 'Tentar de novo']]);
+      if (rv.flag === 'tabs' || rv.found === null) return m('is-err', 'alert', 'O rascunho mudou em outra aba. Recarregue antes de publicar.', [['rvreload', 'Recarregar rascunho']]);   // an unreadable draft blocks the same way
+      if (rv.flag === 'moved') return m('is-warn', 'alert', 'O publicado mudou desde o seu rascunho (outro aparelho ou release). Publicar agora sobrescreve essas mudanças.', [['rvsee', 'Ver a diferença atual'], ['rvover', 'Publicar por cima']]);
+      if (s && s.k === 'fail') return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', [['rvretry', 'Tentar de novo']]);
+      if (s && s.k === 'ok') return m('is-ok', 'status', `Publicado às ${s.at}. ` + (!n ? 'Os visitantes já veem esta versão.' : n === 1 ? 'A mudança abaixo é nova desde então e ainda não está no ar.' : `As ${n} mudanças abaixo são novas desde então e ainda não estão no ar.`));
+      if (rv.found && rv.pub !== null && n) return m('is-warn', '', 'Há edições neste navegador que ainda não foram publicadas. Os visitantes não as veem.');   // a never-published page gets the "first publication" message instead
+      if (rv.pub === null && n) return m('is-warn', '', 'Primeira publicação: nada foi publicado ainda, tudo é novo.');
+      const q = n ? rvStale() : 0;
+      return q ? m('is-warn', '', `⚠ ${q} a confirmar nesta publicação. Resolva antes ou confirme ao publicar.`) : '';
+    }
+    function rvActs() {
+      const mh = rvMsg(); if (mh !== rvMsgH) { rvMsgH = mh; $('#edx-rv-msg').innerHTML = mh; }
+      const n = rvRows().length, q = n ? rvStale() : 0, a = rv.ask, set = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
+      const pub = $('#edx-rv-pub'), drop = $('#edx-rv-drop'), cf = $('#edx-rv-cf');
+      set('#edx-rv-pub', rvBusy ? 'Publicando…' : q ? `Publicar com ${q} a confirmar` : 'Aprovar e publicar');
+      pub.disabled = !n || rvBlocked() || rvBusy;
+      drop.disabled = !n || rv.load !== 'ok' || rv.found === null || rvBusy || rv.flag === 'tabs';
+      cf.hidden = !a;
+      if (a) {
+        set('#edx-rv-cf-t', a.drop ? `Descartar ${rvN(rvGrp().length)} sem publicar?` : `Publicar com ${q} a confirmar?`);
+        set('#edx-rv-cf-d', a.drop ? 'A página volta ao que os visitantes veem. Ctrl+Z desfaz enquanto o editor estiver aberto; não desfaz uma publicação.' : 'Esses alvos sumiram ou mudaram: o ajuste pode cair no lugar errado ou não aparecer. Nada é descartado.');
+        set('#edx-rv-cf-ok', a.drop ? 'Descartar rascunho' : 'Publicar assim mesmo');
+        $('#edx-rv-cf-ok').classList.toggle('edx-b--d', !!a.drop); $('#edx-rv-cf-ok').classList.toggle('edx-b--go', !a.drop);
+      }
+    }
+    function rvAsk(a, back) {   // the confirmation box: open it (focus on its action) or close it (focus back on the button that opened it)
+      rv.ask = a; rvPaint();
+      const f = a ? $('#edx-rv-cf-ok') : back && $(back); if (f && !f.disabled) f.focus();
+    }
+    const rvNo = () => rvAsk(null, rv.ask && rv.ask.drop ? '#edx-rv-drop' : '#edx-rv-pub');
+    function rvYes() { const a = rv.ask; if (!a) return; if (a.drop) rvDiscard(); else rvApprove({ over: a.over, confirmed: true }); }
+    function rvBack(b) {
+      const g = rvGrp()[+b.dataset.i]; if (!g || rvBlocked()) return;
+      const pos = $$('#edx-rv-list [data-x="rvback"]').indexOf(b);   // groups render by kind, not by index: focus goes by position
+      rvApply(VE.review.revert(rv.pub, E, [g.row, ...g.children])); status('De volta ao publicado. Ctrl+Z desfaz.');
+      const bs = $$('#edx-rv-list [data-x="rvback"]'); (bs[Math.min(pos, bs.length - 1)] || $('#edx-rv-t')).focus();
+    }
+    async function rvApprove({ over = false, confirmed = false } = {}) {
+      if (rvBusy || rv.load !== 'ok' || rv.found === null || rv.flag === 'tabs' || (rv.flag === 'moved' && !over) || !rvRows().length) return;
+      rvBusy = true; rv.ask = null; rvPaint();
+      try {
+        await rvDrain();
+        let d; try { d = await A.store.load(); } catch (e) { rv.found = null; return; }   // the draft cannot be checked: blocked until reloaded
+        if (rv.flag === 'tabs' || rvForm(d) !== lastKept) { rv.flag = 'tabs'; return; }
+        let cur; try { cur = await rvRead(); } catch (e) { rv.load = 'fail'; return; }
+        if (!over && VE.review.diff(cur, rv.pub).length) { rv.flag = 'moved'; rv.next = cur; return; }
+        if (!confirmed && rvStale() > 0) { rvAsk({ over }); return; }
+        const j = snap(); rv.sent = { k: 'busy' }; rvPaint();
+        let ok = false;
+        try { await A.store.publish(JSON.parse(j)); ok = true; }
+        catch (e) { try { ok = !VE.review.diff(await rvRead(), cp(JSON.parse(j))).length; } catch (e2) { /* unknown: counts as failed */ } }   // it may have arrived before the error
+        if (!ok) { rv.sent = { k: 'fail' }; return; }
+        rvSetPub(cp(JSON.parse(j))); rvBase(); rv.flag = null; rv.next = null; rv.found = false; rv.sent = { k: 'ok', at: rvTime() };
+      } finally { rvBusy = false; rvPaint(); }
+    }
+    function rvDiscard() {   // after the confirmation; Ctrl+Z brings the draft back while the editor stays open
+      rv.ask = null; rv.flag = null; rv.sent = null; rv.found = false;
+      if (rv.next) { rvSetPub(rv.next); rv.next = null; }
+      rvApply({ state: rv.pub ? cp(rv.pub) : VE.newState(), txt: Object.keys(E.txt) }); rvBase();
+      status('Rascunho descartado. Ctrl+Z desfaz.'); rvPaint(); $('#edx-rv-t').focus();
+    }
+    async function rvReload() {   // take the draft another tab wrote (or the published state if none): nothing pending survives
+      let d; try { d = await A.store.load(); } catch (e) { status('Não foi possível ler o rascunho.'); return; }
+      lastKept = rvForm(d); rv.found = d != null; rv.flag = null; rvPend = null;
+      rvApply({ state: cp(d ?? rv.pub ?? VE.newState()), txt: Object.keys(E.txt) }, { keep: false });
+      if (on) resetHist();
+      rvPaint(); if (on) fill();
+    }
+    function rvSee() { rvSetPub(rv.next ?? rv.pub); rvBase(); rv.flag = null; rv.next = null; rvPaint(); }
+    async function rvRetry() {
+      if (rv.load !== 'fail') { rvApprove(); return; }
+      rv.load = 'loading'; rvPaint();
+      try { rvSetPub(await rvRead()); rv.load = 'ok'; rvBoot(); } catch (e) { rv.load = 'fail'; }   // only the comparison again: load() is never re-read
+      rvPaint(); if (on) fill();
     }
 
     // ---------- overlay: outlines, hover tag, guides, handles, the on-canvas toolbar and the structure badges (under <html>) ----------
@@ -1859,7 +1943,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
           <p class="edx-who" id="edx-who" aria-live="polite"></p><div class="edx-crumb" id="edx-crumb" aria-label="Caminho do elemento"></div>
         </header>
         <div class="edx-draft" id="edx-draft"${REV ? '' : ' hidden'}><span class="edx-draft-t"><span id="edx-draft-s"></span><small id="edx-draft-n"></small></span><button type="button" class="edx-b" id="edx-rv-t" data-x="rv" aria-expanded="false" aria-controls="edx-review">Revisar</button></div>
-        <div class="edx-body" id="edx-review" hidden><div id="edx-rv-msg" role="status"></div><p class="edx-note" id="edx-rv-empty" hidden>Nada a publicar. O rascunho é igual ao que os visitantes veem.</p><div id="edx-rv-list"></div></div>
+        <div class="edx-body" id="edx-review" hidden><div id="edx-rv-msg"></div><p class="edx-note" id="edx-rv-empty" hidden>Nada a publicar. O rascunho é igual ao que os visitantes veem.</p><div id="edx-rv-list"></div></div>
         <div class="edx-body" id="edx-body">
         ${SEC('ly', 'Camadas <small id="edx-ly-n"></small>', true, `<div class="edx-in"><div class="edx-q">${IC.find}<input type="search" id="edx-q" placeholder="Buscar elemento ou texto  ( / )" aria-label="Buscar nas camadas" spellcheck="false" autocomplete="off"><button type="button" class="edx-b" data-x="lycol" title="Recolher a árvore">Recolher</button></div>
           <div class="edx-tree" id="edx-tree" role="tree" aria-label="Camadas da página por etapa"></div></div>`)}
@@ -1910,7 +1994,10 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
           <p class="edx-note">Exportar: o CSS pronto para colar, a lista de mudanças e o estado. Importar: cole um JSON exportado aqui e substitua as edições (Ctrl+Z desfaz).</p></div>`)}
         ${SEC('kb', 'Atalhos', false, `<div class="edx-f"><p class="edx-note">Clique num elemento; Shift ou Ctrl + clique soma. Enter = primeiro filho, Shift+Enter = pai, Tab / Shift+Tab = vizinho, / = buscar nas camadas, L = camadas em 3D. Esc limpa, Delete remove (pede confirmação), Ctrl+Z / Ctrl+Y desfazem e refazem, Alt + setas trocam a ordem, setas deslocam (Shift = 10), Ctrl+D duplica, Ctrl+C / Ctrl+X / Ctrl+V copiam, recortam e colam (a cópia segue o layout de onde entra). Botão direito lista as camadas sob o cursor (L0 a Ln: clique seleciona qualquer uma; ↑ ↓ Enter, → abre as ações: posição, modelo de texto, isolar no 3D); Shift + botão direito abre posição e alinhamento do selecionado. Perguntar: na primeira edição de cada seleção, escolha só este ou todos iguais. Nos campos de número, ↑ ↓ mudam o valor; arrastar o rótulo para o lado também. Valor sem unidade vira px; vazio volta ao original. A roda do mouse sobre a página continua trocando de etapa; sobre o painel, rola o painel. Tudo é salvo sozinho.</p></div>`)}
         </div>
-        <div class="edx-acts" id="edx-rv-acts" hidden></div>
+        <div class="edx-acts" id="edx-rv-acts" hidden>
+          <div class="edx-cf" id="edx-rv-cf" role="alertdialog" aria-labelledby="edx-rv-cf-t" hidden><p id="edx-rv-cf-t"></p><p id="edx-rv-cf-d"></p><div class="edx-row"><button type="button" class="edx-b" data-x="rvno" id="edx-rv-cf-no">Cancelar</button><button type="button" class="edx-b" data-x="rvyes" id="edx-rv-cf-ok"></button></div></div>
+          <button type="button" class="edx-b edx-b--go" data-x="rvpub" id="edx-rv-pub">Aprovar e publicar</button><button type="button" class="edx-b edx-b--no" data-x="rvdrop" id="edx-rv-drop">Descartar rascunho</button>
+        </div>
         <footer class="edx-foot"><p id="edx-st" role="status" aria-live="polite"></p></footer>`;
       pane.addEventListener('change', onField);
       pane.addEventListener('input', (e) => { const t = e.target;
@@ -2013,7 +2100,10 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       else if (x === 'rv') rvShow(!rvOn);
       else if (x === 'rvsel') goTo(rvAt(b));
       else if (x === 'rvkeep') staleKeep(rvAt(b));
-      else if (x === 'rvback') { const g = rvGrp()[+b.dataset.i]; if (!g || rvBlocked()) return; rvApply(VE.review.revert(rv.pub, E, [g.row, ...g.children])); status('De volta ao publicado. Ctrl+Z desfaz.'); ($(`#edx-rv-list [data-x="rvback"][data-i="${b.dataset.i}"]`) || $('#edx-rv-t')).focus(); }
+      else if (x === 'rvback') rvBack(b);
+      else if (x === 'rvpub') rvApprove(); else if (x === 'rvover') rvApprove({ over: true });
+      else if (x === 'rvdrop') rvAsk({ drop: true }); else if (x === 'rvyes') rvYes(); else if (x === 'rvno') rvNo();
+      else if (x === 'rvsee') rvSee(); else if (x === 'rvreload') rvReload(); else if (x === 'rvretry') rvRetry();
       else if (x === 'chdel' || x === 'chdrop') unChange(CH[+b.dataset.i]);
       else if (x === 'chkeep') staleKeep(CH[+b.dataset.i]);
       else if (x === 'stale') { const d = $('#edx [data-sec="ch"]'); d.open = true; chSig = ''; fill(); const r = $('#edx-ch .is-stale'); if (r) r.scrollIntoView({ block: 'center' }); }
@@ -2164,7 +2254,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       on = v;
       if (on && !pane.firstChild) { D.body.appendChild(pane); build(); }
       overlay(); pane.hidden = !on; H.classList.toggle('is-edx', on); H.classList.toggle('ccm-on', on); uiApply();
-      if (!on) { sel = []; drag = null; clip = cb = null; cmClose(); F.hov = null; cancelDel(false); H.classList.remove('ccm-dd'); if (X3.on) x3Open(false); }
+      if (!on) { sel = []; drag = null; clip = cb = null; cmClose(); F.hov = null; cancelDel(false); rv.ask = null; H.classList.remove('ccm-dd'); if (X3.on) x3Open(false); }
       place(F); if (on) { resetHist(); LT.sig = sySig = chSig = ''; F.tbH = ''; fill(); }
       clearInterval(tick); if (on) tick = setInterval(placeAll, 160);   // stages, frames and scrolling move things under the outlines
       if (A.onToggle) A.onToggle(on);
@@ -2192,6 +2282,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       const mv = { ArrowUp: 'up', ArrowLeft: 'up', ArrowDown: 'down', ArrowRight: 'down', Home: 'home', End: 'end' }[e.key], ar = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
       if (e.altKey && mv && sel.length) { stop(e); moveTo(mv); }
       else if (ar && sel.length && !e.ctrlKey && !e.metaKey && !(inOwn && e.target.closest('#edx-tree, .xb-v, .edx-grip, #edx-3d'))) { stop(e); const s = e.shiftKey ? 10 : 1; nudge(ar[0] * s, ar[1] * s); }
+      else if (e.key === 'Escape' && rv.ask) { stop(e); rvNo(); }
       else if (e.key === 'Escape' && cfOpen()) { stop(e); cancelDel(true); }
       else if (e.key === 'Escape' && sel.length) { stop(e); select(null); }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) { stop(e); askDel(); }
@@ -2209,7 +2300,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       if (on) resetHist();
     }, () => { E = R.e; legacy(); if (REV) { rv.found = null; lastKept = rvForm(null); bootSnap = snap(); } });
     if (REV) {
-      const pubRead = rvRead().then((p) => { rv.pub = p; rvGen++; rv.load = 'ok'; }, () => { rv.load = 'fail'; });
+      const pubRead = rvRead().then((p) => { rvSetPub(p); rv.load = 'ok'; }, () => { rv.load = 'fail'; });
       Promise.all([ready, pubRead]).then(() => { rvBoot(); rvPaint(); if (on) fill(); });
     }
     return {
