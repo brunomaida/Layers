@@ -130,3 +130,44 @@ describe('VE.review.nextId', () => {
     expect(V.nextId(S({ dup: { b: { [K]: [2] } } }), undefined, K)).toBe(3);
   });
 });
+
+describe('VE.review.revert one group at a time', () => {
+  const rids = (rows) => rows.filter((r) => r.kind !== 'move-home').map((r) => r.rid).sort();
+  const sty2 = (order, n1) => Object.fromEntries(order.map((id) => [id, { n: id === 's1' ? n1 : 'Dois', b: { color: id === 's1' ? 'red' : 'blue' } }]));
+  const cases = () => {
+    const CP = VE.cpKey(K, 1), INNER = CP + ' > div:nth-child(1)';
+    return {
+    nestedCopy: [{}, { dup: { b: { [K]: [1], [INNER]: [1] } }, els: { b: { [VE.cpKey(INNER, 1)]: RED, '#z': RED } } }],
+    removedCopyWithMoveHome: [{ dup: { b: { [K]: [1] } }, mov: { b: { '#m': { to: CP, i: 0 } } } }, { mov: { b: { '#m': { to: CP, i: 0 } } }, els: { b: { '#z': RED } } }],
+    moveLeftTheRemovedCopy: [{ dup: { b: { [K]: [1] } }, mov: { b: { '#m': { to: CP, i: 0 } } } }, { mov: { b: { '#m': { to: '#t', i: 1 } } }, els: { b: { '#z': RED } } }],
+    cssValueAndRuleOrder: [{ els: { b: { '#a': { color: 'red' }, '#b': { color: 'blue' } } } }, { els: { b: { '#b': { color: 'blue' }, '#a': { color: 'green' } } } }],
+    styleRenameAndRuleOrder: [{ sty: sty2(['s1', 's2'], 'Um'), use: { '#u': ['s1', 's2'] } }, { sty: sty2(['s2', 's1'], 'Novo'), use: { '#u': ['s1', 's2'] } }],
+    };
+  };
+  for (const name of ['nestedCopy', 'removedCopyWithMoveHome', 'moveLeftTheRemovedCopy', 'cssValueAndRuleOrder', 'styleRenameAndRuleOrder']) {
+    it(`revertGroup_${name}_OnlyThatGroupLeaves`, () => {
+      const [p, d] = cases()[name], pub = S(p), draft = S(d), rows = V.diff(pub, draft), groups = V.group(rows, pub, draft);
+      expect(groups.length).toBeGreaterThan(1);
+      for (const g of groups) {
+        const mine = [g.row, ...g.children], others = groups.filter((x) => x !== g).flatMap((x) => [x.row, ...x.children]);
+        const left = rids(V.diff(pub, V.revert(pub, draft, mine).state));
+        expect(left).toEqual(rids(others));
+      }
+    });
+  }
+  it('revertGroup_MoveLeftTheRemovedCopy_MoveIsTheCopysChild', () => {
+    const [p, d] = cases().moveLeftTheRemovedCopy, pub = S(p), draft = S(d), CP = VE.cpKey(K, 1);
+    const g = V.group(V.diff(pub, draft), pub, draft).find((x) => x.row.kind === 'copy');
+    expect(kinds(g.children)).toEqual(['move:change']);
+    expect(V.revert(pub, draft, [g.row]).state.mov.b['#m'].to).toBe(CP);
+  });
+  it('revertRuleOrderOnly_OnlyOrderDiffered_CssEqualsPublished', () => {
+    const two = (a, b) => ({ els: { b: { [a]: RED, [b]: RED } } });
+    const pub = S(two('#a', '#b')), draft = S(two('#b', '#a')), rows = V.diff(pub, draft);
+    expect(kinds(rows)).toEqual(['rule-order:change']);
+    const r = V.revert(pub, draft, rows);
+    expect(VE.css(r.state)).toBe(VE.css(pub));
+    expect(VE.css(draft)).not.toBe(VE.css(pub));
+    expect(V.diff(pub, r.state)).toEqual([]);
+  });
+});
