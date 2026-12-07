@@ -279,7 +279,61 @@
       for (const e of [draft, pub]) if (e && e.dup) for (const sc of SCS) for (const n of get(e.dup[sc], key) || []) if (n > m) m = n;
       return m + 1;
     }
-    return { summary, keysOf, form, diff, group, revert, nextId };
+
+    // ---- split: what publishing only the marked groups sends; off = rids of the unmarked parent rows ----
+    const withKids = (groups) => groups.flatMap((g) => [g.row, ...g.children]);
+    const without = (a, b) => { const s = new Set(b.map((r) => r.rid)); return a.filter((r) => !s.has(r.rid)); };
+    function split(pub, draft, off) {
+      const no = new Set(off), all = diff(pub, draft), order = all.filter((r) => r.kind === 'rule-order');
+      const groups = group(all, pub, draft).filter((g) => g.row.kind !== 'rule-order');
+      const on = groups.filter((g) => !no.has(g.row.rid)), m = groups.length, k = on.length;
+      const left = [...withKids(groups.filter((g) => no.has(g.row.rid))), ...order];
+      const state = k < m ? revert(pub, draft, left).state : VE.norm(cl(draft || VE.newState()));   // norm alone shares the bags
+      const rows = diff(pub, state), marked = [...withKids(on).filter((r) => r.kind !== 'move-home'), ...(k === m ? order : [])];
+      return { state, rows, lost: without(marked, rows), leaked: without(rows, marked), k, m };
+    }
+
+    // ---- list: the ve-changes/1 export of rows, with the raw values of next (the state that has them) ----
+    const NOTHING = new Set(['ref', 'rule-order', 'move-home']);   // nothing to apply in a source
+    const rawOf = (N, r) => {
+      switch (r.kind) {
+        case 'css': return N.els[r.scope][r.sel][r.prop];
+        case 'css-todos-iguais': return N.pat[r.scope][r.sel][r.prop];
+        case 'hide': return 1;
+        case 'order': return cl(N.ord[r.scope][r.sel]);
+        case 'move': return cl(N.mov[r.scope][r.sel]);
+        case 'copy': return cl(N.dup[r.scope][r.sel]);
+        case 'text': return N.txt[r.sel][r.prop === 'text' ? 't' : r.prop];
+        case 'style': return true;
+        case 'style-def': return N.sty[r.sel][r.scope][r.prop];
+        case 'style-name': return N.sty[r.sel].n;
+        default: return undefined;
+      }
+    };
+    function list(pub, next, rows, mq) {
+      const P = pub || VE.newState(), N = next || VE.newState(), media = {}, styles = {};
+      for (const sc of SCS) media[sc] = mq[sc] || '';
+      const item = (r) => {
+        const { rid, kind, op, scope, sel, prop, from, to } = r, ofStyle = kind === 'style-def' || kind === 'style-name';
+        const label = ofStyle ? 'estilo ' + ((N.sty[sel] || P.sty[sel] || {}).n || sel) : N.lab[sel] || P.lab[sel] || sel;
+        const out = { rid, kind, op, scope, media: media[scope], sel, label, prop, from, to };
+        if (op !== 'remove') out.val = rawOf(N, r);
+        if (kind === 'move') Object.assign(out, { target: r.target, index: (get(N.mov[scope], sel) || get(P.mov[scope], sel)).i });
+        if (kind === 'copy') {
+          const [gone, made] = copyIds(P, N, r), ref = (id) => ({ id, cpKey: VE.cpKey(sel, id) });
+          Object.assign(out, { added: made.map(ref), removed: gone.map(ref) });
+        }
+        if (kind === 'style' || ofStyle) {
+          out.id = ofStyle ? sel : r.id;
+          const def = get(N.sty, out.id) || get(P.sty, out.id);
+          if (def) styles[out.id] = cl(def);
+        }
+        return out;
+      };
+      const changes = rows.filter((r) => !NOTHING.has(r.kind)).map(item);
+      return { format: 've-changes/1', exportedAt: new Date().toISOString(), media, changes, styles };
+    }
+    return { summary, keysOf, form, diff, group, revert, nextId, split, list };
   })();
 
   // ---------- VE.keys: which action a keydown means. Pure: ordered table, first match wins ----------
