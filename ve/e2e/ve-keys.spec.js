@@ -203,10 +203,16 @@ test('x3_LAndArrows_OpenRotateClose', async ({ page }) => {
 
 test('search_Slash_FocusesQuery', async ({ page }) => {
   await open(page, EMPTY);
-  await expect(page.locator('#edx-q')).not.toBeFocused();
+  const ly = page.locator('#edx [data-sec="ly"]'), q = page.locator('#edx-q');
+  // the section closed and a query in the field, not focused: "/" has to open, focus and select
+  await page.evaluate(() => { document.querySelector('#edx [data-sec="ly"]').open = false; document.querySelector('#edx-q').value = 'p'; });
+  await expect(ly).not.toHaveAttribute('open');
+  await expect(q).not.toBeFocused();
   await page.keyboard.press('/');
-  await expect(page.locator('#edx-q')).toBeFocused();
-  await expect(page.locator('#edx-q')).toHaveValue('');   // the slash itself is not typed
+  await expect(ly).toHaveAttribute('open');
+  await expect(q).toBeFocused();
+  await expect(q).toHaveValue('p');   // the slash itself is not typed
+  expect(await q.evaluate((i) => [i.selectionStart, i.selectionEnd])).toEqual([0, 1]);
 });
 
 test('walk_EnterTabShift_MovesSelection', async ({ page }) => {
@@ -234,8 +240,10 @@ test('walk_CtrlEnter_NotHandled', async ({ page }) => {
 test('order_AltKeys_Reorders', async ({ page }) => {
   await open(page, FLEX);
   await select(page, CELL2);
-  // each value differs from the one before, so a key that does nothing fails; absent = the original order
-  for (const [key, order] of [['Alt+Home', [2, 1, 3]], ['Alt+End', [1, 3, 2]], ['Alt+ArrowUp', undefined], ['Alt+ArrowDown', [1, 3, 2]], ['Alt+ArrowLeft', undefined], ['Alt+ArrowRight', [1, 3, 2]]]) {
+  // Home, Up and Left are checked from position 3, End, Down and Right from position 1: from there no other
+  // order action gives the same result. The other presses only set up the position; absent = the original order
+  const first = [2, 1, 3], last = [1, 3, 2];   // CELL2 at position 1 and 3
+  for (const [key, order] of [['Alt+End', last], ['Alt+Home', first], ['Alt+End', last], ['Alt+ArrowUp', undefined], ['Alt+Home', first], ['Alt+ArrowDown', undefined], ['Alt+End', last], ['Alt+ArrowLeft', undefined], ['Alt+Home', first], ['Alt+ArrowRight', undefined]]) {
     await press(page, key);
     expect((await saved(page)).ord?.b?.[GRID]?.order, key).toEqual(order);
     expect(await translate(page, CELL2), key).toBeUndefined();
