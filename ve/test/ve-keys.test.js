@@ -63,6 +63,29 @@ describe('VE.keys.resolve', () => {
     const all = ctx('asking', 'typing', 'menu', 'drag', 'x3', 'inOwn', 'noNudge', 'sel', 'clip', 'rvAsk', 'confirm');
     for (const c of [ctx(), ctx('drag'), ctx('x3', 'sel', 'clip'), all]) expect(id(ev(undefined), c)).toBeNull();
   });
+  it('resolve_PlainLIn3d_Closes', () => {
+    expect(id(ev('l'), ctx('x3'))).toBe('x3Close');
+  });
+  it('resolve_CtrlShiftZ_Redo', () => {
+    expect(id(ev('Z', { ...CTRL, ...SHIFT }), ctx())).toBe('redo');
+  });
+  it('resolve_WalkKeysFromPanel_Null', () => {
+    expect(id(ev('Enter'), ctx('inOwn', 'sel'))).toBeNull();
+    expect(id(ev('Tab'), ctx('inOwn', 'sel'))).toBeNull();
+  });
+  it('resolve_ExtraModifier_Null', () => {
+    expect(id(ev('d', { ...CTRL, ...ALT }), ctx('sel'))).toBeNull();
+    expect(id(ev('ArrowUp', CTRL), ctx('sel'))).toBeNull();
+    expect(id(ev('/', CTRL), ctx())).toBeNull();
+  });
+  it('resolve_AltArrowLeft_OrderUp', () => {
+    expect(id(ev('ArrowLeft', ALT), ctx('sel'))).toBe('orderUp');
+  });
+  it('resolve_ArrowsIn3dAndNudge_CarryArg', () => {
+    const args = (c) => ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].map((k) => K.resolve(ev(k), c).arg);
+    expect(args(ctx('x3'))).toEqual([[0, -8], [0, 8], [8, 0], [-8, 0]]);
+    expect(args(ctx('sel'))).toEqual([[-1, 0], [1, 0], [0, -1], [0, 1]]);
+  });
 });
 
 describe('VE.keys.hint', () => {
