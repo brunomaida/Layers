@@ -2494,8 +2494,8 @@
     "id": "S8",
     "type": "phase",
     "name": "Trilha MCP e plugin",
-    "start": "2026-12-07",
-    "end": "2026-12-14",
+    "start": "2026-12-08",
+    "end": "2026-12-15",
     "status": "todo",
     "statusLabel": "Registered",
     "tags": [
@@ -2515,8 +2515,8 @@
         "id": "S8.1",
         "type": "spec",
         "name": "Spike de servidor MCP stdio sobre o core",
-        "start": "2026-12-07",
-        "end": "2026-12-09",
+        "start": "2026-12-08",
+        "end": "2026-12-10",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2534,8 +2534,8 @@
         "id": "S8.2",
         "type": "spec",
         "name": "Spike Playwright: data-vite-dev-id sobrevive",
-        "start": "2026-12-08",
-        "end": "2026-12-10",
+        "start": "2026-12-09",
+        "end": "2026-12-11",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2553,8 +2553,8 @@
         "id": "S8.3",
         "type": "spec",
         "name": "Snapshot headless (slice 3)",
-        "start": "2026-12-09",
-        "end": "2026-12-11",
+        "start": "2026-12-10",
+        "end": "2026-12-12",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2572,8 +2572,8 @@
         "id": "S8.4",
         "type": "spec",
         "name": "apply_patch e porta Node de writeText",
-        "start": "2026-12-10",
-        "end": "2026-12-12",
+        "start": "2026-12-11",
+        "end": "2026-12-13",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2591,8 +2591,8 @@
         "id": "S8.5",
         "type": "spec",
         "name": "Proveniência SPA via data-vite-dev-id",
-        "start": "2026-12-11",
-        "end": "2026-12-13",
+        "start": "2026-12-12",
+        "end": "2026-12-14",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2610,8 +2610,8 @@
         "id": "S8.6",
         "type": "spec",
         "name": "Re-snapshot sem renovar mtimes com changes pendentes",
-        "start": "2026-12-12",
-        "end": "2026-12-14",
+        "start": "2026-12-13",
+        "end": "2026-12-15",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3017,8 +3017,8 @@
         "id": "S10.4",
         "type": "spec",
         "name": "Registro único de ações e atalhos",
-        "start": "2026-12-07",
-        "end": "2026-12-09",
+        "start": "2026-12-08",
+        "end": "2026-12-10",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3036,8 +3036,8 @@
         "id": "S10.5",
         "type": "spec",
         "name": "Ponte para gravar no CSS de origem",
-        "start": "2026-12-08",
-        "end": "2026-12-10",
+        "start": "2026-12-09",
+        "end": "2026-12-11",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3055,8 +3055,8 @@
         "id": "S10.6",
         "type": "spec",
         "name": "Embutir em artefatos e mocks",
-        "start": "2026-12-09",
-        "end": "2026-12-11",
+        "start": "2026-12-10",
+        "end": "2026-12-12",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3114,19 +3114,26 @@
         "id": "S10.8",
         "type": "spec",
         "name": "Estilo aplicado a um trecho de texto",
-        "start": "2026-12-10",
-        "end": "2026-12-12",
+        "start": "2026-12-07",
+        "end": "2026-12-09",
         "status": "wip",
         "statusLabel": "In Progress",
         "tags": [
           "scaffold"
         ],
         "progress": 60,
-        "docs": [],
+        "docs": [
+          {
+            "name": "2026-12-07-s10-8-estilo-trecho.md",
+            "type": "spec",
+            "path": "/docs/text-specs/2026-12-07-s10-8-estilo-trecho.md",
+            "title": "Text spec — Aplicar estilo a um trecho selecionado no editor do ve/"
+          }
+        ],
         "reason": "Selecionar parte de um texto no editor e aplicar um estilo (destaque do site bm, S4.6); hoje o texto é puro e estilo vale para o elemento inteiro. Depois da S10.4 (a ação entra no registro único). Pré-requisito: mock aprovado antes da spec",
         "is_branch": false,
-        "start_synthetic": true,
-        "end_synthetic": true,
+        "start_synthetic": false,
+        "end_synthetic": false,
         "version": "Unreleased"
       }
     ]
@@ -3136,7 +3143,7 @@
     "type": "phase",
     "name": "Project & Cross-cutting Docs",
     "start": "2026-09-12",
-    "end": "2026-12-14",
+    "end": "2026-12-15",
     "statusLabel": "Reference",
     "tags": [
       "bdn",
