@@ -13,8 +13,11 @@
  *     own: '#my-toolbar',                  // the host's own UI: never selectable
  *     models: [['Title', 'h2'], ...],      // the page's text styles: right-click menu, toolbar, the Modelos list
  *     tokens: () => ['--accent'],          // colour tokens tried first when a picked colour equals a theme value
- *     text: { get: (el, lang) => string | null, set: (el, value, lang) => {}, langs: () => ['pt', 'en'], note: '' },
+ *     text: { get: (el, lang) => string | null, set: (el, value, lang) => {}, langs: () => ['pt', 'en'], note: '', marks: (el) => boolean },
  *                                          // optional: texts bound to a translation table (get null = not bound)
+ *                                          // marks, optional: true = the page renders ==phrase== in this bound text ("Destacar trecho").
+ *                                          // The click also calls marks and get on ancestors: both must accept any element (false / null
+ *                                          // where there is no text); an inner and an outer element reporting the same text are one text
  *     store: { load: () => Promise<state|null>, save: (state) => Promise,   // the state to edit; keep it at once (without review: publish it)
  *              published: () => Promise<state|null>, publish: (state) => Promise },   // optional, both or none: see "Draft and publish"
  *     canEdit: () => Promise<boolean>,     // asked when the editor opens
@@ -56,6 +59,13 @@
  *   resolve(e, ctx) → the entry a keydown means, or null: the asking, typing, menu and drag guards first, then the first match in BIND
  *     ctx = { asking, typing, menu, drag, x3, inOwn, noNudge, sel, clip, rvAsk, confirm }, all booleans
  *   hint(id) → the key name shown in the UI hints ('Ctrl+D', 'Esc'); undefined when the action has none
+ *
+ * VE.mark (pure, no DOM; defined before the editor mounts, so Vitest can load it):
+ *   mark(value, start, end) → null | { op: 'add'|'remove', value, start, end }: wraps the selection in ==phrase==, or removes the mark
+ *     that holds it; value = the new text, start and end = the phrase in it, without the ==
+ *     a mark is /==([^=\s](?:[^=]*[^=\s])?)==/g, the contract with the host that renders it
+ *     null: nothing selected but spaces; outside a mark (its == count as inside): a selection with = in it, cutting a mark or
+ *     containing one; a removal that would form another mark from stray = signs
  *
  * Plug, unplug and release: see ve-runtime.js and build.py.
  */
@@ -322,6 +332,21 @@
     const HINT = Object.fromEntries(BIND.filter((b) => b.hint).map((b) => [b.id, b.hint]));
     return { BIND, resolve, hint: (id) => HINT[id] };
   })();
+
+  // ---------- VE.mark: wrap or unwrap ==phrase== around a selection of a bound text, pure; the host renders the mark ----------
+  VE.mark = (value, start, end) => {
+    const marks = (v) => [...v.matchAll(/==([^=\s](?:[^=]*[^=\s])?)==/g)];
+    while (start < end && /\s/.test(value[start])) start++;
+    while (end > start && /\s/.test(value[end - 1])) end--;
+    if (start >= end) return null;
+    const was = marks(value), m = was.find((x) => start >= x.index && end <= x.index + x[0].length);
+    if (m) {
+      const next = value.slice(0, m.index) + m[1] + value.slice(m.index + m[0].length), now = marks(next), kept = was.filter((x) => x !== m);   // valid only if every other mark survives, shifted past the 4 removed signs
+      return now.length === kept.length && now.every((x, i) => x[0] === kept[i][0] && x.index === kept[i].index - (kept[i].index > m.index ? 4 : 0)) ? { op: 'remove', value: next, start: m.index, end: m.index + m[1].length } : null;
+    }
+    const next = value.slice(0, start) + '==' + value.slice(start, end) + '==' + value.slice(end), now = marks(next);   // valid only if the page would render exactly one mark more, over the selection
+    return now.length === was.length + 1 && now.some((x) => x.index === start && x.index + x[0].length === end + 4) ? { op: 'add', value: next, start: start + 2, end: end + 2 } : null;
+  };
 
   if (!VE.rt) return;
   VE.mount = function (A) {
@@ -2040,7 +2065,9 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
           <div class="edx-cf" id="edx-cf" role="alertdialog" aria-labelledby="edx-cf-t" hidden><p id="edx-cf-t"></p><div class="edx-row"><button type="button" class="edx-b edx-b--d" data-x="delyes" id="edx-cf-ok">Confirmar</button><button type="button" class="edx-b" data-x="delno">Cancelar</button></div></div>
           ${SUB('tx', 'Texto', true, `<div class="edx-f" id="edx-tx">
             <label for="edx-t0" id="edx-t0-l">Texto</label><textarea id="edx-t0" data-tx="0" rows="2"></textarea>
+            <div class="edx-row edx-mk" id="edx-mk0-r" hidden><button type="button" class="edx-b" data-x="mark" data-v="0">Destacar trecho</button></div>
             <label for="edx-t1" id="edx-t1-l">Par</label><textarea id="edx-t1" data-tx="1" rows="2"></textarea>
+            <div class="edx-row edx-mk" id="edx-mk1-r" hidden><button type="button" class="edx-b" data-x="mark" data-v="1">Destacar trecho</button></div>
             <label for="edx-ta-aria-label">Nome acessível (aria-label)</label><input type="text" id="edx-ta-aria-label" data-ta="aria-label">
             <label for="edx-ta-title">Dica (title)</label><input type="text" id="edx-ta-title" data-ta="title">
             <label for="edx-ta-alt">Texto alternativo (alt)</label><input type="text" id="edx-ta-alt" data-ta="alt">
@@ -2089,7 +2116,10 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       pane.addEventListener('input', (e) => { const t = e.target;
         if (t.id === 'edx-q') { LT.q = t.value.trim(); ltFill(els(refF())[0]); return; }
         if (t.dataset.ps) { setProp(t.dataset.ps, t.value, true); const i = $('#edx-p-' + t.dataset.ps); if (i) i.value = UNITLESS.includes(t.dataset.ps) ? t.value : t.value + 'px'; return; }
-        if (t.type === 'color' || t.dataset.tx || t.dataset.ta) onField(e); });
+        if (t.dataset.tx && String(e.inputType).startsWith('history') && txStray(t)) return;
+        if (t.type === 'color' || t.dataset.tx || t.dataset.ta) { onField(e); if (t.dataset.tx) mkSync(); } });
+      pane.addEventListener('mousedown', (e) => { if (e.target.closest('[data-x="mark"]')) e.preventDefault(); });   // the field keeps focus and selection
+      D.addEventListener('selectionchange', () => { const a = D.activeElement; if (on && a && (a.id === 'edx-t0' || a.id === 'edx-t1')) mkSync(); });
       pane.addEventListener('click', onBtn);
       pane.addEventListener('keydown', onKey);
       pane.addEventListener('toggle', (e) => { const d = e.target; if (d.dataset && d.dataset.sec) { UI.sec[d.dataset.sec] = d.open; uiSave(); if (d.open && /^(ly|sty|ch|md)$/.test(d.dataset.sec)) { LT.sig = sySig = chSig = ''; fill(); } } else if (d.classList && d.classList.contains('sy')) { const x = SYL[+d.dataset.i]; if (x) { const k = x.t === 's' ? 's:' + x.id : `p:${x.sc}:${x.k}`; if (d.open) SYO.add(k); else SYO.delete(k); } } }, true);
@@ -2125,10 +2155,15 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     }
     function layout() { placeAll(); if (X3.on) x3Build(); if (A.onLayout) A.onLayout(); }
     let TXB = [];
+    const TXH = [];   // per text field: the element and language it shows (k) and the values it has held for them (v)
+    function txStray(t) {   // the browser's undo outlives a refill of the field and would splice an old text into the new one: a step to a value never held here is dropped
+      const i = +t.dataset.tx, b = TXB[i]; if (!b || TXH[i].v.has(t.value)) return false;
+      t.value = b.bind ? A.text.get(b.bind, b.lang) || '' : textOf(b.el); return true;
+    }
     function onField(e) {
       const t = e.target;
       if (t.closest('#edx-sy')) { syField(t); return; }
-      if (t.dataset.tx) { const b = TXB[+t.dataset.tx]; if (!b) return; if (b.bind) A.text.set(b.bind, t.value, b.lang); else setTxt(b.el, 't', b.lines ? t.value : t.value.replace(/\s*\n\s*/g, ' ')); }
+      if (t.dataset.tx) { const b = TXB[+t.dataset.tx]; if (!b) return; TXH[+t.dataset.tx].v.add(t.value); if (b.bind) A.text.set(b.bind, t.value, b.lang); else setTxt(b.el, 't', b.lines ? t.value : t.value.replace(/\s*\n\s*/g, ' ')); }
       else if (t.dataset.ta) { const el = els(refF())[0]; if (el) setTxt(el, t.dataset.ta, t.value); }
       else if (t.dataset.ps) setProp(t.dataset.ps, t.value);
       else if (t.dataset.p) setProp(t.dataset.p, t.value);
@@ -2167,6 +2202,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       else if (x === 'x3') x3Open();
       else if (x === 'lycol') { LT.open.clear(); LT.v++; LT.out = false; ltFill(null); }
       else if (x === 'bm') bmStep(bmK, Number(b.dataset.d));
+      else if (x === 'mark') mkClick(+v);
       else if (x === 'undo') undo(); else if (x === 'redo') redo(); else if (x === 'del') askDel();
       else if (x === 'delyes') { cancelDel(false); del(); } else if (x === 'delno') cancelDel(true);
       else if (x === 'clr') clearSel();
@@ -2313,17 +2349,42 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       TXB = bound ? L.slice(0, 2).map((l) => ({ bind: el, lang: l })) : [{ el, lines: txMode(el) === 'lines', ok: !!txMode(el) }];
       [0, 1].forEach((i) => {
         const b = TXB[i], ta = $('#edx-t' + i), lb = $('#edx-t' + i + '-l'); ta.hidden = lb.hidden = !b; if (!b) return;
+        const k = keyOf(el) + '|' + b.lang, moved = !TXH[i] || TXH[i].k !== k, put = ta !== ac || moved;   // a focused field is refilled too when it now writes elsewhere
         if (b.bind) {
           lb.innerHTML = 'Texto' + (b.lang ? ` <span class="edx-lang">${hx(String(b.lang).toUpperCase())}</span>${i ? ' (outro idioma)' : ' (na tela)'}` : '');
-          ta.disabled = false; ta.rows = 2; if (ta !== ac) { ta.value = T.get(el, b.lang) || ''; ta.placeholder = ''; }
+          ta.disabled = false; ta.rows = 2; if (put) { ta.value = T.get(el, b.lang) || ''; ta.placeholder = ''; }
         } else {
           lb.innerHTML = 'Texto <span class="edx-lang">deste elemento</span>';
           ta.disabled = !b.ok; ta.rows = b.lines && textOf(b.el).includes('\n') ? 4 : 2;
-          if (ta !== ac) { ta.value = b.ok ? textOf(b.el) : ''; ta.placeholder = b.ok ? '' : '(sem texto próprio: selecione o trecho de dentro)'; }
+          if (put) { ta.value = b.ok ? textOf(b.el) : ''; ta.placeholder = b.ok ? '' : '(sem texto próprio: selecione o trecho de dentro)'; }
         }
+        if (moved) TXH[i] = { k, v: new Set() };
+        TXH[i].v.add(ta.value);
       });
       ['aria-label', 'title', 'alt'].forEach((a) => { const i = $('#edx-ta-' + a); if (i !== ac) i.value = el.getAttribute(a) || ''; });
-      $('#edx-tx-n').textContent = bound ? (T.note || 'Texto do site: muda em todo lugar onde aparece.') : 'O texto muda no desktop e no celular.' + (TXB[0].lines ? ' Quebra de linha = <br>.' : '');
+      $('#edx-tx-n').textContent = bound ? (T.note || 'Texto do site: muda em todo lugar onde aparece.') + (T.marks && T.marks(el) ? ' Destaque: selecione um trecho sem o sinal = e sem cortar outro destaque.' : '') : 'O texto muda no desktop e no celular.' + (TXB[0].lines ? ' Quebra de linha = <br>.' : '');
+      mkSync();
+    }
+    function mkSync() {   // the two mark buttons follow their field: shown only where the host renders the mark
+      const T = A.text;
+      [0, 1].forEach((i) => {
+        const b = TXB[i], row = $('#edx-mk' + i + '-r'), can = !!(b && b.bind && T.marks && T.marks(b.bind)); row.hidden = !can; if (!can) return;
+        const ta = $('#edx-t' + i), r = VE.mark(ta.value, ta.selectionStart, ta.selectionEnd), bt = row.firstElementChild;
+        const label = r && r.op === 'remove' ? 'Tirar destaque' : 'Destacar trecho';
+        bt.disabled = !r; if (bt.textContent !== label) bt.textContent = label;   // a new text node would wake the runtime's observer on every selectionchange
+      });
+    }
+    function mkClick(i) {   // everything is read here, at click time: nothing kept from the selection can reach another element's text
+      const ta = $('#edx-t' + i), b = TXB[i], r = b && b.bind && A.text.marks && A.text.marks(b.bind) && VE.mark(ta.value, ta.selectionStart, ta.selectionEnd); if (!r) return;
+      if (sel.length === 1) {   // a click on a highlight selects its span, which removing the mark deletes: move up to the whole text
+        const T = A.text, L = T.langs ? T.langs() : [null];
+        let el = b.bind;
+        while (el.parentElement && T.marks(el.parentElement) && L.every((l) => T.get(el.parentElement, l) === T.get(b.bind, l))) el = el.parentElement;
+        if (el !== b.bind) { const held = TXH.map((h) => h.v); select(el, false, true); held.forEach((v, j) => v.forEach((x) => TXH[j].v.add(x))); }   // same texts, same native undo: the held values go along
+      }
+      ta.focus(); ta.select();
+      if (D.execCommand('insertText', false, r.value)) ta.setSelectionRange(r.start, r.end);   // fires input (onField sets the text) and keeps the field's Ctrl+Z
+      mkSync();
     }
     function ordFill() {
       const info = $('#edx-ord-i'), c = sel.length ? ordCtx() : { why: ' ' };

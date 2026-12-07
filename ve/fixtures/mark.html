@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>VE · destaque de um trecho</title>
+<link rel="stylesheet" href="../ve-editor.css">
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
+  #page > section { padding: 8px 24px; }
+  .hl { color: #b00; text-decoration: underline; }
+</style>
+</head>
+<body>
+<main id="page">
+  <section id="exp"><h2>Experiência</h2><ul id="res"></ul><p id="note"></p><p class="plain">Texto comum</p></section>
+</main>
+<script src="../ve-runtime.js"></script>   <!-- in <body>: the runtime observes document.body when it loads -->
+<script src="../ve-editor.js"></script>
+<script src="mark-adapter.js"></script>
+</body>
+</html>

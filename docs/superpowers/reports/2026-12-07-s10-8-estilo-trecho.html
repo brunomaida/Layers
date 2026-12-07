@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Implementation Report — s10-8-estilo-trecho</title>
+  <style>
+:root {
+  --bg:              #ffffff;
+  --bg-sidebar:      #fafafa;
+  --bg-header:       #ffffff;
+  --bg-footer:       #fafafa;
+  --bg-code:         #f4f4f5;
+  --bg-decision:     #f9f9f9;
+  --border:          #e8e8e8;
+  --border-decision: #d4d4d8;
+  --border-indent:   #e4e4e7;
+  --text:            #1c1c1e;
+  --text-muted:      #71717a;
+  --text-code:       #3f3f46;
+  --accent-active:   #1c1c1e;
+  --accent-active-bg:#f0f0f0;
+  --decision-icon:   #71717a;
+
+  --btn-approve-bg:     #f0fdf4;
+  --btn-approve-border: #bbf7d0;
+  --btn-approve-text:   #15803d;
+  --btn-decline-bg:     #fff1f2;
+  --btn-decline-border: #fecdd3;
+  --btn-decline-text:   #be123c;
+  --btn-revision-bg:    #f4f4f5;
+  --btn-revision-border:#d4d4d8;
+  --btn-revision-text:  #3f3f46;
+
+  --fs-scale:   1;
+  --fs-body:    calc(var(--fs-scale) * 17.5px);
+  --fs-sm:      calc(var(--fs-scale) * 16px);
+  --fs-xs:      calc(var(--fs-scale) * 14px);
+  --fs-code:    calc(var(--fs-scale) * 15.5px);
+  --fs-h2:      calc(var(--fs-scale) * 21px);
+  --fs-h3:      calc(var(--fs-scale) * 17.5px);
+  --fs-h4:      calc(var(--fs-scale) * 16px);
+  --fs-btn:     calc(var(--fs-scale) * 16px);
+  --fs-chip:    calc(var(--fs-scale) * 13.75px);
+  --fs-sidebar: calc(var(--fs-scale) * 16px);
+  --fs-sub-sidebar: calc(var(--fs-scale) * 15.5px);
+  --fs-label:   calc(var(--fs-scale) * 11px);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: var(--fs-body);
+  color: var(--text);
+  background: var(--bg);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+header {
+  min-height: 52px;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 10px 20px;
+  flex-shrink: 0;
+  box-shadow: 0 1px 0 var(--border);
+}
+.header-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; row-gap: 2px; }
+.header-label {
+  font-weight: 700; font-size: 13px; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap;
+}
+.header-sep { color: #d1d5db; font-size: 18px; }
+.header-filename {
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-size: 14px; font-weight: 600; color: var(--text);
+  overflow-wrap: anywhere; white-space: normal;
+}
+.header-center { display: flex; align-items: center; gap: 8px; justify-content: center; }
+.chip {
+  font-size: var(--fs-chip); padding: 3px 11px; border-radius: 999px;
+  background: var(--bg); border: 1px solid var(--border);
+  color: var(--text-muted); white-space: nowrap;
+}
+.chip-warn { background: #f4f4f5; border-color: #d4d4d8; color: #52525b; }
+
+.body { flex: 1; display: flex; overflow: hidden; }
+
+.sidebar {
+  width: 290px; flex-shrink: 0; background: var(--bg-sidebar);
+  border-right: 1px solid var(--border); display: flex;
+  flex-direction: column; overflow-y: auto;
+}
+.sidebar-title {
+  padding: 16px 18px 8px; font-size: var(--fs-label); font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted);
+}
+.tree { padding: 4px 10px 16px; list-style: none; }
+.tree-row { display: flex; align-items: center; }
+.tree-toggle {
+  background: none; border: none; color: var(--text-muted); cursor: pointer;
+  font-size: 10px; width: 22px; height: 30px; display: flex;
+  align-items: center; justify-content: center; flex-shrink: 0;
+  border-radius: 4px; transition: background 0.1s; padding: 0;
+}
+.tree-toggle:hover { background: rgba(0,0,0,0.06); }
+.tree-toggle.hidden { visibility: hidden; pointer-events: none; }
+
+.tree-item > .tree-row > a {
+  flex: 1; display: flex; align-items: center; gap: 6px;
+  padding: 5px 8px 5px 4px; border-radius: 6px; text-decoration: none;
+  color: var(--text); font-size: var(--fs-sidebar); line-height: 1.3;
+  font-weight: 500; transition: background 0.15s ease, color 0.15s ease;
+}
+.tree-item > .tree-row > a:hover { background: rgba(0,0,0,0.035); }
+.tree-item.active > .tree-row > a {
+  background: var(--accent-active-bg); color: var(--accent-active); font-weight: 600;
+}
+
+.tree-children {
+  list-style: none; padding-left: 0; margin-left: 22px;
+  border-left: 2px solid var(--border-indent); padding-left: 8px;
+  margin-top: 2px; margin-bottom: 4px;
+}
+.tree-children.collapsed { display: none; }
+.tree-children .tree-item > .tree-row > a {
+  font-size: var(--fs-sub-sidebar); color: var(--text-muted); font-weight: 400;
+}
+.tree-children .tree-item.active > .tree-row > a {
+  color: var(--accent-active); background: var(--accent-active-bg); font-weight: 500;
+}
+.tree-num {
+  font-variant-numeric: tabular-nums; color: var(--text-muted);
+  font-size: 0.9em; margin-right: 2px;
+}
+.tree-badge {
+  font-size: 11px; padding: 1px 6px; border-radius: 4px;
+  background: #f4f4f5; color: #71717a;
+  border: 1px solid #d4d4d8; margin-left: auto;
+}
+.sidebar-divider { margin: 8px 18px; border: none; border-top: 1px solid var(--border); }
+.sidebar-legend {
+  padding: 2px 18px 16px; font-size: var(--fs-xs); color: var(--text-muted);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.legend-item { display: flex; align-items: center; gap: 7px; }
+
+.content { flex: 1; overflow-y: auto; min-width: 0; }
+.content-inner { max-width: 1280px; margin: 0 auto; padding: 32px 36px 24px; }
+
+.plan-preamble {
+  font-size: var(--fs-sm); color: var(--text-muted);
+  margin-bottom: 28px; padding-bottom: 20px; border-bottom: 1px solid var(--border);
+}
+.plan-preamble p { margin: 0 0 8px; }
+.plan-preamble p:last-child { margin-bottom: 0; }
+
+section.top-section { margin-bottom: 44px; scroll-margin-top: 16px; }
+
+.section-heading {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 18px;
+  padding: 10px 14px; background: #f4f4f5; border-radius: 8px;
+}
+.section-heading h2 { font-size: var(--fs-h2); font-weight: 700; margin: 0; flex: 1; }
+.section-heading h3 { font-size: var(--fs-h3); font-weight: 600; margin: 0; flex: 1; }
+.section-num-badge {
+  display: inline-flex; align-items: center; justify-content: flex-start;
+  min-width: 28px; color: #1c1c1e; font-size: 19px; font-weight: 800;
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+  flex-shrink: 0; margin-right: 4px;
+}
+
+.section-collapse {
+  background: none; border: none; color: var(--text-muted); cursor: pointer;
+  font-size: 12px; width: 22px; height: 22px; display: flex;
+  align-items: center; justify-content: center; border-radius: 4px;
+  flex-shrink: 0; transition: background 0.1s; padding: 0;
+}
+.section-collapse:hover { background: rgba(0,0,0,0.06); }
+
+.section-body {
+  display: grid; grid-template-columns: 1fr 300px; gap: 28px; align-items: start;
+}
+.section-body.collapsed { display: none; }
+.section-body.no-aside { grid-template-columns: 1fr; }
+.section-main { min-width: 0; }
+
+.section-aside { position: sticky; top: 16px; }
+.aside-label {
+  font-size: var(--fs-label); font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.07em; color: var(--text-muted); margin-bottom: 8px;
+}
+.aside-textarea {
+  width: 100%; min-height: 100px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg-sidebar); font-size: var(--fs-sm); font-family: inherit;
+  resize: vertical; color: var(--text); line-height: 1.55;
+  transition: border-color 0.15s, background 0.15s;
+}
+.aside-textarea:focus { outline: none; border-color: #a1a1aa; background: #fff; box-shadow: 0 0 0 3px rgba(161,161,170,0.1); }
+.aside-textarea::placeholder { color: #9ca3af; }
+
+.subsections {
+  margin-top: 8px; margin-left: 20px; padding-left: 24px;
+  border-left: 2px solid var(--border-indent);
+}
+.subsections.collapsed { display: none; }
+
+section.sub-section { margin-bottom: 36px; scroll-margin-top: 16px; }
+section.sub-section .section-heading {
+  background: #fafafa; border: 1px solid var(--border);
+  margin-bottom: 12px; padding: 7px 12px;
+}
+section.sub-section .section-num-badge { font-size: 15px; color: #52525b; min-width: 36px; }
+
+h4 { font-size: var(--fs-h4); font-weight: 600; margin: 16px 0 8px; color: var(--text-muted); }
+p { margin-bottom: 12px; line-height: 1.7; }
+
+code {
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-size: var(--fs-code); background: var(--bg-code);
+  padding: 2px 6px; border-radius: 4px; color: var(--text-code);
+}
+pre {
+  background: var(--bg-code); border: 1px solid var(--border);
+  border-radius: 8px; padding: 16px 18px; overflow-x: auto;
+  margin: 14px 0; font-size: var(--fs-code);
+}
+pre code { background: none; padding: 0; }
+
+ul, ol { padding-left: 22px; margin-bottom: 12px; }
+li { margin-bottom: 6px; line-height: 1.65; }
+
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: var(--fs-sm); table-layout: fixed; }
+th, td { padding: 10px 14px; border: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: anywhere; word-break: break-word; }
+th { background: var(--bg-sidebar); font-weight: 600; }
+tr:nth-child(even) td { background: #fafafa; }
+
+blockquote {
+  border-left: 3px solid var(--border); padding: 4px 14px;
+  color: var(--text-muted); margin: 12px 0; font-style: italic;
+}
+
+strong { font-weight: 600; }
+
+.decision-callout {
+  background: #3f3f46; border: none; border-left: 3px solid #71717a;
+  border-radius: 10px; padding: 16px 18px; margin: 18px 0;
+}
+.decision-header {
+  display: flex; align-items: center; gap: 7px; font-weight: 600;
+  font-size: var(--fs-sm); color: #f4f4f5; margin-bottom: 10px;
+}
+.decision-body {
+  font-size: var(--fs-sm); color: #d4d4d8;
+  margin-bottom: 12px; line-height: 1.65;
+}
+.decision-body ul { padding-left: 20px; }
+.decision-body strong { color: #ffffff; }
+.decision-body code { background: #52525b; color: #f4f4f5; }
+.decision-callout textarea {
+  width: 100%; min-height: 56px; padding: 9px 12px;
+  border: 1px solid #52525b; border-radius: 8px; background: #52525b;
+  font-size: var(--fs-sm); font-family: inherit; resize: vertical;
+  color: #f4f4f5; line-height: 1.55;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.decision-callout textarea:focus {
+  outline: none; border-color: #a1a1aa;
+  box-shadow: 0 0 0 3px rgba(161,161,170,0.2);
+}
+.decision-callout textarea::placeholder { color: #a1a1aa; }
+
+footer {
+  background: var(--bg-footer); border-top: 1px solid var(--border);
+  padding: 18px 28px 20px; flex-shrink: 0;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.footer-notes-label {
+  font-size: var(--fs-xs); font-weight: 600;
+  color: var(--text-muted); margin-bottom: 8px;
+}
+.footer-notes-textarea {
+  width: 100%; min-height: 80px; padding: 10px 14px;
+  border: 1px solid var(--border); border-radius: 8px;
+  font-size: var(--fs-sm); font-family: inherit; color: var(--text);
+  background: var(--bg); resize: vertical; line-height: 1.6;
+}
+.footer-notes-textarea:focus { outline: none; border-color: #a1a1aa; box-shadow: 0 0 0 3px rgba(161,161,170,0.1); transition: border-color 0.15s, box-shadow 0.15s; }
+.footer-actions { display: flex; justify-content: center; gap: 14px; }
+
+button {
+  padding: 0 24px; height: 44px; border: 1px solid transparent;
+  border-radius: 10px; font-size: var(--fs-btn); font-weight: 500;
+  cursor: pointer; display: flex; align-items: center; gap: 7px;
+  transition: background 0.15s ease, border-color 0.15s ease,
+              box-shadow 0.15s ease, transform 0.1s ease, opacity 0.15s;
+}
+button:active:not(:disabled) { transform: scale(0.98); }
+button:disabled { opacity: 0.4; cursor: default; }
+
+.btn-approve {
+  background: var(--btn-approve-bg); border-color: var(--btn-approve-border);
+  color: var(--btn-approve-text); min-width: 144px; justify-content: center;
+}
+.btn-approve:hover:not(:disabled) { background: #dcfce7; box-shadow: 0 1px 4px rgba(21,128,61,0.12); }
+.btn-decline {
+  background: var(--btn-decline-bg); border-color: var(--btn-decline-border);
+  color: var(--btn-decline-text); min-width: 144px; justify-content: center;
+}
+.btn-decline:hover:not(:disabled) { background: #ffe4e6; box-shadow: 0 1px 4px rgba(190,18,60,0.12); }
+.btn-revision {
+  background: var(--btn-revision-bg); border-color: var(--btn-revision-border);
+  color: var(--btn-revision-text); min-width: 184px; justify-content: center;
+}
+.btn-revision:hover:not(:disabled) { background: #ececec; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+
+.decision-banner {
+  display: none; position: fixed; top: 60px; left: 50%;
+  transform: translateX(-50%); color: white; padding: 12px 28px;
+  border-radius: 9px; font-size: var(--fs-sm); font-weight: 500;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.2); z-index: 200;
+  animation: slideDown 0.2s ease; white-space: nowrap;
+}
+@keyframes slideDown {
+  from { opacity: 0; top: 52px; }
+  to   { opacity: 1; top: 60px; }
+}
+
+.delta-pos { color: #be123c; font-weight: 600; }
+.delta-neg { color: #15803d; font-weight: 600; }
+.delta-zero { color: var(--text-muted); }
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #e4e4e7; border-radius: 3px; transition: background 0.15s; }
+::-webkit-scrollbar-thumb:hover { background: #a1a1aa; }
+
+.header-right {
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0;
+}
+.header-json-name {
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-size: 12px; color: var(--text-muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 230px;
+}
+.btn-copy-json {
+  background: none; border: 1px solid var(--border); border-radius: 6px;
+  padding: 0 9px; height: 26px; font-size: 12px; font-weight: 500;
+  cursor: pointer; color: var(--text-muted); flex-shrink: 0;
+  display: flex; align-items: center; gap: 5px;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.btn-copy-json:hover:not(:disabled) { background: var(--accent-active-bg); color: var(--text); border-color: #a1a1aa; }
+.btn-copy-json.copied { color: #15803d; border-color: #bbf7d0; background: #f0fdf4; }
+
+.mobile-toolbar { display: none; }
+
+@media (max-width: 768px) {
+  /* App-shell (fixed header/toolbar + internal scroll pane) wastes too much
+     of a phone's vertical space when the header wraps to 2-3 rows. Switch to
+     a normal scrolling document so header/toolbar scroll away with content
+     instead of staying pinned. */
+  body { height: auto; overflow: visible; }
+  .body { overflow: visible; }
+  .content { overflow: visible; }
+
+  .sidebar { display: none; }
+  .content-inner { padding: 16px 14px 20px; max-width: 100%; }
+  .section-body, .section-body.no-aside { grid-template-columns: 1fr; gap: 16px; }
+  .section-aside { position: static; }
+  header { grid-template-columns: 1fr; height: auto; row-gap: 6px; padding: 10px 14px; }
+  .header-center { flex-wrap: wrap; justify-content: flex-start; }
+
+  .section-heading {
+    background: none; border-radius: 0; padding: 8px 0; margin-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  section.sub-section .section-heading {
+    background: none; border: none; padding: 6px 0; margin-bottom: 10px;
+  }
+
+  .mobile-toolbar {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 14px; border-bottom: 1px solid var(--border);
+    background: var(--bg-header); flex-shrink: 0;
+  }
+  .mt-group { display: flex; gap: 4px; }
+  .mt-group button {
+    height: 26px; padding: 0 10px; font-size: 12px; min-width: 0;
+    border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text-muted);
+  }
+  .mt-group button.on { background: var(--accent-active-bg); color: var(--accent-active); font-weight: 600; }
+
+  body.density-compact .content-inner { padding: 10px 12px 16px; }
+  body.density-compact section.top-section { margin-bottom: 26px; }
+  body.density-compact section.sub-section { margin-bottom: 20px; }
+  body.density-compact p { margin-bottom: 8px; line-height: 1.5; }
+  body.density-compact li { margin-bottom: 3px; line-height: 1.45; }
+  body.density-compact .section-heading { padding: 4px 0; margin-bottom: 8px; }
+  body.density-compact th, body.density-compact td { padding: 6px 8px; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <span class="header-label">Implementation Report</span>
+    <span class="header-sep">›</span>
+    <span class="header-filename">s10-8-estilo-trecho</span>
+  </div>
+  <div class="header-center">
+    <span class="chip">2026-12-07</span>
+    <span class="chip">8 sections</span>
+    <span class="chip">21 commits</span>
+    <span class="chip chip-warn">final</span>
+  </div>
+  <div></div>
+</header>
+
+<div class="body">
+
+  <nav class="sidebar">
+    <div class="sidebar-title">Structure</div>
+    <ul class="tree">
+<li class="tree-item" data-section="sec-1" id="tree-sec-1">
+  <div class="tree-row">
+    <button class="tree-toggle hidden">▼</button>
+    <a href="#sec-1"><span class="tree-num">1.</span> Resumo</a>
+  </div>
+</li>
+<li class="tree-item" data-section="sec-2" id="tree-sec-2">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-2')">▼</button>
+    <a href="#sec-2"><span class="tree-num">2.</span> Solicitação &amp; Spec</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-2-children">
+    <li class="tree-item" data-section="sec-2-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-2-1"><span class="tree-num">2.1</span> Solicitação original</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-2-2">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-2-2"><span class="tree-num">2.2</span> Spec definida</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-3" id="tree-sec-3">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-3')">▼</button>
+    <a href="#sec-3"><span class="tree-num">3.</span> Mudanças</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-3-children">
+    <li class="tree-item" data-section="sec-3-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-3-1"><span class="tree-num">3.1</span> Added (8)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-3-2">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-3-2"><span class="tree-num">3.2</span> Changed (8)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-3-3">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-3-3"><span class="tree-num">3.3</span> Changelog fragment</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-4" id="tree-sec-4">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-4')">▼</button>
+    <a href="#sec-4"><span class="tree-num">4.</span> Arquivos tocados</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-4-children">
+    <li class="tree-item" data-section="sec-4-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-4-1"><span class="tree-num">4.1</span> src (4)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-4-2">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-4-2"><span class="tree-num">4.2</span> test (2)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-4-3">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-4-3"><span class="tree-num">4.3</span> doc (8)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-4-4">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-4-4"><span class="tree-num">4.4</span> other (2)</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-5" id="tree-sec-5">
+  <div class="tree-row">
+    <button class="tree-toggle hidden">▼</button>
+    <a href="#sec-5"><span class="tree-num">5.</span> Testes</a>
+  </div>
+</li>
+<li class="tree-item" data-section="sec-6" id="tree-sec-6">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-6')">▼</button>
+    <a href="#sec-6"><span class="tree-num">6.</span> Commits ↔ changelog</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-6-children">
+    <li class="tree-item" data-section="sec-6-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-6-1"><span class="tree-num">6.1</span> Todos os commits</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-7" id="tree-sec-7">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-7')">▼</button>
+    <a href="#sec-7"><span class="tree-num">7.</span> Pendências / próximas fases</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-7-children">
+    <li class="tree-item" data-section="sec-7-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-7-1"><span class="tree-num">7.1</span> `[!DECISION]` não resolvidas na spec</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-8" id="tree-sec-8">
+  <div class="tree-row">
+    <button class="tree-toggle hidden">▼</button>
+    <a href="#sec-8"><span class="tree-num">8.</span> Custo (tokens + tempo)</a>
+  </div>
+</li>
+    </ul>
+  </nav>
+
+  <div class="content" id="content">
+    <div class="content-inner">
+<section class="top-section" id="sec-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-1-body" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">1</span> Resumo</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-1-body">
+    <div class="section-main"><p><strong>S10.8 · Destaque de um trecho de texto no editor do <code>ve/</code> (design)</strong></p>
+<p>title: &quot;S10.8 — Destaque de um trecho de texto — design&quot; type: spec solution: Layers status: implemented created: 2026-12-07 Um botão &quot;Destacar trecho&quot; sob cada campo de texto do painel grava <code>==trecho==</code> em volta da seleção, ou tira a marca. A página do host desenha o destaque; o editor só escreve a marca. Pedido, respostas e mock escolhido: <a href="../../text-specs/2026-12-07-s10-8-estilo-trecho.md">text spec</a>. O site bm (S4.6 do repositório bm) já desenha <code>==trecho==</code> como destaque, com <code>hl()</code> em <code>main.js</code>, mas só nos resultados de experiência (<code>exp.stops.&lt;id&gt;.res.&lt;n&gt;</code>) e nas descrições das etapas…</p></div>
+  </div>
+  
+</section>
+<section class="top-section" id="sec-2">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-2-body" data-sub="sec-2-subs" data-tree="sec-2" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">2</span> Solicitação &amp; Spec</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-2-body">
+    <div class="section-main"></div>
+  </div>
+  <div class="subsections" id="sec-2-subs"><section class="sub-section" id="sec-2-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-2-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">2.1</span> Solicitação original</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-2-1-body">
+    <div class="section-main"><p>title: &quot;S10.8 — Estilo aplicado a um trecho de texto&quot; type: text-spec solution: Layers created: 2026-12-07 level: meso</p>
+<p>##### Text spec — Aplicar estilo a um trecho selecionado no editor do <code>ve/</code></p>
+<p>Pedido original, literal. Veio de um comentário no artefato do site bm, âncora <code>#tp-sie</code>.</p>
+<pre><code>Neste quadro de descrições, destacar, nos bullets, os tópicos importantes com texto sublinhado e cor do tema. Ex; &quot;tempo de integração de soluções... clientes&quot;, &quot;de 6 dias para 5-10 minutos&quot;, &quot;+2-5% de interações diárias e menos consulta a superiores&quot;, &quot;renovação de contrato&quot; &quot;confiança do cliente&quot;. Crie um estilo para isso para que na edição manual eu possa selecionar o estilo para o texto selecionado na ediçãi visual de elementos.</code></pre>
+<p>###### Respostas</p>
+<table><thead><tr><th>Pergunta</th><th>Escolha</th></tr></thead><tbody><tr><td>Onde implementar a seleção de trecho</td><td>Recurso no <code>Layers/ve</code>, não no código do site</td></tr><tr><td>O que fica no bm</td><td>O resto do pedido: o estilo de destaque e os trechos marcados (bm S4.6)</td></tr><tr><td>Onde o usuário seleciona o trecho</td><td>No campo &quot;Texto&quot; do painel, com o botão &quot;Destacar trecho&quot;</td></tr></tbody></table>
+<p>###### Mock escolhido</p>
+<pre><code>+-- Texto ---------------------------------+
+| Texto PT (na tela)                       |
+| +--------------------------------------+ |
+| | Integracao [de 6 dias para 5-10 min] | |  &lt;- selecao
+| +--------------------------------------+ |
+| [ Destacar trecho ]                      |
++------------------------------------------+
+
+Campo, depois do clique : Integracao ==de 6 dias para 5-10 min==
+Pagina                  : trecho sublinhado, na cor do tema
+Trecho ja marcado       : o botao vira [ Tirar destaque ]</code></pre>
+<p>###### Ponto de partida</p>
+<table><thead><tr><th>Hoje</th><th>Consequência</th></tr></thead><tbody><tr><td>O texto é puro do campo até o estado salvo; <code>applyTxt</code> cria só nós de texto e <code>&lt;br&gt;</code></td><td>Falta formato para marcar um trecho</td></tr><tr><td>Estilos nomeados valem para o elemento inteiro, e <code>PROPS</code> não tem <code>text-decoration</code></td><td>Falta estilo por trecho</td></tr><tr><td>O site bm passa a renderizar <code>==trecho==</code> no texto puro (S4.6)</td><td>Proposta a decidir na spec: o editor grava essa marca em volta da seleção, sem HTML no estado</td></tr></tbody></table>
+<p>###### Dependências</p>
+<ul><li>S10.4 (registro único de ações e atalhos): a ação nova entra no registro, e as duas leaves mexem em <code>ve-editor.js</code>.</li><li>Mock aprovado antes da spec.</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-2-2">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-2-2-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">2.2</span> Spec definida</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-2-2-body">
+    <div class="section-main"><p><strong>S10.8 · Destaque de um trecho de texto no editor do <code>ve/</code> (design)</strong></p>
+<p>title: &quot;S10.8 — Destaque de um trecho de texto — design&quot; type: spec solution: Layers status: implemented created: 2026-12-07 Um botão &quot;Destacar trecho&quot; sob cada campo de texto do painel grava <code>==trecho==</code> em volta da seleção, ou tira a marca. A página do host desenha o destaque; o editor só escreve a marca. Pedido, respostas e mock escolhido: <a href="../../text-specs/2026-12-07-s10-8-estilo-trecho.md">text spec</a>. O site bm (S4.6 do repositório bm) já desenha <code>==trecho==</code> como destaque, com <code>hl()</code> em <code>main.js</code>, mas só nos resultados de experiência (<code>exp.stops.&lt;id&gt;.res.&lt;n&gt;</code>) e nas descrições das etapas…</p>
+<p><a href="../specs/2026-12-07-s10-8-estilo-trecho-design.md">Ver spec completa: <code>docs\superpowers\specs\2026-12-07-s10-8-estilo-trecho-design.md</code></a></p></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-3">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-body" data-sub="sec-3-subs" data-tree="sec-3" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">3</span> Mudanças</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-3-body">
+    <div class="section-main"></div>
+  </div>
+  <div class="subsections" id="sec-3-subs"><section class="sub-section" id="sec-3-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">3.1</span> Added (8)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-3-1-body">
+    <div class="section-main"><ul><li><code>changelog.d/feature-261207-0-s10-8-estilo-trecho.md</code> (+15/-0, doc)</li><li><code>docs/superpowers/plans/2026-12-07-s10-8-estilo-trecho.md</code> (+555/-0, doc)</li><li><code>docs/superpowers/specs/2026-12-07-s10-8-estilo-trecho-design.md</code> (+195/-0, test)</li><li><code>docs/text-specs/2026-12-07-s10-8-estilo-trecho.md</code> (+52/-0, doc)</li><li><code>ve/e2e/ve-mark.spec.js</code> (+244/-0, src)</li><li><code>ve/fixtures/mark-adapter.js</code> (+38/-0, src)</li><li><code>ve/fixtures/mark.html</code> (+23/-0, other)</li><li><code>ve/test/ve-mark.test.js</code> (+50/-0, test)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-3-2">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-2-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">3.2</span> Changed (8)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-3-2-body">
+    <div class="section-main"><ul><li><code>docs/_index.md</code> (+5/-4, doc)</li><li><code>docs/roadmap.config.json</code> (+2/-1, doc)</li><li><code>docs/roadmap.data.json</code> (+27/-1, doc)</li><li><code>docs/roadmap.md</code> (+1/-0, doc)</li><li><code>ve/README.md</code> (+3/-1, doc)</li><li><code>ve/adapters/bm-site.js</code> (+1/-0, src)</li><li><code>ve/ve-editor.css</code> (+1/-0, other)</li><li><code>ve/ve-editor.js</code> (+67/-6, src)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-3-3">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-3-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">3.3</span> Changelog fragment</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-3-3-body">
+    <div class="section-main"><p><strong>Added:</strong></p>
+<ul><li>Editor do <code>ve/</code>: botão &quot;Destacar trecho&quot; sob o campo de texto grava <code>==trecho==</code> em volta da seleção (ou tira), nos textos em que o adaptador declara <code>text.marks</code>. (#104)</li></ul>
+<p><strong>Fixed:</strong></p>
+<ul><li>Editor do <code>ve/</code>: um Ctrl+Z ou refazer no campo de texto do painel que traria um valor que o campo nunca teve para o elemento e idioma mostrados agora é ignorado, também em textos não vinculados. Antes, o texto de um elemento podia ser gravado em outro. (#104)</li><li>Editor do <code>ve/</code>: um campo de texto do painel com foco agora é atualizado quando passa a mostrar outro elemento ou idioma. Antes, o texto antigo podia ser gravado no novo. (#104)</li></ul>
+<p><strong>Perf:</strong></p>
+<ul><li>estimated — a cada mudança de seleção, digitação ou preenchimento do painel, até 2 chamadas de <code>text.marks</code> e 2 de <code>VE.mark</code> (até 4 passadas de expressão regular sobre textos curtos), e o preenchimento do painel chama <code>text.marks</code> mais uma vez para a dica; cada campo guarda os valores que teve para o elemento e idioma mostrados (um texto por tecla, até mudar o elemento selecionado ou o idioma), custo irrelevante em textos curtos; o runtime dos visitantes não muda.</li></ul></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-4">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-4-body" data-sub="sec-4-subs" data-tree="sec-4" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">4</span> Arquivos tocados</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-4-body">
+    <div class="section-main"></div>
+  </div>
+  <div class="subsections" id="sec-4-subs"><section class="sub-section" id="sec-4-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-4-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">4.1</span> src (4)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-4-1-body">
+    <div class="section-main"><ul><li><a href="../../../ve/adapters/bm-site.js"><code>ve/adapters/bm-site.js</code></a> — M (+1/-0)</li><li><a href="../../../ve/e2e/ve-mark.spec.js"><code>ve/e2e/ve-mark.spec.js</code></a> — A (+244/-0)</li><li><a href="../../../ve/fixtures/mark-adapter.js"><code>ve/fixtures/mark-adapter.js</code></a> — A (+38/-0)</li><li><a href="../../../ve/ve-editor.js"><code>ve/ve-editor.js</code></a> — M (+67/-6)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-4-2">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-4-2-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">4.2</span> test (2)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-4-2-body">
+    <div class="section-main"><ul><li><a href="../specs/2026-12-07-s10-8-estilo-trecho-design.md"><code>docs/superpowers/specs/2026-12-07-s10-8-estilo-trecho-design.md</code></a> — A (+195/-0)</li><li><a href="../../../ve/test/ve-mark.test.js"><code>ve/test/ve-mark.test.js</code></a> — A (+50/-0)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-4-3">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-4-3-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">4.3</span> doc (8)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-4-3-body">
+    <div class="section-main"><ul><li><a href="../../../changelog.d/feature-261207-0-s10-8-estilo-trecho.md"><code>changelog.d/feature-261207-0-s10-8-estilo-trecho.md</code></a> — A (+15/-0)</li><li><a href="../../_index.md"><code>docs/_index.md</code></a> — M (+5/-4)</li><li><a href="../../roadmap.config.json"><code>docs/roadmap.config.json</code></a> — M (+2/-1)</li><li><a href="../../roadmap.data.json"><code>docs/roadmap.data.json</code></a> — M (+27/-1)</li><li><a href="../../roadmap.md"><code>docs/roadmap.md</code></a> — M (+1/-0)</li><li><a href="../plans/2026-12-07-s10-8-estilo-trecho.md"><code>docs/superpowers/plans/2026-12-07-s10-8-estilo-trecho.md</code></a> — A (+555/-0)</li><li><a href="../../text-specs/2026-12-07-s10-8-estilo-trecho.md"><code>docs/text-specs/2026-12-07-s10-8-estilo-trecho.md</code></a> — A (+52/-0)</li><li><a href="../../../ve/README.md"><code>ve/README.md</code></a> — M (+3/-1)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-4-4">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-4-4-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">4.4</span> other (2)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-4-4-body">
+    <div class="section-main"><ul><li><a href="../../../ve/fixtures/mark.html"><code>ve/fixtures/mark.html</code></a> — A (+23/-0)</li><li><a href="../../../ve/ve-editor.css"><code>ve/ve-editor.css</code></a> — M (+1/-0)</li></ul></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-5">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-5-body" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">5</span> Testes</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-5-body">
+    <div class="section-main"><ul><li><strong>Atributos <code>[Fact]</code>/<code>[Theory]</code> em arquivos de teste tocados:</strong> 0</li></ul>
+<p><strong>Arquivos:</strong></p>
+<ul><li><a href="../../../ve/test/ve-mark.test.js"><code>ve/test/ve-mark.test.js</code></a></li></ul></div>
+  </div>
+  
+</section>
+<section class="top-section" id="sec-6">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-6-body" data-sub="sec-6-subs" data-tree="sec-6" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">6</span> Commits ↔ changelog</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-6-body">
+    <div class="section-main"><ul><li><strong>Added:</strong> Editor do <code>ve/</code>: botão &quot;Destacar trecho&quot; sob o campo de texto grava <code>==trecho==</code> em volta da seleção (ou tira), nos textos em que o adaptador declara <code>text.marks</code>. (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/dbbeef3f6d5ef5c13130353de7d7860ac550546c"><code>dbbeef3</code></a> Merge branch &#x27;develop&#x27; into feature/261207-0-s10-8-estilo-trecho</li><li><a href="https://github.com/brunomaida/Layers/commit/40bde4d01ff6bc8e7e617e1527e6448424a6aa80"><code>40bde4d</code></a> feat(ve): mark a selected phrase from the text field (S10.8 Task 2)</li><li><strong>Fixed:</strong> Editor do <code>ve/</code>: um Ctrl+Z ou refazer no campo de texto do painel que traria um valor que o campo nunca teve para o elemento e idioma mostrados agora é ignorado, também em textos não vinculados. Antes, o texto de um elemento podia ser gravado em outro. (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/878a727732c00bcb5fbe209d86190abbdefead49"><code>878a727</code></a> docs(S10.8): start the leaf</li><li><a href="https://github.com/brunomaida/Layers/commit/8c1642c625f256cf767747ff9d8f219856e3bddb"><code>8c1642c</code></a> docs(S10.8): add the request and scope answers</li><li><a href="https://github.com/brunomaida/Layers/commit/433f7fe524c8e026fc0fa424d1cabd75e23a0847"><code>433f7fe</code></a> docs(S10.8): rebuild the tracker</li><li><a href="https://github.com/brunomaida/Layers/commit/dbbeef3f6d5ef5c13130353de7d7860ac550546c"><code>dbbeef3</code></a> Merge branch &#x27;develop&#x27; into feature/261207-0-s10-8-estilo-trecho</li><li><a href="https://github.com/brunomaida/Layers/commit/87c9d4270f504e20172864468b3bad849bb2c10f"><code>87c9d42</code></a> docs(S10.8): record the chosen selection mock</li><li><a href="https://github.com/brunomaida/Layers/commit/c653eee79ae5c6a262485ef50d0978400da92fb0"><code>c653eee</code></a> docs(S10.8): draft the phrase highlight design spec</li><li><a href="https://github.com/brunomaida/Layers/commit/2012a7099f9b4d986a73b3efbf63e8a2ab0438b8"><code>2012a70</code></a> docs(S10.8): rebuild the tracker</li><li><a href="https://github.com/brunomaida/Layers/commit/96e52ad0c03f6bf0077388add35f3d8c0f86cb38"><code>96e52ad</code></a> docs(S10.8): apply the design spec review</li><li><a href="https://github.com/brunomaida/Layers/commit/ac6ad4c22d80e1a01688ab7250b8df235c76cbdd"><code>ac6ad4c</code></a> docs(S10.8): approve the phrase highlight design spec (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/f85d2432af0c1cdaad706a1b23269e5d33532758"><code>f85d243</code></a> docs(S10.8): add the implementation plan (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/bc706a258e4c3bfad677c1d730b007abe04cfaa6"><code>bc706a2</code></a> feat(ve): add the pure phrase mark function (S10.8 Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/d382bf6f86eefc600ba05c40c4db53f4e363e5e9"><code>d382bf6</code></a> docs(S10.8): refuse a mark removal that would form another mark (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/dcbd52d795bbd539c96882d7cc73651c17e438fb"><code>dcbd52d</code></a> fix(ve): refuse a mark removal that would form another mark (S10.8 Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/40bde4d01ff6bc8e7e617e1527e6448424a6aa80"><code>40bde4d</code></a> feat(ve): mark a selected phrase from the text field (S10.8 Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/1d2594b123845e8861b9bbe4a0136cd4b96ec5b8"><code>1d2594b</code></a> docs(S10.8): record the undo guard actually needed (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/09e4f798c85a733cc1e408335a0e26f129e04866"><code>09e4f79</code></a> fix(ve): keep the field undo history across the climb (S10.8 Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/412bab5d3421fe7fad7f0c255163b701da1cd551"><code>412bab5</code></a> docs(ve): document the phrase mark (S10.8 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/f636c6c4b40fafc2d3de849078acb7c269647db5"><code>f636c6c</code></a> docs(ve): limit the null cases to the add path (S10.8 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/5b92750b1f7799809f560a52dd449ed9679ef854"><code>5b92750</code></a> docs(S10.8): follow the texts the bm site highlights today (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/5b3a961e028c8359dcfc3dc41d0488d6c71542e1"><code>5b3a961</code></a> fix(ve): apply the S10.8 final review</li><li><a href="https://github.com/brunomaida/Layers/commit/a5e0464e8667e143f1ac519a33382182caefb486"><code>a5e0464</code></a> docs(S10.8): record the as-built design and the second fix (#104)</li><li><strong>Fixed:</strong> Editor do <code>ve/</code>: um campo de texto do painel com foco agora é atualizado quando passa a mostrar outro elemento ou idioma. Antes, o texto antigo podia ser gravado no novo. (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/878a727732c00bcb5fbe209d86190abbdefead49"><code>878a727</code></a> docs(S10.8): start the leaf</li><li><a href="https://github.com/brunomaida/Layers/commit/8c1642c625f256cf767747ff9d8f219856e3bddb"><code>8c1642c</code></a> docs(S10.8): add the request and scope answers</li><li><a href="https://github.com/brunomaida/Layers/commit/433f7fe524c8e026fc0fa424d1cabd75e23a0847"><code>433f7fe</code></a> docs(S10.8): rebuild the tracker</li><li><a href="https://github.com/brunomaida/Layers/commit/dbbeef3f6d5ef5c13130353de7d7860ac550546c"><code>dbbeef3</code></a> Merge branch &#x27;develop&#x27; into feature/261207-0-s10-8-estilo-trecho</li><li><a href="https://github.com/brunomaida/Layers/commit/87c9d4270f504e20172864468b3bad849bb2c10f"><code>87c9d42</code></a> docs(S10.8): record the chosen selection mock</li><li><a href="https://github.com/brunomaida/Layers/commit/c653eee79ae5c6a262485ef50d0978400da92fb0"><code>c653eee</code></a> docs(S10.8): draft the phrase highlight design spec</li><li><a href="https://github.com/brunomaida/Layers/commit/2012a7099f9b4d986a73b3efbf63e8a2ab0438b8"><code>2012a70</code></a> docs(S10.8): rebuild the tracker</li><li><a href="https://github.com/brunomaida/Layers/commit/96e52ad0c03f6bf0077388add35f3d8c0f86cb38"><code>96e52ad</code></a> docs(S10.8): apply the design spec review</li><li><a href="https://github.com/brunomaida/Layers/commit/ac6ad4c22d80e1a01688ab7250b8df235c76cbdd"><code>ac6ad4c</code></a> docs(S10.8): approve the phrase highlight design spec (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/f85d2432af0c1cdaad706a1b23269e5d33532758"><code>f85d243</code></a> docs(S10.8): add the implementation plan (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/bc706a258e4c3bfad677c1d730b007abe04cfaa6"><code>bc706a2</code></a> feat(ve): add the pure phrase mark function (S10.8 Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/d382bf6f86eefc600ba05c40c4db53f4e363e5e9"><code>d382bf6</code></a> docs(S10.8): refuse a mark removal that would form another mark (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/dcbd52d795bbd539c96882d7cc73651c17e438fb"><code>dcbd52d</code></a> fix(ve): refuse a mark removal that would form another mark (S10.8 Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/40bde4d01ff6bc8e7e617e1527e6448424a6aa80"><code>40bde4d</code></a> feat(ve): mark a selected phrase from the text field (S10.8 Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/1d2594b123845e8861b9bbe4a0136cd4b96ec5b8"><code>1d2594b</code></a> docs(S10.8): record the undo guard actually needed (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/09e4f798c85a733cc1e408335a0e26f129e04866"><code>09e4f79</code></a> fix(ve): keep the field undo history across the climb (S10.8 Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/412bab5d3421fe7fad7f0c255163b701da1cd551"><code>412bab5</code></a> docs(ve): document the phrase mark (S10.8 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/f636c6c4b40fafc2d3de849078acb7c269647db5"><code>f636c6c</code></a> docs(ve): limit the null cases to the add path (S10.8 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/5b92750b1f7799809f560a52dd449ed9679ef854"><code>5b92750</code></a> docs(S10.8): follow the texts the bm site highlights today (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/5b3a961e028c8359dcfc3dc41d0488d6c71542e1"><code>5b3a961</code></a> fix(ve): apply the S10.8 final review</li><li><a href="https://github.com/brunomaida/Layers/commit/a5e0464e8667e143f1ac519a33382182caefb486"><code>a5e0464</code></a> docs(S10.8): record the as-built design and the second fix (#104)</li><li><strong>Perf:</strong> estimated — a cada mudança de seleção, digitação ou preenchimento do painel, até 2 chamadas de <code>text.marks</code> e 2 de <code>VE.mark</code> (até 4 passadas de expressão regular sobre textos curtos), e o preenchimento do painel chama <code>text.marks</code> mais uma vez para a dica; cada campo guarda os valores que teve para o elemento e idioma mostrados (um texto por tecla, até mudar o elemento selecionado ou o idioma), custo irrelevante em textos curtos; o runtime dos visitantes não muda.</li><li><a href="https://github.com/brunomaida/Layers/commit/bc706a258e4c3bfad677c1d730b007abe04cfaa6"><code>bc706a2</code></a> feat(ve): add the pure phrase mark function (S10.8 Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/d382bf6f86eefc600ba05c40c4db53f4e363e5e9"><code>d382bf6</code></a> docs(S10.8): refuse a mark removal that would form another mark (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/dcbd52d795bbd539c96882d7cc73651c17e438fb"><code>dcbd52d</code></a> fix(ve): refuse a mark removal that would form another mark (S10.8 Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/40bde4d01ff6bc8e7e617e1527e6448424a6aa80"><code>40bde4d</code></a> feat(ve): mark a selected phrase from the text field (S10.8 Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/412bab5d3421fe7fad7f0c255163b701da1cd551"><code>412bab5</code></a> docs(ve): document the phrase mark (S10.8 Task 3)</li></ul></div>
+  </div>
+  <div class="subsections" id="sec-6-subs"><section class="sub-section" id="sec-6-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-6-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">6.1</span> Todos os commits</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-6-1-body">
+    <div class="section-main"><ul><li><a href="https://github.com/brunomaida/Layers/commit/878a727732c00bcb5fbe209d86190abbdefead49"><code>878a727</code></a> docs(S10.8): start the leaf</li><li><a href="https://github.com/brunomaida/Layers/commit/8c1642c625f256cf767747ff9d8f219856e3bddb"><code>8c1642c</code></a> docs(S10.8): add the request and scope answers</li><li><a href="https://github.com/brunomaida/Layers/commit/433f7fe524c8e026fc0fa424d1cabd75e23a0847"><code>433f7fe</code></a> docs(S10.8): rebuild the tracker</li><li><a href="https://github.com/brunomaida/Layers/commit/dbbeef3f6d5ef5c13130353de7d7860ac550546c"><code>dbbeef3</code></a> Merge branch &#x27;develop&#x27; into feature/261207-0-s10-8-estilo-trecho</li><li><a href="https://github.com/brunomaida/Layers/commit/87c9d4270f504e20172864468b3bad849bb2c10f"><code>87c9d42</code></a> docs(S10.8): record the chosen selection mock</li><li><a href="https://github.com/brunomaida/Layers/commit/c653eee79ae5c6a262485ef50d0978400da92fb0"><code>c653eee</code></a> docs(S10.8): draft the phrase highlight design spec</li><li><a href="https://github.com/brunomaida/Layers/commit/2012a7099f9b4d986a73b3efbf63e8a2ab0438b8"><code>2012a70</code></a> docs(S10.8): rebuild the tracker</li><li><a href="https://github.com/brunomaida/Layers/commit/96e52ad0c03f6bf0077388add35f3d8c0f86cb38"><code>96e52ad</code></a> docs(S10.8): apply the design spec review</li><li><a href="https://github.com/brunomaida/Layers/commit/ac6ad4c22d80e1a01688ab7250b8df235c76cbdd"><code>ac6ad4c</code></a> docs(S10.8): approve the phrase highlight design spec (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/f85d2432af0c1cdaad706a1b23269e5d33532758"><code>f85d243</code></a> docs(S10.8): add the implementation plan (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/bc706a258e4c3bfad677c1d730b007abe04cfaa6"><code>bc706a2</code></a> feat(ve): add the pure phrase mark function (S10.8 Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/d382bf6f86eefc600ba05c40c4db53f4e363e5e9"><code>d382bf6</code></a> docs(S10.8): refuse a mark removal that would form another mark (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/dcbd52d795bbd539c96882d7cc73651c17e438fb"><code>dcbd52d</code></a> fix(ve): refuse a mark removal that would form another mark (S10.8 Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/40bde4d01ff6bc8e7e617e1527e6448424a6aa80"><code>40bde4d</code></a> feat(ve): mark a selected phrase from the text field (S10.8 Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/1d2594b123845e8861b9bbe4a0136cd4b96ec5b8"><code>1d2594b</code></a> docs(S10.8): record the undo guard actually needed (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/09e4f798c85a733cc1e408335a0e26f129e04866"><code>09e4f79</code></a> fix(ve): keep the field undo history across the climb (S10.8 Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/412bab5d3421fe7fad7f0c255163b701da1cd551"><code>412bab5</code></a> docs(ve): document the phrase mark (S10.8 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/f636c6c4b40fafc2d3de849078acb7c269647db5"><code>f636c6c</code></a> docs(ve): limit the null cases to the add path (S10.8 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/5b92750b1f7799809f560a52dd449ed9679ef854"><code>5b92750</code></a> docs(S10.8): follow the texts the bm site highlights today (#104)</li><li><a href="https://github.com/brunomaida/Layers/commit/5b3a961e028c8359dcfc3dc41d0488d6c71542e1"><code>5b3a961</code></a> fix(ve): apply the S10.8 final review</li><li><a href="https://github.com/brunomaida/Layers/commit/a5e0464e8667e143f1ac519a33382182caefb486"><code>a5e0464</code></a> docs(S10.8): record the as-built design and the second fix (#104)</li></ul></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-7">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-7-body" data-sub="sec-7-subs" data-tree="sec-7" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">7</span> Pendências / próximas fases</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-7-body">
+    <div class="section-main"></div>
+  </div>
+  <div class="subsections" id="sec-7-subs"><section class="sub-section" id="sec-7-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-7-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">7.1</span> `[!DECISION]` não resolvidas na spec</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-7-1-body">
+    <div class="section-main"><ul><li><code>gh-issue-gate</code></li><li><code>phase-intake</code></li><li><code>execution</code></li></ul></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-8">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-8-body" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">8</span> Custo (tokens + tempo)</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-8-body">
+    <div class="section-main"><p>_Sem sessões Claude detectadas no range._</p></div>
+  </div>
+  
+</section>
+    </div>
+  </div>
+</div>
+
+<script>
+function toggleSection(btn) {
+  const body = document.getElementById(btn.dataset.body);
+  const collapsed = body.classList.toggle('collapsed');
+  btn.textContent = collapsed ? '▶' : '▼';
+
+  if (btn.dataset.sub) {
+    const sub = document.getElementById(btn.dataset.sub);
+    if (sub) sub.classList.toggle('collapsed', collapsed);
+  }
+
+  if (btn.dataset.tree) {
+    const treeChildren = document.getElementById('tree-' + btn.dataset.tree + '-children');
+    const treeToggle   = document.querySelector('#tree-' + btn.dataset.tree + ' .tree-row .tree-toggle:not(.hidden)');
+    if (treeChildren) treeChildren.classList.toggle('collapsed', collapsed);
+    if (treeToggle)   treeToggle.textContent = collapsed ? '▶' : '▼';
+  }
+}
+
+function syncTree(sectionId) {
+  const treeChildren = document.getElementById('tree-' + sectionId + '-children');
+  const treeToggle   = document.querySelector('#tree-' + sectionId + ' .tree-row .tree-toggle:not(.hidden)');
+  if (!treeChildren || !treeToggle) return;
+  const collapsed = treeChildren.classList.toggle('collapsed');
+  treeToggle.textContent = collapsed ? '▶' : '▼';
+  const subEl   = document.getElementById(sectionId + '-subs');
+  const bodyBtn = document.querySelector('[data-tree="' + sectionId + '"]');
+  if (subEl)   subEl.classList.toggle('collapsed', collapsed);
+  if (bodyBtn) bodyBtn.textContent = collapsed ? '▶' : '▼';
+}
+
+const __activeObserver = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      const id = entry.target.id;
+      document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('active'));
+      const match = document.querySelector('.tree-item[data-section="' + id + '"]');
+      if (match) {
+        match.classList.add('active');
+        match.scrollIntoView({ block: 'nearest' });
+      }
+    }
+  });
+}, { rootMargin: '-15% 0px -65% 0px', threshold: 0 });
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('section[id]').forEach(s => __activeObserver.observe(s));
+});
+</script>
+</body>
+</html>
