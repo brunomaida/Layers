@@ -33,7 +33,7 @@ Tempo para abrir o 3D no `ve`: 73 a 185 ms. Medido no `ve`: cerca de 24 ms para 
 | 3 | Escopo `ask` e "também afeta N usos" (`countUses`) | só Selecionados / Todos iguais | **portado** em 04/12, como o modo Perguntar e "afeta N elementos" |
 | 4 | Revisão antes de gravar: ver diff (`lineDiff`), rascunho, aprovar, reverter com `.bak` | cada edição publica o `style.json` | pendente |
 | 5 | Gravar no CSS de origem (`patchCss`, `data-src`) | a release embute um CSS gerado | pendente (passo 3) |
-| 6 | Registro único de ações e atalhos (`ACTIONS`, `SHORTCUTS`, `keyAction`, `tooltip`) | atalhos espalhados no handler | pendente |
+| 6 | Registro único de ações e atalhos (`ACTIONS`, `SHORTCUTS`, `keyAction`, `tooltip`) | atalhos espalhados no handler | feito (S10.4): VE.keys |
 | 7 | Requisições manuais → Markdown (`requestsMarkdown`) | não tem | pendente |
 | 8 | Núcleo puro testado (Vitest, bench, orçamentos e2e) | nenhum teste automatizado | pendente (ciclo 1 do briefing) |
 | 9 | Espalhar: várias páginas lado a lado com LOD | o 3D mostra uma etapa por vez | pendente |

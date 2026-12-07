@@ -50,6 +50,12 @@
  *   summary(state, mq) → the readable change list (labels and display only, never compared)
  *   keysOf(state) → Set of every element key the state edits
  *
+ * VE.keys (pure, no DOM; defined before the editor mounts, so Vitest can load it):
+ *   BIND → the ordered table [{ id, key, ctrl, alt, shift, need, not, arg, hint }]; ctrl = Ctrl or Meta; a modifier left out is not checked
+ *   resolve(e, ctx) → the entry a keydown means, or null: the asking, typing, menu and drag guards first, then the first match in BIND
+ *     ctx = { asking, typing, menu, drag, x3, inOwn, noNudge, sel, clip, rvAsk, confirm }, all booleans
+ *   hint(id) → the key name shown in the UI hints ('Ctrl+D', 'Esc'); undefined when the action has none
+ *
  * Plug, unplug and release: see ve-runtime.js and build.py.
  */
 (function (g) {
