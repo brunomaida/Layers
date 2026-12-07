@@ -2908,7 +2908,7 @@
       "scaffold",
       "tests"
     ],
-    "progress": 66,
+    "progress": 71,
     "docs": [],
     "children": [
       {
@@ -3019,18 +3019,30 @@
         "name": "Registro único de ações e atalhos",
         "start": "2026-12-07",
         "end": "2026-12-09",
-        "status": "wip",
-        "statusLabel": "In Progress",
+        "status": "done",
+        "statusLabel": "Completed",
         "tags": [
           "scaffold"
         ],
-        "progress": 60,
+        "progress": 100,
         "docs": [
           {
             "name": "2026-12-07-s10-4-registro-atalhos-design.md)",
             "type": "spec",
             "path": "/[](superpowers/specs/2026-12-07-s10-4-registro-atalhos-design.md)",
             "title": "2026-12-07-s10-4-registro-atalhos-design.md)"
+          },
+          {
+            "name": "refactor-261207-0-s10-4-registro-atalhos.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/refactor-261207-0-s10-4-registro-atalhos.md)",
+            "title": "refactor-261207-0-s10-4-registro-atalhos.md)"
+          },
+          {
+            "name": "2026-12-07-s10-4-registro-atalhos.md",
+            "type": "report",
+            "path": "/docs/superpowers/reports/2026-12-07-s10-4-registro-atalhos.md",
+            "title": "Implementation Report — s10-4-registro-atalhos"
           }
         ],
         "reason": "Atalhos espalhados no handler",
