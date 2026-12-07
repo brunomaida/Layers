@@ -125,7 +125,7 @@ No clique, nesta ordem:
 
 - A mudança vale na hora, fora do rascunho, da lista de revisão e do Ctrl+Z do editor, como toda digitação nesse campo.
 - Com o foco no campo, o Ctrl+Z do navegador desfaz a marca e o valor anterior vale na hora, como uma digitação.
-- Risco que já existe com a digitação: marcar em A, selecionar B e apertar Ctrl+Z no campo não pode gravar o texto de A em B. Há um E2E para isso; se falhar, o `onField` ignora `historyUndo`/`historyRedo` quando o campo já não está no elemento da última escrita.
+- Risco que já existe com a digitação: marcar em A, selecionar B e apertar Ctrl+Z no campo não pode gravar o texto de A em B. O risco se confirmou: o Chromium guarda os passos de desfazer do campo mesmo depois de o painel trocar o texto. Por isso cada campo lembra os valores que já teve para o elemento e idioma que mostra (comparados pela chave, nunca pelo nó), e um `historyUndo`/`historyRedo` que resulte em outro valor é descartado, sem gravar. Vale também para texto não vinculado. Se o host mudar a posição do texto na página, a chave muda e o passo antigo é descartado (ajuste da execução da Task 2).
 - O estado salvo do editor, o `ve-runtime.js` e o `VE.keys` não mudam. Sem atalho, a ação não entra no registro da S10.4 (o text spec previa que entraria).
 
 ### Fora do `ve/`
