@@ -2,7 +2,7 @@
 title: "S10.8 — Destaque de um trecho de texto — design"
 type: spec
 solution: Layers
-status: approved
+status: implemented
 created: 2026-12-07
 ---
 
@@ -149,6 +149,21 @@ A fixture imita o adaptador do bm, porque nenhuma outra usa `text`: `set` junta 
 - `npm test`, `npx vitest run --config ve/vitest.config.js` e `npx playwright test --config ve/playwright.config.js` verdes, o E2E novo também com `--repeat-each=3`.
 - `ve/README.md` e o cabeçalho de `ve-editor.js` documentam `VE.mark`, a marca `==trecho==` e `text.marks`.
 - Fragmento em `changelog.d/` com `### Added` e `### Perf` (estimado: uma passada de expressão regular sobre um texto curto a cada mudança de seleção no campo).
+
+## Como foi construído
+
+Diferenças em relação ao texto aprovado, todas já refletidas acima ou no código. O [plano](../plans/2026-12-07-s10-8-estilo-trecho.md) fica como registro do que se pretendia.
+
+| Ajuste | Motivo |
+|---|---|
+| Tirar um destaque é recusado (`null`) quando os sinais `=` soltos formariam outra marca | a página passaria a destacar outro texto, e o segundo clique não desfaria |
+| A trava do Ctrl+Z lembra os valores que cada campo teve por elemento e idioma, também em texto não vinculado | a trava prevista, só pela chave, ainda gravava textos concatenados |
+| Subir ao elemento de fora no clique mantém esses valores | sem isso um desfazer legítimo era descartado |
+| Um campo com foco é atualizado quando passa a mostrar outro elemento ou idioma | o texto antigo podia ser gravado no idioma novo |
+| O clique confere `text.marks` de novo | o estado do botão não é a autoridade |
+| O adaptador do bm cobre também `prod.steps.<n>.d` | o site passou a desenhar a marca ali durante a leaf |
+
+Limite conhecido: um texto vinculado diferente, desenhado na mesma posição da página e no mesmo idioma enquanto o campo tem foco, não é detectado. Nenhum fluxo do bm chega a isso.
 
 ## Model Routing
 
