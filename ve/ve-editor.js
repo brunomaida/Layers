@@ -2340,31 +2340,31 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     // ---------- keyboard ----------
     const typing = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
     const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+    // one entry per VE.keys id
+    const RUN = {
+      askCancel: () => askAnswer('x'),
+      dragCancel: () => hEnd(false),
+      x3Close: () => x3Open(false),
+      x3Turn: ([rx, ry]) => { X3.rx = Math.max(-88, Math.min(88, X3.rx + rx)); X3.ry += ry; x3Cam(); },
+      x3Open: () => x3Open(),
+      search: () => { const sec = $('[data-sec="ly"]'); if (sec) sec.open = true; const q = $('#edx-q'); if (q) { q.focus(); q.select(); } },
+      child: () => selRel('kid'), parent: () => selRel('par'), next: () => selRel('next'), prev: () => selRel('prev'),
+      dup: () => dupEls(els(refF())), cut: () => cut(), copy: () => copy(), paste: () => paste(null),
+      orderUp: () => moveTo('up'), orderDown: () => moveTo('down'), orderHome: () => moveTo('home'), orderEnd: () => moveTo('end'),
+      nudge: ([dx, dy], e) => { const step = e.shiftKey ? 10 : 1; nudge(dx * step, dy * step); },
+      reviewNo: () => rvNo(), removeNo: () => cancelDel(true), deselect: () => select(null), remove: () => askDel(),
+      undo: () => undo(), redo: () => redo(),
+    };
+    function keyCtx(t) {
+      const own = !!(t.closest && t.closest(OWN));
+      return { asking: askQ.length > 0, typing: typing(t), menu: cmIsOpen(), drag: !!drag, x3: X3.on, inOwn: own,
+        noNudge: own && !!t.closest('#edx-tree, .xb-v, .edx-grip, #edx-3d'), sel: sel.length > 0, clip: !!(clip || cb),
+        rvAsk: !!rv.ask, confirm: cfOpen() };
+    }
     window.addEventListener('keydown', (e) => {
-      if (on && askQ.length && e.key === 'Escape') { stop(e); askAnswer('x'); return; }
-      if (!on || typing(e.target) || cmIsOpen()) return;
-      if (drag) { if (e.key === 'Escape') { stop(e); hEnd(false); } return; }   // other keys pass: PageUp/PageDown change the stage mid-drag
-      const inOwn = e.target.closest && e.target.closest(OWN), plain = !e.ctrlKey && !e.metaKey && !e.altKey, k = e.key.toLowerCase();
-      if (X3.on) {
-        if (e.key === 'Escape' || (k === 'l' && plain)) { stop(e); x3Open(false); return; }
-        const o = { ArrowLeft: [0, -8], ArrowRight: [0, 8], ArrowUp: [8, 0], ArrowDown: [-8, 0] }[e.key]; if (o && plain && !inOwn) { stop(e); X3.rx = Math.max(-88, Math.min(88, X3.rx + o[0])); X3.ry += o[1]; x3Cam(); return; }
-      }
-      if (k === 'l' && plain && !e.shiftKey) { stop(e); x3Open(); return; }
-      if (e.key === '/' && plain) { stop(e); const s = $('[data-sec="ly"]'); if (s) s.open = true; const q = $('#edx-q'); if (q) { q.focus(); q.select(); } return; }
-      if (!inOwn && sel.length && plain && (e.key === 'Enter' || e.key === 'Tab')) { stop(e); selRel(e.key === 'Enter' ? (e.shiftKey ? 'par' : 'kid') : e.shiftKey ? 'prev' : 'next'); return; }
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && ['d', 'x', 'c', 'v'].includes(k) && sel.length) {
-        if (k === 'v' && !clip && !cb) return;
-        stop(e); if (k === 'd') dupEls(els(refF())); else if (k === 'x') cut(); else if (k === 'c') copy(); else paste(null); return;
-      }
-      const mv = { ArrowUp: 'up', ArrowLeft: 'up', ArrowDown: 'down', ArrowRight: 'down', Home: 'home', End: 'end' }[e.key], ar = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
-      if (e.altKey && mv && sel.length) { stop(e); moveTo(mv); }
-      else if (ar && sel.length && !e.ctrlKey && !e.metaKey && !(inOwn && e.target.closest('#edx-tree, .xb-v, .edx-grip, #edx-3d'))) { stop(e); const s = e.shiftKey ? 10 : 1; nudge(ar[0] * s, ar[1] * s); }
-      else if (e.key === 'Escape' && rv.ask) { stop(e); rvNo(); }
-      else if (e.key === 'Escape' && cfOpen()) { stop(e); cancelDel(true); }
-      else if (e.key === 'Escape' && sel.length) { stop(e); select(null); }
-      else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) { stop(e); askDel(); }
-      else if ((e.ctrlKey || e.metaKey) && k === 'z') { stop(e); if (e.shiftKey) redo(); else undo(); }
-      else if ((e.ctrlKey || e.metaKey) && k === 'y') { stop(e); redo(); }
+      if (!on) return;   // before keyCtx: #edx-cf exists only after the first open
+      const b = VE.keys.resolve(e, keyCtx(e.target)); if (!b) return;
+      stop(e); RUN[b.id](b.arg, e);
     }, true);
     addEventListener('resize', () => { if (on) placeAll(); });
     if (A.onRender) A.onRender(() => { renders++; if (on) { placeAll(); fill(); } });   // the host re-rendered: values and texts follow
