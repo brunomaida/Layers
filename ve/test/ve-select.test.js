@@ -189,6 +189,18 @@ describe('VE.review.rebase', () => {
     const p = pub(); p.els.b['#b'].color = 'blue';
     expect(V.rebase(base(), p, base()).onlyLost).toBe(false);
   });
+  const st = (color, use) => S({ v: 4, sty: { s: { n: 'S', b: { color }, d: {}, m: {} } }, use });
+  const DEF = () => eid('style-def', 'b', 's', 'color', ''), USE = () => eid('style', 'b', '#a', 'estilo', 's');
+  it('rebase_TrimmedStyleGotNewUse_ValueClash', () => {
+    const d = st('red', { '#a': ['s'], '#b': ['s'] }), r = V.rebase(st('red', { '#a': ['s'] }), VE.newState(), d);
+    expect(r).toEqual({ gone: [USE()], clash: [DEF()], onlyLost: true });
+    const out = V.drop(d, r.gone);
+    expect([out.use, out.sty.s.b]).toEqual([{ '#b': ['s'] }, { color: 'red' }]);
+  });
+  it('rebase_TrimmedStyleValueChanged_UseClash', () => {
+    const r = V.rebase(st('red', { '#a': ['s'] }), VE.newState(), st('blue', { '#a': ['s'] }));
+    expect(r).toEqual({ gone: [], clash: [DEF(), USE()], onlyLost: true });
+  });
   it('rebase_NewEditInsideTrimmedCopy_CopyClash', () => {
     const k = VE.cpKey('#c', 1), copied = () => S({ v: 4, dup: { b: { '#c': [1] } }, els: { b: { [k]: { color: 'red' } } } });
     const d = copied(); d.mov.b['#e'] = { to: k, i: 0 };

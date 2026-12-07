@@ -366,6 +366,12 @@
       });
     };
 
+    const byStyle = (all) => {   // style id → the eids of its values (defs) and of its uses
+      const defs = new Map(), uses = new Map(), file = (m, id, x) => { if (!m.has(id)) m.set(id, []); m.get(id).push(x); };
+      for (const x of all.keys()) { const [kind, , sel, , id] = JSON.parse(x); if (kind === 'style-def') file(defs, sel, x); else if (kind === 'style') file(uses, id, x); }
+      return { defs, uses };
+    };
+
     // ---- drop: a new state without those entries; a copy takes everything inside it ----
     function dropCopy(D, sc, sel, id, touched) {
       const ids = D.dup[sc][sel] || []; if (!ids.includes(id)) return;
@@ -414,9 +420,7 @@
         else want.push([c.rid, c.kind === 'style' ? true : c.val]);
       }
       const match = new Set(want.filter(([x, v]) => all.has(x) && eq(all.get(x), v)).map(([x]) => x)), out = new Set(match);
-      const parsed = [...all.keys()].map((x) => [x, ...JSON.parse(x)]), defs = new Map(), uses = new Map();
-      const file = (m, id, x) => { if (!m.has(id)) m.set(id, []); m.get(id).push(x); };
-      for (const [x, kind, , sel, , id] of parsed) if (kind === 'style-def') file(defs, sel, x); else if (kind === 'style') file(uses, id, x);
+      const parsed = [...all.keys()].map((x) => [x, ...JSON.parse(x)]), { defs, uses } = byStyle(all);
       for (const [id, xs] of uses) if (!(defs.get(id) || []).every((d) => match.has(d))) xs.forEach((x) => out.delete(x));   // a use needs the whole style applied
       const copies = parsed.filter((p) => p[1] === 'copy').map(([x, , , sel, , id]) => [x, heldBy(E, all, sel, id)]);
       let n;
@@ -444,7 +448,11 @@
         }
         (ok ? gone : clash).push(x);
       }
-      return { gone: gone.filter((x) => !held.has(x)), clash, onlyLost: [...P].every(([x, v]) => B.has(x) && eq(B.get(x), v)) };
+      const out = new Set(gone.filter((x) => !held.has(x))), { defs, uses } = byStyle(D);
+      const move = (x) => { if (out.delete(x)) clash.push(x); };
+      for (const [id, xs] of uses) if (!(defs.get(id) || []).every(same)) xs.forEach(move);   // a use leaves only with the style as it was
+      for (const [id, xs] of defs) if (!(uses.get(id) || []).every((u) => out.has(u))) xs.forEach(move);   // a value stays while a use stays
+      return { gone: [...out], clash, onlyLost: [...P].every(([x, v]) => B.has(x) && eq(B.get(x), v)) };
     }
     return { summary, keysOf, form, diff, group, revert, nextId, split, list, entries, drop, trim, rebase };
   })();
