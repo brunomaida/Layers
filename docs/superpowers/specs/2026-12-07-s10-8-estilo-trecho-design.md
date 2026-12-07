@@ -40,8 +40,11 @@ O editor ganha uma função pura e um botão; quem sabe desenhar a marca é o ho
 
 ```
 seleção no campo ─▶ VE.mark ─┬─ null ──▶ botão desativado
-                             └─ {op, value, start, end}
-clique ─▶ campo recebe value ─▶ text.set(el, value, idioma) ─▶ foco e seleção voltam ao trecho
+                             └─ add | remove ──▶ rótulo do botão
+clique ─▶ VE.mark de novo ─▶ sobe a seleção para o texto inteiro ─▶ insere no campo
+          (nada guardado)     (só se o clique foi num pedaço dele)       │ evento input
+                                                                          ▼
+                       foco e seleção no trecho ◀── onField ─▶ text.set(el, valor, idioma)
 ```
 
 ### Mockup: painel "Texto"
@@ -83,9 +86,9 @@ Puro. Devolve `null` (não há o que fazer) ou `{ op: 'add' | 'remove', value, s
 
 A marca é a mesma expressão do site, e é o contrato entre o editor e o host: `==([^=\s](?:[^=]*[^=\s])?)==`, global.
 
-1. Espaços e quebras de linha nas pontas da seleção saem dela. Sobrou nada: `null`.
+1. O que casa com `\s` nas pontas da seleção sai dela (espaço, quebra de linha, tab, NBSP). Sobrou nada: `null`. Cursor sem seleção é `null`, mesmo dentro de uma marca.
 2. A seleção está inteira dentro de uma marca existente (os `==` contam como dentro): `remove` dessa marca.
-3. Senão, envolve a seleção com `==`. Vale (`add`) só se o resultado tiver exatamente uma marca a mais que o texto anterior e ela começar onde a seleção começava e cobrir exatamente a seleção. Senão: `null`.
+3. Senão, envolve a seleção com `==`. Vale (`add`) só se o texto resultante tiver exatamente uma marca a mais que o anterior e uma delas começar no `start` já aparado e terminar em `end + 4`, contados no texto resultante. Senão: `null`.
 
 A regra 3 recusa, sem casos especiais, seleção com `=` dentro, seleção que corta uma marca e seleção que contém uma marca inteira.
 
@@ -98,20 +101,31 @@ A regra 3 recusa, sem casos especiais, seleção com `=` dentro, seleção que c
 | Situação | Botão |
 |---|---|
 | Texto não vinculado, host sem `text.marks`, ou `marks` devolve `false` | não existe na tela |
-| `VE.mark` devolve `null` | "Destacar trecho", desativado, `title` "Selecione um trecho do texto, sem o sinal = e sem cortar um destaque" |
+| `VE.mark` devolve `null` | "Destacar trecho", desativado |
 | `op: 'add'` | "Destacar trecho" |
 | `op: 'remove'` | "Tirar destaque" |
 
-- Um botão por campo de idioma, logo abaixo dele.
-- O botão acompanha a seleção feita com mouse ou teclado, e a digitação.
-- Apertar o botão não tira o foco do campo antes do clique.
-- No clique: o campo recebe o novo valor, `text.set` é chamado como na digitação, e o foco volta ao campo com o trecho selecionado, de modo que um segundo clique desfaz.
-- A escuta de seleção sai cedo quando o foco não está num dos dois campos de texto.
+Onde fica e quando atualiza:
+
+- Um botão por campo de idioma, num `div.edx-row` logo abaixo dele (o `.edx-f` é uma grade de uma coluna e esticaria um botão solto). A linha some junto com o campo.
+- Quando há botão, a nota `#edx-tx-n` ganha "Destaque: selecione um trecho sem o sinal = e sem cortar outro destaque.". Não se usa `title` em botão desativado.
+- Atualiza em `selectionchange` (no `document`) e em `input`, saindo cedo quando o elemento com foco não é `#edx-t0` nem `#edx-t1`.
+- `txFill` recalcula os dois botões a cada `fill()`, inclusive quando o host re-renderiza ou a seleção da página muda.
+- Apertar o botão não tira o foco do campo antes do clique (`preventDefault` no `mousedown`).
+
+No clique, nesta ordem:
+
+1. Lê `value`, `selectionStart`, `selectionEnd` e `TXB[i]` **na hora**. Nada fica guardado entre a seleção e o clique, para o texto de um elemento nunca ser gravado em outro.
+2. `VE.mark`; `null` encerra.
+3. Só com um elemento selecionado: sobe dele enquanto o pai também aceita a marca (`text.marks`) e `text.get` devolve o mesmo texto em todos os idiomas. Se subiu, `select(pai, false, true)`, que mantém o foco. Motivo: clicar num destaque na página seleciona o `<span class="hl">`; ao desmarcar, o host o apaga e o painel perderia a seleção.
+4. Foca o campo, seleciona todo o conteúdo e escreve o valor novo com `document.execCommand('insertText')`. Isso dispara `input`, que chega ao `text.set` pelo mesmo `onField` da digitação, e mantém o Ctrl+Z do campo. Se `execCommand` devolver `false`, o clique encerra aqui.
+5. Seleciona o trecho (`start`, `end`), de modo que um segundo clique desfaz.
 
 ### Efeitos que já vêm do texto vinculado
 
 - A mudança vale na hora, fora do rascunho, da lista de revisão e do Ctrl+Z do editor, como toda digitação nesse campo.
-- O valor é escrito por código, então o Ctrl+Z do próprio campo não desfaz a marca: "Tirar destaque" desfaz.
+- Com o foco no campo, o Ctrl+Z do navegador desfaz a marca e o valor anterior vale na hora, como uma digitação.
+- Risco que já existe com a digitação: marcar em A, selecionar B e apertar Ctrl+Z no campo não pode gravar o texto de A em B. Há um E2E para isso; se falhar, o `onField` ignora `historyUndo`/`historyRedo` quando o campo já não está no elemento da última escrita.
 - O estado salvo do editor, o `ve-runtime.js` e o `VE.keys` não mudam. Sem atalho, a ação não entra no registro da S10.4 (o text spec previa que entraria).
 
 ### Fora do `ve/`
@@ -122,11 +136,13 @@ O site bm recebe o recurso com `python ve_sync.py --update` e precisa do mesmo `
 
 | Camada | Cobre |
 |---|---|
-| Vitest `ve/test/ve-mark.test.js` | marcar; espaços nas pontas; desmarcar com seleção no meio, na marca inteira e nos `==`; seleção vazia ou só de espaços; com `=`; cortando uma marca; contendo uma marca; encostada em outra marca (`==a==b` marca o `b`); texto com `==` solto |
-| Playwright `ve/e2e/ve-mark.spec.js` com `fixtures/mark.html` e `mark-adapter.js` | botão só no texto que aceita; desativado sem seleção; seleção por teclado e por mouse; marcar grava e a página desenha o destaque; segundo clique desfaz; o campo do outro idioma é independente; elemento não vinculado sem botão |
+| Vitest `ve/test/ve-mark.test.js` | marcar; espaços nas pontas; texto inteiro; quebra de linha dentro da seleção; desmarcar com seleção no meio, na marca inteira e nos `==`; cursor dentro de marca e seleção só de espaços (`null`); com `=`; cortando uma marca; contendo uma marca; encostada em outra marca (`==a==b` marca o `b`); `a=b` marcando o `b`; `a==b c` marcando o `c`; duas marcas, tirar a primeira. Mais um teste de propriedade: todos os textos sobre `a`, espaço e `=` até 8 caracteres, todas as seleções, conferindo que o texto visível não muda e que `remove` seguido de `add` no trecho devolvido restaura o original |
+| Playwright `ve/e2e/ve-mark.spec.js` com `fixtures/mark.html` e `mark-adapter.js` | botão só no texto que aceita; desativado sem seleção; seleção por teclado e por mouse; marcar grava e a página desenha o destaque; segundo clique desfaz; Ctrl+Z no campo desfaz; clicar no destaque da página e tirar mantém o painel e o foco; selecionar no elemento A, clicar no B e apertar o botão não grava o texto de A em B; marcar em A, selecionar B e Ctrl+Z no campo não muda B; o campo do outro idioma é independente; elemento não vinculado sem botão |
 | Existentes | `ve-keys`, `ve-review`, `ve-smoke`, `ve-stale` sem edição |
 
 Nomes `Metodo_Cenario_Esperado`.
+
+A fixture imita o adaptador do bm, porque nenhuma outra usa `text`: `set` junta espaços e apara as pontas; re-renderiza depois de uma espera de 250 ms; recria o nó vinculado por `innerHTML` com a mesma expressão da marca; o `span` vinculado fica dentro de um `li` não vinculado.
 
 ## Critério de pronto
 
