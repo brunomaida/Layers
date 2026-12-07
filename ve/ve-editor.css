@@ -28,6 +28,7 @@
 .edx-tools { display: inline-flex; align-items: center; gap: 4px; }
 .edx-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .edx-row > span:not(.edx-seg):not(.edx-note) { color: var(--muted); }
+.edx-mk[hidden] { display: none; }
 .edx-k { min-width: 58px; color: var(--muted); }
 .edx-b { border: 1px solid var(--line2); background: var(--band2); color: var(--ink); border-radius: 6px; min-height: 26px; padding: 2px 8px; }
 .edx-b:hover:not(:disabled) { border-color: var(--cyan); }
