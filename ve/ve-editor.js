@@ -64,8 +64,8 @@
  *   mark(value, start, end) → null | { op: 'add'|'remove', value, start, end }: wraps the selection in ==phrase==, or removes the mark
  *     that holds it; value = the new text, start and end = the phrase in it, without the ==
  *     a mark is /==([^=\s](?:[^=]*[^=\s])?)==/g, the contract with the host that renders it
- *     null: nothing selected but spaces; a selection with = in it, cutting a mark or containing one; a removal that would
- *     form another mark from stray = signs
+ *     null: nothing selected but spaces; outside a mark (its == count as inside), a selection with = in it, cutting a mark or
+ *     containing one; a removal that would form another mark from stray = signs
  *
  * Plug, unplug and release: see ve-runtime.js and build.py.
  */
