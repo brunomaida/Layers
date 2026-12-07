@@ -198,3 +198,18 @@ test('undo_TypingOverSelection_UndoesAndSaves', async ({ page }) => {
   await undo(page);
   expect(await copy(page, 'pt', 'res.0')).toBe(A_PT);
 });
+
+test('undo_AfterClimbFromHighlight_TypingStillUndoes', async ({ page }) => {
+  await open(page);
+  await page.locator('#res li:nth-child(2) .hl').click();   // selects the span of the highlight, which the unmark climbs out of
+  await expect(field(page, 0)).toHaveValue('Renovação ==de contrato== anual');
+  await field(page, 0).focus();
+  await page.keyboard.press('End'); await page.keyboard.type('x'); await rerender(page);
+  await pick(page, 0, 'de contrato');
+  await btn(page, 0).click(); await rerender(page);
+  expect(await copy(page, 'pt', 'res.1')).toBe('Renovação de contrato anualx');
+  await undo(page); await undo(page);
+  expect(await copy(page, 'pt', 'res.1')).toBe('Renovação ==de contrato== anual');
+  for (let i = 0; i < 2; i++) { await page.keyboard.press('Control+y'); await rerender(page); }
+  expect(await copy(page, 'pt', 'res.1')).toBe('Renovação de contrato anualx');
+});

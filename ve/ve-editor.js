@@ -2369,7 +2369,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         const T = A.text, L = T.langs ? T.langs() : [null];
         let el = b.bind;
         while (el.parentElement && T.marks(el.parentElement) && L.every((l) => T.get(el.parentElement, l) === T.get(b.bind, l))) el = el.parentElement;
-        if (el !== b.bind) select(el, false, true);
+        if (el !== b.bind) { const held = TXH.map((h) => h.v); select(el, false, true); held.forEach((v, j) => v.forEach((x) => TXH[j].v.add(x))); }   // same texts, same native undo: the held values go along
       }
       ta.focus(); ta.select();
       if (D.execCommand('insertText', false, r.value)) ta.setSelectionRange(r.start, r.end);   // fires input (onField sets the text) and keeps the field's Ctrl+Z
