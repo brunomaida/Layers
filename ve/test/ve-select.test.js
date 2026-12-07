@@ -53,6 +53,14 @@ describe('VE.review.split', () => {
     const copy = parents(null, d).find((r) => r.kind === 'copy'), style = parents(null, d).find((r) => r.kind === 'style-name');
     expect(copy).toBeTruthy(); expect(V.split(null, d, [style.rid]).lost.map((r) => r.kind)).toContain('style');
   });
+  it('split_RuleOrderOneOfTwoMarked_NoOrderRow', () => {
+    const p = S({ v: 4, els: { b: { '#a': { color: 'red' }, '#b': { color: 'red' } } } });
+    const d = S({ v: 4, els: { b: { '#b': { color: 'blue' }, '#a': { color: 'green' } } } });
+    expect(V.diff(p, d).map((r) => r.kind)).toContain('rule-order');
+    const r = V.split(p, d, [parents(p, d)[0].rid]);
+    expect([r.m, r.k, r.lost, r.leaked]).toEqual([2, 1, [], []]);
+    expect(r.rows.map((x) => x.kind)).toEqual(['css']);
+  });
 });
 
 describe('VE.review.list', () => {
@@ -67,5 +75,128 @@ describe('VE.review.list', () => {
     expect(l.changes.find((x) => x.kind === 'order').val.order).toEqual([3, 1, 2]);
     expect(l.styles.zz.n).toBe('Destaque');
     expect(l.changes.some((x) => x.kind === 'ref' || x.kind === 'rule-order')).toBe(false);
+  });
+  it('list_Removals_NoValKeepsMoveLabelsAndIds', () => {
+    const before = S({ v: 4, els: { b: { '#a': { color: 'red' }, '#n': { color: 'red' } } }, mov: { b: { '#m': { to: '#x', i: 2 } } },
+      lab: { '#a': 'Capa' }, sty: { s: { n: 'S', b: { color: 'red' }, d: {}, m: {} } }, use: { '#e': ['s'] } });
+    const l = all(before, VE.newState()), of = (kind, sel) => l.changes.find((x) => x.kind === kind && (!sel || x.sel === sel));
+    expect(l.changes.every((x) => x.op === 'remove' && !('val' in x))).toBe(true);
+    expect(of('move')).toMatchObject({ target: '#x', index: 2 });
+    expect([of('css', '#a').label, of('css', '#n').label]).toEqual(['Capa', '#n']);
+    expect([of('style-def').label, of('style-name').label]).toEqual(['estilo S', 'estilo S']);
+    expect([of('style-def').id, of('style-name').id, of('style').id]).toEqual(['s', 's', 's']);
+    expect(l.styles.s.n).toBe('S');
+  });
+});
+
+const listAll = (d) => V.list(null, d, V.diff(null, d), MQ);
+const only = (d, pick) => ({ ...listAll(d), changes: listAll(d).changes.filter(pick) });
+const eid = (...a) => JSON.stringify(a);
+const nested = () => {   // a copy of #c, and inside it a copy of its child, each with its own edit
+  const outer = VE.cpKey('#c', 1), child = outer + ' > p:nth-child(1)', inner = VE.cpKey(child, 1);
+  const d = S({ v: 4, dup: { b: { '#c': [1], [child]: [1] } }, els: { b: { [inner]: { color: 'red' } } }, lab: { [inner]: 'in' } });
+  return { d, outer, child, inner };
+};
+
+describe('VE.review.entries', () => {
+  it('entries_EveryDiffRid_SameString', () => {
+    const [, d] = mixed(); d.pat.d['p.x'] = { color: 'red' }; d.mov.m['#m'] = { to: '#x', i: 0 }; d.txt['#t'].title = 'dica';
+    const E = V.entries(d), rows = V.diff(null, d).filter((r) => !['copy', 'style-name', 'ref', 'rule-order'].includes(r.kind));
+    expect(rows.filter((r) => !E.has(r.rid))).toEqual([]);
+    expect(E.size).toBe(rows.length + 1); expect(E.get(eid('copy', 'b', '#c', 'cópias', 1))).toBe(true);
+  });
+});
+
+describe('VE.review.trim', () => {
+  it('trim_WholeList_EmptiesState', () => {
+    const [, d] = mixed(), r = V.trim(d, listAll(d));
+    expect(r.kept).toEqual([]); expect(V.entries(r.state).size).toBe(0);
+  });
+  it('trim_MoveChangedSameLabel_Kept', () => {
+    const a = S({ v: 4, mov: { b: { '#m': { to: '#x', i: 0 } } }, lab: { '#x': 'Coluna', '#y': 'Coluna' } });
+    const b = S({ v: 4, mov: { b: { '#m': { to: '#y', i: 0 } } }, lab: { '#x': 'Coluna', '#y': 'Coluna' } });
+    expect(V.trim(b, listAll(a)).kept.map((k) => k.why)).toEqual(['changed']);
+  });
+  it('trim_OlderCopyNotExported_Survives', () => {
+    const pub = S({ v: 4, dup: { b: { '#c': [1] } } }), next = S({ v: 4, dup: { b: { '#c': [1, 2] } } });
+    const r = V.trim(next, V.list(pub, next, V.diff(pub, next), MQ));
+    expect(r.state.dup.b['#c']).toEqual([1]);
+  });
+  it('trim_CopyWithChildNotApplied_Kept', () => {
+    const d = S({ v: 4, dup: { b: { '#c': [1] } }, els: { b: { [VE.cpKey('#c', 1)]: { color: 'red' } } } });
+    const r = V.trim(d, only(d, (x) => x.kind === 'copy'));
+    expect(r.state.dup.b['#c']).toEqual([1]); expect(r.kept[0].why).toBe('partial');
+  });
+  it('trim_ChildOfCopyThatStays_Kept', () => {
+    const k = VE.cpKey('#c', 1), pub = S({ v: 4, dup: { b: { '#c': [1] } } });
+    const next = S({ v: 4, dup: { b: { '#c': [1] } }, els: { b: { [k]: { color: 'red' } } } });
+    const r = V.trim(next, V.list(pub, next, V.diff(pub, next), MQ));
+    expect(r.state.els.b[k]).toEqual({ color: 'red' }); expect(r.kept).toEqual([{ rid: eid('css', 'b', k, 'color', ''), why: 'partial' }]);
+  });
+  it('trim_NestedCopyEditNotApplied_BothCopiesKept', () => {
+    const { d, child, inner } = nested();
+    const r = V.trim(d, only(d, (x) => x.kind === 'copy'));
+    expect(r.state.dup.b).toEqual({ '#c': [1], [child]: [1] }); expect(r.state.els.b[inner]).toEqual({ color: 'red' });
+    expect(r.kept.map((k) => k.why)).toEqual(['partial', 'partial']);
+  });
+  const styled = () => S({ v: 4, sty: { s: { n: 'S', b: { color: 'red', margin: '2px' }, d: {}, m: {} } }, use: { '#a': ['s'], '#b': ['s'] } });
+  it('trim_RefusedStyleProp_UseKept', () => {
+    const r = V.trim(styled(), only(styled(), (x) => x.prop !== 'margin'));
+    expect(r.state.use).toEqual({ '#a': ['s'], '#b': ['s'] }); expect(r.state.sty.s.b).toEqual({ color: 'red', margin: '2px' });
+  });
+  it('trim_PropWithOtherUse_UseLeavesPropStays', () => {
+    const r = V.trim(styled(), only(styled(), (x) => x.sel !== '#b'));
+    expect(r.state.use).toEqual({ '#b': ['s'] }); expect(r.state.sty.s.b).toEqual({ color: 'red', margin: '2px' });
+  });
+  it('trim_NotInState_Missing', () => {
+    const [, d] = mixed();
+    expect(V.trim(VE.newState(), listAll(d)).kept.every((k) => k.why === 'missing')).toBe(true);
+  });
+});
+
+describe('VE.review.drop', () => {
+  it('drop_Copy_TakesMovesIntoItAndLeftovers', () => {
+    const k = VE.cpKey('#c', 1), d = S({ v: 4, dup: { b: { '#c': [1] } }, mov: { b: { '#e': { to: k, i: 0 } } }, lab: { [k]: 'x' } });
+    const out = V.drop(d, [eid('copy', 'b', '#c', 'cópias', 1)]);
+    expect(out.mov.b).toEqual({}); expect(out.lab[k]).toBeUndefined(); expect(V.nextId(out, null, '#c')).toBe(1);
+  });
+  it('drop_NestedCopy_GoesWithTheOuter', () => {
+    const { d, inner } = nested(), was = V.form(d);
+    d.orig['b|' + inner + '|color'] = 'blue';
+    const out = V.drop(d, [eid('copy', 'b', '#c', 'cópias', 1)]);
+    expect([out.dup.b, out.els.b, out.lab, out.orig]).toEqual([{}, {}, {}, {}]);
+    delete d.orig['b|' + inner + '|color']; expect(V.form(d)).toBe(was);
+  });
+  it('drop_LastUseAndProp_OnlyTouchedStyleLeaves', () => {
+    const empty = { n: 'E', b: {}, d: {}, m: {} };
+    const d = S({ v: 4, sty: { s: { n: 'S', b: { color: 'red' }, d: {}, m: {} }, e: empty }, use: { '#a': ['s'] } });
+    const out = V.drop(d, [eid('style', 'b', '#a', 'estilo', 's'), eid('style-def', 'b', 's', 'color', '')]);
+    expect(out.sty).toEqual({ e: empty }); expect(out.use).toEqual({});
+  });
+});
+
+describe('VE.review.rebase', () => {
+  const base = () => S({ v: 4, els: { b: { '#a': { color: 'red' }, '#b': { color: 'red' } } } });
+  const pub = () => S({ v: 4, els: { b: { '#b': { color: 'red' } } } });
+  const A = () => eid('css', 'b', '#a', 'color', '');
+  it('rebase_Trimmed_Gone', () => expect(V.rebase(base(), pub(), base())).toEqual({ gone: [A()], clash: [], onlyLost: true }));
+  it('rebase_ChangedAfter_Clash', () => {
+    const d = base(); d.els.b['#a'].color = 'blue';
+    expect(V.rebase(base(), pub(), d)).toEqual({ gone: [], clash: [A()], onlyLost: true });
+  });
+  it('rebase_RemovedByOwner_Nothing', () => expect(V.rebase(base(), pub(), pub())).toEqual({ gone: [], clash: [], onlyLost: true }));
+  it('rebase_PublishedAlsoChanged_NotOnlyLost', () => {
+    const p = pub(); p.els.b['#b'].color = 'blue';
+    expect(V.rebase(base(), p, base()).onlyLost).toBe(false);
+  });
+  it('rebase_NewEditInsideTrimmedCopy_CopyClash', () => {
+    const k = VE.cpKey('#c', 1), copied = () => S({ v: 4, dup: { b: { '#c': [1] } }, els: { b: { [k]: { color: 'red' } } } });
+    const d = copied(); d.mov.b['#e'] = { to: k, i: 0 };
+    expect(V.rebase(copied(), VE.newState(), d)).toEqual({ gone: [], clash: [eid('copy', 'b', '#c', 'cópias', 1)], onlyLost: true });
+  });
+  it('rebase_UntouchedTrimmedCopy_AllGone', () => {
+    const { d } = nested();
+    const r = V.rebase(d, VE.newState(), d);
+    expect(r.gone.sort()).toEqual([...V.entries(d).keys()].sort()); expect(r.clash).toEqual([]);
   });
 });

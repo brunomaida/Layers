@@ -310,7 +310,7 @@
         default: return undefined;
       }
     };
-    function list(pub, next, rows, mq) {
+    function list(pub, next, rows, mq) {   // pub must be the published state from before the publish
       const P = pub || VE.newState(), N = next || VE.newState(), media = {}, styles = {};
       for (const sc of SCS) media[sc] = mq[sc] || '';
       const item = (r) => {
@@ -333,7 +333,120 @@
       const changes = rows.filter((r) => !NOTHING.has(r.kind)).map(item);
       return { format: 've-changes/1', exportedAt: new Date().toISOString(), media, changes, styles };
     }
-    return { summary, keysOf, form, diff, group, revert, nextId, split, list };
+
+    // ---- entries: the leaves of a state; an eid is the rid of diff, except that a copy has one per id ----
+    const eidOf = (kind, scope, sel, prop, id = '') => JSON.stringify([kind, scope, sel, prop, id]);
+    function entries(state) {
+      const E = VE.norm(state), out = new Map(), put = (v, ...a) => out.set(eidOf(...a), v);
+      for (const sc of SCS) {
+        for (const [bag, kind] of [['els', 'css'], ['pat', 'css-todos-iguais']]) for (const k in E[bag][sc]) for (const p in E[bag][sc][k]) put(E[bag][sc][k][p], kind, sc, k, p);
+        for (const k in E.del[sc]) put(1, 'hide', sc, k, 'display');
+        for (const k in E.ord[sc]) put(E.ord[sc][k], 'order', sc, k, 'order');
+        for (const k in E.mov[sc]) put(E.mov[sc][k], 'move', sc, k, 'bloco');
+        for (const k in E.dup[sc]) for (const id of E.dup[sc][k]) put(true, 'copy', sc, k, 'cópias', id);
+        for (const id in E.sty) for (const p in E.sty[id][sc]) put(E.sty[id][sc][p], 'style-def', sc, id, p);
+      }
+      for (const k in E.txt) for (const a in E.txt[k]) put(E.txt[k][a], 'text', 'b', k, a === 't' ? 'text' : a);
+      for (const k in E.use) for (const id of E.use[k]) put(true, 'style', 'b', k, 'estilo', id);
+      return out;
+    }
+    const insideCopy = (E, sel, id) => {   // the test for a key of the copy or of a copy made inside it (its key has another hash)
+      const pfx = [VE.cpKey(sel, id)];
+      for (let i = 0; i < pfx.length; i++) {
+        const u = under(pfx[i]);
+        for (const sc of SCS) for (const k in E.dup[sc]) if (u(k)) for (const n of E.dup[sc][k]) { const c = VE.cpKey(k, n); if (!pfx.includes(c)) pfx.push(c); }
+      }
+      return (k) => pfx.some((p) => under(p)(k));
+    };
+    const heldBy = (E, all, sel, id) => {   // the eids of all that leave with the copy: its keys and the moves into it
+      const u = insideCopy(E, sel, id), into = movesInto(E, E, u);
+      return [...all.keys()].filter((x) => {
+        const [kind, sc, k] = JSON.parse(x);
+        return kind !== 'style-def' && kind !== 'css-todos-iguais' && (u(k) || (kind === 'move' && into.has(sc + k)));
+      });
+    };
+
+    // ---- drop: a new state without those entries; a copy takes everything inside it ----
+    function dropCopy(D, sc, sel, id, touched) {
+      const ids = D.dup[sc][sel] || []; if (!ids.includes(id)) return;
+      const u = insideCopy(D, sel, id), into = movesInto(D, D, u), rest = ids.filter((n) => n !== id);
+      if (rest.length) D.dup[sc][sel] = rest; else delete D.dup[sc][sel];
+      for (const x of into) delete D.mov[x[0]][x.slice(1)];
+      for (const bag of ['els', 'del', 'ord', 'mov', 'dup']) for (const s of SCS) for (const k in D[bag][s]) if (u(k)) delete D[bag][s][k];
+      for (const k in D.use) if (u(k)) { D.use[k].forEach((n) => touched.add(n)); delete D.use[k]; }
+      for (const bag of ['txt', 'lab', 'fp']) for (const k in D[bag]) if (u(k)) delete D[bag][k];
+      for (const o in D.orig) if (u(o.split('|')[1] || '')) delete D.orig[o];   // no leftover for nextId's next copy
+    }
+    function drop(state, eids) {
+      const D = VE.norm(cl(state)), touched = new Set();
+      const cut = (o, k, p) => { if (!o[k]) return; delete o[k][p]; if (!Object.keys(o[k]).length) delete o[k]; };
+      for (const x of eids) {
+        const [kind, sc, k, prop, id] = JSON.parse(x);
+        switch (kind) {
+          case 'css': cut(D.els[sc], k, prop); break;
+          case 'css-todos-iguais': cut(D.pat[sc], k, prop); break;
+          case 'hide': delete D.del[sc][k]; break;
+          case 'order': delete D.ord[sc][k]; break;
+          case 'move': delete D.mov[sc][k]; break;
+          case 'copy': dropCopy(D, sc, k, id, touched); break;
+          case 'text': cut(D.txt, k, prop === 'text' ? 't' : prop); break;
+          case 'style': {
+            if (!(D.use[k] || []).includes(id)) break;
+            const rest = D.use[k].filter((n) => n !== id); touched.add(id);
+            if (rest.length) D.use[k] = rest; else delete D.use[k];
+            break;
+          }
+          case 'style-def': if (D.sty[k] && has(D.sty[k][sc], prop)) { delete D.sty[k][sc][prop]; touched.add(k); } break;
+          default: break;
+        }
+      }
+      const used = usedIds(D);
+      for (const id of touched) if (!counted(D, used, id)) delete D.sty[id];   // only a style this drop left with no use and no value
+      return D;
+    }
+
+    // ---- trim: the state without what a ve-changes/1 list says is in the source; when in doubt the entry stays ----
+    function trim(state, applied) {
+      const E = VE.norm(state), all = entries(E), want = [];
+      for (const c of applied.changes) {
+        if (c.op === 'remove' || c.kind === 'style-name') continue;
+        if (c.kind === 'copy') for (const { id } of c.added) want.push([eidOf('copy', c.scope, c.sel, 'cópias', id), true]);
+        else want.push([c.rid, c.kind === 'style' ? true : c.val]);
+      }
+      const match = new Set(want.filter(([x, v]) => all.has(x) && eq(all.get(x), v)).map(([x]) => x)), out = new Set(match);
+      const parsed = [...all.keys()].map((x) => [x, ...JSON.parse(x)]), defs = new Map(), uses = new Map();
+      const file = (m, id, x) => { if (!m.has(id)) m.set(id, []); m.get(id).push(x); };
+      for (const [x, kind, , sel, , id] of parsed) if (kind === 'style-def') file(defs, sel, x); else if (kind === 'style') file(uses, id, x);
+      for (const [id, xs] of uses) if (!(defs.get(id) || []).every((d) => match.has(d))) xs.forEach((x) => out.delete(x));   // a use needs the whole style applied
+      const copies = parsed.filter((p) => p[1] === 'copy').map(([x, , , sel, , id]) => [x, heldBy(E, all, sel, id)]);
+      let n;
+      do {
+        n = out.size;
+        for (const [x, inside] of copies) if (!out.has(x) || !inside.every((y) => out.has(y))) { out.delete(x); inside.forEach((y) => out.delete(y)); }   // all of a copy, or nothing in it
+        for (const [id, xs] of defs) if (!(uses.get(id) || []).every((u) => out.has(u))) xs.forEach((x) => out.delete(x));   // a value stays while a use stays
+      } while (out.size < n);
+      const kept = want.filter(([x]) => !out.has(x)).map(([x, v]) => ({ rid: x, why: !all.has(x) ? 'missing' : !eq(all.get(x), v) ? 'changed' : 'partial' }));
+      return { state: drop(E, out), kept };
+    }
+
+    // ---- rebase: what left the published state and the draft still has: as it was (gone) or edited since (clash) ----
+    function rebase(base, pub, draft) {
+      const BS = VE.norm(base), DS = VE.norm(draft), B = entries(BS), P = entries(pub), D = entries(DS);
+      const gone = [], clash = [], held = new Set(), same = (x) => D.has(x) && eq(B.get(x), D.get(x));
+      for (const x of B.keys()) {
+        if (P.has(x) || !D.has(x)) continue;
+        const [kind, , sel, , id] = JSON.parse(x);
+        let ok = same(x);
+        if (kind === 'copy') {   // a copy is as it was only when everything inside it is
+          const was = heldBy(BS, B, sel, id), is = heldBy(DS, D, sel, id);
+          ok = was.length === is.length && was.every(same);
+          if (!ok) [...was, ...is].forEach((y) => held.add(y));
+        }
+        (ok ? gone : clash).push(x);
+      }
+      return { gone: gone.filter((x) => !held.has(x)), clash, onlyLost: [...P].every(([x, v]) => B.has(x) && eq(B.get(x), v)) };
+    }
+    return { summary, keysOf, form, diff, group, revert, nextId, split, list, entries, drop, trim, rebase };
   })();
 
   // ---------- VE.keys: which action a keydown means. Pure: ordered table, first match wins ----------
