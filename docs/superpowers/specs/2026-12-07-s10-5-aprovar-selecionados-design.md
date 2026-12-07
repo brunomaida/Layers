@@ -2,7 +2,7 @@
 title: "S10.5 — Aprovar só o marcado e levar ao fonte — design"
 type: spec
 solution: Layers
-status: draft
+status: approved
 created: 2026-12-07
 ---
 
