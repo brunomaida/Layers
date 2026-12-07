@@ -354,3 +354,21 @@ test('hints_AllSites_LiteralTexts', async ({ page }) => {
   await page.keyboard.press('Escape');
   await page.mouse.up();
 });
+
+// Event, not KeyboardEvent: a KeyboardEvent defaults to key ''
+test('keydown_NoKey_IgnoredNoError', async ({ page }) => {
+  await open(page, EMPTY);
+  await select(page, P1);
+  await page.evaluate(() => document.body.dispatchEvent(new Event('keydown', { bubbles: true })));
+  await settle(page);
+  expect(errors).toEqual([]);
+});
+
+test('keydown_PaneDetached_NoError', async ({ page }) => {
+  await open(page, EMPTY);   // nothing selected: no other code reads the pane on its own
+  await page.evaluate(() => document.getElementById('edx').remove());
+  await settle(page);   // control: the idle placement tick runs without the pane
+  expect(errors).toEqual([]);
+  await press(page, 'q');   // no action, but every key builds the context
+  expect(errors).toEqual([]);
+});

@@ -52,6 +52,7 @@
  *
  * VE.keys (pure, no DOM; defined before the editor mounts, so Vitest can load it):
  *   BIND → the ordered table [{ id, key, ctrl, alt, shift, need, not, arg, hint }]; ctrl = Ctrl or Meta; a modifier left out is not checked
+ *     key = e.key lowercased ('escape', 'arrowup'); the table is read-only: hints are computed once
  *   resolve(e, ctx) → the entry a keydown means, or null: the asking, typing, menu and drag guards first, then the first match in BIND
  *     ctx = { asking, typing, menu, drag, x3, inOwn, noNudge, sel, clip, rvAsk, confirm }, all booleans
  *   hint(id) → the key name shown in the UI hints ('Ctrl+D', 'Esc'); undefined when the action has none
@@ -990,7 +991,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       if (!Object.keys(o).length) delete E.txt[k];
       applyAll(); commit();
     }
-    const cfOpen = () => !$('#edx-cf').hidden;
+    const cfOpen = () => { const c = $('#edx-cf'); return !!c && !c.hidden; };
     function askDel() {
       if (rvOn) return;   // the removal confirmation lives in the hidden editing body
       const list = els(refF()); if (!list.length) return;
