@@ -15,7 +15,7 @@ Origem: o editor do site bm (artefato "Bruno Maida", v1), em 05/12/2026. Compara
 | Caminho | Papel |
 |---|---|
 | `ve-runtime.js` | `VE.apply`, `VE.css`, `VE.around`, `VE.norm`, `VE.count`, `VE.isCp`, `VE.cpKey`. Sem UI, sem dependência. Carrega no `<body>`. |
-| `ve-editor.js`, `ve-editor.css` | `VE.mount(adapter)` → `ed.toggle()`, `ed.select(el)`, `ed.json()`, `ed.css()`… e `VE.review` (diff, group, revert, nextId, form, summary, keysOf), puro. Só para o dono. |
+| `ve-editor.js`, `ve-editor.css` | `VE.mount(adapter)` → `ed.toggle()`, `ed.select(el)`, `ed.json()`, `ed.css()`… e `VE.review` (diff, group, revert, nextId, form, summary, keysOf), puro, e `VE.keys` (`BIND`, `resolve`, `hint`), puro. Só para o dono. |
 | `ve-state.schema.json` | Estado v4 (lê v2 e v3). |
 | `adapters/example.js` | Adaptador mínimo comentado: publicado e rascunho em `localStorage`, dono por `?owner`, editor carregado no primeiro uso. |
 | `adapters/bm-site.js` | Adaptador real do site bm, como referência. Depende do build do site (`/*@VE*/`) e não roda sozinho; o rascunho e a publicação dele não foram verificados contra o `edit.js` do host. |
