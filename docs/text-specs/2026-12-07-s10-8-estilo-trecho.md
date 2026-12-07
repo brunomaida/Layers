@@ -20,6 +20,23 @@ Neste quadro de descrições, destacar, nos bullets, os tópicos importantes com
 |---|---|
 | Onde implementar a seleção de trecho | Recurso no `Layers/ve`, não no código do site |
 | O que fica no bm | O resto do pedido: o estilo de destaque e os trechos marcados (bm S4.6) |
+| Onde o usuário seleciona o trecho | No campo "Texto" do painel, com o botão "Destacar trecho" |
+
+#### Mock escolhido
+
+```text
++-- Texto ---------------------------------+
+| Texto PT (na tela)                       |
+| +--------------------------------------+ |
+| | Integracao [de 6 dias para 5-10 min] | |  <- selecao
+| +--------------------------------------+ |
+| [ Destacar trecho ]                      |
++------------------------------------------+
+
+Campo, depois do clique : Integracao ==de 6 dias para 5-10 min==
+Pagina                  : trecho sublinhado, na cor do tema
+Trecho ja marcado       : o botao vira [ Tirar destaque ]
+```
 
 #### Ponto de partida
 
