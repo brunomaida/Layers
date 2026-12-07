@@ -2900,7 +2900,7 @@
     "type": "phase",
     "name": "Editor visual embutível (layers-ve)",
     "start": "2026-12-05",
-    "end": "2026-12-11",
+    "end": "2026-12-12",
     "status": "wip",
     "statusLabel": "In Progress",
     "tags": [
@@ -2908,7 +2908,7 @@
       "scaffold",
       "tests"
     ],
-    "progress": 57,
+    "progress": 58,
     "docs": [],
     "children": [
       {
@@ -3108,6 +3108,25 @@
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S10.8",
+        "type": "spec",
+        "name": "Estilo aplicado a um trecho de texto",
+        "start": "2026-12-10",
+        "end": "2026-12-12",
+        "status": "wip",
+        "statusLabel": "In Progress",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 60,
+        "docs": [],
+        "reason": "Selecionar parte de um texto no editor e aplicar um estilo (destaque do site bm, S4.6); hoje o texto é puro e estilo vale para o elemento inteiro. Depois da S10.4 (a ação entra no registro único). Pré-requisito: mock aprovado antes da spec",
+        "is_branch": false,
+        "start_synthetic": true,
+        "end_synthetic": true,
         "version": "Unreleased"
       }
     ]
