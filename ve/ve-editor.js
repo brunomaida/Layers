@@ -13,8 +13,11 @@
  *     own: '#my-toolbar',                  // the host's own UI: never selectable
  *     models: [['Title', 'h2'], ...],      // the page's text styles: right-click menu, toolbar, the Modelos list
  *     tokens: () => ['--accent'],          // colour tokens tried first when a picked colour equals a theme value
- *     text: { get: (el, lang) => string | null, set: (el, value, lang) => {}, langs: () => ['pt', 'en'], note: '' },
+ *     text: { get: (el, lang) => string | null, set: (el, value, lang) => {}, langs: () => ['pt', 'en'], note: '', marks: (el) => boolean },
  *                                          // optional: texts bound to a translation table (get null = not bound)
+ *                                          // marks, optional: true = the page renders ==phrase== in this bound text ("Destacar trecho").
+ *                                          // The click also calls marks and get on ancestors: both must accept any element (false / null
+ *                                          // where there is no text); an inner and an outer element reporting the same text are one text
  *     store: { load: () => Promise<state|null>, save: (state) => Promise,   // the state to edit; keep it at once (without review: publish it)
  *              published: () => Promise<state|null>, publish: (state) => Promise },   // optional, both or none: see "Draft and publish"
  *     canEdit: () => Promise<boolean>,     // asked when the editor opens
@@ -56,6 +59,13 @@
  *   resolve(e, ctx) → the entry a keydown means, or null: the asking, typing, menu and drag guards first, then the first match in BIND
  *     ctx = { asking, typing, menu, drag, x3, inOwn, noNudge, sel, clip, rvAsk, confirm }, all booleans
  *   hint(id) → the key name shown in the UI hints ('Ctrl+D', 'Esc'); undefined when the action has none
+ *
+ * VE.mark (pure, no DOM; defined before the editor mounts, so Vitest can load it):
+ *   mark(value, start, end) → null | { op: 'add'|'remove', value, start, end }: wraps the selection in ==phrase==, or removes the mark
+ *     that holds it; value = the new text, start and end = the phrase in it, without the ==
+ *     a mark is /==([^=\s](?:[^=]*[^=\s])?)==/g, the contract with the host that renders it
+ *     null: nothing selected but spaces; a selection with = in it, cutting a mark or containing one; a removal that would
+ *     form another mark from stray = signs
  *
  * Plug, unplug and release: see ve-runtime.js and build.py.
  */

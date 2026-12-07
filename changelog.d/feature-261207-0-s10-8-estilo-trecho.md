@@ -1,0 +1,13 @@
+---
+adr: none
+---
+
+### Added
+- Editor do `ve/`: botão "Destacar trecho" sob o campo de texto grava `==trecho==` em volta da seleção (ou tira), nos textos em que o adaptador declara `text.marks`. (#104)
+
+### Fixed
+- Editor do `ve/`: um Ctrl+Z ou refazer no campo de texto do painel que traria um valor que o campo nunca teve para o elemento e idioma mostrados agora é ignorado, também em textos não vinculados. Antes, o texto de um elemento podia ser gravado em outro. (#104)
+  Root-cause: #NA · Regression-test: ve/e2e/ve-mark.spec.js::undo_AfterElementSwitched_OtherTextUnchanged
+
+### Perf
+- estimated — uma passada de expressão regular sobre um texto curto a cada mudança de seleção no campo; cada campo guarda os valores que teve para o elemento e idioma mostrados (um texto por tecla, até mudar o elemento selecionado ou o idioma), custo irrelevante em textos curtos; o runtime dos visitantes não muda.

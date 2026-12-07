@@ -50,6 +50,7 @@
           mark(k); save(1500);
           clearTimeout(veCopyT); veCopyT = setTimeout(() => { T = copyFor(LANG); render(); }, 250);
         },
+        marks: (el) => /^exp\.stops\.[^.]+\.res\.\d+$/.test(veKey(el) || ''),   // the only copy texts the page renders ==phrase== in
         langs: () => [LANG, LANG === 'pt' ? 'en' : 'pt'],
         note: 'Texto do site: muda em todo lugar onde aparece, no desktop e no celular, e fica no copy.json (o mesmo da edição de textos).'
       },

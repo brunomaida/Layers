@@ -15,12 +15,13 @@ Origem: o editor do site bm (artefato "Bruno Maida", v1), em 05/12/2026. Compara
 | Caminho | Papel |
 |---|---|
 | `ve-runtime.js` | `VE.apply`, `VE.css`, `VE.around`, `VE.norm`, `VE.count`, `VE.isCp`, `VE.cpKey`. Sem UI, sem dependência. Carrega no `<body>`. |
-| `ve-editor.js`, `ve-editor.css` | `VE.mount(adapter)` → `ed.toggle()`, `ed.select(el)`, `ed.json()`, `ed.css()`… e `VE.review` (diff, group, revert, nextId, form, summary, keysOf), puro, e `VE.keys` (`BIND`, `resolve`, `hint`), puro. Só para o dono. |
+| `ve-editor.js`, `ve-editor.css` | `VE.mount(adapter)` → `ed.toggle()`, `ed.select(el)`, `ed.json()`, `ed.css()`… e `VE.review` (diff, group, revert, nextId, form, summary, keysOf), puro, e `VE.keys` (`BIND`, `resolve`, `hint`), puro, e `VE.mark(value, start, end)`, puro. Só para o dono. |
 | `ve-state.schema.json` | Estado v4 (lê v2 e v3). |
 | `adapters/example.js` | Adaptador mínimo comentado: publicado e rascunho em `localStorage`, dono por `?owner`, editor carregado no primeiro uso. |
 | `adapters/bm-site.js` | Adaptador real do site bm, como referência. Depende do build do site (`/*@VE*/`) e não roda sozinho; o rascunho e a publicação dele não foram verificados contra o `edit.js` do host. |
 | `fixtures/host.html` | Página host dos testes e2e. |
 | `fixtures/stale.html`, `fixtures/stale-adapter.js` | Página host dos testes da checagem de edições velhas (`e2e/ve-stale.spec.js`). |
+| `fixtures/mark.html`, `fixtures/mark-adapter.js` | Página host dos testes do destaque de trecho (`e2e/ve-mark.spec.js`). |
 | `fixtures/bm-style.v3.json` | Estado publicado do site bm: fixture de compatibilidade (v3) e baseline do CSS. |
 | `test/`, `e2e/` | Vitest e Playwright do subprojeto, fora dos gates da raiz. |
 | `tools/serve.mjs` | Servidor estático de `ve/` para os e2e (porta 5181). |
@@ -75,6 +76,7 @@ store: {
 - **Descartar rascunho:** pede confirmação, só com o publicado carregado, e devolve a página ao que os visitantes veem. Entra no Ctrl+Z. Ctrl+Z nunca desfaz uma publicação.
 - **Marcador `draftBase`:** `localStorage['<uiKey>.draftBase']` guarda o hash do publicado de onde o rascunho saiu (`'?'` se não foi lido). Ao abrir com rascunho: sem diferença = limpo; publicado igual ao marcador = rascunho normal; rascunho sem edição própria = adota o publicado novo; o resto = "O publicado mudou". É chave de interface, fora do estado v4.
 - **Textos do site** (`text` do adaptador) publicam na hora, ficam fora do rascunho e da lista.
+- **Destacar trecho:** `text.marks(el)` (opcional) liga o botão nos textos do site em que devolve `true`. O botão grava `==trecho==` em volta da seleção do campo, ou tira a marca; quem desenha o destaque é a página. O clique também chama `text.marks` e `text.get` nos elementos ancestrais: os dois precisam aceitar qualquer elemento (`false` e `null` onde não há texto), e um elemento de dentro e um de fora que devolvem o mesmo texto contam como o mesmo texto. `VE.mark` devolve `null` (botão desativado) sem trecho selecionado, com `=` dentro, cortando ou contendo uma marca, ou quando tirar a marca formaria outra com sinais `=` soltos.
 
 O `example.js` guarda o publicado em `ve.example` e o rascunho em `ve.example.draft`. O `bm-site.js` guarda o rascunho em `site.style`, lê `style.json` como publicado e publica pela fila de gravação do `edit.js`.
 
