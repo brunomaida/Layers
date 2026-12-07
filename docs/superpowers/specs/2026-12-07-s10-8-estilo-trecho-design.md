@@ -87,7 +87,7 @@ Puro. Devolve `null` (não há o que fazer) ou `{ op: 'add' | 'remove', value, s
 A marca é a mesma expressão do site, e é o contrato entre o editor e o host: `==([^=\s](?:[^=]*[^=\s])?)==`, global.
 
 1. O que casa com `\s` nas pontas da seleção sai dela (espaço, quebra de linha, tab, NBSP). Sobrou nada: `null`. Cursor sem seleção é `null`, mesmo dentro de uma marca.
-2. A seleção está inteira dentro de uma marca existente (os `==` contam como dentro): `remove` dessa marca.
+2. A seleção está inteira dentro de uma marca existente (os `==` contam como dentro): `remove` dessa marca. Vale só se todas as outras marcas continuarem iguais no texto resultante, nas mesmas posições (menos 4 nas que vêm depois). Senão: `null`, porque sinais `=` soltos formariam outra marca e a página mudaria o que mostra (ajuste da revisão da Task 1).
 3. Senão, envolve a seleção com `==`. Vale (`add`) só se o texto resultante tiver exatamente uma marca a mais que o anterior e uma delas começar no `start` já aparado e terminar em `end + 4`, contados no texto resultante. Senão: `null`.
 
 A regra 3 recusa, sem casos especiais, seleção com `=` dentro, seleção que corta uma marca e seleção que contém uma marca inteira.
