@@ -330,7 +330,10 @@
     while (end > start && /\s/.test(value[end - 1])) end--;
     if (start >= end) return null;
     const was = marks(value), m = was.find((x) => start >= x.index && end <= x.index + x[0].length);
-    if (m) return { op: 'remove', value: value.slice(0, m.index) + m[1] + value.slice(m.index + m[0].length), start: m.index, end: m.index + m[1].length };
+    if (m) {
+      const next = value.slice(0, m.index) + m[1] + value.slice(m.index + m[0].length), now = marks(next), kept = was.filter((x) => x !== m);   // valid only if every other mark survives, shifted past the 4 removed signs
+      return now.length === kept.length && now.every((x, i) => x[0] === kept[i][0] && x.index === kept[i].index - (kept[i].index > m.index ? 4 : 0)) ? { op: 'remove', value: next, start: m.index, end: m.index + m[1].length } : null;
+    }
     const next = value.slice(0, start) + '==' + value.slice(start, end) + '==' + value.slice(end), now = marks(next);   // valid only if the page would render exactly one mark more, over the selection
     return now.length === was.length + 1 && now.some((x) => x.index === start && x.index + x[0].length === end + 4) ? { op: 'add', value: next, start: start + 2, end: end + 2 } : null;
   };

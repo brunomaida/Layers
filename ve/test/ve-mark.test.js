@@ -21,7 +21,11 @@ describe('VE.mark', () => {
     for (const p of ['b', '==abc==', '==', 'abc']) expect(on('x ==abc== y', p)).toEqual(rem('x abc y', 2, 5));
   });
   it('mark_TwoMarks_RemovesTheOneSelected', () => expect(mark('==a== ==b==', 2, 3)).toEqual(rem('a ==b==', 0, 1)));
-  it('mark_EmptyCaretOrSpaces_Null', () => { expect(mark('==abc==', 3, 3)).toBeNull(); expect(mark('a   b', 1, 4)).toBeNull(); expect(mark('', 0, 0)).toBeNull(); });
+  it('mark_StraySignsAroundMark_RemoveRefused', () => {
+    expect(on('if a==b then ==c== d==e', 'c')).toBeNull();
+    expect(mark('====a====', 4, 5)).toBeNull();
+  });
+  it('mark_EmptyCaretOrSpaces_Null',() => { expect(mark('==abc==', 3, 3)).toBeNull(); expect(mark('a   b', 1, 4)).toBeNull(); expect(mark('', 0, 0)).toBeNull(); });
   it('mark_EqualsInsideCrossingOrContaining_Null', () => {
     expect(on('a=b', 'a=b')).toBeNull();
     expect(on('==abc== def', 'c== d')).toBeNull();
@@ -40,7 +44,6 @@ describe('VE.mark', () => {
       const r = mark(v, a, b); if (!r) continue;
       const back = mark(r.value, r.start, r.end);
       if (shown(r.value) !== shown(v) || !back || back.op === r.op || back.value !== v) bad.push([v, a, b]);
-      if (bad.length > 20) break;
     }
     expect(bad).toEqual([]);
   });
