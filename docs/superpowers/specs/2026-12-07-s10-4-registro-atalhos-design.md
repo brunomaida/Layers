@@ -2,7 +2,7 @@
 title: "S10.4 — Registro único de ações e atalhos — design"
 type: spec
 solution: Layers
-status: approved
+status: implemented
 created: 2026-12-07
 ---
 
@@ -86,6 +86,9 @@ A tela fica igual. Os trechos entre `‹›` passam a vir de `hint`; o resto con
 
 - `resolve(e, ctx)` recebe o próprio evento (`key`, `ctrlKey`, `metaKey`, `altKey`, `shiftKey`) e devolve a entrada `{ id, arg }` ou `null`.
 - Compara `(e.key || '').toLowerCase()`: há `keydown` sem `key` (autofill).
+
+> As-built: see D1
+
 - Cada entrada: `id`, `key` (minúscula), `ctrl` (Ctrl **ou** Meta), `alt`, `shift` (`true`/`false`; ausente = tanto faz), `need` e `not` (campos do `ctx`), `arg`, `hint`.
 - **Exatamente uma entrada por `id` declara `hint`** (`redo`: Ctrl+Y; `remove`: Delete; `orderUp`: Alt+↑; `orderDown`: Alt+↓; `x3Close`: Esc). `hint(id)` devolve esse texto.
 
@@ -131,6 +134,8 @@ O listener continua em `window`, na captura, no mesmo ponto do boot, com `if (!o
 
 `RUN` é um objeto `id → função`, montado uma vez, chamando as mesmas funções de hoje.
 
+> As-built: see D2
+
 ### Dicas que passam a usar `hint`
 
 | Onde (`ve-editor.js`) | Texto | `id` |
@@ -161,7 +166,11 @@ Critério: `title`, rótulo e placeholder que nomeiam uma tecla do `keydown` glo
 
 Nomes `Metodo_Cenario_Esperado`.
 
+> As-built: see D3
+
 ## Critério de pronto
+
+> As-built: see D4
 
 - `npm test`, `npx vitest run --config ve/vitest.config.js` e `npx playwright test --config ve/playwright.config.js` verdes, o E2E também com `--repeat-each=3`.
 - Nenhuma comparação de `e.key` no listener global.
@@ -196,3 +205,14 @@ Nomes `Metodo_Cenario_Esperado`.
 
 > [!DECISION] execution
 > Method: **Subagent-driven**.
+
+## As-built deviations
+
+| ID | Spec ref | Spec said | As built | Cause | Found by | Commit |
+|---|---|---|---|---|---|---|
+| D1 | Desenho › `VE.keys` | `keydown` sem `key` vem do autofill | O autofill tem como alvo um campo, onde o código antigo já retornava cedo; o que muda de fato é o `keydown` sem `key` fora de um campo (evento sintético) | spec-error | review | bb3a5d2 |
+| D2 | Desenho › No `mount` | `confirm` = `cfOpen()`, sem mudança na função | `cfOpen` passou a aceitar o painel ausente, porque agora roda em toda tecla | review-finding | review | bb3a5d2 |
+| D3 | Testes | Cenários listados na tabela | Dois E2E a mais no listener: `keydown` sem `key` e painel destacado | review-finding | review | bb3a5d2 |
+| D4 | Critério de pronto | `briefing.md` deixa de marcar o registro como pendente | `briefing.md` não foi editado: é o prompt original citado | spec-error | impl | 2c38c5e |
+
+Anterior à branch e não tocado: a linha 4 de `ve/docs/comparacao-layers-ve.md` ainda diz "pendente" para a revisão antes de gravar (S10.3, entregue).
