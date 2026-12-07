@@ -323,6 +323,18 @@
     return { BIND, resolve, hint: (id) => HINT[id] };
   })();
 
+  // ---------- VE.mark: wrap or unwrap ==phrase== around a selection of a bound text, pure; the host renders the mark ----------
+  VE.mark = (value, start, end) => {
+    const marks = (v) => [...v.matchAll(/==([^=\s](?:[^=]*[^=\s])?)==/g)];
+    while (start < end && /\s/.test(value[start])) start++;
+    while (end > start && /\s/.test(value[end - 1])) end--;
+    if (start >= end) return null;
+    const was = marks(value), m = was.find((x) => start >= x.index && end <= x.index + x[0].length);
+    if (m) return { op: 'remove', value: value.slice(0, m.index) + m[1] + value.slice(m.index + m[0].length), start: m.index, end: m.index + m[1].length };
+    const next = value.slice(0, start) + '==' + value.slice(start, end) + '==' + value.slice(end), now = marks(next);   // valid only if the page would render exactly one mark more, over the selection
+    return now.length === was.length + 1 && now.some((x) => x.index === start && x.index + x[0].length === end + 4) ? { op: 'add', value: next, start: start + 2, end: end + 2 } : null;
+  };
+
   if (!VE.rt) return;
   VE.mount = function (A) {
     A = A || {};
