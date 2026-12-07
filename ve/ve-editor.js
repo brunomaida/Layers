@@ -50,6 +50,13 @@
  *   summary(state, mq) → the readable change list (labels and display only, never compared)
  *   keysOf(state) → Set of every element key the state edits
  *
+ * VE.keys (pure, no DOM; defined before the editor mounts, so Vitest can load it):
+ *   BIND → the ordered table [{ id, key, ctrl, alt, shift, need, not, arg, hint }]; ctrl = Ctrl or Meta; a modifier left out is not checked
+ *     key = e.key lowercased ('escape', 'arrowup'); the table is read-only: hints are computed once
+ *   resolve(e, ctx) → the entry a keydown means, or null: the asking, typing, menu and drag guards first, then the first match in BIND
+ *     ctx = { asking, typing, menu, drag, x3, inOwn, noNudge, sel, clip, rvAsk, confirm }, all booleans
+ *   hint(id) → the key name shown in the UI hints ('Ctrl+D', 'Esc'); undefined when the action has none
+ *
  * Plug, unplug and release: see ve-runtime.js and build.py.
  */
 (function (g) {
@@ -265,10 +272,63 @@
     return { summary, keysOf, form, diff, group, revert, nextId };
   })();
 
+  // ---------- VE.keys: which action a keydown means. Pure: ordered table, first match wins ----------
+  VE.keys = (() => {
+    const K = (id, key, o) => ({ id, key, ...o });
+    const PLAIN = { ctrl: false, alt: false };   // ctrl = Ctrl or Meta; a modifier left out is not checked
+    const ASK = K('askCancel', 'escape', { need: ['asking'], hint: 'Esc' });
+    const DRAG = K('dragCancel', 'escape', { need: ['drag'], hint: 'Esc' });
+    const turn = (key, arg) => K('x3Turn', key, { ...PLAIN, need: ['x3'], not: ['inOwn'], arg });
+    const walk = (id, key, shift, hint) => K(id, key, { ...PLAIN, shift, need: ['sel'], not: ['inOwn'], hint });
+    const clipKey = (id, key, need, hint) => K(id, key, { ctrl: true, alt: false, need, hint });
+    const order = (id, key, hint) => K(id, key, { alt: true, need: ['sel'], hint });
+    const nudge = (key, arg) => K('nudge', key, { ctrl: false, need: ['sel'], not: ['noNudge'], arg });
+    const BIND = [
+      ASK, DRAG,
+      K('x3Close', 'escape', { need: ['x3'], hint: 'Esc' }),
+      K('x3Close', 'l', { ...PLAIN, need: ['x3'] }),
+      turn('arrowleft', [0, -8]), turn('arrowright', [0, 8]), turn('arrowup', [8, 0]), turn('arrowdown', [-8, 0]),
+      K('x3Open', 'l', { ...PLAIN, shift: false, hint: 'L' }),
+      K('search', '/', { ...PLAIN, hint: '/' }),
+      walk('child', 'enter', false, 'Enter'), walk('parent', 'enter', true, 'Shift+Enter'),
+      walk('next', 'tab', false, 'Tab'), walk('prev', 'tab', true, 'Shift+Tab'),
+      clipKey('dup', 'd', ['sel'], 'Ctrl+D'), clipKey('cut', 'x', ['sel'], 'Ctrl+X'),
+      clipKey('copy', 'c', ['sel'], 'Ctrl+C'), clipKey('paste', 'v', ['sel', 'clip'], 'Ctrl+V'),
+      order('orderUp', 'arrowup', 'Alt+↑'), order('orderUp', 'arrowleft'),
+      order('orderDown', 'arrowdown', 'Alt+↓'), order('orderDown', 'arrowright'),
+      order('orderHome', 'home', 'Alt+Home'), order('orderEnd', 'end', 'Alt+End'),
+      nudge('arrowup', [0, -1]), nudge('arrowdown', [0, 1]), nudge('arrowleft', [-1, 0]), nudge('arrowright', [1, 0]),
+      K('reviewNo', 'escape', { need: ['rvAsk'] }),
+      K('removeNo', 'escape', { need: ['confirm'] }),
+      K('deselect', 'escape', { need: ['sel'], hint: 'Esc' }),
+      K('remove', 'delete', { need: ['sel'], hint: 'Delete' }), K('remove', 'backspace', { need: ['sel'] }),
+      K('redo', 'z', { ctrl: true, shift: true }),
+      K('undo', 'z', { ctrl: true, shift: false, hint: 'Ctrl+Z' }),
+      K('redo', 'y', { ctrl: true, hint: 'Ctrl+Y' }),
+    ];
+    const mod = (want, got) => want === undefined || want === !!got;
+    function resolve(e, c) {
+      const k = (e.key || '').toLowerCase();   // autofill sends keydown without key
+      if (c.asking && k === 'escape') return ASK;
+      if (c.typing || c.menu) return null;
+      if (c.drag) return k === 'escape' ? DRAG : null;   // other keys pass: PageUp/PageDown change the stage mid-drag
+      for (const b of BIND) {
+        if (b.key !== k || !mod(b.ctrl, e.ctrlKey || e.metaKey) || !mod(b.alt, e.altKey) || !mod(b.shift, e.shiftKey)) continue;
+        if ((b.need && !b.need.every((f) => c[f])) || (b.not && b.not.some((f) => c[f]))) continue;
+        return b;
+      }
+      return null;
+    }
+    const HINT = Object.fromEntries(BIND.filter((b) => b.hint).map((b) => [b.id, b.hint]));
+    return { BIND, resolve, hint: (id) => HINT[id] };
+  })();
+
   if (!VE.rt) return;
   VE.mount = function (A) {
     A = A || {};
     const R = VE.rt, D = document, H = D.documentElement;
+    const keyHint = VE.keys.hint;
+    const RM_ITEM = `Remover este item (${keyHint('undo')} desfaz)`;
     const $ = (s, r = D) => r.querySelector(s);
     const $$ = (s, r = D) => [...r.querySelectorAll(s)];
     const hx = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -690,7 +750,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function overlay() {
       if (F.ov) return;
       const ov = D.createElement('div'); ov.id = 'ccm-ov'; ov.hidden = true;
-      ov.innerHTML = '<ccm-b aria-hidden="true"></ccm-b><ccm-cs aria-hidden="true"></ccm-cs><ccm-g class="x"></ccm-g><ccm-g class="y"></ccm-g><ccm-h data-d="mv" title="Arrastar para mover (deslocamento)"></ccm-h><ccm-h data-d="e" title="Arrastar: largura"></ccm-h><ccm-h data-d="s" title="Arrastar: altura"></ccm-h><ccm-h data-d="se" title="Arrastar: largura e altura"></ccm-h><ccm-h data-d="dd" title="Arrastar para outro bloco ou etapa (Esc cancela)"></ccm-h><ccm-z></ccm-z><ccm-k></ccm-k><ccm-t role="toolbar" aria-label="Ações rápidas do selecionado"></ccm-t><ccm-q role="group" aria-label="Aplicar a" hidden></ccm-q>';
+      ov.innerHTML = '<ccm-b aria-hidden="true"></ccm-b><ccm-cs aria-hidden="true"></ccm-cs><ccm-g class="x"></ccm-g><ccm-g class="y"></ccm-g><ccm-h data-d="mv" title="Arrastar para mover (deslocamento)"></ccm-h><ccm-h data-d="e" title="Arrastar: largura"></ccm-h><ccm-h data-d="s" title="Arrastar: altura"></ccm-h><ccm-h data-d="se" title="Arrastar: largura e altura"></ccm-h><ccm-h data-d="dd" title="Arrastar para outro bloco ou etapa (' + keyHint('dragCancel') + ' cancela)"></ccm-h><ccm-z></ccm-z><ccm-k></ccm-k><ccm-t role="toolbar" aria-label="Ações rápidas do selecionado"></ccm-t><ccm-q role="group" aria-label="Aplicar a" hidden></ccm-q>';
       H.appendChild(ov); F.ov = ov; F.bx = ov.firstChild; F.tb = $('ccm-t', ov); F.sk = $('ccm-k', ov); F.q = $('ccm-q', ov);
       ov.addEventListener('pointerdown', (e) => { if (e.target.closest('ccm-p[data-k=grip]')) gripDown(e); else hDown(F, e); });
       ov.addEventListener('pointermove', (e) => { if (drag && !drag.win) hMove(F, e); });
@@ -865,7 +925,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function askShow() {
       const q = F.q, el = els(refF())[0]; if (!q || !el) return;
       const n = patEls(patKey(el)).length, ps = [...new Set(askQ.map((x) => PNM[x[0]] || x[0]))];
-      q.innerHTML = `<span>${hx(ps.slice(0, 2).join(', '))}${ps.length > 2 ? '…' : ''}: aplicar a</span><button type="button" data-q="one">Só este</button><button type="button" data-q="all">Todos iguais (${n})</button><button type="button" data-q="x" title="Cancelar (Esc)" aria-label="Cancelar">×</button>`;
+      q.innerHTML = `<span>${hx(ps.slice(0, 2).join(', '))}${ps.length > 2 ? '…' : ''}: aplicar a</span><button type="button" data-q="one">Só este</button><button type="button" data-q="all">Todos iguais (${n})</button><button type="button" data-q="x" title="Cancelar (${keyHint('askCancel')})" aria-label="Cancelar">×</button>`;
       q.hidden = false; placeAll(); status('Perguntar: escolha "Só este" ou "Todos iguais". A resposta vale até trocar a seleção.');
     }
     function askDrop() { askQ = []; if (F.q) F.q.hidden = true; }
@@ -931,7 +991,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       if (!Object.keys(o).length) delete E.txt[k];
       applyAll(); commit();
     }
-    const cfOpen = () => !$('#edx-cf').hidden;
+    const cfOpen = () => { const c = $('#edx-cf'); return !!c && !c.hidden; };
     function askDel() {
       if (rvOn) return;   // the removal confirmation lives in the hidden editing body
       const list = els(refF()); if (!list.length) return;
@@ -1070,7 +1130,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       drag.moved = true; H.classList.add('ccm-dd');
       drag.at = dropAt(e.clientX, e.clientY, drag.el); place(F);
       const z = $('ccm-z', F.ov), a = drag.at;
-      z.textContent = !a ? 'Aqui não: solte dentro de um bloco (Esc cancela)' : a.home ? 'Volta ao lugar de origem' : `Entra em ${short(a.t)}, posição ${a.i + 1}`; zAt(z, [e.clientX, e.clientY]);
+      z.textContent = !a ? `Aqui não: solte dentro de um bloco (${keyHint('dragCancel')} cancela)` : a.home ? 'Volta ao lugar de origem' : `Entra em ${short(a.t)}, posição ${a.i + 1}`; zAt(z, [e.clientX, e.clientY]);
     }
     function setMove(el, t, i) {   // el enters t before its i-th counted child (scope of the moment); back home drops the move
       const k = keyOf(el), hm = homeOf(el), tk = keyOf(t);
@@ -1695,7 +1755,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         <label class="x3-sl">Distância<input type="range" data-x3="gap" min="0" max="120" step="2"><output id="x3-gv"></output></label>
         <label class="x3-sl">Zoom<input type="range" data-x3="z" min="30" max="300" step="5"><output id="x3-zv"></output></label>
         <span class="x3-seg" role="group" aria-label="Câmera"><button type="button" data-x3="cam" data-v="-12,28">3/4</button><button type="button" data-x3="cam" data-v="0,0">Frente</button><button type="button" data-x3="cam" data-v="-8,72">Lado</button><button type="button" data-x3="cam" data-v="58,-8">Cima</button></span>
-        <button type="button" data-x3="iso" id="x3-iso"></button><button type="button" data-x3="close" class="x3-x">Fechar · Esc</button></div>
+        <button type="button" data-x3="iso" id="x3-iso"></button><button type="button" data-x3="close" class="x3-x">Fechar · ${keyHint('x3Close')}</button></div>
         <div class="x3-sc"><div class="x3-cam"></div><p class="x3-hv" id="x3-hv" aria-live="polite"></p></div>
         <div class="x3-ft"><span>Níveis</span><span id="x3-lv" class="x3-lv"></span><small>Arraste para girar · roda = zoom · clique seleciona · duplo clique isola um ramo (no fundo, volta)</small></div>`;
       H.appendChild(v3);
@@ -1812,14 +1872,14 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       const c = cs(F, el), txt = isTxt(el), fx = /flex/.test(c.display), gr = /grid/.test(c.display), n = sel.length, fs = Math.round(pxv(c.fontSize)), fw = +c.fontWeight || 400, ta = c.textAlign;
       const B = (a, v, ic, lab, onn, dis) => `<button type="button" data-t="${a}"${v != null ? ` data-v="${v}"` : ''} title="${hx(lab)}" aria-label="${hx(lab)}"${onn ? ' class="is-on" aria-pressed="true"' : ''}${dis ? ' disabled' : ''}>${ic}</button>`;
       const na = eff() === 'all' ? patEls(patKey(el)).length : 0;
-      let h = `<span class="t-n" title="${hx(labOf(el))}${na ? ` · todos iguais: ${na}` : ''}">${hx(short(el))}${n > 1 ? ` +${n - 1}` : ''}${na ? ` ×${na}` : ''}</span>` + B('par', null, IC.par, 'Selecionar o bloco pai (Shift+Enter)', false, !pickable(el.parentElement));
+      let h = `<span class="t-n" title="${hx(labOf(el))}${na ? ` · todos iguais: ${na}` : ''}">${hx(short(el))}${n > 1 ? ` +${n - 1}` : ''}${na ? ` ×${na}` : ''}</span>` + B('par', null, IC.par, `Selecionar o bloco pai (${keyHint('parent')})`, false, !pickable(el.parentElement));
       if (txt) h += '<i class="t-s"></i>' + B('fs', -1, 'A−', 'Texto menor (Shift = 4 px)') + `<span class="t-v" title="Tamanho do texto, px">${fs}</span>` + B('fs', 1, 'A+', 'Texto maior (Shift = 4 px)') + B('fw', null, '<b>B</b>', 'Negrito', fw >= 600) +
         [['left', 'al', 'à esquerda'], ['center', 'ac', 'ao centro'], ['right', 'ar', 'à direita']].map(([v, ic, l]) => B('ta', v, IC[ic], 'Texto ' + l, ta === v || (v === 'left' && ta === 'start'))).join('') + (MODELS.length ? B('md', null, 'Aa', 'Modelo de texto…') : '');
       h += '<i class="t-s"></i>' + B('pd', -4, IC.pdm, 'Menos espaço interno (padding −4)') + B('pd', 4, IC.pdp, 'Mais espaço interno (padding +4)');
       if (fx || gr) h += B('gap', -4, IC.gm, 'Menos espaço entre os itens (gap −4)') + B('gap', 4, IC.gp, 'Mais espaço entre os itens (gap +4)');
       if (fx) h += B('fd', null, /column/.test(c.flexDirection) ? IC.col : IC.row, /column/.test(c.flexDirection) ? 'Itens em coluna: passar para linha' : 'Itens em linha: passar para coluna');
       if (gr) { const nc = pxs(c.gridTemplateColumns).length; h += B('cols', -1, '−', 'Uma coluna a menos', false, nc < 2) + `<span class="t-v" title="Colunas da grade">${nc}▥</span>` + B('cols', 1, '+', 'Uma coluna a mais'); }
-      h += '<i class="t-s"></i>' + B('dup', null, IC.dup, 'Duplicar (Ctrl+D)', false, !!canMove(el)) + B('del', null, IC.del, 'Remover (Delete; Ctrl+Z desfaz)') + B('pp', null, IC.more, 'Posição e alinhamento… (Shift + botão direito)');
+      h += '<i class="t-s"></i>' + B('dup', null, IC.dup, `Duplicar (${keyHint('dup')})`, false, !!canMove(el)) + B('del', null, IC.del, `Remover (${keyHint('remove')}; ${keyHint('undo')} desfaz)`) + B('pp', null, IC.more, 'Posição e alinhamento… (Shift + botão direito)');
       if (F.tbH !== h) { const fk = t.contains(D.activeElement) ? `[data-t="${D.activeElement.dataset.t}"]${D.activeElement.dataset.v != null ? `[data-v="${D.activeElement.dataset.v}"]` : ''}` : null; t.innerHTML = h; F.tbH = h; if (fk) { const b = t.querySelector(fk); if (b) b.focus({ preventScroll: true }); } }
     }
     function area() {   // the page's visible box, the panel left out
@@ -1890,7 +1950,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
           else if (nx && nx.top >= r.bottom - 2 && !row) { ax = r.left + r.width / 2; ay = (r.bottom + nx.top) / 2; }
           else if (row) { ax = r.right + 4; ay = r.top + r.height / 2; } else { ax = r.left + r.width / 2; ay = r.bottom + 4; }
           P.push(['add', i, ax, ay, 'Item novo aqui (cópia deste)', '+']);
-          if (i === hv && i !== si) { P.push(['rm', i, r.right, r.top, 'Remover este item (Ctrl+Z desfaz)', '−']); P.push(['grip', i, r.left, r.top, 'Arraste para mudar de lugar', '⠿']); }
+          if (i === hv && i !== si) { P.push(['rm', i, r.right, r.top, RM_ITEM, '−']); P.push(['grip', i, r.left, r.top, 'Arraste para mudar de lugar', '⠿']); }
         });
         if (x.kind === 'grid') {
           const q = gridBox(x.g), w = pxs(q.c.gridTemplateColumns), gp = parseFloat(q.c.columnGap) || 0; let s = 0;
@@ -1958,25 +2018,25 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       pane.innerHTML = `<div class="edx-grip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Tamanho do painel: setas mudam, duplo clique volta ao padrão" title="Arraste para mudar o tamanho do painel · duplo clique: padrão"></div>
         <header class="edx-top">
           <div class="edx-hd"><h2>Edição visual</h2><span class="edx-tools">
-            <button type="button" class="edx-i" data-x="undo" id="edx-undo" title="Desfazer (Ctrl+Z)" aria-label="Desfazer">${IC.undo}</button><button type="button" class="edx-i" data-x="redo" id="edx-redo" title="Refazer (Ctrl+Y)" aria-label="Refazer">${IC.redo}</button>
-            <button type="button" class="edx-i" data-x="x3" id="edx-3d-b" aria-pressed="false" title="Camadas em 3D (L)" aria-label="Camadas em 3D">${IC.x3}</button><button type="button" class="edx-i" data-x="dock" id="edx-dock"></button>
+            <button type="button" class="edx-i" data-x="undo" id="edx-undo" title="Desfazer (${keyHint('undo')})" aria-label="Desfazer">${IC.undo}</button><button type="button" class="edx-i" data-x="redo" id="edx-redo" title="Refazer (${keyHint('redo')})" aria-label="Refazer">${IC.redo}</button>
+            <button type="button" class="edx-i" data-x="x3" id="edx-3d-b" aria-pressed="false" title="Camadas em 3D (${keyHint('x3Open')})" aria-label="Camadas em 3D">${IC.x3}</button><button type="button" class="edx-i" data-x="dock" id="edx-dock"></button>
             <button type="button" class="edx-b" data-x="close">Fechar</button></span></div>
           <button type="button" class="edx-stale" id="edx-stale" data-x="stale" hidden title="Edições cujo elemento sumiu ou mudou: confirme em Alterações"></button>
           <div class="edx-row" role="group" aria-label="Vale para"><span class="edx-k">Vale para</span><span class="edx-seg">${SCS.map((s) => `<button type="button" data-x="sc" data-v="${s}" title="${s === 'b' ? 'Todas as larguras' : MQ[s]}">${SCN[s]}</button>`).join('')}</span></div>
           <div class="edx-row" role="group" aria-label="Aplicar a"><span class="edx-k">Aplicar a</span><span class="edx-seg"><button type="button" data-x="one" id="edx-one">Selecionados</button><button type="button" data-x="all" id="edx-all">Todos iguais</button><button type="button" data-x="ask" id="edx-ask" title="Na primeira edição de cada seleção, pergunta: só este ou todos iguais">Perguntar</button></span></div>
           <p class="edx-aff" id="edx-aff" hidden></p>
-          <div class="edx-row" role="group" aria-label="Seleção"><button type="button" class="edx-b" data-x="add" aria-pressed="false" title="Toque para somar à seleção (mouse: Shift ou Ctrl + clique)">+ Somar</button><button type="button" class="edx-b" data-x="same" title="Selecionar todos os iguais a este">Iguais</button><button type="button" class="edx-b" data-x="none" title="Esc">Limpar</button></div>
+          <div class="edx-row" role="group" aria-label="Seleção"><button type="button" class="edx-b" data-x="add" aria-pressed="false" title="Toque para somar à seleção (mouse: Shift ou Ctrl + clique)">+ Somar</button><button type="button" class="edx-b" data-x="same" title="Selecionar todos os iguais a este">Iguais</button><button type="button" class="edx-b" data-x="none" title="${keyHint('deselect')}">Limpar</button></div>
           <p class="edx-who" id="edx-who" aria-live="polite"></p><div class="edx-crumb" id="edx-crumb" aria-label="Caminho do elemento"></div>
         </header>
         <div class="edx-draft" id="edx-draft"${REV ? '' : ' hidden'}><span class="edx-draft-t"><span id="edx-draft-s"></span><small id="edx-draft-n"></small></span><button type="button" class="edx-b" id="edx-rv-t" data-x="rv" aria-expanded="false" aria-controls="edx-review">Revisar</button></div>
         <div class="edx-body" id="edx-review" hidden><div id="edx-rv-msg"></div><p class="edx-note" id="edx-rv-empty" hidden>Nada a publicar. O rascunho é igual ao que os visitantes veem.</p><div id="edx-rv-list"></div></div>
         <div class="edx-body" id="edx-body">
-        ${SEC('ly', 'Camadas <small id="edx-ly-n"></small>', true, `<div class="edx-in"><div class="edx-q">${IC.find}<input type="search" id="edx-q" placeholder="Buscar elemento ou texto  ( / )" aria-label="Buscar nas camadas" spellcheck="false" autocomplete="off"><button type="button" class="edx-b" data-x="lycol" title="Recolher a árvore">Recolher</button></div>
+        ${SEC('ly', 'Camadas <small id="edx-ly-n"></small>', true, `<div class="edx-in"><div class="edx-q">${IC.find}<input type="search" id="edx-q" placeholder="Buscar elemento ou texto  ( ${keyHint('search')} )" aria-label="Buscar nas camadas" spellcheck="false" autocomplete="off"><button type="button" class="edx-b" data-x="lycol" title="Recolher a árvore">Recolher</button></div>
           <div class="edx-tree" id="edx-tree" role="tree" aria-label="Camadas da página por etapa"></div></div>`)}
         <div id="edx-el" hidden>
         ${SEC('el', 'Elemento <small id="edx-el-n"></small>', true, `<div class="edx-in">
           <div class="edx-ed" id="edx-ed-w" hidden><div class="edx-chips" id="edx-ed" aria-label="Propriedades editadas neste elemento"></div></div>
-          <div class="edx-row"><button type="button" class="edx-b" data-x="synew" title="Guarda o visual deste elemento como um estilo com nome, para aplicar em outros">+ Estilo deste</button><button type="button" class="edx-b" data-x="clr">Limpar edições</button><button type="button" class="edx-b" data-x="del" id="edx-del" title="Delete">Remover</button></div>
+          <div class="edx-row"><button type="button" class="edx-b" data-x="synew" title="Guarda o visual deste elemento como um estilo com nome, para aplicar em outros">+ Estilo deste</button><button type="button" class="edx-b" data-x="clr">Limpar edições</button><button type="button" class="edx-b" data-x="del" id="edx-del" title="${keyHint('remove')}">Remover</button></div>
           <div class="edx-cf" id="edx-cf" role="alertdialog" aria-labelledby="edx-cf-t" hidden><p id="edx-cf-t"></p><div class="edx-row"><button type="button" class="edx-b edx-b--d" data-x="delyes" id="edx-cf-ok">Confirmar</button><button type="button" class="edx-b" data-x="delno">Cancelar</button></div></div>
           ${SUB('tx', 'Texto', true, `<div class="edx-f" id="edx-tx">
             <label for="edx-t0" id="edx-t0-l">Texto</label><textarea id="edx-t0" data-tx="0" rows="2"></textarea>
@@ -1996,7 +2056,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
             <div class="edx-row"><span>Alinhar ao 1º</span><button type="button" class="edx-b" data-x="al" data-v="h0">←</button><button type="button" class="edx-b" data-x="al" data-v="h1">↔</button><button type="button" class="edx-b" data-x="al" data-v="h2">→</button><button type="button" class="edx-b" data-x="al" data-v="v0">↑</button><button type="button" class="edx-b" data-x="al" data-v="v1">↕</button><button type="button" class="edx-b" data-x="al" data-v="v2">↓</button></div>
             <div class="edx-row"><span>Espaçar igual</span><button type="button" class="edx-b" data-x="dh">Na horizontal</button><button type="button" class="edx-b" data-x="dv">Na vertical</button></div>
             <div class="edx-row"><button type="button" class="edx-b" data-x="home">Voltar ao lugar</button><label class="edx-ck"><input type="checkbox" id="edx-snap"> ímã nas bordas</label></div>
-            <div class="edx-row" role="group" aria-label="Ordem entre os vizinhos"><button type="button" class="edx-b" data-x="ord" data-v="home" title="Alt+Home">Início</button><button type="button" class="edx-b" data-x="ord" data-v="up" title="Alt+↑">Antes</button><button type="button" class="edx-b" data-x="ord" data-v="down" title="Alt+↓">Depois</button><button type="button" class="edx-b" data-x="ord" data-v="end" title="Alt+End">Fim</button><button type="button" class="edx-b" data-x="ordreset">Ordem original</button></div>
+            <div class="edx-row" role="group" aria-label="Ordem entre os vizinhos"><button type="button" class="edx-b" data-x="ord" data-v="home" title="${keyHint('orderHome')}">Início</button><button type="button" class="edx-b" data-x="ord" data-v="up" title="${keyHint('orderUp')}">Antes</button><button type="button" class="edx-b" data-x="ord" data-v="down" title="${keyHint('orderDown')}">Depois</button><button type="button" class="edx-b" data-x="ord" data-v="end" title="${keyHint('orderEnd')}">Fim</button><button type="button" class="edx-b" data-x="ordreset">Ordem original</button></div>
             <p class="edx-who" id="edx-ord-i"></p>
             <p class="edx-note">Setas movem 1 px (Shift = 10) como deslocamento; a alça quadrada arrasta (Alt solta o ímã). Ordem: CSS order entre vizinhos do mesmo bloco, só visual.</p></div>`)}
           ${SUB('st', 'Estrutura: blocos, grade e itens', true, `<div class="edx-f">
@@ -2004,8 +2064,8 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
             <p class="edx-who" id="edx-gr-i"></p>
             <div class="edx-row" role="group" aria-label="Colunas"><span>Colunas</span><button type="button" class="edx-b" data-x="trk" data-v="c-1">− coluna</button><button type="button" class="edx-b" data-x="trk" data-v="c1">+ coluna</button><button type="button" class="edx-b" data-x="coleq">Iguais</button></div>
             <div class="edx-row" role="group" aria-label="Linhas"><span>Linhas</span><button type="button" class="edx-b" data-x="trk" data-v="r-1">− linha</button><button type="button" class="edx-b" data-x="trk" data-v="r1">+ linha</button></div>
-            <div class="edx-row" role="group" aria-label="Item"><span>Item</span><button type="button" class="edx-b" data-x="dup" title="Ctrl+D">Duplicar</button><button type="button" class="edx-b" data-x="del" title="Delete">Remover</button></div>
-            <div class="edx-row" role="group" aria-label="Copiar, recortar e colar"><button type="button" class="edx-b" data-x="copy" title="Ctrl+C">Copiar</button><button type="button" class="edx-b" data-x="cut" title="Ctrl+X">Recortar</button><button type="button" class="edx-b" data-x="pin" title="Ctrl+V: dentro do selecionado se ele for um bloco, senão logo depois">Colar</button><button type="button" class="edx-b" data-x="paf">Colar depois</button><button type="button" class="edx-b" data-x="mvhome">Voltar ao bloco de origem</button></div>
+            <div class="edx-row" role="group" aria-label="Item"><span>Item</span><button type="button" class="edx-b" data-x="dup" title="${keyHint('dup')}">Duplicar</button><button type="button" class="edx-b" data-x="del" title="${keyHint('remove')}">Remover</button></div>
+            <div class="edx-row" role="group" aria-label="Copiar, recortar e colar"><button type="button" class="edx-b" data-x="copy" title="${keyHint('copy')}">Copiar</button><button type="button" class="edx-b" data-x="cut" title="${keyHint('cut')}">Recortar</button><button type="button" class="edx-b" data-x="pin" title="${keyHint('paste')}: dentro do selecionado se ele for um bloco, senão logo depois">Colar</button><button type="button" class="edx-b" data-x="paf">Colar depois</button><button type="button" class="edx-b" data-x="mvhome">Voltar ao bloco de origem</button></div>
             <p class="edx-who" id="edx-mv-i"></p>
             <p class="edx-note">Na página: + entre os itens cria um item (cópia), − e ⠿ aparecem no item sob o mouse (remover, arrastar); em grades, + e − no topo de cada coluna e + linha embaixo; em tabelas, + e − por coluna e por linha. Mudar de bloco: arraste o selecionado (ou a alça rosa ⠿) e solte dentro de outro bloco; para outra etapa, gire a roda ou use PageUp/PageDown durante o arraste. Esc cancela. Divisórias de coluna (barras ciano): arraste para dividir a largura (ímã em ½, ⅓, ¼; Alt solta).</p></div>`)}
         </div>`)}
@@ -2018,7 +2078,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
           <div class="edx-row"><button type="button" class="edx-b" data-x="exp">Exportar</button><button type="button" class="edx-b" data-x="imp">Importar do texto</button><button type="button" class="edx-b" data-x="rst" id="edx-rst">Apagar todas</button></div>
           <textarea id="edx-io" rows="5" spellcheck="false" aria-label="JSON das edições visuais"></textarea>
           <p class="edx-note">Exportar: o CSS pronto para colar, a lista de mudanças e o estado. Importar: cole um JSON exportado aqui e substitua as edições (Ctrl+Z desfaz).</p></div>`)}
-        ${SEC('kb', 'Atalhos', false, `<div class="edx-f"><p class="edx-note">Clique num elemento; Shift ou Ctrl + clique soma. Enter = primeiro filho, Shift+Enter = pai, Tab / Shift+Tab = vizinho, / = buscar nas camadas, L = camadas em 3D. Esc limpa, Delete remove (pede confirmação), Ctrl+Z / Ctrl+Y desfazem e refazem, Alt + setas trocam a ordem, setas deslocam (Shift = 10), Ctrl+D duplica, Ctrl+C / Ctrl+X / Ctrl+V copiam, recortam e colam (a cópia segue o layout de onde entra). Botão direito lista as camadas sob o cursor (L0 a Ln: clique seleciona qualquer uma; ↑ ↓ Enter, → abre as ações: posição, modelo de texto, isolar no 3D); Shift + botão direito abre posição e alinhamento do selecionado. Perguntar: na primeira edição de cada seleção, escolha só este ou todos iguais. Nos campos de número, ↑ ↓ mudam o valor; arrastar o rótulo para o lado também. Valor sem unidade vira px; vazio volta ao original. A roda do mouse sobre a página continua trocando de etapa; sobre o painel, rola o painel. Tudo é salvo sozinho.</p></div>`)}
+        ${SEC('kb', 'Atalhos', false, `<div class="edx-f"><p class="edx-note">Clique num elemento; Shift ou Ctrl + clique soma. ${keyHint('child')} = primeiro filho, ${keyHint('parent')} = pai, ${keyHint('next')} / ${keyHint('prev')} = vizinho, ${keyHint('search')} = buscar nas camadas, ${keyHint('x3Open')} = camadas em 3D. ${keyHint('deselect')} limpa, ${keyHint('remove')} remove (pede confirmação), ${keyHint('undo')} / ${keyHint('redo')} desfazem e refazem, Alt + setas trocam a ordem, setas deslocam (Shift = 10), ${keyHint('dup')} duplica, ${keyHint('copy')} / ${keyHint('cut')} / ${keyHint('paste')} copiam, recortam e colam (a cópia segue o layout de onde entra). Botão direito lista as camadas sob o cursor (L0 a Ln: clique seleciona qualquer uma; ↑ ↓ Enter, → abre as ações: posição, modelo de texto, isolar no 3D); Shift + botão direito abre posição e alinhamento do selecionado. Perguntar: na primeira edição de cada seleção, escolha só este ou todos iguais. Nos campos de número, ↑ ↓ mudam o valor; arrastar o rótulo para o lado também. Valor sem unidade vira px; vazio volta ao original. A roda do mouse sobre a página continua trocando de etapa; sobre o painel, rola o painel. Tudo é salvo sozinho.</p></div>`)}
         </div>
         <div class="edx-acts" id="edx-rv-acts" hidden>
           <div class="edx-cf" id="edx-rv-cf" role="alertdialog" aria-labelledby="edx-rv-cf-t" hidden><p id="edx-rv-cf-t"></p><p id="edx-rv-cf-d"></p><div class="edx-row"><button type="button" class="edx-b" data-x="rvno" id="edx-rv-cf-no">Cancelar</button><button type="button" class="edx-b" data-x="rvyes" id="edx-rv-cf-ok"></button></div></div>
@@ -2289,31 +2349,31 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     // ---------- keyboard ----------
     const typing = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
     const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+    // one entry per VE.keys id
+    const RUN = {
+      askCancel: () => askAnswer('x'),
+      dragCancel: () => hEnd(false),
+      x3Close: () => x3Open(false),
+      x3Turn: ([rx, ry]) => { X3.rx = Math.max(-88, Math.min(88, X3.rx + rx)); X3.ry += ry; x3Cam(); },
+      x3Open: () => x3Open(),
+      search: () => { const sec = $('[data-sec="ly"]'); if (sec) sec.open = true; const q = $('#edx-q'); if (q) { q.focus(); q.select(); } },
+      child: () => selRel('kid'), parent: () => selRel('par'), next: () => selRel('next'), prev: () => selRel('prev'),
+      dup: () => dupEls(els(refF())), cut: () => cut(), copy: () => copy(), paste: () => paste(null),
+      orderUp: () => moveTo('up'), orderDown: () => moveTo('down'), orderHome: () => moveTo('home'), orderEnd: () => moveTo('end'),
+      nudge: ([dx, dy], e) => { const step = e.shiftKey ? 10 : 1; nudge(dx * step, dy * step); },
+      reviewNo: () => rvNo(), removeNo: () => cancelDel(true), deselect: () => select(null), remove: () => askDel(),
+      undo: () => undo(), redo: () => redo(),
+    };
+    function keyCtx(t) {
+      const own = !!(t.closest && t.closest(OWN));
+      return { asking: askQ.length > 0, typing: typing(t), menu: cmIsOpen(), drag: !!drag, x3: X3.on, inOwn: own,
+        noNudge: own && !!t.closest('#edx-tree, .xb-v, .edx-grip, #edx-3d'), sel: sel.length > 0, clip: !!(clip || cb),
+        rvAsk: !!rv.ask, confirm: cfOpen() };
+    }
     window.addEventListener('keydown', (e) => {
-      if (on && askQ.length && e.key === 'Escape') { stop(e); askAnswer('x'); return; }
-      if (!on || typing(e.target) || cmIsOpen()) return;
-      if (drag) { if (e.key === 'Escape') { stop(e); hEnd(false); } return; }   // other keys pass: PageUp/PageDown change the stage mid-drag
-      const inOwn = e.target.closest && e.target.closest(OWN), plain = !e.ctrlKey && !e.metaKey && !e.altKey, k = e.key.toLowerCase();
-      if (X3.on) {
-        if (e.key === 'Escape' || (k === 'l' && plain)) { stop(e); x3Open(false); return; }
-        const o = { ArrowLeft: [0, -8], ArrowRight: [0, 8], ArrowUp: [8, 0], ArrowDown: [-8, 0] }[e.key]; if (o && plain && !inOwn) { stop(e); X3.rx = Math.max(-88, Math.min(88, X3.rx + o[0])); X3.ry += o[1]; x3Cam(); return; }
-      }
-      if (k === 'l' && plain && !e.shiftKey) { stop(e); x3Open(); return; }
-      if (e.key === '/' && plain) { stop(e); const s = $('[data-sec="ly"]'); if (s) s.open = true; const q = $('#edx-q'); if (q) { q.focus(); q.select(); } return; }
-      if (!inOwn && sel.length && plain && (e.key === 'Enter' || e.key === 'Tab')) { stop(e); selRel(e.key === 'Enter' ? (e.shiftKey ? 'par' : 'kid') : e.shiftKey ? 'prev' : 'next'); return; }
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && ['d', 'x', 'c', 'v'].includes(k) && sel.length) {
-        if (k === 'v' && !clip && !cb) return;
-        stop(e); if (k === 'd') dupEls(els(refF())); else if (k === 'x') cut(); else if (k === 'c') copy(); else paste(null); return;
-      }
-      const mv = { ArrowUp: 'up', ArrowLeft: 'up', ArrowDown: 'down', ArrowRight: 'down', Home: 'home', End: 'end' }[e.key], ar = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
-      if (e.altKey && mv && sel.length) { stop(e); moveTo(mv); }
-      else if (ar && sel.length && !e.ctrlKey && !e.metaKey && !(inOwn && e.target.closest('#edx-tree, .xb-v, .edx-grip, #edx-3d'))) { stop(e); const s = e.shiftKey ? 10 : 1; nudge(ar[0] * s, ar[1] * s); }
-      else if (e.key === 'Escape' && rv.ask) { stop(e); rvNo(); }
-      else if (e.key === 'Escape' && cfOpen()) { stop(e); cancelDel(true); }
-      else if (e.key === 'Escape' && sel.length) { stop(e); select(null); }
-      else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) { stop(e); askDel(); }
-      else if ((e.ctrlKey || e.metaKey) && k === 'z') { stop(e); if (e.shiftKey) redo(); else undo(); }
-      else if ((e.ctrlKey || e.metaKey) && k === 'y') { stop(e); redo(); }
+      if (!on) return;   // before keyCtx: #edx-cf exists only after the first open
+      const b = VE.keys.resolve(e, keyCtx(e.target)); if (!b) return;
+      stop(e); RUN[b.id](b.arg, e);
     }, true);
     addEventListener('resize', () => { if (on) placeAll(); });
     if (A.onRender) A.onRender(() => { renders++; if (on) { placeAll(); fill(); } });   // the host re-rendered: values and texts follow
