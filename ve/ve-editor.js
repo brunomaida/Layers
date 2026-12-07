@@ -265,6 +265,57 @@
     return { summary, keysOf, form, diff, group, revert, nextId };
   })();
 
+  // ---------- VE.keys: which action a keydown means. Pure: ordered table, first match wins ----------
+  VE.keys = (() => {
+    const K = (id, key, o) => ({ id, key, ...o });
+    const PLAIN = { ctrl: false, alt: false };   // ctrl = Ctrl or Meta; a modifier left out is not checked
+    const ASK = K('askCancel', 'escape', { need: ['asking'], hint: 'Esc' });
+    const DRAG = K('dragCancel', 'escape', { need: ['drag'], hint: 'Esc' });
+    const turn = (key, arg) => K('x3Turn', key, { ...PLAIN, need: ['x3'], not: ['inOwn'], arg });
+    const walk = (id, key, shift, hint) => K(id, key, { ...PLAIN, shift, need: ['sel'], not: ['inOwn'], hint });
+    const clipKey = (id, key, need, hint) => K(id, key, { ctrl: true, alt: false, need, hint });
+    const order = (id, key, hint) => K(id, key, { alt: true, need: ['sel'], hint });
+    const nudge = (key, arg) => K('nudge', key, { ctrl: false, need: ['sel'], not: ['noNudge'], arg });
+    const BIND = [
+      ASK, DRAG,
+      K('x3Close', 'escape', { need: ['x3'], hint: 'Esc' }),
+      K('x3Close', 'l', { ...PLAIN, need: ['x3'] }),
+      turn('arrowleft', [0, -8]), turn('arrowright', [0, 8]), turn('arrowup', [8, 0]), turn('arrowdown', [-8, 0]),
+      K('x3Open', 'l', { ...PLAIN, shift: false, hint: 'L' }),
+      K('search', '/', { ...PLAIN, hint: '/' }),
+      walk('child', 'enter', false, 'Enter'), walk('parent', 'enter', true, 'Shift+Enter'),
+      walk('next', 'tab', false, 'Tab'), walk('prev', 'tab', true, 'Shift+Tab'),
+      clipKey('dup', 'd', ['sel'], 'Ctrl+D'), clipKey('cut', 'x', ['sel'], 'Ctrl+X'),
+      clipKey('copy', 'c', ['sel'], 'Ctrl+C'), clipKey('paste', 'v', ['sel', 'clip'], 'Ctrl+V'),
+      order('orderUp', 'arrowup', 'Alt+↑'), order('orderUp', 'arrowleft'),
+      order('orderDown', 'arrowdown', 'Alt+↓'), order('orderDown', 'arrowright'),
+      order('orderHome', 'home', 'Alt+Home'), order('orderEnd', 'end', 'Alt+End'),
+      nudge('arrowup', [0, -1]), nudge('arrowdown', [0, 1]), nudge('arrowleft', [-1, 0]), nudge('arrowright', [1, 0]),
+      K('reviewNo', 'escape', { need: ['rvAsk'] }),
+      K('removeNo', 'escape', { need: ['confirm'] }),
+      K('deselect', 'escape', { need: ['sel'], hint: 'Esc' }),
+      K('remove', 'delete', { need: ['sel'], hint: 'Delete' }), K('remove', 'backspace', { need: ['sel'] }),
+      K('redo', 'z', { ctrl: true, shift: true }),
+      K('undo', 'z', { ctrl: true, shift: false, hint: 'Ctrl+Z' }),
+      K('redo', 'y', { ctrl: true, hint: 'Ctrl+Y' }),
+    ];
+    const mod = (want, got) => want === undefined || want === !!got;
+    function resolve(e, c) {
+      const k = (e.key || '').toLowerCase();   // autofill sends keydown without key
+      if (c.asking && k === 'escape') return ASK;
+      if (c.typing || c.menu) return null;
+      if (c.drag) return k === 'escape' ? DRAG : null;   // other keys pass: PageUp/PageDown change the stage mid-drag
+      for (const b of BIND) {
+        if (b.key !== k || !mod(b.ctrl, e.ctrlKey || e.metaKey) || !mod(b.alt, e.altKey) || !mod(b.shift, e.shiftKey)) continue;
+        if ((b.need && !b.need.every((f) => c[f])) || (b.not && b.not.some((f) => c[f]))) continue;
+        return b;
+      }
+      return null;
+    }
+    const HINT = Object.fromEntries(BIND.filter((b) => b.hint).map((b) => [b.id, b.hint]));
+    return { BIND, resolve, hint: (id) => HINT[id] };
+  })();
+
   if (!VE.rt) return;
   VE.mount = function (A) {
     A = A || {};
