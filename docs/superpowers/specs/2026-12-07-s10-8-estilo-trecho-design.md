@@ -2,7 +2,7 @@
 title: "S10.8 — Destaque de um trecho de texto — design"
 type: spec
 solution: Layers
-status: draft
+status: approved
 created: 2026-12-07
 ---
 
