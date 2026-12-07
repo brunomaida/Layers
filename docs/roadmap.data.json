@@ -3143,13 +3143,13 @@
         "progress": 60,
         "docs": [
           {
-            "name": "2026-12-07-s10-8-estilo-trecho.md",
+            "name": "2026-12-07-s10-8-estilo-trecho-design.md)",
             "type": "spec",
-            "path": "/docs/text-specs/2026-12-07-s10-8-estilo-trecho.md",
-            "title": "Text spec — Aplicar estilo a um trecho selecionado no editor do ve/"
+            "path": "/[](superpowers/specs/2026-12-07-s10-8-estilo-trecho-design.md)",
+            "title": "2026-12-07-s10-8-estilo-trecho-design.md)"
           }
         ],
-        "reason": "Selecionar parte de um texto no editor e aplicar um estilo (destaque do site bm, S4.6); hoje o texto é puro e estilo vale para o elemento inteiro. Depois da S10.4 (a ação entra no registro único). Pré-requisito: mock aprovado antes da spec",
+        "reason": "Selecionar parte de um texto no editor e aplicar um estilo (destaque do site bm, S4.6); hoje o texto é puro e estilo vale para o elemento inteiro. Depois da S10.4. Mock aprovado em 2026-12-07",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
