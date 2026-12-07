@@ -2908,7 +2908,7 @@
       "scaffold",
       "tests"
     ],
-    "progress": 75,
+    "progress": 82,
     "docs": [],
     "children": [
       {
@@ -3057,14 +3057,14 @@
         "name": "Ponte para gravar no CSS de origem",
         "start": "2026-12-08",
         "end": "2026-12-10",
-        "status": "todo",
-        "statusLabel": "Registered",
+        "status": "wip",
+        "statusLabel": "In Progress",
         "tags": [
           "scaffold"
         ],
-        "progress": 0,
+        "progress": 60,
         "docs": [],
-        "reason": "`data-src` e `patchCss`; hoje a release embute CSS gerado. Pré-requisito: mock aprovado antes da spec, com o que o usuário vê entre `ve` e Layers, inclusive recusas de gravação",
+        "reason": "redefined: era `data-src` e `patchCss` via Layers; marcar itens, publicar só os marcados na camada de estilo e exportar a lista; procedimento do Claude Code gera o diff ou aplica no fonte. Mock aprovado em 2026-12-07",
         "is_branch": false,
         "start_synthetic": true,
         "end_synthetic": true,
