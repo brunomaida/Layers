@@ -2900,7 +2900,7 @@
     "type": "phase",
     "name": "Editor visual embutível (layers-ve)",
     "start": "2026-12-05",
-    "end": "2026-12-11",
+    "end": "2026-12-10",
     "status": "wip",
     "statusLabel": "In Progress",
     "tags": [
@@ -3055,27 +3055,34 @@
         "id": "S10.5",
         "type": "spec",
         "name": "Ponte para gravar no CSS de origem",
-        "start": "2026-12-08",
-        "end": "2026-12-10",
+        "start": "2026-12-07",
+        "end": "2026-12-09",
         "status": "wip",
         "statusLabel": "In Progress",
         "tags": [
           "scaffold"
         ],
         "progress": 60,
-        "docs": [],
+        "docs": [
+          {
+            "name": "2026-12-07-s10-5-aprovar-selecionados-design.md)",
+            "type": "spec",
+            "path": "/[](superpowers/specs/2026-12-07-s10-5-aprovar-selecionados-design.md)",
+            "title": "2026-12-07-s10-5-aprovar-selecionados-design.md)"
+          }
+        ],
         "reason": "redefined: era `data-src` e `patchCss` via Layers; marcar itens, publicar só os marcados na camada de estilo e exportar a lista; procedimento do Claude Code gera o diff ou aplica no fonte. Mock aprovado em 2026-12-07",
         "is_branch": false,
-        "start_synthetic": true,
-        "end_synthetic": true,
+        "start_synthetic": false,
+        "end_synthetic": false,
         "version": "Unreleased"
       },
       {
         "id": "S10.6",
         "type": "spec",
         "name": "Embutir em artefatos e mocks",
-        "start": "2026-12-09",
-        "end": "2026-12-11",
+        "start": "2026-12-08",
+        "end": "2026-12-10",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
