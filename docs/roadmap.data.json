@@ -2908,7 +2908,7 @@
       "scaffold",
       "tests"
     ],
-    "progress": 70,
+    "progress": 75,
     "docs": [],
     "children": [
       {
@@ -3135,18 +3135,24 @@
         "name": "Estilo aplicado a um trecho de texto",
         "start": "2026-12-07",
         "end": "2026-12-09",
-        "status": "wip",
-        "statusLabel": "In Progress",
+        "status": "done",
+        "statusLabel": "Completed",
         "tags": [
           "scaffold"
         ],
-        "progress": 60,
+        "progress": 100,
         "docs": [
           {
             "name": "2026-12-07-s10-8-estilo-trecho-design.md)",
             "type": "spec",
             "path": "/[](superpowers/specs/2026-12-07-s10-8-estilo-trecho-design.md)",
             "title": "2026-12-07-s10-8-estilo-trecho-design.md)"
+          },
+          {
+            "name": "feature-261207-0-s10-8-estilo-trecho.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/feature-261207-0-s10-8-estilo-trecho.md)",
+            "title": "feature-261207-0-s10-8-estilo-trecho.md)"
           }
         ],
         "reason": "Selecionar parte de um texto no editor e aplicar um estilo (destaque do site bm, S4.6); hoje o texto é puro e estilo vale para o elemento inteiro. Depois da S10.4. Mock aprovado em 2026-12-07",
