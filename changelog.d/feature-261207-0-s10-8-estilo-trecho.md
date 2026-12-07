@@ -10,4 +10,4 @@ adr: none
   Root-cause: #NA · Regression-test: ve/e2e/ve-mark.spec.js::undo_AfterElementSwitched_OtherTextUnchanged
 
 ### Perf
-- estimated — uma passada de expressão regular sobre um texto curto a cada mudança de seleção no campo; cada campo guarda os valores que teve para o elemento e idioma mostrados (um texto por tecla, até mudar o elemento selecionado ou o idioma), custo irrelevante em textos curtos; o runtime dos visitantes não muda.
+- estimated — a cada mudança de seleção, digitação ou preenchimento do painel, até 2 chamadas de `text.marks` e 2 de `VE.mark` (até 4 passadas de expressão regular sobre textos curtos), e o preenchimento do painel chama `text.marks` mais uma vez para a dica; cada campo guarda os valores que teve para o elemento e idioma mostrados (um texto por tecla, até mudar o elemento selecionado ou o idioma), custo irrelevante em textos curtos; o runtime dos visitantes não muda.

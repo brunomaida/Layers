@@ -213,3 +213,32 @@ test('undo_AfterClimbFromHighlight_TypingStillUndoes', async ({ page }) => {
   for (let i = 0; i < 2; i++) { await page.keyboard.press('Control+y'); await rerender(page); }
   expect(await copy(page, 'pt', 'res.1')).toBe('Renovação de contrato anualx');
 });
+
+const A_EN = 'Integration from 6 days to 5-10 minutes';
+const swapLangs = (page) => page.evaluate(() => { window.veLangs = ['en', 'pt']; window.veRender(); });   // field 0 keeps focus and turns into the EN field
+const force = (page, i) => btn(page, i).evaluate((b) => { b.disabled = false; b.click(); });
+
+test('mark_LanguageSwappedUnderFocus_ClickNeverWritesOtherLanguage', async ({ page }) => {
+  await open(page); await select(page, A); await pick(page, 0, 'de 6 dias');
+  await swapLangs(page);
+  await expect(field(page, 0)).toBeFocused();
+  await force(page, 0); await rerender(page);
+  expect(await copy(page, 'en', 'res.0')).toBe(A_EN);
+  await expect(field(page, 0)).toHaveValue(A_EN);
+});
+
+test('blur_LanguageSwappedUnderFocus_NeverWritesOtherLanguage', async ({ page }) => {
+  await open(page); await select(page, A);
+  await field(page, 0).focus();
+  await page.keyboard.press('End'); await page.keyboard.type('x'); await rerender(page);   // typed: leaving the field fires change
+  await swapLangs(page);
+  await field(page, 0).blur(); await rerender(page);
+  expect(await copy(page, 'en', 'res.0')).toBe(A_EN);
+  expect(await copy(page, 'pt', 'res.0')).toBe(A_PT + 'x');
+});
+
+test('button_ForcedOnUnmarkableText_NeverWrites', async ({ page }) => {
+  await open(page); await select(page, NOTE); await pick(page, 0, 'sem destaque');
+  await force(page, 0); await rerender(page);   // forced on: the click handler must ask marks again
+  expect(await sets(page)).toEqual([]);
+});

@@ -64,7 +64,7 @@
  *   mark(value, start, end) → null | { op: 'add'|'remove', value, start, end }: wraps the selection in ==phrase==, or removes the mark
  *     that holds it; value = the new text, start and end = the phrase in it, without the ==
  *     a mark is /==([^=\s](?:[^=]*[^=\s])?)==/g, the contract with the host that renders it
- *     null: nothing selected but spaces; outside a mark (its == count as inside), a selection with = in it, cutting a mark or
+ *     null: nothing selected but spaces; outside a mark (its == count as inside): a selection with = in it, cutting a mark or
  *     containing one; a removal that would form another mark from stray = signs
  *
  * Plug, unplug and release: see ve-runtime.js and build.py.
@@ -2349,15 +2349,16 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       TXB = bound ? L.slice(0, 2).map((l) => ({ bind: el, lang: l })) : [{ el, lines: txMode(el) === 'lines', ok: !!txMode(el) }];
       [0, 1].forEach((i) => {
         const b = TXB[i], ta = $('#edx-t' + i), lb = $('#edx-t' + i + '-l'); ta.hidden = lb.hidden = !b; if (!b) return;
+        const k = keyOf(el) + '|' + b.lang, moved = !TXH[i] || TXH[i].k !== k, put = ta !== ac || moved;   // a focused field is refilled too when it now writes elsewhere
         if (b.bind) {
           lb.innerHTML = 'Texto' + (b.lang ? ` <span class="edx-lang">${hx(String(b.lang).toUpperCase())}</span>${i ? ' (outro idioma)' : ' (na tela)'}` : '');
-          ta.disabled = false; ta.rows = 2; if (ta !== ac) { ta.value = T.get(el, b.lang) || ''; ta.placeholder = ''; }
+          ta.disabled = false; ta.rows = 2; if (put) { ta.value = T.get(el, b.lang) || ''; ta.placeholder = ''; }
         } else {
           lb.innerHTML = 'Texto <span class="edx-lang">deste elemento</span>';
           ta.disabled = !b.ok; ta.rows = b.lines && textOf(b.el).includes('\n') ? 4 : 2;
-          if (ta !== ac) { ta.value = b.ok ? textOf(b.el) : ''; ta.placeholder = b.ok ? '' : '(sem texto próprio: selecione o trecho de dentro)'; }
+          if (put) { ta.value = b.ok ? textOf(b.el) : ''; ta.placeholder = b.ok ? '' : '(sem texto próprio: selecione o trecho de dentro)'; }
         }
-        const k = keyOf(el) + '|' + b.lang; if (!TXH[i] || TXH[i].k !== k) TXH[i] = { k, v: new Set() };
+        if (moved) TXH[i] = { k, v: new Set() };
         TXH[i].v.add(ta.value);
       });
       ['aria-label', 'title', 'alt'].forEach((a) => { const i = $('#edx-ta-' + a); if (i !== ac) i.value = el.getAttribute(a) || ''; });
@@ -2374,7 +2375,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       });
     }
     function mkClick(i) {   // everything is read here, at click time: nothing kept from the selection can reach another element's text
-      const ta = $('#edx-t' + i), b = TXB[i], r = b && b.bind && VE.mark(ta.value, ta.selectionStart, ta.selectionEnd); if (!r) return;
+      const ta = $('#edx-t' + i), b = TXB[i], r = b && b.bind && A.text.marks && A.text.marks(b.bind) && VE.mark(ta.value, ta.selectionStart, ta.selectionEnd); if (!r) return;
       if (sel.length === 1) {   // a click on a highlight selects its span, which removing the mark deletes: move up to the whole text
         const T = A.text, L = T.langs ? T.langs() : [null];
         let el = b.bind;

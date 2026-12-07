@@ -16,7 +16,7 @@
     document.getElementById('note').innerHTML = `<span data-e="note">${esc(COPY.pt.note)}</span>`;
     subs.forEach((f) => f());
   }
-  window.veCopy = COPY; window.veSets = []; window.veRender = render;
+  window.veCopy = COPY; window.veSets = []; window.veRender = render; window.veLangs = ['pt', 'en'];
   render();
   VE.apply(null, { scopes: SC });
   window.veMark = VE.mount({
@@ -28,7 +28,7 @@
         COPY[l][p] = v.replace(/\s+/g, ' ').trim(); window.veSets.push([p, l, COPY[l][p]]);
         clearTimeout(t); t = setTimeout(render, 250);
       },
-      langs: () => ['pt', 'en'],
+      langs: () => window.veLangs,
       marks: (el) => /^res\.\d+$/.test(path(el) || '')
     },
     store: { load: () => Promise.resolve(null), save: () => Promise.resolve() },
