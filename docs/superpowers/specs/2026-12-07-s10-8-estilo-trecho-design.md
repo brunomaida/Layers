@@ -14,7 +14,7 @@ Um botão "Destacar trecho" sob cada campo de texto do painel grava `==trecho==`
 
 Pedido, respostas e mock escolhido: [text spec](../../text-specs/2026-12-07-s10-8-estilo-trecho.md).
 
-O site bm (S4.6 do repositório bm) já desenha `==trecho==` como destaque, com `hl()` em `main.js`, mas só nos resultados de experiência (`exp.stops.<id>.res.<n>`). Em qualquer outro texto os `==` aparecem na tela. Esses textos são "vinculados": o editor os lê e grava por `text.get`/`text.set` do adaptador, fora do estado do editor.
+O site bm (S4.6 do repositório bm) já desenha `==trecho==` como destaque, com `hl()` em `main.js`, mas só nos resultados de experiência (`exp.stops.<id>.res.<n>`) e nas descrições das etapas de produto (`prod.steps.<n>.d`, que o bm passou a desenhar durante esta leaf). Em qualquer outro texto os `==` aparecem na tela. Esses textos são "vinculados": o editor os lê e grava por `text.get`/`text.set` do adaptador, fora do estado do editor.
 
 Reuses: o hook `text` do adaptador; `txFill`/`TXB` (os dois campos de idioma); o padrão do `VE.keys` (puro, antes do guarda `!VE.rt`, carregado pelo Vitest).
 ADRs ([registro](../../architecture-decisions.md)): 2026-12-05 · Hospedar o editor visual embutível (layers-ve) em `ve/`.
@@ -94,7 +94,7 @@ A regra 3 recusa, sem casos especiais, seleção com `=` dentro, seleção que c
 
 ### Adaptador
 
-`text.marks(el) → boolean`, opcional: `true` quando a página desenha `==trecho==` neste texto vinculado. Sem o hook, ou com `false`, nada muda na tela. Em `ve/adapters/bm-site.js`: caminho do texto casa com `^exp\.stops\.[^.]+\.res\.\d+$`.
+`text.marks(el) → boolean`, opcional: `true` quando a página desenha `==trecho==` neste texto vinculado. Sem o hook, ou com `false`, nada muda na tela. Em `ve/adapters/bm-site.js`: caminho do texto casa com `^(exp\.stops\.[^.]+\.res\.\d+|prod\.steps\.\d+\.d)$`.
 
 ### Botão
 
