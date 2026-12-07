@@ -2908,7 +2908,7 @@
       "scaffold",
       "tests"
     ],
-    "progress": 57,
+    "progress": 66,
     "docs": [],
     "children": [
       {
@@ -3019,12 +3019,12 @@
         "name": "Registro único de ações e atalhos",
         "start": "2026-12-07",
         "end": "2026-12-09",
-        "status": "todo",
-        "statusLabel": "Registered",
+        "status": "wip",
+        "statusLabel": "In Progress",
         "tags": [
           "scaffold"
         ],
-        "progress": 0,
+        "progress": 60,
         "docs": [],
         "reason": "Atalhos espalhados no handler",
         "is_branch": false,
