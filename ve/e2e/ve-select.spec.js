@@ -349,3 +349,49 @@ test('export_NothingToList_Disabled', async ({ page }) => {
   await expect(count(page)).toHaveText('1 de 1 marcadas');   // a reference only: nothing to apply in a source
   await expect(expBtn(page)).toBeDisabled();
 });
+
+const retry = (page) => msg(page).getByRole('button', { name: 'Tentar de novo' });
+
+test('select_FailedThenNoneMarked_NoRetry', async ({ page }) => {
+  await open(page);
+  await ctl(page, 'publishFail', true);
+  await pubBtn(page).click();
+  await expect(retry(page)).toHaveCount(1);
+  await all(page).click();
+  await expect(msg(page)).toContainText('Não foi possível publicar');
+  await expect(retry(page)).toHaveCount(0);
+  await all(page).click();
+  await expect(retry(page)).toHaveCount(1);
+});
+
+test('select_MarkedRemovalDropsStyle_NamesMarked', async ({ page }) => {
+  const sty = { s1: { n: 'Destaque' } };
+  await open(page, { pub: { v: 4, sty, use: { '#lead': ['s1'] } }, draft: { v: 4, sty, use: { '#ttl': ['s1'] } } });
+  await mark(page, '#ttl').click();
+  await expect(pubBtn(page)).toBeDisabled();
+  await expect(page.locator('#edx-rv-why')).toHaveText('“#lead” depende de uma mudança desmarcada. Marque o que ele usa ou desmarque-o.');
+});
+
+test('select_BackWhileAsking_ClosesConfirm', async ({ page }) => {
+  await open(page, { draft: { v: 4, els: { b: { '#ttl': GREEN, '#lead': GREEN, '#nope': GREEN } } } });
+  await pubBtn(page).click();
+  await expect(page.locator('#edx-rv-cf')).toBeVisible();
+  await page.locator('#edx-rv-list li', { hasText: '#lead' }).locator('[data-x="rvback"]').click();
+  await expect(page.locator('#edx-rv-cf')).toBeHidden();
+  expect(await pubs(page)).toBe(0);
+});
+
+test('select_PartialThenReload_RestStaysDraft', async ({ page }) => {
+  await open(page);
+  await mark(page, '#lead').click();
+  await pubBtn(page).click();
+  await expect(msg(page)).toContainText('1 segue no rascunho.');
+  const draft = await stored(page, DRAFT);
+  await page.reload();
+  await show(page);
+  await expect(page.locator('#edx-rv-list li')).toHaveCount(1);
+  await expect(mark(page, '#lead')).not.toBeChecked();
+  await expect(title(page)).toHaveText('Rascunho · 1 mudança sem publicar');
+  await expect(msg(page)).not.toContainText('O publicado mudou');
+  expect(await stored(page, DRAFT)).toEqual(draft);
+});

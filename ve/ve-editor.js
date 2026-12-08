@@ -815,10 +815,17 @@
       return r.kind === 'rule-order' ? 'Ordem das regras' : E.lab[r.sel] || (rv.pub && rv.pub.lab[r.sel]) || r.sel;
     }
     const rvName = (r) => (r.kind === 'style-name' ? 'estilo ' + (r.to || r.from) : rvLab(r));   // the label away from whatOf
+    const rvSid = (r) => (r.kind === 'style' ? r.id : r.kind === 'style-name' || r.kind === 'style-def' ? r.sel : null);   // the style a row is about
     function rvWhy(s) {   // why this selection cannot be published, or ''
       if (s.m && !s.k) return 'Marque ao menos uma mudança.';
       const r = s.lost[0] || s.leaked[0]; if (!r) return '';
-      const g = rvGrp().find((x) => x.row.rid === r.rid || x.children.some((c) => c.rid === r.rid));
+      const all = rvGrp(), own = all.find((x) => x.row.rid === r.rid || x.children.some((c) => c.rid === r.rid));
+      let g = own;
+      if (!s.lost.length) {   // a leaked row is not marked: name the marked removal of the same style, which pulls it in
+        const id = rvSid(r);
+        g = id && all.find((x) => !rvOff.has(x.row.rid) && [x.row, ...x.children].some((c) => c.op === 'remove' && rvSid(c) === id));
+        if (!g) return `“${rvName(own ? own.row : r)}” iria ao ar sem estar marcada. Marque-a ou desmarque o que depende dela.`;
+      }
       return `“${rvName(g ? g.row : r)}” depende de uma mudança desmarcada. Marque o que ele usa ou desmarque-o.`;
     }
     const rvNoGo = (over) => { const s = rvSplit(); return !!rvWhy(s) || (over && s.k < s.m); };   // overwriting would send old values for the unmarked
@@ -855,12 +862,12 @@
     const rvTime = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
     function rvMsg() {
       const n = rvGrp().length, s = rv.sent, sp = rvSplit(), part = sp.k < sp.m, tickAll = part ? ' Para publicar por cima, marque tudo.' : '';
-      const m =(cl, role, tx, bt = []) => { if (rvBusy) bt = []; return `<div class="edx-msg ${cl}"${role ? ` role="${role}"` : ''}>${tx}${bt.length ? `<div class="edx-row">${bt.map(([x, t]) => `<button type="button" class="edx-b" data-x="${x}">${t}</button>`).join('')}</div>` : ''}</div>`; };   // no buttons while publishing
+      const m = (cl, role, tx, bt = []) => { if (rvBusy) bt = []; return `<div class="edx-msg ${cl}"${role ? ` role="${role}"` : ''}>${tx}${bt.length ? `<div class="edx-row">${bt.map(([x, t]) => `<button type="button" class="edx-b" data-x="${x}">${t}</button>`).join('')}</div>` : ''}</div>`; };   // no buttons while publishing
       if (rv.load === 'fail') return m('is-err', 'alert', 'Não foi possível ler a versão publicada, então não há o que comparar. As edições continuam no rascunho.', [['rvretry', 'Tentar de novo']]);
       if (rv.flag === 'tabs' || rv.found === null) return m('is-err', 'alert', 'O rascunho mudou em outra aba. Recarregue antes de publicar.', [['rvreload', 'Recarregar rascunho']]);   // an unreadable draft blocks the same way
       if (s && s.k === 'fail' && s.over && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.' + tickAll, [...(part ? [] : [['rvretry', 'Tentar de novo']]), ['rvsee', 'Ver a diferença atual']]);   // a failed overwrite, not the conflict again
       if (rv.flag === 'moved') return m('is-warn', 'alert', 'O publicado mudou desde o seu rascunho (outro aparelho ou release). Publicar agora sobrescreve essas mudanças.' + tickAll, [['rvsee', 'Ver a diferença atual'], ...(part ? [] : [['rvover', 'Publicar por cima']])]);
-      if (s && s.k === 'fail' && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', [['rvretry', 'Tentar de novo']]);
+      if (s && s.k === 'fail' && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', rvWhy(sp) ? [] : [['rvretry', 'Tentar de novo']]);
       const sent = s && s.k === 'ok' && VE.review.listed(s.rows) ? [['rvexpsent', 'Exportar o que foi publicado']] : [];
       if (s && s.k === 'ok' && s.part && n) return m('is-ok', 'status', `Publicado às ${s.at}: ${rvN(s.n)}. ${n === 1 ? '1 segue' : `${n} seguem`} no rascunho.`, sent);
       if (s && s.k === 'ok') return m('is-ok', 'status', `Publicado às ${s.at}. ` + (!n ? 'Os visitantes já veem esta versão.' : n === 1 ? 'A mudança abaixo é nova desde então e ainda não está no ar.' : `As ${n} mudanças abaixo são novas desde então e ainda não estão no ar.`), sent);
@@ -920,6 +927,7 @@
       const g = rvGrp()[+b.dataset.i]; if (!g || rvBlocked()) return;
       const pos = $$('#edx-rv-list [data-x="rvback"]').indexOf(b);   // groups render by kind, not by index: focus goes by position
       if (rvOff.has(g.row.rid)) rvSetOff([...rvOff].filter((x) => x !== g.row.rid));
+      if (rv.ask && !rv.ask.drop) rv.ask = null;   // a confirmation never covers another selection
       rvApply(VE.review.revert(rv.pub, E, [g.row, ...g.children])); status('De volta ao publicado. Ctrl+Z desfaz.');
       const bs = $$('#edx-rv-list [data-x="rvback"]'); (bs[Math.min(pos, bs.length - 1)] || $('#edx-rv-t')).focus();
     }
