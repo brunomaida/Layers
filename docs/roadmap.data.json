@@ -2908,7 +2908,7 @@
       "scaffold",
       "tests"
     ],
-    "progress": 88,
+    "progress": 95,
     "docs": [],
     "children": [
       {
@@ -3089,14 +3089,14 @@
         "name": "Embutir em artefatos e mocks",
         "start": "2026-12-09",
         "end": "2026-12-11",
-        "status": "todo",
-        "statusLabel": "Registered",
+        "status": "wip",
+        "statusLabel": "In Progress",
         "tags": [
           "scaffold"
         ],
-        "progress": 0,
+        "progress": 60,
         "docs": [],
-        "reason": "Guia de uso, adaptador genérico, correção do caminho do editor e comando que injeta o VE num HTML; hoje o processo é manual",
+        "reason": "Guia de uso, adaptador genérico, correção do caminho do editor e comando que injeta o VE num HTML; hoje o processo é manual. Direção aprovada em 2026-12-08: um HTML só, página não publica (exporta e o Claude Code grava), HTML comum",
         "is_branch": false,
         "start_synthetic": true,
         "end_synthetic": true,
