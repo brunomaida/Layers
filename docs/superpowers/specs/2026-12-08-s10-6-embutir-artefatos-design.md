@@ -133,7 +133,7 @@ Na página, o único acréscimo visível é o botão "Editar" fixo no canto infe
 | O `state` sem o que foi aplicado no fonte, exportação com tudo marcado e nada editado depois | O rascunho adota o publicado (entra no Ctrl+Z) |
 | O mesmo, com alguma desmarcada ou edição posterior | "N itens saíram do publicado (foram para o fonte?)." com [Tirar do rascunho] e [Manter] |
 
-- Um `consumed` novo e sem par em `.sent` (outro navegador ou perfil, ou uma exportação que saiu da lista) mostra "O publicado mudou" quando há rascunho, **mesmo que o estado embutido não tenha mudado**. Sem isso, uma página reconstruída com tudo aplicado no fonte voltaria sem aviso e o rascunho seria exportado e aplicado de novo. `localStorage['<uiKey>.seen']` guarda o `consumed` já resolvido: é gravado quando não há rascunho, quando há par, ou quando o dono usa "Ver a diferença atual" ou "Descartar rascunho".
+- Um `consumed` novo e sem par em `.sent` (outro navegador ou perfil, ou uma exportação que saiu da lista) mostra, quando há rascunho, **mesmo que o estado embutido não tenha mudado**: "Esta página foi refeita a partir de uma exportação que este navegador não reconhece. Confira se estas mudanças já estão na página antes de exportar." + [Ver a diferença atual], com "Descartar rascunho" visível. Sem isso, uma página reconstruída com tudo aplicado no fonte voltaria sem aviso e o rascunho seria exportado e aplicado de novo. `localStorage['<uiKey>.seen']` guarda o `consumed` já resolvido: é gravado só no modo só exportar, com `consumed` não nulo, e só quando não há rascunho, quando há par, ou quando o dono usa "Ver a diferença atual" ou "Descartar rascunho". Uma falha ao ler o publicado ou o rascunho não grava nada.
 
 | Situação | Texto no modo só exportar |
 |---|---|
