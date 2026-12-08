@@ -57,6 +57,7 @@
  *   <uiKey>.seen       export-only: the consumed() value already dealt with
  * "Exportar" in "Revisar" writes a "ve-changes/1" list; docs/aplicar-no-fonte.md takes it to the source and trims the layer
  * (tools/ve-trim.mjs).
+ * A plain HTML page gets all of this from tools/ve-inject.mjs (adapters/generic.js, export-only): guide in docs/embutir.md.
  *
  * VE.review (pure, no DOM; defined before the editor mounts, so Vitest can load it):
  *   diff(pub, draft) → rows {op: add|change|remove, kind, scope, sel, ...}; pub null = empty state; lab, orig and the like never count
