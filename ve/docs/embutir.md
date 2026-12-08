@@ -87,11 +87,14 @@ A página passa a trazer as mudanças na camada do VE; o fonte não muda.
 node ve/tools/ve-inject.mjs "$W/pagina.html" -o "$W/pagina.html" --state "$W/lista.json"
 ```
 
-Injete **sobre o HTML já injetado**. Se o mock mudou, use o mock novo como entrada e a página injetada como saída:
+Injete **sobre o HTML já injetado**. Se o mock mudou, tire antes o bloco dele e injete o resultado sobre a página injetada:
 
 ```bash
-node ve/tools/ve-inject.mjs "$W/mock.html" -o "$W/pagina.html" --state "$W/lista.json"
+node ve/tools/ve-inject.mjs "$W/mock.html" -o "$W/fonte-limpo.html" --remove
+node ve/tools/ve-inject.mjs "$W/fonte-limpo.html" -o "$W/pagina.html" --state "$W/lista.json"
 ```
+
+O `--remove` não é opcional. Um mock que ainda traz um bloco `ve:` faz o comando conferir a `base` contra o estado velho dele, não contra o da página: uma exportação velha sai com 0 e apaga o que estava publicado. Um mock sem bloco passa igual.
 
 **Exportação velha é recusada** (saída 2): a `base` da lista difere do estado embutido e o estado novo também. `--force` grava assim mesmo e apaga o que a lista não conhece, então peça o OK do dono. Com entrada limpa e saída nova não há estado embutido: o comando compara com um estado vazio e recusa a exportação feita sobre um estado embutido.
 

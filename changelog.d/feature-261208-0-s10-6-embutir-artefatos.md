@@ -16,4 +16,5 @@ adr: none
 
 ### Perf
 - measured — fixture `plain.html`: 610 B sem o VE, 337312 B injetada.
+- measured — o visitante compila só o runtime e o adaptador, 21461 B; o editor vai como texto inerte e é compilado no primeiro clique do dono.
 - measured — DOMContentLoaded, mediana em duas rodadas (n=40 cada, Playwright `page.route`, sem custo de rede): 6.9 e 7.9 ms sem o VE, 18.5 e 22.4 ms injetada.
