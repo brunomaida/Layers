@@ -18,15 +18,18 @@ Origem: o editor do site bm (artefato "Bruno Maida", v1), em 05/12/2026. Compara
 | `ve-editor.js`, `ve-editor.css` | `VE.mount(adapter)` → `ed.toggle()`, `ed.select(el)`, `ed.json()`, `ed.css()`… e `VE.review` (diff, group, revert, nextId, form, summary, keysOf, split, list, listed, entries, drop, trim, rebase), puro, e `VE.keys` (`BIND`, `resolve`, `hint`), puro, e `VE.mark(value, start, end)`, puro. Só para o dono. |
 | `ve-state.schema.json` | Estado v4 (lê v2 e v3). |
 | `adapters/example.js` | Adaptador mínimo comentado: publicado e rascunho em `localStorage`, dono por `?owner`, editor carregado no primeiro uso. |
+| `adapters/generic.js` | Adaptador que o `ve-inject.mjs` embute: dono por `#ve-edit`, rascunho em `localStorage`, modo só exportar. |
 | `adapters/bm-site.js` | Adaptador real do site bm, como referência. Depende do build do site (`/*@VE*/`) e não roda sozinho; o rascunho e a publicação dele não foram verificados contra o `edit.js` do host. |
 | `fixtures/host.html` | Página host dos testes e2e. |
 | `fixtures/stale.html`, `fixtures/stale-adapter.js` | Página host dos testes da checagem de edições velhas (`e2e/ve-stale.spec.js`). |
 | `fixtures/mark.html`, `fixtures/mark-adapter.js` | Página host dos testes do destaque de trecho (`e2e/ve-mark.spec.js`). |
 | `fixtures/bm-style.v3.json` | Estado publicado do site bm: fixture de compatibilidade (v3) e baseline do CSS. |
+| `fixtures/plain.html` | Página comum, sem VE: entrada dos testes de injeção (`e2e/ve-inject.spec.js`). |
 | `test/`, `e2e/` | Vitest e Playwright do subprojeto, fora dos gates da raiz. |
 | `tools/serve.mjs` | Servidor estático de `ve/` para os e2e (porta 5181). |
 | `tools/ve-trim.mjs` | Poda de um `style.json` o que uma lista `ve-changes/1` diz estar no fonte, ou lista tudo que está publicado (`--list`). Node, só escreve na saída padrão. |
-| `docs/` | Comparação com o Layers, arquitetura, rascunho da ADR, briefing e o [procedimento para levar as mudanças ao fonte](docs/aplicar-no-fonte.md). |
+| `tools/ve-inject.mjs` | Embute o VE num HTML comum e gera um arquivo só; também retira (`--remove`) e lê o estado (`--extract-state`). Node. |
+| `docs/` | Comparação com o Layers, arquitetura, rascunho da ADR, briefing, o [guia para embutir](docs/embutir.md) e o [procedimento para levar as mudanças ao fonte](docs/aplicar-no-fonte.md). |
 
 ## Plugar numa página
 
@@ -42,16 +45,27 @@ Origem: o editor do site bm (artefato "Bruno Maida", v1), em 05/12/2026. Compara
 - **Desplugar tudo:** tire os dois scripts.
 - **Release estático:** `VE.css(state, scopes)` é puro e roda no node. O build do host embute o CSS e passa só `mov`, `dup` e `txt` ao runtime, como faz o `build.py --release` do bm.
 
+## Embutir
+
+Um HTML comum (mock ou artefato) recebe o VE por um comando, sem adaptador próprio:
+
+```bash
+node ve/tools/ve-inject.mjs "$W/mock.html" -o "$W/pagina.html"   # W = a pasta dos seus arquivos
+```
+
+O dono abre `pagina.html#ve-edit`, edita, exporta, e o Claude Code grava o resultado. Comando, config, publicação e limites: [guia para embutir](docs/embutir.md).
+
 ## Rascunho e publicação
 
-Com `store.published` **e** `store.publish`, as edições ficam num rascunho neste navegador. O painel mostra uma faixa ("Rascunho · N mudanças sem publicar"), "Revisar" lista o que difere do publicado e "Aprovar e publicar" publica o que está marcado (por padrão, o rascunho inteiro). Sem os dois métodos nada muda: `load` e `save` valem como antes e `save` publica.
+Com `store.published` **e** `store.publish`, as edições ficam num rascunho neste navegador. O painel mostra uma faixa ("Rascunho · N mudanças sem publicar"), "Revisar" lista o que difere do publicado e "Aprovar e publicar" publica o que está marcado (por padrão, o rascunho inteiro). Com `store.published` e `publish: false` vale a mesma revisão no modo só exportar (abaixo). Fora desses dois casos (sem `published`, ou sem a chave `publish`) nada muda: `load` e `save` valem como antes e `save` publica.
 
 ```js
 store: {
   load: () => Promise<estado|null>,       // o rascunho guardado, relido a cada chamada (objeto novo); null = não há
   save: (estado) => Promise,              // guarda o rascunho; não publica
   published: () => Promise<estado|null>,  // o que os visitantes veem; null = nunca publicado
-  publish: (estado) => Promise            // resolve quando o estado está no ar; o estado pode ser parcial
+  publish: (estado) => Promise,           // resolve quando o estado está no ar; o estado pode ser parcial. false = só exportar
+  consumed: () => string|null|Promise     // opcional, só exportar: o exportedAt da lista com que a página foi feita
 }
 ```
 
@@ -60,7 +74,7 @@ store: {
 - `store.load` é **obrigatório** para o fluxo do rascunho. O editor não exige, mas sem `load` nada é guardado nem publicado (um host com `published` e `publish` precisa implementar `load`).
 - Visitante nunca recebe o rascunho: a página aplica o rascunho só ao dono e o publicado a todos os outros (o adaptador lê `published` para quem não é dono).
 - `published()` **rejeita** (nunca devolve `null`) quando o publicado não pode ser lido ou está corrompido; o editor mostra "Não foi possível ler a versão publicada" e não publica nada. `null` significa só "nunca publicado".
-- `load()` devolve o rascunho ou `null` e rejeita se a leitura falhar. Ele só resolve depois que a página aplicou o publicado.
+- `load()` devolve o rascunho ou `null` e rejeita se a leitura falhar. Ele só resolve depois que a página aplicou o publicado. Desvio do `adapters/generic.js`: sem `localStorage` (o acesso lança exceção) `load` devolve `null`, porque não existe rascunho e rejeitar desligaria o Exportar; o `save` rejeita e o editor avisa.
 - `save()` só guarda o rascunho. Nada é publicado sozinho ao carregar.
 - `publish()` resolve só quando o estado publicado está durável. Se cancelar um envio pendente (estouro de tempo), rejeita depois de tirá-lo da fila.
 - `publish()` pode receber um estado **parcial**: o publicado mais as mudanças marcadas, diferente do rascunho guardado. O host grava o que recebe e não troca o rascunho por ele.
@@ -75,6 +89,16 @@ store: {
 **Exportar para o fonte**
 
 "Exportar k marcadas" escreve num campo só de leitura a lista `ve-changes/1` do que iria ao ar. Depois de publicar, "Exportar o que foi publicado" faz o mesmo com o que acabou de mudar, enquanto a mensagem de sucesso está na tela. A lista é a entrada do [procedimento do Claude Code](docs/aplicar-no-fonte.md), que descreve o formato, gera o patch ou a branch no fonte e poda a camada. "Importar" não aceita esse formato.
+
+**Modo só exportar**
+
+Liga com `publish: false` (esse valor) junto com `published`, para uma página que não consegue publicar.
+
+- "Aprovar e publicar" não aparece e nada chama `publish`. "Exportar k marcadas" é o botão principal e fica ativo mesmo quando a diferença não gera linha na lista (só uma referência ou a ordem das regras).
+- Antes de exportar, o editor grava o rascunho e relê `load()`; rascunho mudado em outra aba bloqueia.
+- A lista `ve-changes/1` ganha `state` (o publicado mais as marcadas) e `base` (`VE.hsh(VE.review.form(publicado))`).
+- `localStorage['<uiKey>.sent']` guarda `{ at, state }` das 5 últimas exportações. Quando `consumed()` é o `at` de uma delas, esse `state` vira a base do rascunho, sem aviso de conflito.
+- Um `consumed()` que este navegador não reconhece avisa enquanto há rascunho. `localStorage['<uiKey>.seen']` guarda o `consumed` já resolvido. Um `consumed()` que rejeita conta como `null`.
 
 **Fluxo de "Aprovar e publicar"**
 
@@ -101,7 +125,7 @@ O que o dono mudou depois fica no rascunho, desmarcado, com a nota "saiu do publ
 - **Textos do site** (`text` do adaptador) publicam na hora, ficam fora do rascunho e da lista.
 - **Destacar trecho:** `text.marks(el)` (opcional) liga o botão nos textos do site em que devolve `true`. O botão grava `==trecho==` em volta da seleção do campo, ou tira a marca; quem desenha o destaque é a página. O clique também chama `text.marks` e `text.get` nos elementos ancestrais: os dois precisam aceitar qualquer elemento (`false` e `null` onde não há texto), e um elemento de dentro e um de fora que devolvem o mesmo texto contam como o mesmo texto. `VE.mark` devolve `null` (botão desativado) sem trecho selecionado; fora de uma marca (os `==` dela contam como dentro): com `=` dentro, cortando ou contendo uma marca; ou quando tirar a marca formaria outra com sinais `=` soltos.
 
-O `example.js` guarda o publicado em `ve.example` e o rascunho em `ve.example.draft`. O `bm-site.js` guarda o rascunho em `site.style`, lê `style.json` como publicado e publica pela fila de gravação do `edit.js`.
+O `generic.js` lê o publicado do bloco da própria página e guarda o rascunho em `ve.<chave>.draft`. O `example.js` guarda o publicado em `ve.example` e o rascunho em `ve.example.draft`. O `bm-site.js` guarda o rascunho em `site.style`, lê `style.json` como publicado e publica pela fila de gravação do `edit.js`.
 
 ## Testes (na raiz do repo)
 

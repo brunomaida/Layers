@@ -35,7 +35,7 @@ artefatos de topo.
 | `fixtures/` | Projetos-alvo do loader, lidos por HTTP (`#layers=<pasta>/`) e pelos testes | Sim | Vendor/Mão |
 | `vite.config.js` | Plugin dev que serve `fixtures/` sem o wrapper de HMR | Sim | Mão |
 | `package.json` | Dev server (Vite) e runners de teste. Não há build de produção | Sim | Mão |
-| `ve/` | Subprojeto layers-ve: editor visual embutível, entregável separado que o app não carrega; `ve/tools/ve-trim.mjs` poda a camada publicada ([README](../ve/README.md)) | Sim | Mão |
+| `ve/` | Subprojeto layers-ve: editor visual embutível, entregável separado que o app não carrega; `ve/tools/ve-trim.mjs` poda a camada publicada e `ve/tools/ve-inject.mjs` o embute num HTML ([README](../ve/README.md)) | Sim | Mão |
 
 ## Dependency Direction Graph
 
