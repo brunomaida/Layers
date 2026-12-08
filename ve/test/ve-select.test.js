@@ -149,8 +149,9 @@ describe('VE.review.trim', () => {
     expect(r.state.use).toEqual({ '#b': ['s'] }); expect(r.state.sty.s.b).toEqual({ color: 'red', margin: '2px' });
   });
   it('trim_NotInState_Missing', () => {
-    const [, d] = mixed();
-    expect(V.trim(VE.newState(), listAll(d)).kept.every((k) => k.why === 'missing')).toBe(true);
+    const [, d] = mixed(); d.dup.b['#c'].push(2);
+    const { kept } = V.trim(VE.newState(), listAll(d));
+    expect(kept.length).toBe(V.entries(d).size); expect(kept.every((k) => k.why === 'missing')).toBe(true);
   });
 });
 
@@ -176,39 +177,66 @@ describe('VE.review.drop', () => {
 });
 
 describe('VE.review.rebase', () => {
+  const rebase = (b, p, d) => {   // every case: drop(gone) takes all of gone and nothing of clash
+    const r = V.rebase(b, p, d), left = V.entries(V.drop(d, r.gone));
+    expect(r.clash.filter((x) => !left.has(x))).toEqual([]); expect(r.gone.filter((x) => left.has(x))).toEqual([]);
+    return r;
+  };
   const base = () => S({ v: 4, els: { b: { '#a': { color: 'red' }, '#b': { color: 'red' } } } });
   const pub = () => S({ v: 4, els: { b: { '#b': { color: 'red' } } } });
   const A = () => eid('css', 'b', '#a', 'color', '');
-  it('rebase_Trimmed_Gone', () => expect(V.rebase(base(), pub(), base())).toEqual({ gone: [A()], clash: [], onlyLost: true }));
+  it('rebase_Trimmed_Gone', () => expect(rebase(base(), pub(), base())).toEqual({ gone: [A()], clash: [], onlyLost: true }));
   it('rebase_ChangedAfter_Clash', () => {
     const d = base(); d.els.b['#a'].color = 'blue';
-    expect(V.rebase(base(), pub(), d)).toEqual({ gone: [], clash: [A()], onlyLost: true });
+    expect(rebase(base(), pub(), d)).toEqual({ gone: [], clash: [A()], onlyLost: true });
   });
-  it('rebase_RemovedByOwner_Nothing', () => expect(V.rebase(base(), pub(), pub())).toEqual({ gone: [], clash: [], onlyLost: true }));
+  it('rebase_RemovedByOwner_Nothing', () => expect(rebase(base(), pub(), pub())).toEqual({ gone: [], clash: [], onlyLost: true }));
   it('rebase_PublishedAlsoChanged_NotOnlyLost', () => {
     const p = pub(); p.els.b['#b'].color = 'blue';
-    expect(V.rebase(base(), p, base()).onlyLost).toBe(false);
+    expect(rebase(base(), p, base()).onlyLost).toBe(false);
   });
   const st = (color, use) => S({ v: 4, sty: { s: { n: 'S', b: { color }, d: {}, m: {} } }, use });
   const DEF = () => eid('style-def', 'b', 's', 'color', ''), USE = () => eid('style', 'b', '#a', 'estilo', 's');
   it('rebase_TrimmedStyleGotNewUse_ValueClash', () => {
-    const d = st('red', { '#a': ['s'], '#b': ['s'] }), r = V.rebase(st('red', { '#a': ['s'] }), VE.newState(), d);
+    const d = st('red', { '#a': ['s'], '#b': ['s'] }), r = rebase(st('red', { '#a': ['s'] }), VE.newState(), d);
     expect(r).toEqual({ gone: [USE()], clash: [DEF()], onlyLost: true });
     const out = V.drop(d, r.gone);
     expect([out.use, out.sty.s.b]).toEqual([{ '#b': ['s'] }, { color: 'red' }]);
   });
   it('rebase_TrimmedStyleValueChanged_UseClash', () => {
-    const r = V.rebase(st('red', { '#a': ['s'] }), VE.newState(), st('blue', { '#a': ['s'] }));
+    const r = rebase(st('red', { '#a': ['s'] }), VE.newState(), st('blue', { '#a': ['s'] }));
     expect(r).toEqual({ gone: [], clash: [DEF(), USE()], onlyLost: true });
   });
   it('rebase_NewEditInsideTrimmedCopy_CopyClash', () => {
     const k = VE.cpKey('#c', 1), copied = () => S({ v: 4, dup: { b: { '#c': [1] } }, els: { b: { [k]: { color: 'red' } } } });
     const d = copied(); d.mov.b['#e'] = { to: k, i: 0 };
-    expect(V.rebase(copied(), VE.newState(), d)).toEqual({ gone: [], clash: [eid('copy', 'b', '#c', 'cópias', 1)], onlyLost: true });
+    expect(rebase(copied(), VE.newState(), d)).toEqual({ gone: [], clash: [eid('copy', 'b', '#c', 'cópias', 1)], onlyLost: true });
   });
   it('rebase_UntouchedTrimmedCopy_AllGone', () => {
     const { d } = nested();
-    const r = V.rebase(d, VE.newState(), d);
+    const r = rebase(d, VE.newState(), d);
     expect(r.gone.sort()).toEqual([...V.entries(d).keys()].sort()); expect(r.clash).toEqual([]);
+  });
+  const sty = (color) => ({ n: 'S', b: { color }, d: {}, m: {} });
+  const COPY = () => eid('copy', 'b', '#c', 'cópias', 1), use = (k, id) => eid('style', 'b', k, 'estilo', id);
+  it('rebase_StyleChangedUsedInsideTrimmedCopy_CopyClash', () => {
+    const k = VE.cpKey('#c', 1);
+    for (const more of [[], ['#a']]) {   // the style used inside the copy only, then on #a too
+      const st1 = (color) => S({ v: 4, dup: { b: { '#c': [1] } }, sty: { s: sty(color) }, use: Object.fromEntries([k, ...more].map((x) => [x, ['s']])) });
+      const r = rebase(st1('red'), VE.newState(), st1('blue'));
+      expect(r.gone).toEqual([]);
+      expect(r.clash.sort()).toEqual([COPY(), DEF(), ...[k, ...more].map((x) => use(x, 's'))].sort());
+    }
+  });
+  it('rebase_OtherStyleInsideClashedCopy_ValueClash', () => {
+    const k = VE.cpKey('#c', 1);
+    const st2 = (color) => S({ v: 4, dup: { b: { '#c': [1] } }, sty: { s: sty(color), t: sty('green') }, use: { [k]: ['s', 't'] } });
+    const r = rebase(st2('red'), VE.newState(), st2('blue'));
+    expect(r.gone).toEqual([]); expect(r.clash).toContain(eid('style-def', 'b', 't', 'color', ''));
+  });
+  it('rebase_StyleRenamedOutside_NotOnlyLost', () => {
+    const b = st('red', { '#a': ['s'] }), renamed = st('red', { '#a': ['s'] }), added = st('red', { '#a': ['s'] });
+    renamed.sty.s.n = 'Outro'; added.sty.t = { n: 'T', b: {}, d: {}, m: {} };
+    expect([rebase(b, renamed, b).onlyLost, rebase(b, added, b).onlyLost]).toEqual([false, false]);
   });
 });

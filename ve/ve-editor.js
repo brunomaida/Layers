@@ -451,8 +451,15 @@
       const out = new Set(gone.filter((x) => !held.has(x))), { defs, uses } = byStyle(D);
       const move = (x) => { if (out.delete(x)) clash.push(x); };
       for (const [id, xs] of uses) if (!(defs.get(id) || []).every(same)) xs.forEach(move);   // a use leaves only with the style as it was
-      for (const [id, xs] of defs) if (!(uses.get(id) || []).every((u) => out.has(u))) xs.forEach(move);   // a value stays while a use stays
-      return { gone: [...out], clash, onlyLost: [...P].every(([x, v]) => B.has(x) && eq(B.get(x), v)) };
+      const copies = [...out].map((x) => [x, ...JSON.parse(x)]).filter((p) => p[1] === 'copy').map(([x, , , sel, , id]) => [x, heldBy(DS, D, sel, id)]);
+      let n;
+      do {
+        n = out.size;
+        for (const [id, xs] of defs) if (!(uses.get(id) || []).every((u) => out.has(u))) xs.forEach(move);   // a value stays while a use stays
+        for (const [x, inside] of copies) if (out.has(x) && inside.some((y) => clash.includes(y))) { move(x); inside.forEach((y) => out.delete(y)); }   // dropping it would take a clash
+      } while (out.size < n);
+      const PS = VE.norm(pub), named = Object.keys(PS.sty).every((id) => has(BS.sty, id) && BS.sty[id].n === PS.sty[id].n);   // a name is no entry
+      return { gone: [...out], clash, onlyLost: named && [...P].every(([x, v]) => B.has(x) && eq(B.get(x), v)) };
     }
     return { summary, keysOf, form, diff, group, revert, nextId, split, list, entries, drop, trim, rebase };
   })();
