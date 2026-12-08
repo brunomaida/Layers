@@ -829,7 +829,7 @@
       const n = rvGrp().length, strip = $('#edx-draft'), nt = $('#edx-draft-n');
       const title = rv.load === 'loading' ? 'Comparando…' : rv.load === 'fail' ? 'Rascunho · não comparado'
         : rv.pub === null && n ? `Nada ${XO ? 'embutido' : 'publicado'} ainda · ${rvN(n)} no rascunho` : n ? `Rascunho · ${rvN(n)} ${XO ? 'só neste navegador' : 'sem publicar'}` : XO ? 'Em dia com a página · sem rascunho' : 'Publicado · sem rascunho';
-      const note = [rv.flag === 'tabs' ? 'As edições desta aba não estão sendo guardadas.' : n ? 'Rascunho salvo neste navegador.' : '', A.text ? 'Textos do site publicam na hora.' : ''].filter(Boolean).join(' ');
+      const note = [rv.flag === 'tabs' ? 'As edições desta aba não estão sendo guardadas.' : n && !rvUnsaved ? 'Rascunho salvo neste navegador.' : '', A.text ? 'Textos do site publicam na hora.' : ''].filter(Boolean).join(' ');
       if (t.textContent !== title) t.textContent = title;
       if (nt.textContent !== note) nt.textContent = note;
       strip.classList.toggle('is-clean', rv.load === 'ok' && !n);
