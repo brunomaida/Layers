@@ -317,6 +317,10 @@ label.is-scrub { cursor: ew-resize; user-select: none; }
 #edx .edx-rv-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 #edx .edx-rv-bar[hidden] { display: none; }
 #edx-rv-why { color: var(--warn); }
+#edx-rv-out { display: grid; gap: 4px; margin-top: 8px; }
+#edx-rv-out[hidden] { display: none; }
+#edx #edx-rv-io { width: 100%; min-width: 0; resize: vertical; border: 1px solid var(--line2); border-radius: 5px; padding: 3px 5px; background: var(--bg); color: var(--ink); font: 11px var(--mono); }
+.edx-rv-go { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 #edx-rv-list .rv-t { border: 0; background: none; text-align: left; padding: 0; color: var(--ink2); overflow-wrap: anywhere; }
 #edx-rv-list .rv-t b { color: var(--ink); font-weight: 600; }
 #edx-rv-list code { font: 11px var(--mono); color: var(--cyan); }

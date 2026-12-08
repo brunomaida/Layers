@@ -295,6 +295,7 @@
 
     // ---- list: the ve-changes/1 export of rows, with the raw values of next (the state that has them) ----
     const NOTHING = new Set(['ref', 'rule-order', 'move-home']);   // nothing to apply in a source
+    const listed = (rows) => rows.some((r) => !NOTHING.has(r.kind));   // whether list() would have any change
     const rawOf = (N, r) => {
       switch (r.kind) {
         case 'css': return N.els[r.scope][r.sel][r.prop];
@@ -461,7 +462,7 @@
       const PS = VE.norm(pub), named = Object.keys(PS.sty).every((id) => has(BS.sty, id) && BS.sty[id].n === PS.sty[id].n);   // a name is no entry
       return { gone: [...out], clash, onlyLost: named && [...P].every(([x, v]) => B.has(x) && eq(B.get(x), v)) };
     }
-    return { summary, keysOf, form, diff, group, revert, nextId, split, list, entries, drop, trim, rebase };
+    return { summary, keysOf, form, diff, group, revert, nextId, split, list, listed, entries, drop, trim, rebase };
   })();
 
   // ---------- VE.keys: which action a keydown means. Pure: ordered table, first match wins ----------
@@ -797,12 +798,13 @@
 
     // ---------- review view: the list of what differs from the published state, with "back to published" per row ----------
     let rvOn = false, rvSig = '', rvGen = 0, rvBusy = false, rvMsgH = '';   // rvGen: bumped by rvSetPub, the only place rv.pub is assigned
+    let rvOut = null;   // what the exported text was made from; the field goes when any of it changes
     function rvSetPub(p) { rv.pub = p; rvGen++; }
     const rvBlocked = () => rv.load !== 'ok' || rv.found === null || rvBusy || !!(rv.sent && rv.sent.k === 'busy') || rv.flag === 'tabs' || rv.flag === 'moved';
     function rvStale() { staleCheck(); return rvSplit().rows.filter((r) => r.op !== 'remove' && stOf(r)).length; }   // flagged rows among the ones going live
     const rvAt = (b) => { const g = rvGrp()[+b.dataset.i], j = +b.dataset.j; return g && (j < 0 ? g.row : g.children[j]); };
     function rvShow(v) {
-      cancelDel(false); if (!v) rv.ask = null; rvOn = v; $('#edx-body').hidden = v; $('#edx-review').hidden = !v; $('#edx-rv-acts').hidden = !v;
+      cancelDel(false); if (!v) rv.ask = rvOut = null; rvOn = v; $('#edx-body').hidden = v; $('#edx-review').hidden = !v; $('#edx-rv-acts').hidden = !v;
       $('#edx-rv-t').textContent = v ? 'Voltar a editar' : 'Revisar'; $('#edx-rv-t').setAttribute('aria-expanded', String(v));
       rvSig = ''; rvView();
     }
@@ -859,8 +861,9 @@
       if (s && s.k === 'fail' && s.over && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.' + tickAll, [...(part ? [] : [['rvretry', 'Tentar de novo']]), ['rvsee', 'Ver a diferença atual']]);   // a failed overwrite, not the conflict again
       if (rv.flag === 'moved') return m('is-warn', 'alert', 'O publicado mudou desde o seu rascunho (outro aparelho ou release). Publicar agora sobrescreve essas mudanças.' + tickAll, [['rvsee', 'Ver a diferença atual'], ...(part ? [] : [['rvover', 'Publicar por cima']])]);
       if (s && s.k === 'fail' && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', [['rvretry', 'Tentar de novo']]);
-      if (s && s.k === 'ok' && s.part && n) return m('is-ok', 'status', `Publicado às ${s.at}: ${rvN(s.n)}. ${n === 1 ? '1 segue' : `${n} seguem`} no rascunho.`);
-      if (s && s.k === 'ok') return m('is-ok', 'status', `Publicado às ${s.at}. ` + (!n ? 'Os visitantes já veem esta versão.' : n === 1 ? 'A mudança abaixo é nova desde então e ainda não está no ar.' : `As ${n} mudanças abaixo são novas desde então e ainda não estão no ar.`));
+      const sent = s && s.k === 'ok' && VE.review.listed(s.rows) ? [['rvexpsent', 'Exportar o que foi publicado']] : [];
+      if (s && s.k === 'ok' && s.part && n) return m('is-ok', 'status', `Publicado às ${s.at}: ${rvN(s.n)}. ${n === 1 ? '1 segue' : `${n} seguem`} no rascunho.`, sent);
+      if (s && s.k === 'ok') return m('is-ok', 'status', `Publicado às ${s.at}. ` + (!n ? 'Os visitantes já veem esta versão.' : n === 1 ? 'A mudança abaixo é nova desde então e ainda não está no ar.' : `As ${n} mudanças abaixo são novas desde então e ainda não estão no ar.`), sent);
       if (rv.found && rv.pub !== null && n) return m('is-warn', '', 'Há edições neste navegador que ainda não foram publicadas. Os visitantes não as veem.');   // a never-published page gets the "first publication" message instead
       if (rv.pub === null && n) return m('is-warn', '', 'Primeira publicação: nada foi publicado ainda, tudo é novo.');
       const q = n ? rvStale() : 0;
@@ -874,6 +877,10 @@
       const sp = rvSplit(), no = rvWhy(sp), all = $('#edx-rv-all');
       set('#edx-rv-pub', rvBusy ? 'Publicando…' : sp.k < sp.m ? `Publicar ${sp.k} de ${sp.m}${sp.k && q ? ` (${q} a confirmar)` : ''}` : q ? `Publicar com ${q} a confirmar` : 'Aprovar e publicar');
       pub.disabled = !n || rvBlocked() || !!no;
+      set('#edx-rv-exp', `Exportar ${sp.k === 1 ? '1 marcada' : `${sp.k} marcadas`}`);
+      $('#edx-rv-exp').disabled = rvBlocked() || !sp.k || !!no || !VE.review.listed(sp.rows);
+      if (rvOut && (rvOut.k !== rvMemo.k || rvOut.g !== rvGen || rvOut.o !== rvOffGen)) rvOut = null;
+      $('#edx-rv-out').hidden = !rvOut;
       set('#edx-rv-why', no); $('#edx-rv-why').hidden = !no;
       $('#edx-rv-bar').hidden = rv.load !== 'ok' || !sp.m;
       all.checked = sp.k === sp.m; all.indeterminate = sp.k > 0 && sp.k < sp.m; all.disabled = rvBusy;
@@ -887,6 +894,13 @@
         set('#edx-rv-cf-ok', a.drop ? 'Descartar rascunho' : 'Publicar assim mesmo');
         $('#edx-rv-cf-ok').classList.toggle('edx-b--d', !!a.drop); $('#edx-rv-cf-ok').classList.toggle('edx-b--go', !a.drop);
       }
+    }
+    function rvExport(sent) {   // the marked changes, or what the last publish changed; the list is built only on the click
+      const sp = rvSplit(), s = rv.sent;
+      const o = sent ? VE.review.list(s.prev, s.next, s.rows, MQ) : VE.review.list(rv.pub, sp.state, sp.rows, MQ);
+      rvOut = { k: rvMemo.k, g: rvGen, o: rvOffGen };
+      const t = $('#edx-rv-io'); t.value = JSON.stringify(o, null, 2); $('#edx-rv-out').hidden = false; t.focus(); t.select(); t.scrollTop = 0;
+      status('Exportado: copie o texto.');
     }
     function rvAsk(a, back) {   // the confirmation box: open it (focus on its action) or close it (focus back on the button that opened it)
       rv.ask = a; rvPaint();
@@ -928,7 +942,7 @@
         if (!ok) { rv.sent = { k: 'fail', over }; return; }
         const next = cp(JSON.parse(j));
         rvSetPub(next); if (rv.flag !== 'tabs') { rv.flag = null; rvBase(); } rv.next = null; rv.found = rvRows().length > 0; rvPrune();   // found: what stayed behind is still a draft
-        rv.sent = { k: 'ok', at: rvTime(), n, part, prev: cur, next };   // prev: what was live, which an overwrite makes differ from the old rv.pub
+        rv.sent = { k: 'ok', at: rvTime(), n, part, prev: cur, next, rows: VE.review.diff(cur, next) };   // prev: what was live, which an overwrite makes differ from the old rv.pub
       } finally { rvBusy = false; rvPaint(); }
     }
     function rvDiscard() {   // after the confirmation; Ctrl+Z brings the draft back while the editor stays open
@@ -2288,7 +2302,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
           <p class="edx-who" id="edx-who" aria-live="polite"></p><div class="edx-crumb" id="edx-crumb" aria-label="Caminho do elemento"></div>
         </header>
         <div class="edx-draft" id="edx-draft"${REV ? '' : ' hidden'}><span class="edx-draft-t"><span id="edx-draft-s"></span><small id="edx-draft-n"></small></span><button type="button" class="edx-b" id="edx-rv-t" data-x="rv" aria-expanded="false" aria-controls="edx-review">Revisar</button></div>
-        <div class="edx-body" id="edx-review" hidden><div id="edx-rv-msg"></div><div class="edx-rv-bar" id="edx-rv-bar" hidden><label class="edx-ck"><input type="checkbox" id="edx-rv-all" data-x="rvall"> Marcar todas</label><span class="edx-note" id="edx-rv-k"></span></div><p class="edx-note" id="edx-rv-empty" hidden>Nada a publicar. O rascunho é igual ao que os visitantes veem.</p><div id="edx-rv-list"></div></div>
+        <div class="edx-body" id="edx-review" hidden><div id="edx-rv-msg"></div><div id="edx-rv-out" hidden><p class="edx-note">Copie e entregue ao Claude Code:</p><textarea id="edx-rv-io" rows="8" readonly spellcheck="false" aria-label="Lista das mudanças"></textarea></div><div class="edx-rv-bar" id="edx-rv-bar" hidden><label class="edx-ck"><input type="checkbox" id="edx-rv-all" data-x="rvall"> Marcar todas</label><span class="edx-note" id="edx-rv-k"></span></div><p class="edx-note" id="edx-rv-empty" hidden>Nada a publicar. O rascunho é igual ao que os visitantes veem.</p><div id="edx-rv-list"></div></div>
         <div class="edx-body" id="edx-body">
         ${SEC('ly', 'Camadas <small id="edx-ly-n"></small>', true, `<div class="edx-in"><div class="edx-q">${IC.find}<input type="search" id="edx-q" placeholder="Buscar elemento ou texto  ( ${keyHint('search')} )" aria-label="Buscar nas camadas" spellcheck="false" autocomplete="off"><button type="button" class="edx-b" data-x="lycol" title="Recolher a árvore">Recolher</button></div>
           <div class="edx-tree" id="edx-tree" role="tree" aria-label="Camadas da página por etapa"></div></div>`)}
@@ -2344,7 +2358,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         <div class="edx-acts" id="edx-rv-acts" hidden>
           <div class="edx-cf" id="edx-rv-cf" role="alertdialog" aria-labelledby="edx-rv-cf-t" hidden><p id="edx-rv-cf-t"></p><p id="edx-rv-cf-d"></p><div class="edx-row"><button type="button" class="edx-b" data-x="rvno" id="edx-rv-cf-no">Cancelar</button><button type="button" class="edx-b" data-x="rvyes" id="edx-rv-cf-ok"></button></div></div>
           <p class="edx-note" id="edx-rv-why" role="status" hidden></p>
-          <button type="button" class="edx-b edx-b--go" data-x="rvpub" id="edx-rv-pub">Aprovar e publicar</button><button type="button" class="edx-b edx-b--no" data-x="rvdrop" id="edx-rv-drop">Descartar rascunho</button>
+          <div class="edx-rv-go"><button type="button" class="edx-b edx-b--go" data-x="rvpub" id="edx-rv-pub">Aprovar e publicar</button><button type="button" class="edx-b" data-x="rvexp" id="edx-rv-exp"></button></div><button type="button" class="edx-b edx-b--no" data-x="rvdrop" id="edx-rv-drop">Descartar rascunho</button>
         </div>
         <footer class="edx-foot"><p id="edx-st" role="status" aria-live="polite"></p></footer>`;
       pane.addEventListener('change', onField);
@@ -2460,6 +2474,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       else if (x === 'rvback') rvBack(b);
       else if (x === 'rvmark' || x === 'rvall') rvMark(b);
       else if (x === 'rvpub') rvApprove(); else if (x === 'rvover') rvApprove({ over: true });
+      else if (x === 'rvexp' || x === 'rvexpsent') rvExport(x === 'rvexpsent');
       else if (x === 'rvdrop') rvAsk({ drop: true }); else if (x === 'rvyes') rvYes(); else if (x === 'rvno') rvNo();
       else if (x === 'rvsee') rvSee(); else if (x === 'rvreload') rvReload(); else if (x === 'rvretry') rvRetry();
       else if (x === 'chdel' || x === 'chdrop') unChange(CH[+b.dataset.i]);
@@ -2637,7 +2652,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       on = v;
       if (on && !pane.firstChild) { D.body.appendChild(pane); build(); }
       overlay(); pane.hidden = !on; H.classList.toggle('is-edx', on); H.classList.toggle('ccm-on', on); uiApply();
-      if (!on) { sel = []; drag = null; clip = cb = null; cmClose(); F.hov = null; cancelDel(false); rv.ask = null; H.classList.remove('ccm-dd'); if (X3.on) x3Open(false); }
+      if (!on) { sel = []; drag = null; clip = cb = null; cmClose(); F.hov = null; cancelDel(false); rv.ask = rvOut = null; H.classList.remove('ccm-dd'); if (X3.on) x3Open(false); }
       place(F); if (on) { resetHist(); LT.sig = sySig = chSig = ''; F.tbH = ''; fill(); }
       clearInterval(tick); if (on) tick = setInterval(placeAll, 160);   // stages, frames and scrolling move things under the outlines
       if (A.onToggle) A.onToggle(on);

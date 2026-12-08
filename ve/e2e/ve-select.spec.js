@@ -254,3 +254,98 @@ test('select_RuleOrder_NoBoxAndNote', async ({ page }) => {
   await expect(pubBtn(page)).toHaveText('Aprovar e publicar');
   await expect(pubBtn(page)).toBeEnabled();
 });
+
+const expBtn = (page) => page.locator('#edx-rv-exp');
+const out = (page) => page.locator('#edx-rv-io');
+const expSent = (page) => msg(page).getByRole('button', { name: 'Exportar o que foi publicado' });
+const exported = async (page) => JSON.parse(await out(page).inputValue());
+const sels = async (page) => (await exported(page)).changes.map((c) => c.sel);
+
+test('export_Marked_ListsOnlyMarked', async ({ page }) => {
+  await open(page);
+  await expect(expBtn(page)).toHaveText('Exportar 2 marcadas');
+  await mark(page, '#lead').click();
+  await expect(expBtn(page)).toHaveText('Exportar 1 marcada');
+  await expBtn(page).click();
+  await expect(out(page)).toBeFocused();
+  await expect(out(page)).toHaveAttribute('readonly', '');
+  await expect(out(page)).toHaveAttribute('aria-label', 'Lista das mudanças');
+  expect(await out(page).evaluate((t) => [t.selectionStart, t.selectionEnd === t.value.length])).toEqual([0, true]);
+  await expect(page.locator('#edx-st')).toHaveText('Exportado: copie o texto.');
+  expect((await exported(page)).format).toBe('ve-changes/1');
+  expect(await sels(page)).toEqual(['#ttl']);
+  expect(await pubs(page)).toBe(0);
+});
+
+test('export_AfterPublish_ListsPublished', async ({ page }) => {
+  await open(page);
+  await mark(page, '#lead').click();
+  await pubBtn(page).click();
+  await expSent(page).click();
+  await expect(out(page)).toBeVisible();
+  expect(await sels(page)).toEqual(['#ttl']);
+});
+
+test('export_AfterOverwrite_ListsDiffFromPrev', async ({ page }) => {
+  await open(page);
+  await moveOutside(page);
+  await pubBtn(page).click();
+  await msg(page).getByRole('button', { name: 'Publicar por cima' }).click();
+  await expSent(page).click();
+  const c = (await exported(page)).changes.map(({ kind, op, sel }) => ({ kind, op, sel }));
+  expect(c).toContainEqual({ kind: 'hide', op: 'remove', sel: LI3 });   // only in what was live, not in the older published state
+});
+
+test('export_ThenImport_Refused', async ({ page }) => {
+  await open(page);
+  await expBtn(page).click();
+  const text = await out(page).inputValue();
+  await page.click('#edx-rv-t');
+  await page.locator('#edx [data-sec="io"] summary').click();
+  await page.fill('#edx-io', text);
+  await page.getByRole('button', { name: 'Importar do texto' }).click();
+  await expect(page.locator('#edx-st')).toHaveText('Nada para importar.');
+});
+
+test('export_LabelWithAngleAndQuote_ValidJson', async ({ page }) => {
+  const label = 'A <b> "x"';
+  await open(page, { draft: { ...D, lab: { '#ttl': label } } });
+  await expect(mark(page, label)).toHaveCount(1);
+  await expBtn(page).click();
+  expect((await exported(page)).changes.find((c) => c.sel === '#ttl').label).toBe(label);
+  await expect(page.locator('#edx-rv-list b b, #edx-rv-io b')).toHaveCount(0);
+});
+
+test('export_DraftMarksOrView_OutputGoes', async ({ page }) => {
+  await open(page);
+  await expBtn(page).click();
+  await mark(page, '#lead').click();
+  await expect(out(page)).toBeHidden();
+  await expBtn(page).click();
+  await page.click('#edx-rv-t');
+  await page.click('#edx-rv-t');
+  await expect(out(page)).toBeHidden();
+  await expBtn(page).click();
+  await page.locator('#edx-rv-list li', { hasText: '#lead' }).locator('[data-x="rvback"]').click();
+  await expect(out(page)).toBeHidden();
+  await expBtn(page).click();
+  await pubBtn(page).click();
+  await expect(msg(page)).toContainText('Publicado às');
+  await expect(out(page)).toBeHidden();
+});
+
+test('export_NothingToList_Disabled', async ({ page }) => {
+  await open(page);
+  await all(page).click();
+  await expect(expBtn(page)).toHaveText('Exportar 0 marcadas');
+  await expect(expBtn(page)).toBeDisabled();
+  await all(page).click();
+  await expect(expBtn(page)).toBeEnabled();
+  await moveOutside(page);
+  await pubBtn(page).click();
+  await expect(msg(page)).toContainText('O publicado mudou');
+  await expect(expBtn(page)).toBeDisabled();
+  await open(page, { draft: st('#ttl', RED, { fp: { '#ttl': { s: 'h1.title', x: 'Outro', l: null } } }), pub: st('#ttl', RED, { fp: { '#ttl': { s: 'h1.title', x: 'Título da página', l: null } } }) });
+  await expect(count(page)).toHaveText('1 de 1 marcadas');   // a reference only: nothing to apply in a source
+  await expect(expBtn(page)).toBeDisabled();
+});
