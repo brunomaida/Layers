@@ -42,16 +42,36 @@
  *   published() what the visitors see; null = never published; rejects (never null) when unreadable or corrupt
  *   publish(s)  resolves only once the state is live (durable); rejects only after withdrawing a pending send
  * Visitors must never be given the draft (the page applies the draft for the owner, the published state for everyone else).
- * The editor keeps the published state the draft came from in localStorage['<uiKey>.draftBase'] (an interface key, not in the v4 state).
+ * publish(s) may receive a partial state: the published one plus the changes marked in "Revisar". The stored draft stays whole.
+ * Interface keys in localStorage, none in the v4 state:
+ *   <uiKey>.draftBase  hash of the published state the draft came from
+ *   <uiKey>.base       that state itself, valid only while its hash is draftBase: it shows what left the published layer
+ *   <uiKey>.off        rids of the unmarked parent rows (everything starts marked)
+ * "Exportar" in "Revisar" writes a "ve-changes/1" list; docs/aplicar-no-fonte.md takes it to the source and trims the layer
+ * (tools/ve-trim.mjs).
  *
  * VE.review (pure, no DOM; defined before the editor mounts, so Vitest can load it):
  *   diff(pub, draft) → rows {op: add|change|remove, kind, scope, sel, ...}; pub null = empty state; lab, orig and the like never count
+ *     (fp does, as a "ref" row; a published fp without x matches by signature and language)
  *   group(rows, pub, draft) → [{ row, children }]: rows under a created or removed copy or style follow their parent
  *   revert(pub, draft, rows) → { state, txt }: the draft with those rows back at the published value (deep copies; the DOM is untouched)
  *   nextId(draft, pub, key) → the next copy id of key: 1 + the biggest in the draft and in pub, so an id never comes back
  *   form(state) → JSON.stringify(VE.norm(state)): the one comparison form (queue, hash)
  *   summary(state, mq) → the readable change list (labels and display only, never compared)
  *   keysOf(state) → Set of every element key the state edits
+ *   split(pub, draft, off) → { state, rows, lost, leaked, k, m }: what publishing only the marked groups sends; off = rids of the
+ *     unmarked parent rows; rows = diff(pub, state); k of m groups marked; the rule order goes only when k = m
+ *     lost = marked rows that would not go, leaked = unmarked rows that would: with either one the editor refuses to publish
+ *     with a text unmarked, what is not already public goes without page snippets (fp.x, lab, an order's rotulo, a copy's txt orig)
+ *   list(pub, next, rows, mq) → { format: 've-changes/1', exportedAt, media, changes, styles }: the export of rows with the raw
+ *     values of next; pub = the published state from before; ref, rule-order and move-home rows have nothing to apply and stay out
+ *   listed(rows) → whether list() would have any change
+ *   entries(state) → Map of eid → value, the leaves of a state; an eid is the rid of diff, except that a copy has one per id
+ *   drop(state, eids) → a new state without those entries; a copy takes everything inside it, a style left empty goes too
+ *   trim(state, applied) → { state, kept: [{ rid, why: 'missing' | 'changed' | 'partial' }] }: without what a ve-changes/1 list
+ *     says is in the source; a copy leaves whole, a style use only with all its values and a value only with all its uses
+ *   rebase(base, pub, draft) → { gone, clash, onlyLost }: eids that left base → pub and the draft still has, as they were (gone)
+ *     or edited since (clash); onlyLost = pub has no new or changed entry and no new or renamed style
  *
  * VE.keys (pure, no DOM; defined before the editor mounts, so Vitest can load it):
  *   BIND → the ordered table [{ id, key, ctrl, alt, shift, need, not, arg, hint }]; ctrl = Ctrl or Meta; a modifier left out is not checked
@@ -80,6 +100,8 @@
     const eq = (a, b) => a === b || (Array.isArray(a) ? Array.isArray(b) && a.length === b.length && a.every((x, i) => eq(x, b[i]))
       : isObj(a) && isObj(b) && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => has(b, k) && eq(a[k], b[k])));
     const cl = (x) => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
+    const bare = (v) => (isObj(v) && v.order ? { ...v, rotulo: '' } : v), alike = (a, b) => eq(bare(a), bare(b));   // an order's label is no value
+    const sameFp = (a, b) => eq(a, b) || (!!b && b.x === undefined && a.s === b.s && a.l === b.l);   // a published fp without x had its text withheld
     const form = (x) => JSON.stringify(VE.norm(x));
     const keys = (a, b) => { const o = Object.keys(a || {}); for (const k of Object.keys(b || {})) if (!a || !has(a, k)) o.push(k); return o; };
     const get = (o, k) => (o && has(o, k) ? o[k] : undefined);
@@ -155,7 +177,7 @@
         if ((cp || cd) && !(cp && cd && P.sty[id].n === D.sty[id].n)) add('style-name', cp ? (cd ? 'change' : 'remove') : 'add', 'b', id, 'nome', cp ? P.sty[id].n : '', cd ? D.sty[id].n : '');
       }
       const kp = keysOf(P);
-      for (const k of keysOf(D)) if (kp.has(k) && D.fp[k] !== undefined && !eq(D.fp[k], P.fp[k])) add('ref', 'change', 'b', k, 'fp', fpTx(P.fp[k]), fpTx(D.fp[k]));
+      for (const k of keysOf(D)) if (kp.has(k) && D.fp[k] !== undefined && !sameFp(D.fp[k], P.fp[k])) add('ref', 'change', 'b', k, 'fp', fpTx(P.fp[k]), fpTx(D.fp[k]));
       if (ruleOrder(P, D)) add('rule-order', 'change', 'b', '', '', '', '');
       return out;
     }
@@ -279,7 +301,202 @@
       for (const e of [draft, pub]) if (e && e.dup) for (const sc of SCS) for (const n of get(e.dup[sc], key) || []) if (n > m) m = n;
       return m + 1;
     }
-    return { summary, keysOf, form, diff, group, revert, nextId };
+
+    // ---- mute: a page snippet may quote an unmarked text (an ancestor, a copy), so only what is already public keeps its words ----
+    const noText = (t) => { const s = String(t || ''), i = s.indexOf(' · '); return i < 0 ? '' : s.slice(0, i + 3); };   // labOf without the snippet
+    function mute(pub, S) {
+      const P = pub || VE.newState();
+      for (const k in S.fp) if (!eq(S.fp[k], get(P.fp, k))) { const { x, ...f } = S.fp[k]; S.fp[k] = f; }
+      for (const k in S.lab) if (S.lab[k] !== get(P.lab, k)) { const t = noText(S.lab[k]); if (t) S.lab[k] = t; else delete S.lab[k]; }
+      for (const sc of SCS) for (const k in S.ord[sc]) { const o = S.ord[sc][k], was = get(P.ord[sc], k); if (o.rotulo && o.rotulo !== (was && was.rotulo)) o.rotulo = noText(o.rotulo); }
+      for (const o in S.orig) if (o.startsWith('txt|[data-ccm-d=') && S.orig[o] !== get(P.orig, o)) delete S.orig[o];   // a copy's original is cloned from the page
+      return S;
+    }
+
+    // ---- split: what publishing only the marked groups sends; off = rids of the unmarked parent rows ----
+    const withKids = (groups) => groups.flatMap((g) => [g.row, ...g.children]);
+    const without = (a, b) => { const s = new Set(b.map((r) => r.rid)); return a.filter((r) => !s.has(r.rid)); };
+    function split(pub, draft, off) {
+      const no = new Set(off), all = diff(pub, draft), order = all.filter((r) => r.kind === 'rule-order');
+      const groups = group(all, pub, draft).filter((g) => g.row.kind !== 'rule-order');
+      const on = groups.filter((g) => !no.has(g.row.rid)), m = groups.length, k = on.length;
+      const left = [...withKids(groups.filter((g) => no.has(g.row.rid))), ...order];
+      let state = k < m ? revert(pub, draft, left).state : VE.norm(cl(draft || VE.newState()));   // norm alone shares the bags
+      if (left.some((r) => r.kind === 'text')) state = mute(pub, state);
+      const rows = diff(pub, state), marked = [...withKids(on).filter((r) => r.kind !== 'move-home'), ...(k === m ? order : [])];
+      return { state, rows, lost: without(marked, rows), leaked: without(rows, marked), k, m };
+    }
+
+    // ---- list: the ve-changes/1 export of rows, with the raw values of next (the state that has them) ----
+    const NOTHING = new Set(['ref', 'rule-order', 'move-home']);   // nothing to apply in a source
+    const listed = (rows) => rows.some((r) => !NOTHING.has(r.kind));   // whether list() would have any change
+    const rawOf = (N, r) => {
+      switch (r.kind) {
+        case 'css': return N.els[r.scope][r.sel][r.prop];
+        case 'css-todos-iguais': return N.pat[r.scope][r.sel][r.prop];
+        case 'hide': return 1;
+        case 'order': return cl(N.ord[r.scope][r.sel]);
+        case 'move': return cl(N.mov[r.scope][r.sel]);
+        case 'copy': return cl(N.dup[r.scope][r.sel]);
+        case 'text': return N.txt[r.sel][r.prop === 'text' ? 't' : r.prop];
+        case 'style': return true;
+        case 'style-def': return N.sty[r.sel][r.scope][r.prop];
+        case 'style-name': return N.sty[r.sel].n;
+        default: return undefined;
+      }
+    };
+    function list(pub, next, rows, mq) {   // pub must be the published state from before the publish
+      const P = pub || VE.newState(), N = next || VE.newState(), media = {}, styles = {};
+      for (const sc of SCS) media[sc] = mq[sc] || '';
+      const item = (r) => {
+        const { rid, kind, op, scope, sel, prop, from, to } = r, ofStyle = kind === 'style-def' || kind === 'style-name';
+        const label = ofStyle ? 'estilo ' + ((N.sty[sel] || P.sty[sel] || {}).n || sel) : N.lab[sel] || P.lab[sel] || sel;
+        const out = { rid, kind, op, scope, media: media[scope], sel, label, prop, from, to };
+        if (op !== 'remove') out.val = rawOf(N, r);
+        if (kind === 'move') Object.assign(out, { target: r.target, index: (get(N.mov[scope], sel) || get(P.mov[scope], sel)).i });
+        if (kind === 'copy') {
+          const [gone, made] = copyIds(P, N, r), ref = (id) => ({ id, cpKey: VE.cpKey(sel, id) });
+          Object.assign(out, { added: made.map(ref), removed: gone.map(ref) });
+        }
+        if (kind === 'style' || ofStyle) {
+          out.id = ofStyle ? sel : r.id;
+          const def = get(N.sty, out.id) || get(P.sty, out.id);
+          if (def) styles[out.id] = cl(def);
+        }
+        return out;
+      };
+      const changes = rows.filter((r) => !NOTHING.has(r.kind)).map(item);
+      return { format: 've-changes/1', exportedAt: new Date().toISOString(), media, changes, styles };
+    }
+
+    // ---- entries: the leaves of a state; an eid is the rid of diff, except that a copy has one per id ----
+    const eidOf = (kind, scope, sel, prop, id = '') => JSON.stringify([kind, scope, sel, prop, id]);
+    function entries(state) {
+      const E = VE.norm(state), out = new Map(), put = (v, ...a) => out.set(eidOf(...a), v);
+      for (const sc of SCS) {
+        for (const [bag, kind] of [['els', 'css'], ['pat', 'css-todos-iguais']]) for (const k in E[bag][sc]) for (const p in E[bag][sc][k]) put(E[bag][sc][k][p], kind, sc, k, p);
+        for (const k in E.del[sc]) put(1, 'hide', sc, k, 'display');
+        for (const k in E.ord[sc]) put(E.ord[sc][k], 'order', sc, k, 'order');
+        for (const k in E.mov[sc]) put(E.mov[sc][k], 'move', sc, k, 'bloco');
+        for (const k in E.dup[sc]) for (const id of E.dup[sc][k]) put(true, 'copy', sc, k, 'cópias', id);
+        for (const id in E.sty) for (const p in E.sty[id][sc]) put(E.sty[id][sc][p], 'style-def', sc, id, p);
+      }
+      for (const k in E.txt) for (const a in E.txt[k]) put(E.txt[k][a], 'text', 'b', k, a === 't' ? 'text' : a);
+      for (const k in E.use) for (const id of E.use[k]) put(true, 'style', 'b', k, 'estilo', id);
+      return out;
+    }
+    const insideCopy = (E, sel, id) => {   // the test for a key of the copy or of a copy made inside it (its key has another hash)
+      const pfx = [VE.cpKey(sel, id)];
+      for (let i = 0; i < pfx.length; i++) {
+        const u = under(pfx[i]);
+        for (const sc of SCS) for (const k in E.dup[sc]) if (u(k)) for (const n of E.dup[sc][k]) { const c = VE.cpKey(k, n); if (!pfx.includes(c)) pfx.push(c); }
+      }
+      return (k) => pfx.some((p) => under(p)(k));
+    };
+    const heldBy = (E, all, sel, id) => {   // the eids of all that leave with the copy: its keys and the moves into it
+      const u = insideCopy(E, sel, id), into = movesInto(E, E, u);
+      return [...all.keys()].filter((x) => {
+        const [kind, sc, k] = JSON.parse(x);
+        return kind !== 'style-def' && kind !== 'css-todos-iguais' && (u(k) || (kind === 'move' && into.has(sc + k)));
+      });
+    };
+
+    const byStyle = (all) => {   // style id → the eids of its values (defs) and of its uses
+      const defs = new Map(), uses = new Map(), file = (m, id, x) => { if (!m.has(id)) m.set(id, []); m.get(id).push(x); };
+      for (const x of all.keys()) { const [kind, , sel, , id] = JSON.parse(x); if (kind === 'style-def') file(defs, sel, x); else if (kind === 'style') file(uses, id, x); }
+      return { defs, uses };
+    };
+
+    // ---- drop: a new state without those entries; a copy takes everything inside it ----
+    function dropCopy(D, sc, sel, id, touched) {
+      const ids = D.dup[sc][sel] || []; if (!ids.includes(id)) return;
+      const u = insideCopy(D, sel, id), into = movesInto(D, D, u), rest = ids.filter((n) => n !== id);
+      if (rest.length) D.dup[sc][sel] = rest; else delete D.dup[sc][sel];
+      for (const x of into) delete D.mov[x[0]][x.slice(1)];
+      for (const bag of ['els', 'del', 'ord', 'mov', 'dup']) for (const s of SCS) for (const k in D[bag][s]) if (u(k)) delete D[bag][s][k];
+      for (const k in D.use) if (u(k)) { D.use[k].forEach((n) => touched.add(n)); delete D.use[k]; }
+      for (const bag of ['txt', 'lab', 'fp']) for (const k in D[bag]) if (u(k)) delete D[bag][k];
+      for (const o in D.orig) if (u(o.split('|')[1] || '')) delete D.orig[o];   // no leftover for nextId's next copy
+    }
+    function drop(state, eids) {
+      const D = VE.norm(cl(state)), touched = new Set();
+      const cut = (o, k, p) => { if (!o[k]) return; delete o[k][p]; if (!Object.keys(o[k]).length) delete o[k]; };
+      for (const x of eids) {
+        const [kind, sc, k, prop, id] = JSON.parse(x);
+        switch (kind) {
+          case 'css': cut(D.els[sc], k, prop); break;
+          case 'css-todos-iguais': cut(D.pat[sc], k, prop); break;
+          case 'hide': delete D.del[sc][k]; break;
+          case 'order': delete D.ord[sc][k]; break;
+          case 'move': delete D.mov[sc][k]; break;
+          case 'copy': dropCopy(D, sc, k, id, touched); break;
+          case 'text': cut(D.txt, k, prop === 'text' ? 't' : prop); break;
+          case 'style': {
+            if (!(D.use[k] || []).includes(id)) break;
+            const rest = D.use[k].filter((n) => n !== id); touched.add(id);
+            if (rest.length) D.use[k] = rest; else delete D.use[k];
+            break;
+          }
+          case 'style-def': if (D.sty[k] && has(D.sty[k][sc], prop)) { delete D.sty[k][sc][prop]; touched.add(k); } break;
+          default: break;
+        }
+      }
+      const used = usedIds(D);
+      for (const id of touched) if (!counted(D, used, id)) delete D.sty[id];   // only a style this drop left with no use and no value
+      return D;
+    }
+
+    // ---- trim: the state without what a ve-changes/1 list says is in the source; when in doubt the entry stays ----
+    function trim(state, applied) {
+      const E = VE.norm(state), all = entries(E), want = [];
+      for (const c of applied.changes) {
+        if (c.op === 'remove' || c.kind === 'style-name') continue;
+        if (c.kind === 'copy') for (const { id } of c.added) want.push([eidOf('copy', c.scope, c.sel, 'cópias', id), true]);
+        else want.push([c.rid, c.kind === 'style' ? true : c.val]);
+      }
+      const match = new Set(want.filter(([x, v]) => all.has(x) && alike(all.get(x), v)).map(([x]) => x)), out = new Set(match);
+      const parsed = [...all.keys()].map((x) => [x, ...JSON.parse(x)]), { defs, uses } = byStyle(all);
+      for (const [id, xs] of uses) if (!(defs.get(id) || []).every((d) => match.has(d))) xs.forEach((x) => out.delete(x));   // a use needs the whole style applied
+      const copies = parsed.filter((p) => p[1] === 'copy').map(([x, , , sel, , id]) => [x, heldBy(E, all, sel, id)]);
+      let n;
+      do {
+        n = out.size;
+        for (const [x, inside] of copies) if (!out.has(x) || !inside.every((y) => out.has(y))) { out.delete(x); inside.forEach((y) => out.delete(y)); }   // all of a copy, or nothing in it
+        for (const [id, xs] of defs) if (!(uses.get(id) || []).every((u) => out.has(u))) xs.forEach((x) => out.delete(x));   // a value stays while a use stays
+      } while (out.size < n);
+      const kept = want.filter(([x]) => !out.has(x)).map(([x, v]) => ({ rid: x, why: !all.has(x) ? 'missing' : !alike(all.get(x), v) ? 'changed' : 'partial' }));
+      return { state: drop(E, out), kept };
+    }
+
+    // ---- rebase: what left the published state and the draft still has: as it was (gone) or edited since (clash) ----
+    function rebase(base, pub, draft) {
+      const BS = VE.norm(base), DS = VE.norm(draft), B = entries(BS), P = entries(pub), D = entries(DS);
+      const gone = [], clash = [], held = new Set(), same = (x) => D.has(x) && alike(B.get(x), D.get(x));
+      for (const x of B.keys()) {
+        if (P.has(x) || !D.has(x)) continue;
+        const [kind, , sel, , id] = JSON.parse(x);
+        let ok = same(x);
+        if (kind === 'copy') {   // a copy is as it was only when everything inside it is
+          const was = heldBy(BS, B, sel, id), is = heldBy(DS, D, sel, id);
+          ok = was.length === is.length && was.every(same);
+          if (!ok) [...was, ...is].forEach((y) => held.add(y));
+        }
+        (ok ? gone : clash).push(x);
+      }
+      const out = new Set(gone.filter((x) => !held.has(x))), { defs, uses } = byStyle(D);
+      const move = (x) => { if (out.delete(x)) clash.push(x); };
+      for (const [id, xs] of uses) if (!(defs.get(id) || []).every(same)) xs.forEach(move);   // a use leaves only with the style as it was
+      const copies = [...out].map((x) => [x, ...JSON.parse(x)]).filter((p) => p[1] === 'copy').map(([x, , , sel, , id]) => [x, heldBy(DS, D, sel, id)]);
+      let n;
+      do {
+        n = out.size;
+        for (const [id, xs] of defs) if (!(uses.get(id) || []).every((u) => out.has(u))) xs.forEach(move);   // a value stays while a use stays
+        for (const [x, inside] of copies) if (out.has(x) && inside.some((y) => clash.includes(y))) { move(x); inside.forEach((y) => out.delete(y)); }   // dropping it would take a clash
+      } while (out.size < n);
+      const PS = VE.norm(pub), named = Object.keys(PS.sty).every((id) => has(BS.sty, id) && BS.sty[id].n === PS.sty[id].n);   // a name is no entry
+      return { gone: [...out], clash, onlyLost: named && [...P].every(([x, v]) => B.has(x) && alike(B.get(x), v)) };
+    }
+    return { summary, keysOf, form, diff, group, revert, nextId, split, list, listed, entries, drop, trim, rebase };
   })();
 
   // ---------- VE.keys: which action a keydown means. Pure: ordered table, first match wins ----------
@@ -515,12 +732,13 @@
 
     // ---------- review before publish: a local draft beside the published state (only when the host has published + publish) ----------
     const REV = !!(A.store && A.store.published && A.store.publish);
-    const rv = { load: 'loading', pub: undefined, flag: null, next: null, sent: null, found: false };   // pub: undefined = not read, null = never published
+    const rv = { load: 'loading', pub: undefined, flag: null, next: null, sent: null, found: false, gone: null, clash: new Set() };   // pub: undefined = not read, null = never published
     const cp = (x) => VE.norm(JSON.parse(JSON.stringify(x)));
-    const rvForm = VE.review.form, rvKey = UK + '.draftBase';
-    let rvPend = null, rvRun = null, lastKept = '', bootSnap = '', rvMemo = null;
+    const rvForm = VE.review.form, rvKey = UK + '.draftBase', rvBaseKey = UK + '.base';
+    let rvPend = null, rvRun = null, rvUnsaved = false, lastKept = '', bootSnap = '', rvMemo = null;
     const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
     const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* memory only */ } };
+    const lsDel = (k) => { try { localStorage.removeItem(k); } catch (e) { /* memory only */ } };
     function rvRead() {   // what the visitors see: null stays null, the rest is a normalized copy; gives up after 10 s
       return new Promise((res, rej) => {
         const t = setTimeout(() => rej(new Error('published timeout')), 10000);
@@ -545,7 +763,37 @@
       if (!rvMemo.g) rvMemo.g = VE.review.group(r, rv.pub, E);
       return rvMemo.g;
     }
-    const rvBase = () => lsSet(rvKey, VE.hsh(rvForm(rv.pub)));
+    const rvBase = () => { const f = rvForm(rv.pub); lsSet(rvKey, VE.hsh(f)); lsSet(rvBaseKey, f); };   // the state too: a later trim shows
+    function rvWasPub() {   // the published state the draft came from; null unless it is the one draftBase hashes
+      const f = lsGet(rvBaseKey);
+      if (f == null || VE.hsh(f) !== lsGet(rvKey)) return null;
+      try { return JSON.parse(f); } catch (e) { return null; }
+    }
+    // marks: only the unmarked parent rids are kept, so every row starts marked
+    const rvOffKey = UK + '.off';
+    const rvReadOff = () => { try { const a = JSON.parse(lsGet(rvOffKey)); if (Array.isArray(a)) return new Set(a.filter((x) => typeof x === 'string')); } catch (e) { /* unreadable: all marked */ } return new Set(); };
+    let rvOff = rvReadOff(), rvOffGen = 0;
+    function rvSetOff(ids) { rvOff = new Set(ids); rvOffGen++; lsSet(rvOffKey, JSON.stringify([...rvOff])); }
+    const rvTops = () => rvGrp().filter((g) => g.row.kind !== 'rule-order').map((g) => g.row.rid);   // the rows that take a mark
+    function rvPrune() {   // only on load, after a publish and on discard: on a repaint an unread published state would wipe the marks
+      const live = new Set(rvTops()), kept = [...rvOff].filter((x) => live.has(x));
+      if (kept.length < rvOff.size) rvSetOff(kept);
+    }
+    if (REV) addEventListener('storage', (e) => {   // another tab changed the marks: this one follows
+      if (e.key !== rvOffKey) return;
+      rvOff = rvReadOff(); rvOffGen++;
+      if (rv.ask && !rv.ask.drop) rv.ask = null;   // a confirmation never covers another selection
+      rvPaint();
+    });
+    function rvSplit() {   // what publishing now would send; memoized beside the rows, redone when a mark changes
+      if (rv.pub === undefined) return { state: null, rows: [], lost: [], leaked: [], k: 0, m: 0 };
+      rvGrp();
+      if (rvMemo.at !== rvOffGen) {
+        const tops = rvTops(), m = tops.length; rvMemo.at = rvOffGen;
+        rvMemo.s = tops.some((x) => rvOff.has(x)) ? VE.review.split(rv.pub, E, rvOff) : { state: E, rows: rvMemo.r, lost: [], leaked: [], k: m, m };
+      }
+      return rvMemo.s;
+    }
     function rvDrain() {   // one write at a time, only the last pending snapshot; re-reads the store first so another tab is never overwritten
       if (rvRun) return rvRun;
       return (rvRun = (async () => {
@@ -557,8 +805,9 @@
               if (rvForm(await A.store.load()) !== lastKept) { rv.flag = 'tabs'; break; }
               if (!rv.found && rv.pub === undefined && lsGet(rvKey) == null) lsSet(rvKey, '?');
               await A.store.save(JSON.parse(j));
+              rvUnsaved = false;
               try { lastKept = rvForm(await A.store.load()); } catch (e) { lastKept = rvForm(JSON.parse(j)); }
-            } catch (e) { status('Não foi possível guardar o rascunho.'); }
+            } catch (e) { rvUnsaved = true; status('Não foi possível guardar o rascunho.'); }
             rvPaint();
           }
           if (rv.flag === 'tabs') rvPend = null;
@@ -583,22 +832,65 @@
     }
     function rvBoot() {   // both the draft and the published state are in
       if (rv.load !== 'ok' || rv.found === null) return;   // a failed draft read is not "no draft": E stays what the page shows
+      rvJoin(); rvPrune();
+    }
+    function rvJoin() {
       const edited = snap() !== bootSnap, mark = () => { if (rv.flag !== 'tabs') rvBase(); };   // a conflict keeps draftBase as it is
       if (!rv.found) { mark(); if (!edited) rvAdopt(false); return; }
       if (!rvRows().length) { mark(); return; }
       const base = lsGet(rvKey);
-      if (VE.hsh(rvForm(rv.pub)) === base) return;
-      if (!edited && VE.hsh(rvForm(E)) === base) { rvAdopt(true); mark(); } else rv.flag = 'moved';
+      if (VE.hsh(rvForm(rv.pub)) === base) { mark(); return; }   // a draft from before the stored state gets it here
+      if (!edited && VE.hsh(rvForm(E)) === base) { rvAdopt(true); mark(); } else if (!rvGone(rv.pub)) rv.flag = 'moved';
+    }
+
+    // ---------- after a trim: what left the published layer and the draft still has is the owner's call ----------
+    function rvUnmark(eids) {   // unmarks the parent row of each entry (a copy's row has no id; an entry may have no row)
+      const want = new Set(eids.map((x) => { const p = JSON.parse(x); if (p[0] === 'copy') p[4] = ''; return JSON.stringify(p); }));
+      const tops = rvGrp().filter((g) => [g.row, ...g.children].some((r) => want.has(r.rid))).map((g) => g.row.rid);
+      if (tops.length) rvSetOff([...rvOff, ...tops]);
+      return tops;
+    }
+    const rvClash = (eids) => rvUnmark(eids).forEach((x) => rv.clash.add(x));   // edited since: unmarked, with a note this session
+    function rvTrimmed(cur) {   // cur lost draft entries of the stored base or of this tab's view: overwriting would put them back
+      rvRows();   // a new memo when the draft or rv.pub changes
+      const t = rvMemo.t;
+      if (t && t.cur === cur && t.gen === rvGen) return t.v;
+      const v = [rvWasPub(), rv.pub].some((from) => { const { gone, clash } = VE.review.rebase(from, cur, E); return gone.length + clash.length > 0; });   // null: nothing
+      rvMemo.t = { cur, gen: rvGen, v };
+      return v;
+    }
+    const rvSaved = async () => { if (rvUnsaved) keep(); await rvDrain(); return rv.flag === 'gone' && !rvUnsaved; };   // the base moves only over a stored draft
+    function rvGone(pub) {   // true = the question is up; the base stays until the owner answers, so a reload asks again
+      const was = rv.load === 'ok' && rv.flag !== 'tabs' ? rvWasPub() : null;
+      if (!was) return false;
+      const { gone, clash } = VE.review.rebase(was, pub, E);
+      rvClash(clash);
+      if (!gone.length) return false;
+      rv.flag = 'gone'; rv.gone = { was, n: gone.length };
+      return true;
+    }
+    async function rvChoose(take) {   // compared again: an entry edited while the question was up stays
+      if (rv.flag !== 'gone' || rvBusy) return;
+      const { gone, clash, onlyLost } = VE.review.rebase(rv.gone.was, rv.pub, E);
+      rvClash(clash);
+      if (take) {
+        rvApply({ state: VE.review.drop(E, gone), txt: Object.keys(E.txt) });
+        rvClash(clash);   // the drop can regroup the rows
+      } else rvUnmark(gone);
+      if (!(await rvSaved())) return;
+      if (onlyLost) { rvBase(); rv.flag = null; } else { lsDel(rvBaseKey); rv.flag = 'moved'; rv.next = rv.pub; }   // no base: asked once
+      rv.gone = null; rvPaint(); $('#edx-rv-t').focus();
     }
 
     // ---------- review view: the list of what differs from the published state, with "back to published" per row ----------
     let rvOn = false, rvSig = '', rvGen = 0, rvBusy = false, rvMsgH = '';   // rvGen: bumped by rvSetPub, the only place rv.pub is assigned
+    let rvOut = null;   // what the exported text was made from; the field goes when any of it changes
     function rvSetPub(p) { rv.pub = p; rvGen++; }
-    const rvBlocked = () => rv.load !== 'ok' || rv.found === null || rvBusy || !!(rv.sent && rv.sent.k === 'busy') || rv.flag === 'tabs' || rv.flag === 'moved';
-    function rvStale() { staleCheck(); return rvRows().filter((r) => r.op !== 'remove' && stOf(r)).length; }   // flagged rows of the draft
+    const rvBlocked = () => rv.load !== 'ok' || rv.found === null || rvBusy || !!(rv.sent && rv.sent.k === 'busy') || rv.flag === 'tabs' || rv.flag === 'moved' || rv.flag === 'gone';
+    function rvStale() { staleCheck(); return rvSplit().rows.filter((r) => r.op !== 'remove' && stOf(r)).length; }   // flagged rows among the ones going live
     const rvAt = (b) => { const g = rvGrp()[+b.dataset.i], j = +b.dataset.j; return g && (j < 0 ? g.row : g.children[j]); };
     function rvShow(v) {
-      cancelDel(false); if (!v) rv.ask = null; rvOn = v; $('#edx-body').hidden = v; $('#edx-review').hidden = !v; $('#edx-rv-acts').hidden = !v;
+      cancelDel(false); if (!v) rv.ask = rvOut = null; rvOn = v; $('#edx-body').hidden = v; $('#edx-review').hidden = !v; $('#edx-rv-acts').hidden = !v;
       $('#edx-rv-t').textContent = v ? 'Voltar a editar' : 'Revisar'; $('#edx-rv-t').setAttribute('aria-expanded', String(v));
       rvSig = ''; rvView();
     }
@@ -608,17 +900,36 @@
       if (r.kind === 'style-def') { const y = E.sty[r.sel] || (rv.pub && rv.pub.sty[r.sel]); return 'estilo ' + (y ? y.n : r.sel); }
       return r.kind === 'rule-order' ? 'Ordem das regras' : E.lab[r.sel] || (rv.pub && rv.pub.lab[r.sel]) || r.sel;
     }
+    const rvName = (r) => (r.kind === 'style-name' ? 'estilo ' + (r.to || r.from) : rvLab(r));   // the label away from whatOf
+    const rvSid = (r) => (r.kind === 'style' ? r.id : r.kind === 'style-name' || r.kind === 'style-def' ? r.sel : null);   // the style a row is about
+    function rvWhy(s) {   // why this selection cannot be published, or ''
+      if (s.m && !s.k) return 'Marque ao menos uma mudança.';
+      const r = s.lost[0] || s.leaked[0]; if (!r) return '';
+      const all = rvGrp(), own = all.find((x) => x.row.rid === r.rid || x.children.some((c) => c.rid === r.rid));
+      let g = own;
+      if (!s.lost.length) {   // a leaked row is not marked: name the marked removal of the same style, which pulls it in
+        const id = rvSid(r);
+        g = id && all.find((x) => !rvOff.has(x.row.rid) && [x.row, ...x.children].some((c) => c.op === 'remove' && rvSid(c) === id));
+        if (!g) return `“${rvName(own ? own.row : r)}” iria ao ar sem estar marcada. Marque-a ou desmarque o que depende dela.`;
+      }
+      return `“${rvName(g ? g.row : r)}” depende de uma mudança desmarcada. Marque o que ele usa ou desmarque-o.`;
+    }
+    const rvNoGo = (over) => { const s = rvSplit(); return !!rvWhy(s) || (over && s.k < s.m); };   // overwriting would send old values for the unmarked
     function rvRow(g, i, j) {   // j = -1: the parent row (the one with the button); else the index of a child
       const r = j < 0 ? g.row : g.children[j], t = stOf(r), why = whyOf(r), [, , tag, cl] = RVG.find((x) => x[0] === r.op);
       const act = j >= 0 ? `<span class="edx-note">${r.kind === 'move-home' ? 'volta ao bloco de origem' : g.row.kind === 'copy' ? 'segue a cópia' : 'segue o estilo'}</span>`
         : `<button type="button" class="edx-b" data-x="rvback" data-i="${i}" data-j="-1"${rvBlocked() ? ' disabled' : ''} title="Tira esta mudança do rascunho">${rv.pub === null ? 'Tirar do rascunho' : 'Voltar ao publicado'}${g.children.length ? ` (+${g.children.length})` : ''}</button>`;
       const keep = t && t.k === 'changed' ? `<button type="button" class="edx-b" data-x="rvkeep" data-i="${i}" data-j="${j}" title="Este elemento é o certo: atualiza a referência">Manter (atualizar)</button>` : '';
-      return `<li class="edx-rvl${t ? ' is-stale' : ''}${j >= 0 ? ' is-child' : ''}"><button type="button" class="ch-t rv-t" data-x="rvsel" data-i="${i}" data-j="${j}" title="${hx(r.sel)}"><b><span class="edx-tag ${cl}">${tag}</span>${hx(rvLab(r))}</b><br>${r.scope !== 'b' ? `[${SCN[r.scope]}] ` : ''}${whatOf(r)}</button>${act}${why ? `<div class="ch-w"><p>⚠ ${hx(why)}</p>${keep ? `<span>${keep}</span>` : ''}</div>` : ''}</li>`;
+      const mk = j < 0 && r.kind !== 'rule-order';
+      const box = mk ? `<input type="checkbox" data-x="rvmark" data-i="${i}" aria-label="Publicar: ${hx(rvName(r))}"${rvOff.has(r.rid) ? '' : ' checked'}${rvBusy ? ' disabled' : ''}>` : '';
+      const ord = r.kind === 'rule-order' ? '<span class="edx-note rv-ord">vai junto quando tudo está marcado</span>' : '';
+      const dup = j < 0 && rv.clash.has(r.rid) ? '<span class="edx-note rv-ord">saiu do publicado; publicar pode duplicar o que já está no fonte</span>' : '';
+      return `<li class="edx-rvl${mk ? ' has-mk' : ''}${t ? ' is-stale' : ''}${j >= 0 ? ' is-child' : ''}">${box}<button type="button" class="ch-t rv-t" data-x="rvsel" data-i="${i}" data-j="${j}" title="${hx(r.sel)}"><b><span class="edx-tag ${cl}">${tag}</span>${hx(rvLab(r))}</b><br>${r.scope !== 'b' ? `[${SCN[r.scope]}] ` : ''}${whatOf(r)}</button>${act}${ord}${dup}${why ? `<div class="ch-w"><p>⚠ ${hx(why)}</p>${keep ? `<span>${keep}</span>` : ''}</div>` : ''}</li>`;
     }
     function rvView() {
       if (!rvOn || !REV) return;
       staleCheck(); rvRows(); rvActs();
-      const sig = [rvMemo && rvMemo.k, stlSig, rv.load, rvGen, rv.pub === null, rvBlocked()].join('#');
+      const sig = [rvMemo && rvMemo.k, stlSig, rv.load, rvGen, rv.pub === null, rvBlocked(), rvBusy, rvOffGen].join('#');
       if (sig === rvSig) return; rvSig = sig;
       const ok = rv.load === 'ok', g = ok ? rvGrp() : [];
       let h = '';
@@ -637,14 +948,18 @@
     // approve, discard, conflicts: the buttons, the one message and the confirmation box follow the state (rv, rvBusy), never the other way
     const rvTime = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
     function rvMsg() {
-      const n = rvGrp().length, s = rv.sent;
+      const n = rvGrp().length, s = rv.sent, sp = rvSplit(), part = sp.k < sp.m, trim = rv.flag === 'moved' && rvTrimmed(rv.next ?? rv.pub);
+      const noOver = part || trim, tickAll = part && !trim ? ' Para publicar por cima, marque tudo.' : '';
       const m = (cl, role, tx, bt = []) => { if (rvBusy) bt = []; return `<div class="edx-msg ${cl}"${role ? ` role="${role}"` : ''}>${tx}${bt.length ? `<div class="edx-row">${bt.map(([x, t]) => `<button type="button" class="edx-b" data-x="${x}">${t}</button>`).join('')}</div>` : ''}</div>`; };   // no buttons while publishing
       if (rv.load === 'fail') return m('is-err', 'alert', 'Não foi possível ler a versão publicada, então não há o que comparar. As edições continuam no rascunho.', [['rvretry', 'Tentar de novo']]);
       if (rv.flag === 'tabs' || rv.found === null) return m('is-err', 'alert', 'O rascunho mudou em outra aba. Recarregue antes de publicar.', [['rvreload', 'Recarregar rascunho']]);   // an unreadable draft blocks the same way
-      if (s && s.k === 'fail' && s.over && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', [['rvretry', 'Tentar de novo'], ['rvsee', 'Ver a diferença atual']]);   // a failed overwrite, not the conflict again
-      if (rv.flag === 'moved') return m('is-warn', 'alert', 'O publicado mudou desde o seu rascunho (outro aparelho ou release). Publicar agora sobrescreve essas mudanças.', [['rvsee', 'Ver a diferença atual'], ['rvover', 'Publicar por cima']]);
-      if (s && s.k === 'fail' && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', [['rvretry', 'Tentar de novo']]);
-      if (s && s.k === 'ok') return m('is-ok', 'status', `Publicado às ${s.at}. ` + (!n ? 'Os visitantes já veem esta versão.' : n === 1 ? 'A mudança abaixo é nova desde então e ainda não está no ar.' : `As ${n} mudanças abaixo são novas desde então e ainda não estão no ar.`));
+      if (rv.flag === 'gone') return m('is-warn', 'alert', rv.gone.n === 1 ? '1 item saiu do publicado (foi para o fonte?).' : `${rv.gone.n} itens saíram do publicado (foram para o fonte?).`, [['rvgonedrop', 'Tirar do rascunho'], ['rvgonekeep', 'Manter']]);
+      if (s && s.k === 'fail' && s.over && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.' + tickAll, [...(noOver ? [] : [['rvretry', 'Tentar de novo']]), ['rvsee', 'Ver a diferença atual']]);   // a failed overwrite, not the conflict again
+      if (rv.flag === 'moved') return m('is-warn', 'alert', 'O publicado mudou desde o seu rascunho (outro aparelho ou release). Publicar agora sobrescreve essas mudanças.' + tickAll, [['rvsee', 'Ver a diferença atual'], ...(noOver ? [] : [['rvover', 'Publicar por cima']])]);
+      if (s && s.k === 'fail' && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', rvWhy(sp) ? [] : [['rvretry', 'Tentar de novo']]);
+      const sent = s && s.k === 'ok' && VE.review.listed(s.rows) ? [['rvexpsent', 'Exportar o que foi publicado']] : [];
+      if (s && s.k === 'ok' && s.part && n) return m('is-ok', 'status', `Publicado às ${s.at}: ${rvN(s.n)}. ${n === 1 ? '1 segue' : `${n} seguem`} no rascunho.`, sent);
+      if (s && s.k === 'ok') return m('is-ok', 'status', `Publicado às ${s.at}. ` + (!n ? 'Os visitantes já veem esta versão.' : n === 1 ? 'A mudança abaixo é nova desde então e ainda não está no ar.' : `As ${n} mudanças abaixo são novas desde então e ainda não estão no ar.`), sent);
       if (rv.found && rv.pub !== null && n) return m('is-warn', '', 'Há edições neste navegador que ainda não foram publicadas. Os visitantes não as veem.');   // a never-published page gets the "first publication" message instead
       if (rv.pub === null && n) return m('is-warn', '', 'Primeira publicação: nada foi publicado ainda, tudo é novo.');
       const q = n ? rvStale() : 0;
@@ -655,10 +970,19 @@
       const n = rvRows().length, q = n ? rvStale() : 0, set = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
       let a = rv.ask;
       const pub = $('#edx-rv-pub'), drop = $('#edx-rv-drop'), cf = $('#edx-rv-cf');
-      set('#edx-rv-pub', rvBusy ? 'Publicando…' : q ? `Publicar com ${q} a confirmar` : 'Aprovar e publicar');
-      pub.disabled = !n || rvBlocked();
+      const sp = rvSplit(), no = rvWhy(sp), all = $('#edx-rv-all');
+      set('#edx-rv-pub', rvBusy ? 'Publicando…' : sp.k < sp.m ? `Publicar ${sp.k} de ${sp.m}${sp.k && q ? ` (${q} a confirmar)` : ''}` : q ? `Publicar com ${q} a confirmar` : 'Aprovar e publicar');
+      pub.disabled = !n || rvBlocked() || !!no;
+      set('#edx-rv-exp', `Exportar ${sp.k === 1 ? '1 marcada' : `${sp.k} marcadas`}`);
+      $('#edx-rv-exp').disabled = rvBlocked() || !sp.k || !!no || !VE.review.listed(sp.rows);
+      if (rvOut && (rvBlocked() || rvOut.k !== rvMemo.k || rvOut.g !== rvGen || rvOut.o !== rvOffGen)) rvOut = null;
+      $('#edx-rv-out').hidden = !rvOut;
+      set('#edx-rv-why', no); $('#edx-rv-why').hidden = !no;
+      $('#edx-rv-bar').hidden = rv.load !== 'ok' || !sp.m;
+      all.checked = sp.k === sp.m; all.indeterminate = sp.k > 0 && sp.k < sp.m; all.disabled = rvBusy;
+      set('#edx-rv-k', `${sp.k} de ${sp.m} marcadas`);
       drop.disabled = !n || rv.load !== 'ok' || rv.found === null || rvBusy || rv.flag === 'tabs';
-      if (a && (!n || rv.load !== 'ok' || rv.found === null || rv.flag === 'tabs' || (a.drop && rvBusy))) { rv.ask = null; a = null; }   // a box the state no longer allows closes
+      if (a && (!n || rv.load !== 'ok' || rv.found === null || rv.flag === 'tabs' || (a.drop && rvBusy) || (!a.drop && !rvBusy && (rv.flag === 'gone' || rvNoGo(a.over))))) { rv.ask = null; a = null; }   // a box the state no longer allows closes
       cf.hidden = !a;
       if (a) {
         set('#edx-rv-cf-t', a.drop ? `Descartar ${rvN(rvGrp().length)} sem publicar?` : `Publicar com ${q} a confirmar?`);
@@ -667,53 +991,80 @@
         $('#edx-rv-cf-ok').classList.toggle('edx-b--d', !!a.drop); $('#edx-rv-cf-ok').classList.toggle('edx-b--go', !a.drop);
       }
     }
+    function rvExport(sent) {   // the marked changes, or what the last publish changed; the list is built only on the click
+      const sp = rvSplit(), s = rv.sent;
+      const o = sent ? VE.review.list(s.prev, s.next, s.rows, MQ) : VE.review.list(rv.pub, sp.state, sp.rows, MQ);
+      rvOut = { k: rvMemo.k, g: rvGen, o: rvOffGen };
+      const t = $('#edx-rv-io'); t.value = JSON.stringify(o, null, 2); $('#edx-rv-out').hidden = false; t.focus(); t.select(); t.scrollTop = 0;
+      status('Exportado: copie o texto.');
+    }
     function rvAsk(a, back) {   // the confirmation box: open it (focus on its action) or close it (focus back on the button that opened it)
       rv.ask = a; rvPaint();
       const f = a ? $('#edx-rv-cf-ok') : back && $(back); if (f && !f.disabled) f.focus();
     }
     const rvNo = () => rvAsk(null, rv.ask && rv.ask.drop ? '#edx-rv-drop' : '#edx-rv-pub');
     function rvYes() { const a = rv.ask; if (!a) return; if (a.drop) rvDiscard(); else rvApprove({ over: a.over, confirmed: true }); }
+    function rvMark(b) {   // one parent row, or every one from "Marcar todas"
+      if (rvBusy || rv.load !== 'ok') return;
+      const off = new Set(rvOff);
+      if (b.dataset.x === 'rvall') { const s = rvSplit(), tick = s.k < s.m; rvTops().forEach((id) => (tick ? off.delete(id) : off.add(id))); }
+      else { const g = rvGrp()[+b.dataset.i]; if (!g) return; if (b.checked) off.delete(g.row.rid); else off.add(g.row.rid); }
+      if (rv.ask && !rv.ask.drop) rv.ask = null;   // a confirmation never covers another selection
+      rvSetOff(off); rvPaint();
+    }
     function rvBack(b) {
       const g = rvGrp()[+b.dataset.i]; if (!g || rvBlocked()) return;
       const pos = $$('#edx-rv-list [data-x="rvback"]').indexOf(b);   // groups render by kind, not by index: focus goes by position
+      if (rvOff.has(g.row.rid)) rvSetOff([...rvOff].filter((x) => x !== g.row.rid));
+      if (rv.ask && !rv.ask.drop) rv.ask = null;   // a confirmation never covers another selection
       rvApply(VE.review.revert(rv.pub, E, [g.row, ...g.children])); status('De volta ao publicado. Ctrl+Z desfaz.');
       const bs = $$('#edx-rv-list [data-x="rvback"]'); (bs[Math.min(pos, bs.length - 1)] || $('#edx-rv-t')).focus();
     }
     async function rvApprove({ over = false, confirmed = false } = {}) {
-      if (rvBusy || rv.load !== 'ok' || rv.found === null || rv.flag === 'tabs' || (rv.flag === 'moved' && !over) || !rvRows().length) return;
+      if (rvBusy || rv.load !== 'ok' || rv.found === null || rv.flag === 'tabs' || (rv.flag === 'moved' && !over) || rv.flag === 'gone' || !rvRows().length || rvNoGo(over)) return;
       rvBusy = true; rv.ask = null; rvPaint();
       try {
         await rvDrain();
         let d; try { d = await A.store.load(); } catch (e) { rv.found = null; return; }   // the draft cannot be checked: blocked until reloaded
         if (rv.flag === 'tabs' || rvForm(d) !== lastKept) { rv.flag = 'tabs'; return; }
         let cur; try { cur = await rvRead(); } catch (e) { rv.load = 'fail'; return; }
-        if (!over && VE.review.diff(cur, rv.pub).length) { rv.flag = 'moved'; rv.next = cur; return; }
+        if (over ? rvTrimmed(cur) : VE.review.diff(cur, rv.pub).length) { rv.flag = 'moved'; rv.next = cur ?? (rvTrimmed(null) ? VE.newState() : null); return; }   // a removed layer reads as empty
+        if (rvNoGo(over)) return;   // the draft may have changed during the reads
         if (!confirmed && rvStale() > 0) { rvAsk({ over }); return; }
-        const j = snap(); rv.sent = { k: 'busy' }; rvPaint();
+        const sp = rvSplit(), j = JSON.stringify(sp.state), part = sp.k < sp.m; rv.sent = { k: 'busy' }; rvPaint();
+        const n = VE.review.group(sp.rows, rv.pub, sp.state).filter((g) => g.row.kind !== 'rule-order').length;   // counted from what goes live, not from the marks
         let ok = false;
         try { await A.store.publish(JSON.parse(j)); ok = true; }
         catch (e) { try { ok = !VE.review.diff(await rvRead(), cp(JSON.parse(j))).length; } catch (e2) { /* unknown: counts as failed */ } }   // it may have arrived before the error
         if (!ok) { rv.sent = { k: 'fail', over }; return; }
-        rvSetPub(cp(JSON.parse(j))); if (rv.flag !== 'tabs') { rv.flag = null; rvBase(); } rv.next = null; rv.found = false; rv.sent = { k: 'ok', at: rvTime() };
+        const next = cp(JSON.parse(j));
+        rvSetPub(next); if (rv.flag !== 'tabs') { rv.flag = null; rvBase(); } rv.next = null; rv.found = rvRows().length > 0; rvPrune();   // found: what stayed behind is still a draft
+        rv.sent = { k: 'ok', at: rvTime(), n, part, prev: cur, next, rows: VE.review.diff(cur, next) };   // prev: what was live, which an overwrite makes differ from the old rv.pub
       } finally { rvBusy = false; rvPaint(); }
     }
-    function rvDiscard() {   // after the confirmation; Ctrl+Z brings the draft back while the editor stays open
+    async function rvDiscard() {   // after the confirmation; Ctrl+Z brings the draft back while the editor stays open
       if (!rvRows().length || rv.load !== 'ok' || rv.found === null || rvBusy || rv.flag === 'tabs') { rv.ask = null; rvPaint(); return; }
-      rv.ask = null; rv.flag = null; rv.sent = null; rv.found = false;
+      const asked = rv.flag === 'gone';
+      rv.ask = null; rv.sent = null; if (!asked) rv.flag = null;   // the question stays up until the draft is stored
       if (rv.next) { rvSetPub(rv.next); rv.next = null; }
-      rvApply({ state: rv.pub ? cp(rv.pub) : VE.newState(), txt: Object.keys(E.txt) }); rvBase();
+      rvApply({ state: rv.pub ? cp(rv.pub) : VE.newState(), txt: Object.keys(E.txt) });
+      if (asked) { if (!(await rvSaved())) return; rv.flag = null; rv.gone = null; }
+      rv.found = false; rvBase(); rvPrune();
       status('Rascunho descartado. Ctrl+Z desfaz.'); rvPaint(); $('#edx-rv-t').focus();
     }
     async function rvReload() {   // take the draft another tab wrote (or the published state if none): nothing pending survives
       if (rvBusy) return;
       const boot = rv.found === null;   // the boot read failed: the boot rules have not run yet
       let d; try { d = await A.store.load(); } catch (e) { status('Não foi possível ler o rascunho.'); return; }
+      if (!boot && rv.load === 'ok' && rvWasPub() && lsGet(rvKey) !== VE.hsh(rvForm(rv.pub))) {   // another tab may have published: an older read looks trimmed
+        try { rvSetPub(await rvRead()); } catch (e) { status('Não foi possível ler o publicado.'); return; }
+      }
       lastKept = rvForm(d); rv.found = d != null; rv.flag = null; rv.sent = null; rvPend = null;
       if (d != null || !boot) rvApply({ state: cp(d ?? rv.pub ?? VE.newState()), txt: Object.keys(E.txt) });   // in Ctrl+Z; lastKept is already the stored draft, so the drain does not flag tabs again
       if (boot) { if (d != null) bootSnap = snap(); rvBoot(); }   // still comparing: the pending boot join calls rvBoot with these values
-      rvPaint(); if (on) fill();
+      rvGone(rv.pub); rvPaint(); if (on) fill();   // the flag was just cleared: ask again if the question is still open
     }
-    function rvSee() { rvSetPub(rv.next ?? rv.pub); rvBase(); rv.flag = null; rv.next = null; rv.sent = null; rvPaint(); }   // a pending retry (maybe an overwrite) does not survive
+    function rvSee() { rvSetPub(rv.next ?? rv.pub); rv.flag = null; rv.next = null; rv.sent = null; if (!rvGone(rv.pub)) rvBase(); rvPaint(); }   // a pending retry (maybe an overwrite) does not survive
     async function rvRetry() {
       if (rv.load !== 'fail') { rvApprove({ over: !!(rv.sent && rv.sent.over) }); return; }
       rv.load = 'loading'; rvPaint();
@@ -2054,7 +2405,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
           <p class="edx-who" id="edx-who" aria-live="polite"></p><div class="edx-crumb" id="edx-crumb" aria-label="Caminho do elemento"></div>
         </header>
         <div class="edx-draft" id="edx-draft"${REV ? '' : ' hidden'}><span class="edx-draft-t"><span id="edx-draft-s"></span><small id="edx-draft-n"></small></span><button type="button" class="edx-b" id="edx-rv-t" data-x="rv" aria-expanded="false" aria-controls="edx-review">Revisar</button></div>
-        <div class="edx-body" id="edx-review" hidden><div id="edx-rv-msg"></div><p class="edx-note" id="edx-rv-empty" hidden>Nada a publicar. O rascunho é igual ao que os visitantes veem.</p><div id="edx-rv-list"></div></div>
+        <div class="edx-body" id="edx-review" hidden><div id="edx-rv-msg"></div><div id="edx-rv-out" hidden><p class="edx-note">Copie e entregue ao Claude Code:</p><textarea id="edx-rv-io" rows="8" readonly spellcheck="false" aria-label="Lista das mudanças"></textarea></div><div class="edx-rv-bar" id="edx-rv-bar" hidden><label class="edx-ck"><input type="checkbox" id="edx-rv-all" data-x="rvall"> Marcar todas</label><span class="edx-note" id="edx-rv-k"></span></div><p class="edx-note" id="edx-rv-empty" hidden>Nada a publicar. O rascunho é igual ao que os visitantes veem.</p><div id="edx-rv-list"></div></div>
         <div class="edx-body" id="edx-body">
         ${SEC('ly', 'Camadas <small id="edx-ly-n"></small>', true, `<div class="edx-in"><div class="edx-q">${IC.find}<input type="search" id="edx-q" placeholder="Buscar elemento ou texto  ( ${keyHint('search')} )" aria-label="Buscar nas camadas" spellcheck="false" autocomplete="off"><button type="button" class="edx-b" data-x="lycol" title="Recolher a árvore">Recolher</button></div>
           <div class="edx-tree" id="edx-tree" role="tree" aria-label="Camadas da página por etapa"></div></div>`)}
@@ -2109,7 +2460,8 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         </div>
         <div class="edx-acts" id="edx-rv-acts" hidden>
           <div class="edx-cf" id="edx-rv-cf" role="alertdialog" aria-labelledby="edx-rv-cf-t" hidden><p id="edx-rv-cf-t"></p><p id="edx-rv-cf-d"></p><div class="edx-row"><button type="button" class="edx-b" data-x="rvno" id="edx-rv-cf-no">Cancelar</button><button type="button" class="edx-b" data-x="rvyes" id="edx-rv-cf-ok"></button></div></div>
-          <button type="button" class="edx-b edx-b--go" data-x="rvpub" id="edx-rv-pub">Aprovar e publicar</button><button type="button" class="edx-b edx-b--no" data-x="rvdrop" id="edx-rv-drop">Descartar rascunho</button>
+          <p class="edx-note" id="edx-rv-why" role="status" hidden></p>
+          <div class="edx-rv-go"><button type="button" class="edx-b edx-b--go" data-x="rvpub" id="edx-rv-pub">Aprovar e publicar</button><button type="button" class="edx-b" data-x="rvexp" id="edx-rv-exp"></button></div><button type="button" class="edx-b edx-b--no" data-x="rvdrop" id="edx-rv-drop">Descartar rascunho</button>
         </div>
         <footer class="edx-foot"><p id="edx-st" role="status" aria-live="polite"></p></footer>`;
       pane.addEventListener('change', onField);
@@ -2223,9 +2575,12 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       else if (x === 'rvsel') goTo(rvAt(b));
       else if (x === 'rvkeep') staleKeep(rvAt(b));
       else if (x === 'rvback') rvBack(b);
+      else if (x === 'rvmark' || x === 'rvall') rvMark(b);
       else if (x === 'rvpub') rvApprove(); else if (x === 'rvover') rvApprove({ over: true });
+      else if (x === 'rvexp' || x === 'rvexpsent') rvExport(x === 'rvexpsent');
       else if (x === 'rvdrop') rvAsk({ drop: true }); else if (x === 'rvyes') rvYes(); else if (x === 'rvno') rvNo();
       else if (x === 'rvsee') rvSee(); else if (x === 'rvreload') rvReload(); else if (x === 'rvretry') rvRetry();
+      else if (x === 'rvgonedrop' || x === 'rvgonekeep') rvChoose(x === 'rvgonedrop');
       else if (x === 'chdel' || x === 'chdrop') unChange(CH[+b.dataset.i]);
       else if (x === 'chkeep') staleKeep(CH[+b.dataset.i]);
       else if (x === 'stale') { const d = $('#edx [data-sec="ch"]'); d.open = true; chSig = ''; fill(); const r = $('#edx-ch .is-stale'); if (r) r.scrollIntoView({ block: 'center' }); }
@@ -2401,7 +2756,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       on = v;
       if (on && !pane.firstChild) { D.body.appendChild(pane); build(); }
       overlay(); pane.hidden = !on; H.classList.toggle('is-edx', on); H.classList.toggle('ccm-on', on); uiApply();
-      if (!on) { sel = []; drag = null; clip = cb = null; cmClose(); F.hov = null; cancelDel(false); rv.ask = null; H.classList.remove('ccm-dd'); if (X3.on) x3Open(false); }
+      if (!on) { sel = []; drag = null; clip = cb = null; cmClose(); F.hov = null; cancelDel(false); rv.ask = rvOut = null; H.classList.remove('ccm-dd'); if (X3.on) x3Open(false); }
       place(F); if (on) { resetHist(); LT.sig = sySig = chSig = ''; F.tbH = ''; fill(); }
       clearInterval(tick); if (on) tick = setInterval(placeAll, 160);   // stages, frames and scrolling move things under the outlines
       if (A.onToggle) A.onToggle(on);

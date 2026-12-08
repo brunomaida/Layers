@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Implementation Report — s10-5-aprovar-selecionados</title>
+  <style>
+:root {
+  --bg:              #ffffff;
+  --bg-sidebar:      #fafafa;
+  --bg-header:       #ffffff;
+  --bg-footer:       #fafafa;
+  --bg-code:         #f4f4f5;
+  --bg-decision:     #f9f9f9;
+  --border:          #e8e8e8;
+  --border-decision: #d4d4d8;
+  --border-indent:   #e4e4e7;
+  --text:            #1c1c1e;
+  --text-muted:      #71717a;
+  --text-code:       #3f3f46;
+  --accent-active:   #1c1c1e;
+  --accent-active-bg:#f0f0f0;
+  --decision-icon:   #71717a;
+
+  --btn-approve-bg:     #f0fdf4;
+  --btn-approve-border: #bbf7d0;
+  --btn-approve-text:   #15803d;
+  --btn-decline-bg:     #fff1f2;
+  --btn-decline-border: #fecdd3;
+  --btn-decline-text:   #be123c;
+  --btn-revision-bg:    #f4f4f5;
+  --btn-revision-border:#d4d4d8;
+  --btn-revision-text:  #3f3f46;
+
+  --fs-scale:   1;
+  --fs-body:    calc(var(--fs-scale) * 17.5px);
+  --fs-sm:      calc(var(--fs-scale) * 16px);
+  --fs-xs:      calc(var(--fs-scale) * 14px);
+  --fs-code:    calc(var(--fs-scale) * 15.5px);
+  --fs-h2:      calc(var(--fs-scale) * 21px);
+  --fs-h3:      calc(var(--fs-scale) * 17.5px);
+  --fs-h4:      calc(var(--fs-scale) * 16px);
+  --fs-btn:     calc(var(--fs-scale) * 16px);
+  --fs-chip:    calc(var(--fs-scale) * 13.75px);
+  --fs-sidebar: calc(var(--fs-scale) * 16px);
+  --fs-sub-sidebar: calc(var(--fs-scale) * 15.5px);
+  --fs-label:   calc(var(--fs-scale) * 11px);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: var(--fs-body);
+  color: var(--text);
+  background: var(--bg);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+header {
+  min-height: 52px;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 10px 20px;
+  flex-shrink: 0;
+  box-shadow: 0 1px 0 var(--border);
+}
+.header-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; row-gap: 2px; }
+.header-label {
+  font-weight: 700; font-size: 13px; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap;
+}
+.header-sep { color: #d1d5db; font-size: 18px; }
+.header-filename {
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-size: 14px; font-weight: 600; color: var(--text);
+  overflow-wrap: anywhere; white-space: normal;
+}
+.header-center { display: flex; align-items: center; gap: 8px; justify-content: center; }
+.chip {
+  font-size: var(--fs-chip); padding: 3px 11px; border-radius: 999px;
+  background: var(--bg); border: 1px solid var(--border);
+  color: var(--text-muted); white-space: nowrap;
+}
+.chip-warn { background: #f4f4f5; border-color: #d4d4d8; color: #52525b; }
+
+.body { flex: 1; display: flex; overflow: hidden; }
+
+.sidebar {
+  width: 290px; flex-shrink: 0; background: var(--bg-sidebar);
+  border-right: 1px solid var(--border); display: flex;
+  flex-direction: column; overflow-y: auto;
+}
+.sidebar-title {
+  padding: 16px 18px 8px; font-size: var(--fs-label); font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted);
+}
+.tree { padding: 4px 10px 16px; list-style: none; }
+.tree-row { display: flex; align-items: center; }
+.tree-toggle {
+  background: none; border: none; color: var(--text-muted); cursor: pointer;
+  font-size: 10px; width: 22px; height: 30px; display: flex;
+  align-items: center; justify-content: center; flex-shrink: 0;
+  border-radius: 4px; transition: background 0.1s; padding: 0;
+}
+.tree-toggle:hover { background: rgba(0,0,0,0.06); }
+.tree-toggle.hidden { visibility: hidden; pointer-events: none; }
+
+.tree-item > .tree-row > a {
+  flex: 1; display: flex; align-items: center; gap: 6px;
+  padding: 5px 8px 5px 4px; border-radius: 6px; text-decoration: none;
+  color: var(--text); font-size: var(--fs-sidebar); line-height: 1.3;
+  font-weight: 500; transition: background 0.15s ease, color 0.15s ease;
+}
+.tree-item > .tree-row > a:hover { background: rgba(0,0,0,0.035); }
+.tree-item.active > .tree-row > a {
+  background: var(--accent-active-bg); color: var(--accent-active); font-weight: 600;
+}
+
+.tree-children {
+  list-style: none; padding-left: 0; margin-left: 22px;
+  border-left: 2px solid var(--border-indent); padding-left: 8px;
+  margin-top: 2px; margin-bottom: 4px;
+}
+.tree-children.collapsed { display: none; }
+.tree-children .tree-item > .tree-row > a {
+  font-size: var(--fs-sub-sidebar); color: var(--text-muted); font-weight: 400;
+}
+.tree-children .tree-item.active > .tree-row > a {
+  color: var(--accent-active); background: var(--accent-active-bg); font-weight: 500;
+}
+.tree-num {
+  font-variant-numeric: tabular-nums; color: var(--text-muted);
+  font-size: 0.9em; margin-right: 2px;
+}
+.tree-badge {
+  font-size: 11px; padding: 1px 6px; border-radius: 4px;
+  background: #f4f4f5; color: #71717a;
+  border: 1px solid #d4d4d8; margin-left: auto;
+}
+.sidebar-divider { margin: 8px 18px; border: none; border-top: 1px solid var(--border); }
+.sidebar-legend {
+  padding: 2px 18px 16px; font-size: var(--fs-xs); color: var(--text-muted);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.legend-item { display: flex; align-items: center; gap: 7px; }
+
+.content { flex: 1; overflow-y: auto; min-width: 0; }
+.content-inner { max-width: 1280px; margin: 0 auto; padding: 32px 36px 24px; }
+
+.plan-preamble {
+  font-size: var(--fs-sm); color: var(--text-muted);
+  margin-bottom: 28px; padding-bottom: 20px; border-bottom: 1px solid var(--border);
+}
+.plan-preamble p { margin: 0 0 8px; }
+.plan-preamble p:last-child { margin-bottom: 0; }
+
+section.top-section { margin-bottom: 44px; scroll-margin-top: 16px; }
+
+.section-heading {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 18px;
+  padding: 10px 14px; background: #f4f4f5; border-radius: 8px;
+}
+.section-heading h2 { font-size: var(--fs-h2); font-weight: 700; margin: 0; flex: 1; }
+.section-heading h3 { font-size: var(--fs-h3); font-weight: 600; margin: 0; flex: 1; }
+.section-num-badge {
+  display: inline-flex; align-items: center; justify-content: flex-start;
+  min-width: 28px; color: #1c1c1e; font-size: 19px; font-weight: 800;
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+  flex-shrink: 0; margin-right: 4px;
+}
+
+.section-collapse {
+  background: none; border: none; color: var(--text-muted); cursor: pointer;
+  font-size: 12px; width: 22px; height: 22px; display: flex;
+  align-items: center; justify-content: center; border-radius: 4px;
+  flex-shrink: 0; transition: background 0.1s; padding: 0;
+}
+.section-collapse:hover { background: rgba(0,0,0,0.06); }
+
+.section-body {
+  display: grid; grid-template-columns: 1fr 300px; gap: 28px; align-items: start;
+}
+.section-body.collapsed { display: none; }
+.section-body.no-aside { grid-template-columns: 1fr; }
+.section-main { min-width: 0; }
+
+.section-aside { position: sticky; top: 16px; }
+.aside-label {
+  font-size: var(--fs-label); font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.07em; color: var(--text-muted); margin-bottom: 8px;
+}
+.aside-textarea {
+  width: 100%; min-height: 100px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg-sidebar); font-size: var(--fs-sm); font-family: inherit;
+  resize: vertical; color: var(--text); line-height: 1.55;
+  transition: border-color 0.15s, background 0.15s;
+}
+.aside-textarea:focus { outline: none; border-color: #a1a1aa; background: #fff; box-shadow: 0 0 0 3px rgba(161,161,170,0.1); }
+.aside-textarea::placeholder { color: #9ca3af; }
+
+.subsections {
+  margin-top: 8px; margin-left: 20px; padding-left: 24px;
+  border-left: 2px solid var(--border-indent);
+}
+.subsections.collapsed { display: none; }
+
+section.sub-section { margin-bottom: 36px; scroll-margin-top: 16px; }
+section.sub-section .section-heading {
+  background: #fafafa; border: 1px solid var(--border);
+  margin-bottom: 12px; padding: 7px 12px;
+}
+section.sub-section .section-num-badge { font-size: 15px; color: #52525b; min-width: 36px; }
+
+h4 { font-size: var(--fs-h4); font-weight: 600; margin: 16px 0 8px; color: var(--text-muted); }
+p { margin-bottom: 12px; line-height: 1.7; }
+
+code {
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-size: var(--fs-code); background: var(--bg-code);
+  padding: 2px 6px; border-radius: 4px; color: var(--text-code);
+}
+pre {
+  background: var(--bg-code); border: 1px solid var(--border);
+  border-radius: 8px; padding: 16px 18px; overflow-x: auto;
+  margin: 14px 0; font-size: var(--fs-code);
+}
+pre code { background: none; padding: 0; }
+
+ul, ol { padding-left: 22px; margin-bottom: 12px; }
+li { margin-bottom: 6px; line-height: 1.65; }
+
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: var(--fs-sm); table-layout: fixed; }
+th, td { padding: 10px 14px; border: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: anywhere; word-break: break-word; }
+th { background: var(--bg-sidebar); font-weight: 600; }
+tr:nth-child(even) td { background: #fafafa; }
+
+blockquote {
+  border-left: 3px solid var(--border); padding: 4px 14px;
+  color: var(--text-muted); margin: 12px 0; font-style: italic;
+}
+
+strong { font-weight: 600; }
+
+.decision-callout {
+  background: #3f3f46; border: none; border-left: 3px solid #71717a;
+  border-radius: 10px; padding: 16px 18px; margin: 18px 0;
+}
+.decision-header {
+  display: flex; align-items: center; gap: 7px; font-weight: 600;
+  font-size: var(--fs-sm); color: #f4f4f5; margin-bottom: 10px;
+}
+.decision-body {
+  font-size: var(--fs-sm); color: #d4d4d8;
+  margin-bottom: 12px; line-height: 1.65;
+}
+.decision-body ul { padding-left: 20px; }
+.decision-body strong { color: #ffffff; }
+.decision-body code { background: #52525b; color: #f4f4f5; }
+.decision-callout textarea {
+  width: 100%; min-height: 56px; padding: 9px 12px;
+  border: 1px solid #52525b; border-radius: 8px; background: #52525b;
+  font-size: var(--fs-sm); font-family: inherit; resize: vertical;
+  color: #f4f4f5; line-height: 1.55;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.decision-callout textarea:focus {
+  outline: none; border-color: #a1a1aa;
+  box-shadow: 0 0 0 3px rgba(161,161,170,0.2);
+}
+.decision-callout textarea::placeholder { color: #a1a1aa; }
+
+footer {
+  background: var(--bg-footer); border-top: 1px solid var(--border);
+  padding: 18px 28px 20px; flex-shrink: 0;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.footer-notes-label {
+  font-size: var(--fs-xs); font-weight: 600;
+  color: var(--text-muted); margin-bottom: 8px;
+}
+.footer-notes-textarea {
+  width: 100%; min-height: 80px; padding: 10px 14px;
+  border: 1px solid var(--border); border-radius: 8px;
+  font-size: var(--fs-sm); font-family: inherit; color: var(--text);
+  background: var(--bg); resize: vertical; line-height: 1.6;
+}
+.footer-notes-textarea:focus { outline: none; border-color: #a1a1aa; box-shadow: 0 0 0 3px rgba(161,161,170,0.1); transition: border-color 0.15s, box-shadow 0.15s; }
+.footer-actions { display: flex; justify-content: center; gap: 14px; }
+
+button {
+  padding: 0 24px; height: 44px; border: 1px solid transparent;
+  border-radius: 10px; font-size: var(--fs-btn); font-weight: 500;
+  cursor: pointer; display: flex; align-items: center; gap: 7px;
+  transition: background 0.15s ease, border-color 0.15s ease,
+              box-shadow 0.15s ease, transform 0.1s ease, opacity 0.15s;
+}
+button:active:not(:disabled) { transform: scale(0.98); }
+button:disabled { opacity: 0.4; cursor: default; }
+
+.btn-approve {
+  background: var(--btn-approve-bg); border-color: var(--btn-approve-border);
+  color: var(--btn-approve-text); min-width: 144px; justify-content: center;
+}
+.btn-approve:hover:not(:disabled) { background: #dcfce7; box-shadow: 0 1px 4px rgba(21,128,61,0.12); }
+.btn-decline {
+  background: var(--btn-decline-bg); border-color: var(--btn-decline-border);
+  color: var(--btn-decline-text); min-width: 144px; justify-content: center;
+}
+.btn-decline:hover:not(:disabled) { background: #ffe4e6; box-shadow: 0 1px 4px rgba(190,18,60,0.12); }
+.btn-revision {
+  background: var(--btn-revision-bg); border-color: var(--btn-revision-border);
+  color: var(--btn-revision-text); min-width: 184px; justify-content: center;
+}
+.btn-revision:hover:not(:disabled) { background: #ececec; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+
+.decision-banner {
+  display: none; position: fixed; top: 60px; left: 50%;
+  transform: translateX(-50%); color: white; padding: 12px 28px;
+  border-radius: 9px; font-size: var(--fs-sm); font-weight: 500;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.2); z-index: 200;
+  animation: slideDown 0.2s ease; white-space: nowrap;
+}
+@keyframes slideDown {
+  from { opacity: 0; top: 52px; }
+  to   { opacity: 1; top: 60px; }
+}
+
+.delta-pos { color: #be123c; font-weight: 600; }
+.delta-neg { color: #15803d; font-weight: 600; }
+.delta-zero { color: var(--text-muted); }
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #e4e4e7; border-radius: 3px; transition: background 0.15s; }
+::-webkit-scrollbar-thumb:hover { background: #a1a1aa; }
+
+.header-right {
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0;
+}
+.header-json-name {
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-size: 12px; color: var(--text-muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 230px;
+}
+.btn-copy-json {
+  background: none; border: 1px solid var(--border); border-radius: 6px;
+  padding: 0 9px; height: 26px; font-size: 12px; font-weight: 500;
+  cursor: pointer; color: var(--text-muted); flex-shrink: 0;
+  display: flex; align-items: center; gap: 5px;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.btn-copy-json:hover:not(:disabled) { background: var(--accent-active-bg); color: var(--text); border-color: #a1a1aa; }
+.btn-copy-json.copied { color: #15803d; border-color: #bbf7d0; background: #f0fdf4; }
+
+.mobile-toolbar { display: none; }
+
+@media (max-width: 768px) {
+  /* App-shell (fixed header/toolbar + internal scroll pane) wastes too much
+     of a phone's vertical space when the header wraps to 2-3 rows. Switch to
+     a normal scrolling document so header/toolbar scroll away with content
+     instead of staying pinned. */
+  body { height: auto; overflow: visible; }
+  .body { overflow: visible; }
+  .content { overflow: visible; }
+
+  .sidebar { display: none; }
+  .content-inner { padding: 16px 14px 20px; max-width: 100%; }
+  .section-body, .section-body.no-aside { grid-template-columns: 1fr; gap: 16px; }
+  .section-aside { position: static; }
+  header { grid-template-columns: 1fr; height: auto; row-gap: 6px; padding: 10px 14px; }
+  .header-center { flex-wrap: wrap; justify-content: flex-start; }
+
+  .section-heading {
+    background: none; border-radius: 0; padding: 8px 0; margin-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  section.sub-section .section-heading {
+    background: none; border: none; padding: 6px 0; margin-bottom: 10px;
+  }
+
+  .mobile-toolbar {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 14px; border-bottom: 1px solid var(--border);
+    background: var(--bg-header); flex-shrink: 0;
+  }
+  .mt-group { display: flex; gap: 4px; }
+  .mt-group button {
+    height: 26px; padding: 0 10px; font-size: 12px; min-width: 0;
+    border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text-muted);
+  }
+  .mt-group button.on { background: var(--accent-active-bg); color: var(--accent-active); font-weight: 600; }
+
+  body.density-compact .content-inner { padding: 10px 12px 16px; }
+  body.density-compact section.top-section { margin-bottom: 26px; }
+  body.density-compact section.sub-section { margin-bottom: 20px; }
+  body.density-compact p { margin-bottom: 8px; line-height: 1.5; }
+  body.density-compact li { margin-bottom: 3px; line-height: 1.45; }
+  body.density-compact .section-heading { padding: 4px 0; margin-bottom: 8px; }
+  body.density-compact th, body.density-compact td { padding: 6px 8px; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <span class="header-label">Implementation Report</span>
+    <span class="header-sep">›</span>
+    <span class="header-filename">s10-5-aprovar-selecionados</span>
+  </div>
+  <div class="header-center">
+    <span class="chip">2026-12-08</span>
+    <span class="chip">8 sections</span>
+    <span class="chip">20 commits</span>
+    <span class="chip chip-warn">final</span>
+  </div>
+  <div></div>
+</header>
+
+<div class="body">
+
+  <nav class="sidebar">
+    <div class="sidebar-title">Structure</div>
+    <ul class="tree">
+<li class="tree-item" data-section="sec-1" id="tree-sec-1">
+  <div class="tree-row">
+    <button class="tree-toggle hidden">▼</button>
+    <a href="#sec-1"><span class="tree-num">1.</span> Resumo</a>
+  </div>
+</li>
+<li class="tree-item" data-section="sec-2" id="tree-sec-2">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-2')">▼</button>
+    <a href="#sec-2"><span class="tree-num">2.</span> Solicitação &amp; Spec</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-2-children">
+    <li class="tree-item" data-section="sec-2-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-2-1"><span class="tree-num">2.1</span> Spec definida</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-3" id="tree-sec-3">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-3')">▼</button>
+    <a href="#sec-3"><span class="tree-num">3.</span> Mudanças</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-3-children">
+    <li class="tree-item" data-section="sec-3-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-3-1"><span class="tree-num">3.1</span> Added (8)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-3-2">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-3-2"><span class="tree-num">3.2</span> Changed (9)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-3-3">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-3-3"><span class="tree-num">3.3</span> Changelog fragment</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-4" id="tree-sec-4">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-4')">▼</button>
+    <a href="#sec-4"><span class="tree-num">4.</span> Arquivos tocados</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-4-children">
+    <li class="tree-item" data-section="sec-4-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-4-1"><span class="tree-num">4.1</span> src (2)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-4-2">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-4-2"><span class="tree-num">4.2</span> test (3)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-4-3">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-4-3"><span class="tree-num">4.3</span> doc (10)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-4-4">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-4-4"><span class="tree-num">4.4</span> other (2)</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-5" id="tree-sec-5">
+  <div class="tree-row">
+    <button class="tree-toggle hidden">▼</button>
+    <a href="#sec-5"><span class="tree-num">5.</span> Testes</a>
+  </div>
+</li>
+<li class="tree-item" data-section="sec-6" id="tree-sec-6">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-6')">▼</button>
+    <a href="#sec-6"><span class="tree-num">6.</span> Commits ↔ changelog</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-6-children">
+    <li class="tree-item" data-section="sec-6-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-6-1"><span class="tree-num">6.1</span> Todos os commits</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-7" id="tree-sec-7">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-7')">▼</button>
+    <a href="#sec-7"><span class="tree-num">7.</span> Pendências / próximas fases</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-7-children">
+    <li class="tree-item" data-section="sec-7-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-7-1"><span class="tree-num">7.1</span> `[!DECISION]` não resolvidas na spec</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-8" id="tree-sec-8">
+  <div class="tree-row">
+    <button class="tree-toggle hidden">▼</button>
+    <a href="#sec-8"><span class="tree-num">8.</span> Custo (tokens + tempo)</a>
+  </div>
+</li>
+    </ul>
+  </nav>
+
+  <div class="content" id="content">
+    <div class="content-inner">
+<section class="top-section" id="sec-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-1-body" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">1</span> Resumo</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-1-body">
+    <div class="section-main"><p><strong>S10.5 · Aprovar só o marcado e levar ao fonte (design)</strong></p>
+<p>title: &quot;S10.5 — Aprovar só o marcado e levar ao fonte — design&quot; type: spec solution: Layers status: approved created: 2026-12-07 No painel &quot;Revisar&quot; do <code>ve/</code> o dono marca as mudanças, publica só as marcadas na camada de estilo e exporta a lista. Um procedimento do Claude Code usa a lista para gerar o diff ou aplicar a mudança no fonte e tirar da camada o que já foi aplicado. O pedido: validar dois modos de gravação, (a) gerar diffs para aplicar a partir de um mock ou artefato e (b) deixar a mudança já aplicada no mock depois de aprovar a lista de itens marcados. Respostas do dono em 2026-12-07…</p></div>
+  </div>
+  
+</section>
+<section class="top-section" id="sec-2">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-2-body" data-sub="sec-2-subs" data-tree="sec-2" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">2</span> Solicitação &amp; Spec</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-2-body">
+    <div class="section-main"></div>
+  </div>
+  <div class="subsections" id="sec-2-subs"><section class="sub-section" id="sec-2-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-2-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">2.1</span> Spec definida</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-2-1-body">
+    <div class="section-main"><p><strong>S10.5 · Aprovar só o marcado e levar ao fonte (design)</strong></p>
+<p>title: &quot;S10.5 — Aprovar só o marcado e levar ao fonte — design&quot; type: spec solution: Layers status: approved created: 2026-12-07 No painel &quot;Revisar&quot; do <code>ve/</code> o dono marca as mudanças, publica só as marcadas na camada de estilo e exporta a lista. Um procedimento do Claude Code usa a lista para gerar o diff ou aplicar a mudança no fonte e tirar da camada o que já foi aplicado. O pedido: validar dois modos de gravação, (a) gerar diffs para aplicar a partir de um mock ou artefato e (b) deixar a mudança já aplicada no mock depois de aprovar a lista de itens marcados. Respostas do dono em 2026-12-07…</p>
+<p><a href="../specs/2026-12-07-s10-5-aprovar-selecionados-design.md">Ver spec completa: <code>docs\superpowers\specs\2026-12-07-s10-5-aprovar-selecionados-design.md</code></a></p></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-3">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-body" data-sub="sec-3-subs" data-tree="sec-3" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">3</span> Mudanças</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-3-body">
+    <div class="section-main"></div>
+  </div>
+  <div class="subsections" id="sec-3-subs"><section class="sub-section" id="sec-3-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">3.1</span> Added (8)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-3-1-body">
+    <div class="section-main"><ul><li><code>changelog.d/feature-261207-0-s10-5-aprovar-selecionados.md</code> (+16/-0, doc)</li><li><code>docs/superpowers/plans/2026-12-07-s10-5-aprovar-selecionados.md</code> (+419/-0, doc)</li><li><code>docs/superpowers/specs/2026-12-07-s10-5-aprovar-selecionados-design.md</code> (+296/-0, test)</li><li><code>ve/docs/aplicar-no-fonte.md</code> (+203/-0, doc)</li><li><code>ve/e2e/ve-select.spec.js</code> (+725/-0, src)</li><li><code>ve/test/ve-select.test.js</code> (+301/-0, test)</li><li><code>ve/test/ve-trim.test.js</code> (+82/-0, test)</li><li><code>ve/tools/ve-trim.mjs</code> (+39/-0, other)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-3-2">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-2-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">3.2</span> Changed (9)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-3-2-body">
+    <div class="section-main"><ul><li><code>docs/_index.md</code> (+4/-4, doc)</li><li><code>docs/architecture-decisions.md</code> (+31/-0, doc)</li><li><code>docs/roadmap.data.json</code> (+20/-13, doc)</li><li><code>docs/roadmap.md</code> (+1/-1, doc)</li><li><code>ve/README.md</code> (+30/-7, doc)</li><li><code>ve/docs/_index.md</code> (+3/-0, doc)</li><li><code>ve/docs/proposta-arquitetura.md</code> (+4/-0, doc)</li><li><code>ve/ve-editor.css</code> (+11/-1, other)</li><li><code>ve/ve-editor.js</code> (+390/-35, src)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-3-3">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-3-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">3.3</span> Changelog fragment</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-3-3-body">
+    <div class="section-main"><p><strong>Added:</strong></p>
+<ul><li>Editor do <code>ve/</code>: em &quot;Revisar&quot; o dono marca as mudanças e publica só as marcadas; o resto segue no rascunho. (#105)</li><li>Editor do <code>ve/</code>: exporta as mudanças marcadas, ou as recém-publicadas, como lista <code>ve-changes/1</code>. (#105)</li><li><code>ve/tools/ve-trim.mjs</code> e o procedimento <code>ve/docs/aplicar-no-fonte.md</code>: o Claude Code leva a lista ao fonte (patch ou branch) e poda a camada. (#105)</li><li>Editor do <code>ve/</code>: quando itens saem do publicado, o dono escolhe tirá-los do rascunho ou mantê-los desmarcados. (#105)</li></ul>
+<p><strong>Changed:</strong></p>
+<ul><li>Obrigação do host (<code>ve/</code>): <code>store.publish()</code> pode receber um estado parcial e não deve trocar o rascunho guardado por ele. (#105)</li></ul>
+<p><strong>Perf:</strong></p>
+<ul><li>estimated — <code>VE.review.split</code> é memorizado pelo rascunho, pelas marcas e pelo publicado e só roda com alguma desmarcada; <code>list</code> roda no clique; por repintura, uma consulta num <code>Set</code> por grupo.</li><li>estimated — o editor passa a guardar uma cópia do publicado no <code>localStorage</code> (chave <code>.base</code>) ao carregar e publicar; o runtime dos visitantes e o CSS do baseline bm não mudam.</li></ul></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-4">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-4-body" data-sub="sec-4-subs" data-tree="sec-4" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">4</span> Arquivos tocados</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-4-body">
+    <div class="section-main"></div>
+  </div>
+  <div class="subsections" id="sec-4-subs"><section class="sub-section" id="sec-4-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-4-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">4.1</span> src (2)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-4-1-body">
+    <div class="section-main"><ul><li><a href="../../../ve/e2e/ve-select.spec.js"><code>ve/e2e/ve-select.spec.js</code></a> — A (+725/-0)</li><li><a href="../../../ve/ve-editor.js"><code>ve/ve-editor.js</code></a> — M (+390/-35)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-4-2">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-4-2-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">4.2</span> test (3)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-4-2-body">
+    <div class="section-main"><ul><li><a href="../specs/2026-12-07-s10-5-aprovar-selecionados-design.md"><code>docs/superpowers/specs/2026-12-07-s10-5-aprovar-selecionados-design.md</code></a> — A (+296/-0)</li><li><a href="../../../ve/test/ve-select.test.js"><code>ve/test/ve-select.test.js</code></a> — A (+301/-0)</li><li><a href="../../../ve/test/ve-trim.test.js"><code>ve/test/ve-trim.test.js</code></a> — A (+82/-0)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-4-3">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-4-3-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">4.3</span> doc (10)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-4-3-body">
+    <div class="section-main"><ul><li><a href="../../../changelog.d/feature-261207-0-s10-5-aprovar-selecionados.md"><code>changelog.d/feature-261207-0-s10-5-aprovar-selecionados.md</code></a> — A (+16/-0)</li><li><a href="../../_index.md"><code>docs/_index.md</code></a> — M (+4/-4)</li><li><a href="../../architecture-decisions.md"><code>docs/architecture-decisions.md</code></a> — M (+31/-0)</li><li><a href="../../roadmap.data.json"><code>docs/roadmap.data.json</code></a> — M (+20/-13)</li><li><a href="../../roadmap.md"><code>docs/roadmap.md</code></a> — M (+1/-1)</li><li><a href="../plans/2026-12-07-s10-5-aprovar-selecionados.md"><code>docs/superpowers/plans/2026-12-07-s10-5-aprovar-selecionados.md</code></a> — A (+419/-0)</li><li><a href="../../../ve/README.md"><code>ve/README.md</code></a> — M (+30/-7)</li><li><a href="../../../ve/docs/_index.md"><code>ve/docs/_index.md</code></a> — M (+3/-0)</li><li><a href="../../../ve/docs/aplicar-no-fonte.md"><code>ve/docs/aplicar-no-fonte.md</code></a> — A (+203/-0)</li><li><a href="../../../ve/docs/proposta-arquitetura.md"><code>ve/docs/proposta-arquitetura.md</code></a> — M (+4/-0)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-4-4">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-4-4-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">4.4</span> other (2)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-4-4-body">
+    <div class="section-main"><ul><li><a href="../../../ve/tools/ve-trim.mjs"><code>ve/tools/ve-trim.mjs</code></a> — A (+39/-0)</li><li><a href="../../../ve/ve-editor.css"><code>ve/ve-editor.css</code></a> — M (+11/-1)</li></ul></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-5">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-5-body" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">5</span> Testes</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-5-body">
+    <div class="section-main"><ul><li><strong>Atributos <code>[Fact]</code>/<code>[Theory]</code> em arquivos de teste tocados:</strong> 0</li></ul>
+<p><strong>Arquivos:</strong></p>
+<ul><li><a href="../../../ve/test/ve-select.test.js"><code>ve/test/ve-select.test.js</code></a></li><li><a href="../../../ve/test/ve-trim.test.js"><code>ve/test/ve-trim.test.js</code></a></li></ul></div>
+  </div>
+  
+</section>
+<section class="top-section" id="sec-6">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-6-body" data-sub="sec-6-subs" data-tree="sec-6" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">6</span> Commits ↔ changelog</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-6-body">
+    <div class="section-main"><ul><li><strong>Added:</strong> Editor do <code>ve/</code>: em &quot;Revisar&quot; o dono marca as mudanças e publica só as marcadas; o resto segue no rascunho. (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/a236d8b5ff68e5d45a34d9928b3613dc0f09e8bf"><code>a236d8b</code></a> docs(S10.5): open the leaf with the approved direction</li><li><a href="https://github.com/brunomaida/Layers/commit/9aae9ff31523550d4f8e71a6c4b28f9d210de069"><code>9aae9ff</code></a> docs(S10.5): add the design spec for approving selected edits</li><li><a href="https://github.com/brunomaida/Layers/commit/d8ab9e5f79a6ad60fe53317c471ac8078235b897"><code>d8ab9e5</code></a> docs(S10.5): approve the spec and link the issue (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/4b7dd10ac89fe2772f08becbc2c4ca0092a557c5"><code>4b7dd10</code></a> docs(S10.5): add the implementation plan (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/88410080537cc97c2c77d69d6d5d3c83197ba066"><code>8841008</code></a> feat(ve): split a draft by marked groups and list the changes (S10.5 Task 1) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/f45d8b18371178b01e28a921afe131fea240d847"><code>f45d8b1</code></a> feat(ve): trim applied entries from a state and compare with its base (S10.5 Task 2) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/886350793bf10ee552f9b9c0787bc0f30db2e0cf"><code>8863507</code></a> fix(ve): keep a style&#x27;s values and uses together when rebasing a draft (S10.5 Task 2) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/33601c2be80dc658e42e654f9471fd5a34ded906"><code>33601c2</code></a> fix(ve): keep clashing entries and their copy in the draft (S10.5 Task 2) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/2a5de836dbb47339acdf83588da5828a7d4dd8c5"><code>2a5de83</code></a> feat(ve): publish only the marked changes (S10.5 Task 3) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/1506d4b1795f2ca0c4c6b276dc256b0f945bf5a8"><code>1506d4b</code></a> feat(ve): export the marked or published changes (S10.5 Task 4) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/f529516bce9a077fae7ee87a4e86ede8892f6db4"><code>f529516</code></a> fix(ve): close the gaps found reviewing partial publish (S10.5 Task 4) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/79253667fade108d8d5c97c3ae43d55666116173"><code>7925366</code></a> fix(ve): drop the exported list once the comparison is blocked (S10.5 Task 4) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/cfd59d7761ed3b763f6c3d7b331a4803c5299d20"><code>cfd59d7</code></a> feat(ve): ask the owner when published entries left the layer (S10.5 Task 5) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/4429b0dbced13ea144f05e384227c220bf727f82"><code>4429b0d</code></a> fix(ve): never republish a trimmed entry without the owner&#x27;s choice (S10.5 Task 5) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/f0a6094e35b58a4e1fefdaee698cbe75754d55fb"><code>f0a6094</code></a> fix(ve): block overwriting from a stale view and drop the held marks (S10.5 Task 5) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/abdd118a1f1b04f04ebe88dca60254b5e9395eff"><code>abdd118</code></a> feat(ve): trim the layer from the command line and document the apply procedure (S10.5 Task 6) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/74f72ef4b96bb71c1b49ece87acee6637a3ed00c"><code>74f72ef</code></a> docs(ve): treat the exported list as data and close gaps in the apply procedure (S10.5 Task 6) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/4f1fdebcc52f1fc7d50e54ea5ebfd0c5b71d2034"><code>4f1fdeb</code></a> docs(ve): document selective publishing and the source procedure (S10.5 Task 7) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/d7daca96d690107e70b9eb4eb7580b16c5e0d2b8"><code>d7daca9</code></a> fix(ve): keep unmarked text out of a partial publish (S10.5 Task 1) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/316a41d4a4738304b377942b3e11cca938078c9d"><code>316a41d</code></a> docs(ve): close the gaps found rehearsing the apply procedure (S10.5 Task 6) (#105)</li><li><strong>Added:</strong> Editor do <code>ve/</code>: exporta as mudanças marcadas, ou as recém-publicadas, como lista <code>ve-changes/1</code>. (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/88410080537cc97c2c77d69d6d5d3c83197ba066"><code>8841008</code></a> feat(ve): split a draft by marked groups and list the changes (S10.5 Task 1) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/2a5de836dbb47339acdf83588da5828a7d4dd8c5"><code>2a5de83</code></a> feat(ve): publish only the marked changes (S10.5 Task 3) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/1506d4b1795f2ca0c4c6b276dc256b0f945bf5a8"><code>1506d4b</code></a> feat(ve): export the marked or published changes (S10.5 Task 4) (#105)</li><li><strong>Added:</strong> <code>ve/tools/ve-trim.mjs</code> e o procedimento <code>ve/docs/aplicar-no-fonte.md</code>: o Claude Code leva a lista ao fonte (patch ou branch) e poda a camada. (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/a236d8b5ff68e5d45a34d9928b3613dc0f09e8bf"><code>a236d8b</code></a> docs(S10.5): open the leaf with the approved direction</li><li><a href="https://github.com/brunomaida/Layers/commit/9aae9ff31523550d4f8e71a6c4b28f9d210de069"><code>9aae9ff</code></a> docs(S10.5): add the design spec for approving selected edits</li><li><a href="https://github.com/brunomaida/Layers/commit/d8ab9e5f79a6ad60fe53317c471ac8078235b897"><code>d8ab9e5</code></a> docs(S10.5): approve the spec and link the issue (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/4b7dd10ac89fe2772f08becbc2c4ca0092a557c5"><code>4b7dd10</code></a> docs(S10.5): add the implementation plan (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/f45d8b18371178b01e28a921afe131fea240d847"><code>f45d8b1</code></a> feat(ve): trim applied entries from a state and compare with its base (S10.5 Task 2) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/abdd118a1f1b04f04ebe88dca60254b5e9395eff"><code>abdd118</code></a> feat(ve): trim the layer from the command line and document the apply procedure (S10.5 Task 6) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/74f72ef4b96bb71c1b49ece87acee6637a3ed00c"><code>74f72ef</code></a> docs(ve): treat the exported list as data and close gaps in the apply procedure (S10.5 Task 6) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/4f1fdebcc52f1fc7d50e54ea5ebfd0c5b71d2034"><code>4f1fdeb</code></a> docs(ve): document selective publishing and the source procedure (S10.5 Task 7) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/316a41d4a4738304b377942b3e11cca938078c9d"><code>316a41d</code></a> docs(ve): close the gaps found rehearsing the apply procedure (S10.5 Task 6) (#105)</li><li><strong>Added:</strong> Editor do <code>ve/</code>: quando itens saem do publicado, o dono escolhe tirá-los do rascunho ou mantê-los desmarcados. (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/a236d8b5ff68e5d45a34d9928b3613dc0f09e8bf"><code>a236d8b</code></a> docs(S10.5): open the leaf with the approved direction</li><li><a href="https://github.com/brunomaida/Layers/commit/9aae9ff31523550d4f8e71a6c4b28f9d210de069"><code>9aae9ff</code></a> docs(S10.5): add the design spec for approving selected edits</li><li><a href="https://github.com/brunomaida/Layers/commit/d8ab9e5f79a6ad60fe53317c471ac8078235b897"><code>d8ab9e5</code></a> docs(S10.5): approve the spec and link the issue (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/4b7dd10ac89fe2772f08becbc2c4ca0092a557c5"><code>4b7dd10</code></a> docs(S10.5): add the implementation plan (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/88410080537cc97c2c77d69d6d5d3c83197ba066"><code>8841008</code></a> feat(ve): split a draft by marked groups and list the changes (S10.5 Task 1) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/f45d8b18371178b01e28a921afe131fea240d847"><code>f45d8b1</code></a> feat(ve): trim applied entries from a state and compare with its base (S10.5 Task 2) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/886350793bf10ee552f9b9c0787bc0f30db2e0cf"><code>8863507</code></a> fix(ve): keep a style&#x27;s values and uses together when rebasing a draft (S10.5 Task 2) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/33601c2be80dc658e42e654f9471fd5a34ded906"><code>33601c2</code></a> fix(ve): keep clashing entries and their copy in the draft (S10.5 Task 2) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/2a5de836dbb47339acdf83588da5828a7d4dd8c5"><code>2a5de83</code></a> feat(ve): publish only the marked changes (S10.5 Task 3) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/1506d4b1795f2ca0c4c6b276dc256b0f945bf5a8"><code>1506d4b</code></a> feat(ve): export the marked or published changes (S10.5 Task 4) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/f529516bce9a077fae7ee87a4e86ede8892f6db4"><code>f529516</code></a> fix(ve): close the gaps found reviewing partial publish (S10.5 Task 4) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/79253667fade108d8d5c97c3ae43d55666116173"><code>7925366</code></a> fix(ve): drop the exported list once the comparison is blocked (S10.5 Task 4) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/cfd59d7761ed3b763f6c3d7b331a4803c5299d20"><code>cfd59d7</code></a> feat(ve): ask the owner when published entries left the layer (S10.5 Task 5) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/4429b0dbced13ea144f05e384227c220bf727f82"><code>4429b0d</code></a> fix(ve): never republish a trimmed entry without the owner&#x27;s choice (S10.5 Task 5) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/f0a6094e35b58a4e1fefdaee698cbe75754d55fb"><code>f0a6094</code></a> fix(ve): block overwriting from a stale view and drop the held marks (S10.5 Task 5) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/abdd118a1f1b04f04ebe88dca60254b5e9395eff"><code>abdd118</code></a> feat(ve): trim the layer from the command line and document the apply procedure (S10.5 Task 6) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/74f72ef4b96bb71c1b49ece87acee6637a3ed00c"><code>74f72ef</code></a> docs(ve): treat the exported list as data and close gaps in the apply procedure (S10.5 Task 6) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/4f1fdebcc52f1fc7d50e54ea5ebfd0c5b71d2034"><code>4f1fdeb</code></a> docs(ve): document selective publishing and the source procedure (S10.5 Task 7) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/d7daca96d690107e70b9eb4eb7580b16c5e0d2b8"><code>d7daca9</code></a> fix(ve): keep unmarked text out of a partial publish (S10.5 Task 1) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/316a41d4a4738304b377942b3e11cca938078c9d"><code>316a41d</code></a> docs(ve): close the gaps found rehearsing the apply procedure (S10.5 Task 6) (#105)</li><li><strong>Changed:</strong> Obrigação do host (<code>ve/</code>): <code>store.publish()</code> pode receber um estado parcial e não deve trocar o rascunho guardado por ele. (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/2a5de836dbb47339acdf83588da5828a7d4dd8c5"><code>2a5de83</code></a> feat(ve): publish only the marked changes (S10.5 Task 3) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/f529516bce9a077fae7ee87a4e86ede8892f6db4"><code>f529516</code></a> fix(ve): close the gaps found reviewing partial publish (S10.5 Task 4) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/d7daca96d690107e70b9eb4eb7580b16c5e0d2b8"><code>d7daca9</code></a> fix(ve): keep unmarked text out of a partial publish (S10.5 Task 1) (#105)</li><li><strong>Perf:</strong> estimated — <code>VE.review.split</code> é memorizado pelo rascunho, pelas marcas e pelo publicado e só roda com alguma desmarcada; <code>list</code> roda no clique; por repintura, uma consulta num <code>Set</code> por grupo.</li><li><a href="https://github.com/brunomaida/Layers/commit/88410080537cc97c2c77d69d6d5d3c83197ba066"><code>8841008</code></a> feat(ve): split a draft by marked groups and list the changes (S10.5 Task 1) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/79253667fade108d8d5c97c3ae43d55666116173"><code>7925366</code></a> fix(ve): drop the exported list once the comparison is blocked (S10.5 Task 4) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/74f72ef4b96bb71c1b49ece87acee6637a3ed00c"><code>74f72ef</code></a> docs(ve): treat the exported list as data and close gaps in the apply procedure (S10.5 Task 6) (#105)</li><li><strong>Perf:</strong> estimated — o editor passa a guardar uma cópia do publicado no <code>localStorage</code> (chave <code>.base</code>) ao carregar e publicar; o runtime dos visitantes e o CSS do baseline bm não mudam.</li><li><a href="https://github.com/brunomaida/Layers/commit/f45d8b18371178b01e28a921afe131fea240d847"><code>f45d8b1</code></a> feat(ve): trim applied entries from a state and compare with its base (S10.5 Task 2) (#105)</li></ul></div>
+  </div>
+  <div class="subsections" id="sec-6-subs"><section class="sub-section" id="sec-6-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-6-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">6.1</span> Todos os commits</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-6-1-body">
+    <div class="section-main"><ul><li><a href="https://github.com/brunomaida/Layers/commit/a236d8b5ff68e5d45a34d9928b3613dc0f09e8bf"><code>a236d8b</code></a> docs(S10.5): open the leaf with the approved direction</li><li><a href="https://github.com/brunomaida/Layers/commit/9aae9ff31523550d4f8e71a6c4b28f9d210de069"><code>9aae9ff</code></a> docs(S10.5): add the design spec for approving selected edits</li><li><a href="https://github.com/brunomaida/Layers/commit/d8ab9e5f79a6ad60fe53317c471ac8078235b897"><code>d8ab9e5</code></a> docs(S10.5): approve the spec and link the issue (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/4b7dd10ac89fe2772f08becbc2c4ca0092a557c5"><code>4b7dd10</code></a> docs(S10.5): add the implementation plan (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/88410080537cc97c2c77d69d6d5d3c83197ba066"><code>8841008</code></a> feat(ve): split a draft by marked groups and list the changes (S10.5 Task 1) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/f45d8b18371178b01e28a921afe131fea240d847"><code>f45d8b1</code></a> feat(ve): trim applied entries from a state and compare with its base (S10.5 Task 2) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/886350793bf10ee552f9b9c0787bc0f30db2e0cf"><code>8863507</code></a> fix(ve): keep a style&#x27;s values and uses together when rebasing a draft (S10.5 Task 2) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/33601c2be80dc658e42e654f9471fd5a34ded906"><code>33601c2</code></a> fix(ve): keep clashing entries and their copy in the draft (S10.5 Task 2) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/2a5de836dbb47339acdf83588da5828a7d4dd8c5"><code>2a5de83</code></a> feat(ve): publish only the marked changes (S10.5 Task 3) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/1506d4b1795f2ca0c4c6b276dc256b0f945bf5a8"><code>1506d4b</code></a> feat(ve): export the marked or published changes (S10.5 Task 4) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/f529516bce9a077fae7ee87a4e86ede8892f6db4"><code>f529516</code></a> fix(ve): close the gaps found reviewing partial publish (S10.5 Task 4) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/79253667fade108d8d5c97c3ae43d55666116173"><code>7925366</code></a> fix(ve): drop the exported list once the comparison is blocked (S10.5 Task 4) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/cfd59d7761ed3b763f6c3d7b331a4803c5299d20"><code>cfd59d7</code></a> feat(ve): ask the owner when published entries left the layer (S10.5 Task 5) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/4429b0dbced13ea144f05e384227c220bf727f82"><code>4429b0d</code></a> fix(ve): never republish a trimmed entry without the owner&#x27;s choice (S10.5 Task 5) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/f0a6094e35b58a4e1fefdaee698cbe75754d55fb"><code>f0a6094</code></a> fix(ve): block overwriting from a stale view and drop the held marks (S10.5 Task 5) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/abdd118a1f1b04f04ebe88dca60254b5e9395eff"><code>abdd118</code></a> feat(ve): trim the layer from the command line and document the apply procedure (S10.5 Task 6) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/74f72ef4b96bb71c1b49ece87acee6637a3ed00c"><code>74f72ef</code></a> docs(ve): treat the exported list as data and close gaps in the apply procedure (S10.5 Task 6) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/4f1fdebcc52f1fc7d50e54ea5ebfd0c5b71d2034"><code>4f1fdeb</code></a> docs(ve): document selective publishing and the source procedure (S10.5 Task 7) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/d7daca96d690107e70b9eb4eb7580b16c5e0d2b8"><code>d7daca9</code></a> fix(ve): keep unmarked text out of a partial publish (S10.5 Task 1) (#105)</li><li><a href="https://github.com/brunomaida/Layers/commit/316a41d4a4738304b377942b3e11cca938078c9d"><code>316a41d</code></a> docs(ve): close the gaps found rehearsing the apply procedure (S10.5 Task 6) (#105)</li></ul></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-7">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-7-body" data-sub="sec-7-subs" data-tree="sec-7" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">7</span> Pendências / próximas fases</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-7-body">
+    <div class="section-main"></div>
+  </div>
+  <div class="subsections" id="sec-7-subs"><section class="sub-section" id="sec-7-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-7-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">7.1</span> `[!DECISION]` não resolvidas na spec</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-7-1-body">
+    <div class="section-main"><ul><li><code>gh-issue-gate</code></li></ul></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-8">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-8-body" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">8</span> Custo (tokens + tempo)</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-8-body">
+    <div class="section-main"><table><thead><tr><th>Sessão</th><th>Início</th><th>Duração</th><th>Input</th><th>Output</th><th>Cache read</th><th>Cache create</th></tr></thead><tbody><tr><td><code>5467f063</code></td><td>2026-12-07 09:43</td><td>14.32h</td><td>2.0k</td><td>1.40M</td><td>217.06M</td><td>5.52M</td></tr><tr><td><code>agent-a5</code></td><td>2026-12-07 19:45</td><td>15.5m</td><td>132</td><td>122.4k</td><td>5.05M</td><td>302.1k</td></tr><tr><td><code>agent-a5</code></td><td>2026-12-07 20:08</td><td>23.0m</td><td>136</td><td>152.2k</td><td>7.19M</td><td>644.8k</td></tr><tr><td><code>agent-ac</code></td><td>2026-12-07 20:35</td><td>4.3m</td><td>76</td><td>45.4k</td><td>2.76M</td><td>261.2k</td></tr><tr><td><code>agent-a6</code></td><td>2026-12-07 20:39</td><td>2.5m</td><td>36</td><td>23.4k</td><td>504.0k</td><td>122.0k</td></tr><tr><td><code>agent-ac</code></td><td>2026-12-07 20:42</td><td>22.3m</td><td>186</td><td>158.9k</td><td>9.81M</td><td>1.04M</td></tr><tr><td><code>agent-af</code></td><td>2026-12-07 20:55</td><td>10.2m</td><td>80</td><td>62.5k</td><td>2.10M</td><td>234.7k</td></tr><tr><td><code>agent-a2</code></td><td>2026-12-07 21:06</td><td>22.0m</td><td>174</td><td>385.4k</td><td>13.30M</td><td>1.20M</td></tr><tr><td><code>agent-ad</code></td><td>2026-12-07 21:28</td><td>8.4m</td><td>90</td><td>64.7k</td><td>3.01M</td><td>228.9k</td></tr><tr><td><code>agent-a3</code></td><td>2026-12-07 21:37</td><td>27.0m</td><td>168</td><td>132.3k</td><td>10.30M</td><td>972.0k</td></tr><tr><td><code>agent-ac</code></td><td>2026-12-07 21:55</td><td>10.0m</td><td>68</td><td>34.5k</td><td>1.85M</td><td>208.9k</td></tr><tr><td><code>agent-ab</code></td><td>2026-12-07 22:05</td><td>46.5m</td><td>250</td><td>362.6k</td><td>18.96M</td><td>1.38M</td></tr><tr><td><code>agent-a8</code></td><td>2026-12-07 22:34</td><td>18.2m</td><td>94</td><td>109.5k</td><td>3.08M</td><td>544.5k</td></tr><tr><td><code>agent-a1</code></td><td>2026-12-07 22:53</td><td>17.1m</td><td>134</td><td>123.0k</td><td>5.72M</td><td>1.04M</td></tr><tr><td><code>agent-a1</code></td><td>2026-12-07 23:00</td><td>11.2m</td><td>110</td><td>54.1k</td><td>3.46M</td><td>210.5k</td></tr><tr><td><code>agent-ab</code></td><td>2026-12-07 23:12</td><td>5.3m</td><td>106</td><td>70.7k</td><td>4.83M</td><td>427.0k</td></tr><tr><td><code>agent-a1</code></td><td>2026-12-07 23:18</td><td>10.6m</td><td>140</td><td>81.2k</td><td>8.13M</td><td>426.9k</td></tr><tr><td><code>agent-a3</code></td><td>2026-12-07 23:18</td><td>4.3m</td><td>26</td><td>6.1k</td><td>155.0k</td><td>33.0k</td></tr><tr><td><code>agent-ad</code></td><td>2026-12-07 23:18</td><td>3.7m</td><td>60</td><td>43.7k</td><td>1.72M</td><td>257.7k</td></tr><tr><td><code>agent-af</code></td><td>2026-12-07 23:29</td><td>30.2m</td><td>146</td><td>85.1k</td><td>6.44M</td><td>533.9k</td></tr><tr><td><code>agent-ad</code></td><td>2026-12-07 23:39</td><td>17.7m</td><td>108</td><td>118.8k</td><td>7.86M</td><td>517.9k</td></tr><tr><td><strong>Total (21)</strong></td><td>—</td><td><strong>19.48h</strong></td><td><strong>4.4k</strong></td><td><strong>3.64M</strong></td><td><strong>333.29M</strong></td><td><strong>16.11M</strong></td></tr></tbody></table></div>
+  </div>
+  
+</section>
+    </div>
+  </div>
+</div>
+
+<script>
+function toggleSection(btn) {
+  const body = document.getElementById(btn.dataset.body);
+  const collapsed = body.classList.toggle('collapsed');
+  btn.textContent = collapsed ? '▶' : '▼';
+
+  if (btn.dataset.sub) {
+    const sub = document.getElementById(btn.dataset.sub);
+    if (sub) sub.classList.toggle('collapsed', collapsed);
+  }
+
+  if (btn.dataset.tree) {
+    const treeChildren = document.getElementById('tree-' + btn.dataset.tree + '-children');
+    const treeToggle   = document.querySelector('#tree-' + btn.dataset.tree + ' .tree-row .tree-toggle:not(.hidden)');
+    if (treeChildren) treeChildren.classList.toggle('collapsed', collapsed);
+    if (treeToggle)   treeToggle.textContent = collapsed ? '▶' : '▼';
+  }
+}
+
+function syncTree(sectionId) {
+  const treeChildren = document.getElementById('tree-' + sectionId + '-children');
+  const treeToggle   = document.querySelector('#tree-' + sectionId + ' .tree-row .tree-toggle:not(.hidden)');
+  if (!treeChildren || !treeToggle) return;
+  const collapsed = treeChildren.classList.toggle('collapsed');
+  treeToggle.textContent = collapsed ? '▶' : '▼';
+  const subEl   = document.getElementById(sectionId + '-subs');
+  const bodyBtn = document.querySelector('[data-tree="' + sectionId + '"]');
+  if (subEl)   subEl.classList.toggle('collapsed', collapsed);
+  if (bodyBtn) bodyBtn.textContent = collapsed ? '▶' : '▼';
+}
+
+const __activeObserver = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      const id = entry.target.id;
+      document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('active'));
+      const match = document.querySelector('.tree-item[data-section="' + id + '"]');
+      if (match) {
+        match.classList.add('active');
+        match.scrollIntoView({ block: 'nearest' });
+      }
+    }
+  });
+}, { rootMargin: '-15% 0px -65% 0px', threshold: 0 });
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('section[id]').forEach(s => __activeObserver.observe(s));
+});
+</script>
+</body>
+</html>
