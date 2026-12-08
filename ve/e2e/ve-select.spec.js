@@ -612,3 +612,108 @@ test('gone_UnchangedWithoutBase_WritesIt', async ({ page }) => {
   await open(page);   // the draft base of an older editor: a hash and no state
   await expect.poll(() => stored(page, BASE)).not.toBeNull();
 });
+
+const over = (page) => msg(page).locator('[data-x="rvover"]');
+const see = (page) => msg(page).getByRole('button', { name: 'Ver a diferença atual' }).click();
+const GAINED = { v: 4, els: { b: { '#ttl': GREEN } }, del: { b: { [LI3]: 1 } } };   // changed outside, nothing left
+
+test('gone_TrimUnderOpenTab_NoOverwrite', async ({ page }) => {
+  await partial(page);
+  await write(page, PUB, GAINED);
+  await mark(page, '#lead').click();
+  await pubBtn(page).click();
+  await expect(over(page)).toHaveCount(1);
+  await write(page, PUB, EMPTY);   // trimmed while the button is on screen
+  await over(page).click();
+  await expect(over(page)).toHaveCount(0);
+  await expect(msg(page)).toContainText('O publicado mudou');
+  await expect(msg(page)).not.toContainText(ALL_FIRST);
+  expect(await pubs(page)).toBe(1);
+  expect(await stored(page, PUB)).toEqual(EMPTY);
+  await see(page);
+  await expect(msg(page)).toContainText(GONE1);
+});
+
+test('gone_LayerRemovedUnderOpenTab_NoOverwrite', async ({ page }) => {
+  await partial(page);
+  await page.evaluate((k) => localStorage.removeItem(k), PUB);
+  await mark(page, '#lead').click();
+  await pubBtn(page).click();
+  await expect(msg(page)).toContainText('O publicado mudou');
+  await expect(over(page)).toHaveCount(0);
+  await see(page);
+  await expect(msg(page)).toContainText(GONE1);
+});
+
+test('gone_Drop_PublishThenUndo_Unmarked', async ({ page }) => {
+  await trimmed(page);
+  await goneDrop(page).click();
+  await expect(goneDrop(page)).toHaveCount(0);
+  await page.click('#edx-undo');
+  await expect(mark(page, '#ttl')).not.toBeChecked();
+  await page.click('#edx-redo');
+  await mark(page, '#lead').click();
+  await pubBtn(page).click();
+  await expect(msg(page)).toContainText('Publicado às');
+  await page.click('#edx-undo');
+  await expect(mark(page, '#ttl')).not.toBeChecked();
+});
+
+test('gone_KeptInOtherTab_UnmarkedHere', async ({ page, context }) => {
+  await partial(page);
+  await write(page, PUB, EMPTY);
+  const tab = await context.newPage();
+  await tab.goto('/fixtures/review.html?owner');
+  await show(tab);
+  await goneKeep(tab).click();
+  await expect(goneKeep(tab)).toHaveCount(0);
+  await mark(page, '#lead').click();   // this tab never saw the trim
+  await pubBtn(page).click();
+  await see(page);
+  await expect(mark(page, '#ttl')).not.toBeChecked();
+});
+
+const discard = async (page) => { await page.click('#edx-rv-drop'); await page.click('#edx-rv-cf-ok'); };
+
+test('gone_DiscardSaveFails_BaseKept', async ({ page }) => {
+  await trimmed(page);
+  const base = await stored(page, BASE);
+  await ctl(page, 'saveFail', true);
+  await discard(page);
+  await expect(page.locator('#edx-st')).toHaveText('Não foi possível guardar o rascunho.');
+  await expect(goneKeep(page)).toHaveCount(1);
+  expect(await stored(page, BASE)).toEqual(base);
+  await goneKeep(page).click();   // the stored draft still has the entry
+  await expect(goneKeep(page)).toHaveCount(1);
+  expect(await stored(page, BASE)).toEqual(base);
+  await reopen(page);
+  await expect(msg(page)).toContainText(GONE1);
+});
+
+test('gone_Discard_UndoUnmarked', async ({ page }) => {
+  await trimmed(page);
+  await discard(page);
+  await expect(title(page)).toHaveText('Publicado · sem rascunho');
+  await expect(goneDrop(page)).toHaveCount(0);
+  await page.click('#edx-undo');
+  await expect(mark(page, '#ttl')).not.toBeChecked();
+});
+
+test('gone_KeptThenBackAndUndo_Unmarked', async ({ page }) => {
+  await trimmed(page);
+  await goneKeep(page).click();
+  await page.locator('#edx-rv-list li', { hasText: '#ttl' }).locator('[data-x="rvback"]').click();
+  await page.click('#edx-undo');
+  await expect(mark(page, '#ttl')).not.toBeChecked();
+});
+
+test('gone_Drop_SecondTabOpens_UndoStillUnmarked', async ({ page, context }) => {
+  await trimmed(page);
+  await goneDrop(page).click();
+  await expect(goneDrop(page)).toHaveCount(0);
+  const tab = await context.newPage();
+  await tab.goto('/fixtures/review.html?owner');   // loading prunes the marks that have no row
+  await expect.poll(() => stored(page, OFF)).toHaveLength(1);
+  await page.click('#edx-undo');
+  await expect(mark(page, '#ttl')).not.toBeChecked();
+});

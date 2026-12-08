@@ -698,7 +698,7 @@
 
     // ---------- review before publish: a local draft beside the published state (only when the host has published + publish) ----------
     const REV = !!(A.store && A.store.published && A.store.publish);
-    const rv = { load: 'loading', pub: undefined, flag: null, next: null, sent: null, found: false, gone: null, clash: new Set() };   // pub: undefined = not read, null = never published
+    const rv = { load: 'loading', pub: undefined, flag: null, next: null, sent: null, found: false, gone: null, clash: new Set(), held: new Set() };   // pub: undefined = not read, null = never published
     const cp = (x) => VE.norm(JSON.parse(JSON.stringify(x)));
     const rvForm = VE.review.form, rvKey = UK + '.draftBase', rvBaseKey = UK + '.base';
     let rvPend = null, rvRun = null, rvUnsaved = false, lastKept = '', bootSnap = '', rvMemo = null;
@@ -737,14 +737,21 @@
     }
     // marks: only the unmarked parent rids are kept, so every row starts marked
     const rvOffKey = UK + '.off';
-    let rvOff = new Set(), rvOffGen = 0;
-    try { const a = JSON.parse(lsGet(rvOffKey)); if (Array.isArray(a)) rvOff = new Set(a.filter((x) => typeof x === 'string')); } catch (e) { /* unreadable: all marked */ }
+    const rvReadOff = () => { try { const a = JSON.parse(lsGet(rvOffKey)); if (Array.isArray(a)) return new Set(a.filter((x) => typeof x === 'string')); } catch (e) { /* unreadable: all marked */ } return new Set(); };
+    let rvOff = rvReadOff(), rvOffGen = 0;
     function rvSetOff(ids) { rvOff = new Set(ids); rvOffGen++; lsSet(rvOffKey, JSON.stringify([...rvOff])); }
     const rvTops = () => rvGrp().filter((g) => g.row.kind !== 'rule-order').map((g) => g.row.rid);   // the rows that take a mark
     function rvPrune() {   // only on load, after a publish and on discard: on a repaint an unread published state would wipe the marks
-      const live = new Set(rvTops()), kept = [...rvOff].filter((x) => live.has(x));
+      const live = new Set(rvTops()), kept = [...rvOff].filter((x) => live.has(x) || rv.held.has(x));   // held: Ctrl+Z may bring it back
       if (kept.length < rvOff.size) rvSetOff(kept);
     }
+    if (REV) addEventListener('storage', (e) => {   // another tab changed the marks: this one follows
+      if (e.key !== rvOffKey) return;
+      const live = new Set(rvTops()), mine = [...rv.held].filter((x) => rvOff.has(x) && !live.has(x));   // awaiting a Ctrl+Z here
+      rvOff = new Set([...rvReadOff(), ...mine]); rvOffGen++;
+      if (rv.ask && !rv.ask.drop) rv.ask = null;   // a confirmation never covers another selection
+      rvPaint();
+    });
     function rvSplit() {   // what publishing now would send; memoized beside the rows, redone when a mark changes
       if (rv.pub === undefined) return { state: null, rows: [], lost: [], leaked: [], k: 0, m: 0 };
       rvGrp();
@@ -808,9 +815,16 @@
       const want = new Set(eids.map((x) => { const p = JSON.parse(x); if (p[0] === 'copy') p[4] = ''; return JSON.stringify(p); }));
       const tops = rvGrp().filter((g) => [g.row, ...g.children].some((r) => want.has(r.rid))).map((g) => g.row.rid);
       if (tops.length) rvSetOff([...rvOff, ...tops]);
+      tops.forEach((x) => rv.held.add(x));
       return tops;
     }
     const rvClash = (eids) => rvUnmark(eids).forEach((x) => rv.clash.add(x));   // edited since: unmarked, with a note this session
+    function rvTrimmed(pub) {   // pub lost entries the draft still has: overwriting it would put them back
+      const was = rvWasPub(); if (!was) return false;
+      const { gone, clash } = VE.review.rebase(was, pub, E);
+      return gone.length + clash.length > 0;
+    }
+    const rvSaved = async () => { if (rvUnsaved) keep(); await rvDrain(); return rv.flag === 'gone' && !rvUnsaved; };   // the base moves only over a stored draft
     function rvGone(pub) {   // true = the question is up; the base stays until the owner answers, so a reload asks again
       const was = rv.load === 'ok' && rv.flag !== 'tabs' ? rvWasPub() : null;
       if (!was) return false;
@@ -824,13 +838,12 @@
       if (rv.flag !== 'gone' || rvBusy) return;
       const { gone, clash, onlyLost } = VE.review.rebase(rv.gone.was, rv.pub, E);
       rvClash(clash);
+      rvUnmark(gone);   // while the rows exist: kept ones stay unmarked, dropped ones come back unmarked with Ctrl+Z
       if (take) {
         rvApply({ state: VE.review.drop(E, gone), txt: Object.keys(E.txt) });
         rvClash(clash);   // the drop can regroup the rows
-        if (rvUnsaved) keep();
-        await rvDrain();
-        if (rv.flag !== 'gone' || rvUnsaved) return;   // the stored draft may still have them: the base stays
-      } else rvUnmark(gone);
+      }
+      if (!(await rvSaved())) return;
       if (onlyLost) { rvBase(); rv.flag = null; } else { lsDel(rvBaseKey); rv.flag = 'moved'; rv.next = rv.pub; }   // no base: asked once
       rv.gone = null; rvPaint(); $('#edx-rv-t').focus();
     }
@@ -901,13 +914,14 @@
     // approve, discard, conflicts: the buttons, the one message and the confirmation box follow the state (rv, rvBusy), never the other way
     const rvTime = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
     function rvMsg() {
-      const n = rvGrp().length, s = rv.sent, sp = rvSplit(), part = sp.k < sp.m, tickAll = part ? ' Para publicar por cima, marque tudo.' : '';
+      const n = rvGrp().length, s = rv.sent, sp = rvSplit(), part = sp.k < sp.m, trim = rv.flag === 'moved' && rvTrimmed(rv.next ?? rv.pub);
+      const noOver = part || trim, tickAll = part && !trim ? ' Para publicar por cima, marque tudo.' : '';
       const m = (cl, role, tx, bt = []) => { if (rvBusy) bt = []; return `<div class="edx-msg ${cl}"${role ? ` role="${role}"` : ''}>${tx}${bt.length ? `<div class="edx-row">${bt.map(([x, t]) => `<button type="button" class="edx-b" data-x="${x}">${t}</button>`).join('')}</div>` : ''}</div>`; };   // no buttons while publishing
       if (rv.load === 'fail') return m('is-err', 'alert', 'Não foi possível ler a versão publicada, então não há o que comparar. As edições continuam no rascunho.', [['rvretry', 'Tentar de novo']]);
       if (rv.flag === 'tabs' || rv.found === null) return m('is-err', 'alert', 'O rascunho mudou em outra aba. Recarregue antes de publicar.', [['rvreload', 'Recarregar rascunho']]);   // an unreadable draft blocks the same way
       if (rv.flag === 'gone') return m('is-warn', 'alert', rv.gone.n === 1 ? '1 item saiu do publicado (foi para o fonte?).' : `${rv.gone.n} itens saíram do publicado (foram para o fonte?).`, [['rvgonedrop', 'Tirar do rascunho'], ['rvgonekeep', 'Manter']]);
-      if (s && s.k === 'fail' && s.over && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.' + tickAll, [...(part ? [] : [['rvretry', 'Tentar de novo']]), ['rvsee', 'Ver a diferença atual']]);   // a failed overwrite, not the conflict again
-      if (rv.flag === 'moved') return m('is-warn', 'alert', 'O publicado mudou desde o seu rascunho (outro aparelho ou release). Publicar agora sobrescreve essas mudanças.' + tickAll, [['rvsee', 'Ver a diferença atual'], ...(part ? [] : [['rvover', 'Publicar por cima']])]);
+      if (s && s.k === 'fail' && s.over && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.' + tickAll, [...(noOver ? [] : [['rvretry', 'Tentar de novo']]), ['rvsee', 'Ver a diferença atual']]);   // a failed overwrite, not the conflict again
+      if (rv.flag === 'moved') return m('is-warn', 'alert', 'O publicado mudou desde o seu rascunho (outro aparelho ou release). Publicar agora sobrescreve essas mudanças.' + tickAll, [['rvsee', 'Ver a diferença atual'], ...(noOver ? [] : [['rvover', 'Publicar por cima']])]);
       if (s && s.k === 'fail' && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', rvWhy(sp) ? [] : [['rvretry', 'Tentar de novo']]);
       const sent = s && s.k === 'ok' && VE.review.listed(s.rows) ? [['rvexpsent', 'Exportar o que foi publicado']] : [];
       if (s && s.k === 'ok' && s.part && n) return m('is-ok', 'status', `Publicado às ${s.at}: ${rvN(s.n)}. ${n === 1 ? '1 segue' : `${n} seguem`} no rascunho.`, sent);
@@ -967,7 +981,7 @@
     function rvBack(b) {
       const g = rvGrp()[+b.dataset.i]; if (!g || rvBlocked()) return;
       const pos = $$('#edx-rv-list [data-x="rvback"]').indexOf(b);   // groups render by kind, not by index: focus goes by position
-      if (rvOff.has(g.row.rid)) rvSetOff([...rvOff].filter((x) => x !== g.row.rid));
+      if (rvOff.has(g.row.rid) && !rv.held.has(g.row.rid)) rvSetOff([...rvOff].filter((x) => x !== g.row.rid));
       if (rv.ask && !rv.ask.drop) rv.ask = null;   // a confirmation never covers another selection
       rvApply(VE.review.revert(rv.pub, E, [g.row, ...g.children])); status('De volta ao publicado. Ctrl+Z desfaz.');
       const bs = $$('#edx-rv-list [data-x="rvback"]'); (bs[Math.min(pos, bs.length - 1)] || $('#edx-rv-t')).focus();
@@ -980,7 +994,7 @@
         let d; try { d = await A.store.load(); } catch (e) { rv.found = null; return; }   // the draft cannot be checked: blocked until reloaded
         if (rv.flag === 'tabs' || rvForm(d) !== lastKept) { rv.flag = 'tabs'; return; }
         let cur; try { cur = await rvRead(); } catch (e) { rv.load = 'fail'; return; }
-        if (!over && VE.review.diff(cur, rv.pub).length) { rv.flag = 'moved'; rv.next = cur; return; }
+        if (over ? rvTrimmed(cur) : VE.review.diff(cur, rv.pub).length) { rv.flag = 'moved'; rv.next = cur ?? (rvTrimmed(null) ? VE.newState() : null); return; }   // a removed layer reads as empty
         if (rvNoGo(over)) return;   // the draft may have changed during the reads
         if (!confirmed && rvStale() > 0) { rvAsk({ over }); return; }
         const sp = rvSplit(), j = JSON.stringify(sp.state), part = sp.k < sp.m; rv.sent = { k: 'busy' }; rvPaint();
@@ -994,11 +1008,15 @@
         rv.sent = { k: 'ok', at: rvTime(), n, part, prev: cur, next, rows: VE.review.diff(cur, next) };   // prev: what was live, which an overwrite makes differ from the old rv.pub
       } finally { rvBusy = false; rvPaint(); }
     }
-    function rvDiscard() {   // after the confirmation; Ctrl+Z brings the draft back while the editor stays open
+    async function rvDiscard() {   // after the confirmation; Ctrl+Z brings the draft back while the editor stays open
       if (!rvRows().length || rv.load !== 'ok' || rv.found === null || rvBusy || rv.flag === 'tabs') { rv.ask = null; rvPaint(); return; }
-      rv.ask = null; rv.flag = null; rv.sent = null; rv.found = false;
+      const asked = rv.flag === 'gone';
+      if (asked) { const { gone, clash } = VE.review.rebase(rv.gone.was, rv.pub, E); rvUnmark([...gone, ...clash]); } else rv.flag = null;
+      rv.ask = null; rv.sent = null;
       if (rv.next) { rvSetPub(rv.next); rv.next = null; }
-      rvApply({ state: rv.pub ? cp(rv.pub) : VE.newState(), txt: Object.keys(E.txt) }); rvBase(); rvPrune();
+      rvApply({ state: rv.pub ? cp(rv.pub) : VE.newState(), txt: Object.keys(E.txt) });
+      if (asked) { if (!(await rvSaved())) return; rv.flag = null; rv.gone = null; }
+      rv.found = false; rvBase(); rvPrune();
       status('Rascunho descartado. Ctrl+Z desfaz.'); rvPaint(); $('#edx-rv-t').focus();
     }
     async function rvReload() {   // take the draft another tab wrote (or the published state if none): nothing pending survives
