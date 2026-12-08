@@ -2,7 +2,7 @@
 title: "S10.5 — Aprovar só o marcado e levar ao fonte — design"
 type: spec
 solution: Layers
-status: approved
+status: implemented
 created: 2026-12-07
 ---
 
@@ -121,6 +121,8 @@ lista ──┬─▶ "só o diff": patch num arquivo; o fonte não muda
 
 ### Publicação parcial
 
+> As-built: see D5
+
 `VE.review.split(pub, draft, off)` → `{ state, rows, lost, leaked, k, m }`, pura:
 
 - `left` = linhas (pai e filhas) dos grupos desmarcados, mais a de ordem das regras.
@@ -142,6 +144,8 @@ Numa publicação parcial as regras saem na ordem do publicado; uma mudança mar
 *As-built, limite:* um texto que não é mais linha do rascunho (desfeito ou voltado ao publicado), ou a primeira versão de um texto reescrito, pode seguir em `fp`, `lab` ou `rotulo` de um elemento carimbado enquanto ele estava na página, e ir numa publicação posterior, total ou parcial. É assim desde a S10.3 e não é coberto aqui.
 
 ### Botões e recusas
+
+> As-built: see D3, D4
 
 | Marcadas | "A confirmar" entre as marcadas | Rótulo do botão de publicar |
 |---|---|---|
@@ -219,6 +223,8 @@ A poda não usa `revert`: reverter uma linha `copy` ou de estilo apaga mais que 
 
 ### Rascunho depois da poda
 
+> As-built: see D1, D2, D4
+
 Sem tratamento, o rascunho do dono (que ainda tem o que foi podado) republicaria tudo: cópias em dobro e regras `!important` por cima do fonte. Nada sai do rascunho sozinho ([contrato do `ve/`](../../../ve/CLAUDE.md)): o dono decide.
 
 - A base passa a guardar também o estado publicado, em `localStorage['<uiKey>.base']`, gravado junto com `draftBase`. Ela só vale se o hash dela for igual ao `draftBase`; senão, ou sem a chave, tudo fica como hoje.
@@ -234,6 +240,8 @@ Sem tratamento, o rascunho do dono (que ainda tem o que foi podado) republicaria
 - *As-built:* "Publicar por cima" não é oferecido quando o publicado perdeu uma entrada que o rascunho ainda tem, em relação à `.base` ou ao publicado que esta aba leu, mesmo com tudo marcado; a retentativa de uma publicação por cima também some. A segunda comparação não usa a chave `.base`. Limite: sem a chave, uma retirada anterior à leitura da aba não é percebida, e o botão aparece como antes.
 
 ### Procedimento do Claude Code
+
+> As-built: see D6
 
 `ve/docs/aplicar-no-fonte.md`, com estes passos e limites:
 
@@ -294,3 +302,16 @@ Nomes `Metodo_Cenario_Esperado`.
 > - [ ] Export the marked or just published changes as `ve-changes/1`
 > - [ ] Procedure produces a patch or a branch and trims the applied items from the layer
 > - [ ] Trimmed items never return to the layer without the owner's action
+
+## As-built deviations
+
+| ID | Spec ref | Spec said | As built | Cause | Found by | Commit |
+|---|---|---|---|---|---|---|
+| D1 | Rascunho depois da poda | Cada entrada igual à base sai sozinha | Valores e usos de um estilo, e uma cópia com o que ela guarda, saem ou ficam juntos | spec-error | impl, review | 8863507, 33601c2 |
+| D2 | Rascunho depois da poda | `rebase` devolve `{ gone, clash }` | Devolve também `onlyLost`, falso com estilo novo ou renomeado fora | spec-error | impl, review | 33601c2 |
+| D3 | Botões e recusas | Uma frase de recusa | Segunda frase para `leaked` sem `lost` | spec-error | impl | 7925366 |
+| D4 | Botões e recusas, Rascunho depois da poda | "Publicar por cima" com tudo marcado | Não aparece quando o publicado perdeu uma entrada que o rascunho ainda tem | review-finding | review | f0a6094 |
+| D5 | Publicação parcial | `lab`, `fp` e `orig` vão ao publicado | Com texto desmarcado, os trechos de página ainda não públicos ficam fora | spec-error | review | d7daca9 |
+| D6 | Procedimento do Claude Code | Passos 1 e 5 | Passo 1 nomeia a lista de cada modo e confirma a lista antes de pedir publicação; passo 5 resolve cada chave que fica e compara elemento e texto | review-finding | review, real-run | 316a41d |
+
+Adiado: `sameFp` só tolera texto ausente no lado publicado, e entre dois dispositivos pode surgir uma linha "a referência mudou". Nada se perde nem se duplica.
