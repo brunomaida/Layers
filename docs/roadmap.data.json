@@ -2901,14 +2901,14 @@
     "name": "Editor visual embutível (layers-ve)",
     "start": "2026-12-05",
     "end": "2026-12-10",
-    "status": "wip",
-    "statusLabel": "In Progress",
+    "status": "done",
+    "statusLabel": "Completed",
     "tags": [
       "bug",
       "scaffold",
       "tests"
     ],
-    "progress": 95,
+    "progress": 100,
     "docs": [],
     "children": [
       {
@@ -3089,18 +3089,24 @@
         "name": "Embutir em artefatos e mocks",
         "start": "2026-12-08",
         "end": "2026-12-10",
-        "status": "wip",
-        "statusLabel": "In Progress",
+        "status": "done",
+        "statusLabel": "Completed",
         "tags": [
           "scaffold"
         ],
-        "progress": 60,
+        "progress": 100,
         "docs": [
           {
             "name": "2026-12-08-s10-6-embutir-artefatos-design.md)",
             "type": "spec",
             "path": "/[](superpowers/specs/2026-12-08-s10-6-embutir-artefatos-design.md)",
             "title": "2026-12-08-s10-6-embutir-artefatos-design.md)"
+          },
+          {
+            "name": "feature-261208-0-s10-6-embutir-artefatos.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/feature-261208-0-s10-6-embutir-artefatos.md)",
+            "title": "feature-261208-0-s10-6-embutir-artefatos.md)"
           }
         ],
         "reason": "Guia de uso, adaptador genérico, correção do caminho do editor e comando que injeta o VE num HTML; hoje o processo é manual. Direção aprovada em 2026-12-08: um HTML só, página não publica (exporta e o Claude Code grava), HTML comum",
