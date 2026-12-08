@@ -12,6 +12,8 @@ lista ve-changes/1 ──┬─▶ "só o diff": arquivo .patch · o fonte não 
                      └─▶ "aplicar": branch ─▶ conferir ─▶ podar ─▶ [OK do dono] ─▶ push, PR, publicar
 ```
 
+A lista veio de uma página gerada pelo `ve-inject.mjs` ([guia](embutir.md))? Leia antes [Página injetada](#página-injetada), que muda os passos 1, 5, 6 e 7.
+
 ## Limites
 
 - **Push, PR e publicação: só com OK explícito do dono, dado nesta sessão** (passo 7). A aprovação no editor, a lista exportada e o pedido de "aplicar" não são esse OK.
@@ -110,6 +112,8 @@ O valor a aplicar está em `val`, pelas regras de escrita de [Limites](#limites)
 - O fonte: uma pasta local, ou um repositório remoto clonado numa pasta nova.
 - O modo: "só o diff" ou "aplicar". Se o dono não disse, pergunte.
 
+**Numa página injetada** a regra "a lista está publicada" não vale (salvo para uma lista já embutida): as mudanças exportadas nunca estiveram no estado embutido. A lista é a de "Exportar k marcadas" e a conferência abaixo é trocada pela de [Página injetada](#página-injetada).
+
 No modo "aplicar", confira antes que a lista está publicada:
 
 ```bash
@@ -201,3 +205,86 @@ Avise o dono: ao abrir "Revisar", o editor mostra que itens saíram do publicado
 | `op: "remove"` | Nada a fazer no fonte |
 
 O relato diz o que foi aplicado, o que ficou na camada e por quê (inclusive as linhas de `kept`) e o que não foi conferido.
+
+## Página injetada
+
+Vale para a página gerada pelo `ve-inject.mjs` ([guia](embutir.md)). Não há `style.json` nem publicação pelo editor: o publicado é o estado embutido, e a lista traz também `state` (o embutido mais as marcadas) e `base`. Os outros passos e os [Limites](#limites) valem como estão.
+
+| Passo do procedimento | Na página injetada |
+|---|---|
+| Camada de trabalho (`style.json`) | o `state` da lista, extraído para `estado.json` |
+| 1. Entradas | a página **publicada**, lida agora; ver se a lista já foi embutida; se não, uma injeção descartável confirma que ela não está velha |
+| 5. Conferir | "antes" = fonte original + `estado.json`; o `fp` das chaves que ficam vem dele |
+| 6. Podar | `ve-trim` sobre `estado.json` |
+| 7. Publicar | editar fora do bloco `ve:`, reinjetar o podado, só com OK do dono |
+
+Nos comandos, `pagina.html` é a página publicada, `mock.html` o fonte original e `mock-novo.html` o fonte com as mudanças. O fonte pode ser o mock limpo ou a própria página injetada. `config.json` é a config usada para gerar a página; se não houve, tire o `--config`.
+
+**1. Entradas.** Primeiro veja se a lista já foi embutida na página, isto é, se `consumed` na `ve-config` é o `exportedAt` dela. Saída 0: já foi. Saída 1: não.
+
+```bash
+node --input-type=module -e "const { readFileSync } = await import('node:fs'); const [p, l] = process.argv.slice(1); const c = /ve:begin -->\s*<script type=.application\/json. id=.ve-config.>([^<]*)/.exec(readFileSync(p, 'utf8')); process.exitCode = c && JSON.parse(c[1]).consumed === JSON.parse(readFileSync(l, 'utf8')).exportedAt ? 0 : 1;" "$W/pagina.html" "$W/lista.json"
+echo $?
+```
+
+**Saída 1, o caso comum:**
+
+```bash
+rm -f "$W/descartavel.html"   # sobra de outra rodada faria o comando recusar
+node ve/tools/ve-inject.mjs "$W/pagina.html" -o "$W/descartavel.html" --state "$W/lista.json"
+node ve/tools/ve-inject.mjs "$W/descartavel.html" --extract-state > "$W/estado.json"
+```
+
+Se o primeiro sair com 2 (`exportação velha`), **não comece**: peça ao dono que reabra a página e exporte de novo. Não use `--force` aqui.
+
+**Saída 0, lista já embutida:** as mudanças estão no ar. A camada de trabalho é o estado publicado, e a conferência "a lista está publicada" do passo 1 volta a valer. Não edite o `estado.json`: o passo 7 compara com ele.
+
+```bash
+node ve/tools/ve-inject.mjs "$W/pagina.html" --extract-state > "$W/estado.json"
+node ve/tools/ve-trim.mjs "$W/estado.json" "$W/lista.json" > /dev/null
+```
+
+Se aparecer `missing` ou `changed`, **não comece** e pergunte ao dono: a mudança pode já ter ido para o fonte. `partial` não impede.
+
+**5 e 6. Podar e conferir.** O ciclo do passo 5 é o mesmo: pode (saídas e `aplicadas.json` como no passo 6), gere os dois estados e compare-os como visitante (sem `#ve-edit`).
+
+```bash
+node ve/tools/ve-trim.mjs "$W/estado.json" "$W/aplicadas.json" > "$W/podado.json"
+echo $?
+node ve/tools/ve-inject.mjs "$W/mock.html" -o "$W/antes.html" --state "$W/estado.json" --config "$W/config.json"
+node ve/tools/ve-inject.mjs "$W/mock-novo.html" -o "$W/depois.html" --state "$W/podado.json" --config "$W/config.json"
+```
+
+Um item que o dono recusou, ou que você não aplicou, fica no `podado.json` e é publicado com ele.
+
+**7. Publicar.** Peça o OK. Com ele, leia de novo a página publicada para `pagina.html` e injete **sobre ela**. O `--remove` tira o bloco do fonte novo (um mock limpo passa igual), então a conferência é feita contra o que está no ar, e chave e config vêm de lá.
+
+**Lista não embutida** (passo 1 com saída 1):
+
+```bash
+node ve/tools/ve-inject.mjs "$W/mock-novo.html" -o "$W/fonte-limpo.html" --remove
+node ve/tools/ve-inject.mjs "$W/fonte-limpo.html" -o "$W/pagina.html" --state "$W/podado.json" --from "$W/lista.json"
+```
+
+Saída 2 (`exportação velha`): o publicado mudou. Aborte e refaça desde o passo 1. A reinjeção substitui a comparação com `style.agora.json`.
+
+**Lista já embutida** (passo 1 com saída 0): a conferência de `base` do comando recusaria sempre, porque a `base` da lista é a de antes de embutir. Compare o publicado de agora com o `estado.json`:
+
+```bash
+node ve/tools/ve-inject.mjs "$W/pagina.html" --extract-state > "$W/estado.agora.json"
+node --input-type=module -e "await import('./ve/ve-runtime.js'); await import('./ve/ve-editor.js'); const { readFileSync } = await import('node:fs'); const f = (p) => VE.review.form(JSON.parse(new TextDecoder().decode(readFileSync(p)))); process.exitCode = f(process.argv[1]) === f(process.argv[2]) ? 0 : 1;" "$W/estado.json" "$W/estado.agora.json"
+echo $?
+```
+
+Se a saída não for 0, **aborte** e refaça desde o passo 1. Com 0, injete com `--from` e `--force`. Aqui o `--force` é seguro porque a comparação de `form` acima substitui a conferência de `base`.
+
+```bash
+node ve/tools/ve-inject.mjs "$W/mock-novo.html" -o "$W/fonte-limpo.html" --remove
+node ve/tools/ve-inject.mjs "$W/fonte-limpo.html" -o "$W/pagina.html" --state "$W/podado.json" --from "$W/lista.json" --force
+```
+
+O `--from` mantém o `consumed`. Sem ele, um dono que não reabriu o editor veria como novas as mudanças já aplicadas e poderia aplicá-las duas vezes.
+
+**Depois de aplicar no fonte, `--state` é obrigatório.** Sem ele o comando herda o estado antigo e as mudanças aparecem em dobro.
+
+Avise o dono: ao reabrir o editor, o rascunho sem edição própria adota o publicado; com mudança desmarcada ou edição posterior, "Revisar" pergunta se os itens que saíram devem ser tirados do rascunho.

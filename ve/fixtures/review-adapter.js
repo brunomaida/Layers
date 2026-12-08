@@ -1,6 +1,7 @@
 /* Test host for review-before-publish. Query: ?owner (applies the draft), ?pubfail / ?pubhang (published rejects / never settles),
  * ?erase (save drops a draft equal to the published one), ?norev (host without published/publish), ?loadfail (the first load() rejects),
  * ?pubhold (published() waits for window.veRelease()), ?pubonce (only the first published() rejects). window.veLoads counts load() calls.
+ * ?xo = export-only host (publish: false); consumed() reads localStorage['ve.review.consumed'].
  * The editor mounts only for the owner: a visitor never runs store.load().
  * window.veCtl toggles at run time: saveFail, publishFail (rejects, nothing published), publishLate (publishes, then rejects), publishHold (a promise to await). */
 (function () {
@@ -30,5 +31,6 @@
       if (ctl.publishLate) throw new Error('late');
     };
   }
+  if (Q.has('xo')) { store.publish = false; store.consumed = () => localStorage.getItem('ve.review.consumed'); }
   if (Q.has('owner')) window.veReview = VE.mount({ root: '#page', pages: '#page > section', scopes: SC, uiKey: 've.review', store, canEdit: () => Promise.resolve(true) });
 })();
