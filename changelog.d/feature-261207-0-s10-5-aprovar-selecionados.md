@@ -10,6 +10,7 @@ adr: updated
 
 ### Changed
 - Obrigação do host (`ve/`): `store.publish()` pode receber um estado parcial e não deve trocar o rascunho guardado por ele. (#105)
+- Editor do `ve/`: ao publicar com um texto desmarcado, os trechos de página ainda não públicos ficam fora; os itens publicados e a lista exportada podem sair sem o texto no `label`. (#105)
 
 ### Perf
 - estimated — `VE.review.split` é memorizado pelo rascunho, pelas marcas e pelo publicado e só roda com alguma desmarcada; `list` roda no clique; por repintura, uma consulta num `Set` por grupo.
