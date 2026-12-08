@@ -52,7 +52,7 @@ Sem mudança visual além de textos no painel Revisar e do botão "Editar" (fora
 - `ve/ve-runtime.js`, `ve/ve-state.schema.json`, `VE.keys` e `ve/adapters/bm-site.js` não mudam. Baseline do bm: 9671 bytes, sha256 `877d40e401e3f248…`.
 - Estilo de `ve/`: ES2020 sem módulos e sem dependência; o injetor concatena por posição (`slice`), nunca `String.replace` com texto (o editor tem `$$`).
 - Os testes existentes (`ve-keys`, `ve-mark`, `ve-review`, `ve-select`, `ve-smoke`, `ve-stale`, unit e E2E) passam **sem edição**. Sem `publish: false`, o editor se comporta como hoje.
-- Chaves novas de `localStorage`: `<uiKey>.sent` (`{ at, state }`) e `ve.<key>.draft` (só no adaptador genérico).
+- Chaves novas de `localStorage`: `<uiKey>.sent` (array de até 5 `{ at, state }`), `<uiKey>.seen` (texto) e `ve.<key>.draft` (só no adaptador genérico).
 - Texto vindo do estado entra no HTML por `hx()` ou `textContent`.
 - Commit gate: `npm test` e `npx vitest run --config ve/vitest.config.js`. Antes de E2E, a porta 5181 livre (o `reuseExistingServer` serviria outro checkout).
 - Testes `Metodo_Cenario_Esperado`; comentários e commits em EN; commit cita `(S10.6 Task N)` e `(#N)` depois que a issue existir; sem trailer de atribuição; sem push.
@@ -82,18 +82,20 @@ Gravar este plano em `docs/superpowers/plans/2026-12-08-s10-6-embutir-artefatos.
 - `review-adapter.js`: `?xo` põe `store.publish = false` e `store.consumed = () => localStorage.getItem('ve.review.consumed')`; sem `?xo` nada muda.
 
 - [ ] **Step 1: Failing tests** em `ve-export-only.spec.js` (copiar os helpers `seed`/`show`/`stored` e usar `/fixtures/review.html?owner&xo`):
-  - `exportOnly_Review_HasNoPublishButtonAndPublishNeverCalled` (`#edx-rv-pub` oculto; `window.vePublishes === 0`).
+  - `exportOnly_Review_ExportInPlaceOfPublish` (`#edx-rv-pub` oculto **e** `#edx-rv-exp` visível e ativo; sem `pageerror`).
   - `exportOnly_ExportMarked_ListHasStateBaseAndOnlyMarkedChanges` (desmarcar `#lead`; `state.els.b['#ttl']` presente e `#lead` ausente; `base === VE.hsh(VE.review.form(pub))`; `changes` só com `#ttl`).
   - `exportOnly_OnlyRefRow_ExportEnabled` (rascunho só com uma linha `ref`: botão ativo, `changes` vazio, `state` com a mudança).
   - `exportOnly_DraftChangedInAnotherTab_ExportBlocked` (mudar `ve.review.draft` por fora antes de exportar → mensagem "O rascunho mudou em outra aba. Recarregue antes de exportar.").
   - `exportOnly_ImportList_Refused` ("Nada para importar." e o rascunho intacto).
-  - `exportOnly_Strip_TextsOfTheMode` (as quatro faixas e as mensagens da tabela da spec).
+  - `exportOnly_Strip_TextsOfTheMode` (as três faixas e as mensagens da tabela da spec).
   - `exportOnly_RebuiltWithFullState_NoConflictAndRestStaysDraft`: exportar 1 de 2, gravar `PUB = lista.state` e `ve.review.consumed = lista.exportedAt`, recarregar → sem "O publicado mudou"; faixa "Rascunho · 1 mudança só neste navegador"; `.sent` apagada.
-  - `exportOnly_RebuiltWithAppliedTrimmed_AdoptsPublishedWhenDraftUntouched` e `…_AsksWhenDraftHasOwnEdit` (PUB = `state` sem as entradas aplicadas; no segundo, uma edição nova no rascunho → "N itens saíram do publicado" com os dois botões).
-  - `exportOnly_ConsumedDiffers_FallsBackToMoved` (`consumed` com outro valor → "O publicado mudou").
+  - `exportOnly_RebuiltWithAppliedTrimmed_AdoptsPublishedWhenDraftUntouched` e `…_AsksWhenDraftHasOwnEdit` (exportar com **tudo marcado**; PUB = `state` sem as entradas aplicadas; no segundo, uma edição nova no rascunho → "N itens saíram do publicado" com os dois botões).
+  - `exportOnly_ReloadBeforeRebuild_SentSurvives` (exportar, recarregar com o `consumed` antigo: `.sent` intacta).
+  - `exportOnly_TwoExportsFirstInjected_MatchesTheOlderOne` (exportar t1 e t2; `consumed = t1` → sem aviso falso; `.sent` fica só com t2).
+  - `exportOnly_UnknownConsumedSameState_WarnsUntilSeen` (PUB igual ao anterior, `consumed` sem par, rascunho presente → "O publicado mudou"; recarregar mantém; "Ver a diferença atual" libera Exportar e grava `.seen`).
   - `exportOnly_WithoutXo_ReviewUnchanged` (`?owner` sem `xo`: botão "Aprovar e publicar" presente).
 - [ ] **Step 2: Run** `npx playwright test --config ve/playwright.config.js ve-export-only` → FAIL.
-- [ ] **Step 3: Implement** na ordem: (a) `REV`/`XO` e o cabeçalho; (b) `rvActs`: `pub.hidden = XO`, Exportar ativo com `!rvBlocked() && !no && sp.rows.length`, classe `edx-b--go` no Exportar em XO; `rvApprove` volta cedo em XO; (c) `rvMsg` e `rvPaint` com os textos da spec, sem `rvover` nem `rvretry` de publicação em XO; (d) `rvExport` assíncrono: em XO, `await rvDrain()`, comparar `rvForm(await A.store.load())` com `lastKept` (diferente → `rv.flag = 'tabs'`, `rvPaint()`, sair), acrescentar `state` e `base`, gravar `.sent = JSON.stringify({ at: o.exportedAt, state: sp.state })`; (e) `imp`: recusar `format === 've-changes/1'`; (f) boot: ler `A.store.consumed` junto de `ready` e `pubRead` (erro conta como `null`) e chamar `rvTake(c)` antes de `rvJoin`. `rvTake(c)`: se `.sent` existe, `c` não é `null` e `s.at === c`, gravar `rvBaseKey = rvForm(s.state)` e `rvKey = VE.hsh(rvForm(s.state))`; em qualquer caso com `.sent` consumido, apagá-la. As regras de `rvJoin` ficam como estão.
+- [ ] **Step 3: Implement** na ordem: (a) `REV`/`XO` e o cabeçalho; (b) `rvActs`: `pub.hidden = XO`, Exportar ativo com `XO ? !rvBlocked() && !no && sp.rows.length : <condição atual da linha 977>` (`export_NothingToList_Disabled` de `ve-select` não muda), classe `edx-b--go` no Exportar em XO; `rvApprove` volta cedo em XO; (c) `rvMsg` e `rvPaint` com os textos da spec, sem `rvover` nem `rvretry` de publicação em XO; (d) `rvExport` assíncrono, com `rvBusy` como trava contra clique duplo: em XO, `await rvDrain()`, `await A.store.load()` (rejeição → `rv.found = null`, sair), comparar `rvForm(d)` com `lastKept` (diferente → `rv.flag = 'tabs'`, sair); soltar `rvBusy` **antes** de preencher o campo (senão `rvActs` zera `rvOut`); acrescentar `state` e `base` e anexar `{ at: o.exportedAt, state: sp.state }` ao array `.sent`, cortado nas 5 últimas; (e) `imp`: recusar `format === 've-changes/1'`; (f) boot: ler `A.store.consumed` junto de `ready` e `pubRead` (erro conta como `null`), guardar em `rv.con` e chamar `rvTake(c)` antes de `rvJoin`. `rvTake(c) → boolean`: lê `.sent` em `try`; se há entrada com `at === c`, grava `rvBaseKey = rvForm(s.state)` e `rvKey = VE.hsh(rvForm(s.state))`, remove essa entrada e as anteriores e devolve `true`; senão não toca em nada. Depois de `rvJoin`: se `c != null`, não houve par, `c !== .seen`, há linhas e `rv.flag` está vazio → `rv.flag = 'moved'`; nos outros casos de boot, `.seen = c`. `rvSee` e `rvDiscard` também gravam `.seen`. As regras de `rvJoin` ficam como estão.
 - [ ] **Step 4: Run** a suíte nova → PASS; depois `npx playwright test --config ve/playwright.config.js` e `npx vitest run --config ve/vitest.config.js` → tudo verde sem editar teste existente.
 - [ ] **Step 5: Commit** `feat(ve): add an export-only mode to the review panel (S10.6 Task 1)`
 
@@ -101,15 +103,17 @@ Gravar este plano em `docs/superpowers/plans/2026-12-08-s10-6-embutir-artefatos.
 
 **Files:** Modify `ve/adapters/example.js:11`. Create `ve/e2e/ve-adapter-path.spec.js`.
 
-- [ ] **Step 1: Failing tests:** `adapterPath_RenamedCopy_OpensEditor` (serve `fixtures/host.html` por `page.route` com `example.js` trocado por `outro-nome.js` e `adapters/outro-nome.js` com o corpo do `example.js`; `?owner`; clicar em Editar → `#edx` visível); `adapterPath_InlinePaste_DoesNotThrow` (página só com o runtime e o botão; `page.addScriptTag({ content })` com o corpo do `example.js`; sem `pageerror` e `window.veExample` definido).
-- [ ] **Step 2: Run** → FAIL no primeiro (e `pageerror` no segundo se a correção usar `new URL` sem guarda).
+- [ ] **Step 1: Failing tests:** `adapterPath_RenamedCopy_OpensEditor` (serve `fixtures/host.html` por `page.route` com `example.js` trocado por `outro-nome.js` e `adapters/outro-nome.js` com o corpo do `example.js`; `?owner`; clicar em Editar → `#edx` visível); `adapterPath_InlinePaste_DoesNotThrow` (página só com o runtime e o botão; `page.addScriptTag({ content })` com o corpo do `example.js`; sem `pageerror` e `window.veExample` definido). O segundo é guarda: já passa hoje e impede um `new URL` sem proteção.
+- [ ] **Step 2: Run** → FAIL no primeiro; o segundo passa.
 - [ ] **Step 3: Implement** `base = src ? new URL('../', src).href : ''` com `src = (document.currentScript && document.currentScript.src) || ''`.
 - [ ] **Step 4: Run** a suíte nova e `ve-smoke` → PASS.
 - [ ] **Step 5: Commit** `fix(ve): find the editor files from any adapter file name (S10.6 Task 2)`
 
-### Task 3: `ve-inject.mjs`
+### Task 3: `ve-inject.mjs` e o adaptador genérico
 
-**Files:** Create `ve/tools/ve-inject.mjs`, `ve/test/ve-inject.test.js`.
+**Files:** Create `ve/tools/ve-inject.mjs`, `ve/adapters/generic.js`, `ve/test/ve-inject.test.js`.
+
+`generic.js` nasce aqui porque o injetor o embute; o comportamento dele é provado no E2E da Task 4. Ele segue a spec § Adaptador genérico: IIFE com `'use strict'`; lê `ve-config` e `ve-state`; `VE.apply` antes de tudo; nada no `body`; `canEdit` trava com `#ve-edit`; botão "Editar" (`id="ve-open"`, `own`) em `document.documentElement`; no primeiro clique cria `<style>` e `<script>` no `<head>` com o texto de `ve-src-css`/`ve-src-js`, confere `VE.mount`, senão o botão diz "Editor bloqueado pela página"; `store` com `load`/`save` em `ve.<key>.draft` (sem `localStorage`: `load` devolve `null`), `published`, `consumed`, `publish: false`; `uiKey = 've.' + key`.
 
 **Interfaces — Produces:** (a CLI só roda quando o arquivo é o ponto de entrada; as funções são exportadas)
 - `inject(html: string, o: { state?: object | null, from?: object | null, force?: boolean, config?: object | null, key?: string | null, name: string, prior?: string | null }) → { html: string, notes: string[] }`. `state`/`from` já são objetos lidos; `prior` é o texto do arquivo de saída existente; `name` é o nome do arquivo de entrada. Recusa com `throw new Error(<motivo>)`; a CLI traduz em saída 2.
@@ -117,31 +121,30 @@ Gravar este plano em `docs/superpowers/plans/2026-12-08-s10-6-embutir-artefatos.
 - Bloco, nesta ordem, entre `<!-- ve:begin -->` e `<!-- ve:end -->` seguido de uma quebra de linha, antes do último `</body>`: `<script type="application/json" id="ve-config">`, `id="ve-state"` (só com estado), `<script type="text/plain" id="ve-src-css">`, `id="ve-src-js"`, `<script>` com `ve-runtime.js`, `<script>` com `adapters/generic.js`. Config: `{ key, consumed?, root?, pages?, own?, models?, scopes? }`.
 - CLI conforme a spec § Comando: `<página> -o <saída> [--state f] [--from f] [--force] [--config f] [--key n]`, `--remove`, `--extract-state`; saída 0 ou 2, nada escrito no 2.
 
-- [ ] **Step 1: Failing tests** (`inject` direto; a CLI com `spawnSync` como em `ve-trim.test.js`): `inject_Twice_SameFile`; `remove_AfterInject_RestoresBytes` (com BOM e CRLF); `inject_EditorSource_ByteEqualToFile` (o texto de `ve-src-js` é igual a `ve-editor.js`, `$$` intacto); `inject_StateWithScriptCloseAndAccents_RoundTrips` (`extractState` devolve o mesmo objeto); `inject_StateRawOrEnveloped_Accepted` (estado cru, lista com `state`, `bm-site-edits/1`) e `inject_OtherFormat_Refused`; `inject_StaleExport_RefusedUnlessForceOrAlreadyEmbedded`; `inject_From_WritesConsumed`; `inject_KeyPrecedence_FlagThenInheritedThenFileName` e `inject_EmptyKey_Refused`; `inject_InheritsStateAndConfigFromInputThenPrior` (e a nota diz de onde); `inject_NoBody_Refused`; `inject_BodyCloseInsideScriptString_UsesLastRealClose`; `inject_UpperCaseBodyWithSpace_Accepted`; `inject_NoCharset_Refused`, `inject_NonUtf8Charset_Refused`, `cli_InvalidUtf8_Exit2`; `inject_OrphanOrDuplicateMarker_Refused`; `sources_NoScriptCloseNoCommentOpen` (as quatro fontes sem `</script` e `<!--`, sem diferenciar maiúsculas); `cli_Exit2WritesNothing`.
+- [ ] **Step 1: Failing tests** (`inject` direto; a CLI com `spawnSync` como em `ve-trim.test.js`): `inject_Twice_SameFile`; `remove_AfterInject_RestoresBytes` (com BOM e CRLF); `inject_EditorSource_ByteEqualToFile` (o texto de `ve-src-js` é igual a `ve-editor.js`, `$$` intacto); `inject_StateWithScriptCloseAndAccents_RoundTrips` (`extractState` devolve o mesmo objeto); `inject_StateRawOrEnveloped_Accepted` (estado cru, lista com `state`, `bm-site-edits/1`) e `inject_OtherFormat_Refused`; `inject_StaleExport_RefusedUnlessForceOrAlreadyEmbedded`; `inject_StaleRawStateWithFrom_Refused`; `inject_CleanInputOverPrior_ChecksThePriorState`; `inject_From_WritesConsumed`; `inject_StateWithoutChangesList_ClearsConsumed` (cru e `bm-site-edits/1`); `inject_KeyPrecedence_FlagThenInheritedThenFileName` e `inject_EmptyKey_Refused`; `inject_InheritsStateAndConfigFromInputThenPrior` (e a nota diz de onde); `inject_NoBody_Refused`; `inject_BodyCloseInsideScriptString_UsesLastRealClose`; `inject_UpperCaseBodyWithSpace_Accepted`; `inject_NoCharset_Refused`, `inject_NonUtf8Charset_Refused`, `cli_InvalidUtf8_Exit2`; `inject_OrphanOrDuplicateMarker_Refused`; `sources_NoScriptCloseNoCommentOpen` (as quatro fontes sem `</script` e `<!--`, sem diferenciar maiúsculas); `cli_Exit2WritesNothing`.
 - [ ] **Step 2: Run** `npx vitest run --config ve/vitest.config.js ve-inject` → FAIL.
 - [ ] **Step 3: Implement.** Carregar `ve-runtime.js` e `ve-editor.js` como o `ve-trim` para `VE.norm`, `VE.hsh` e `VE.review.form`. Escape do JSON embutido: `<` e todo caractere ≥ U+0080 como escape unicode de 4 dígitos. `</body>` por regex `/<\/body\s*>/gi`, último match. Marcadores contados antes de qualquer escrita. Leitura com `TextDecoder('utf-8', { fatal: true, ignoreBOM: true })`; `-o` pode ser a entrada.
 - [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat(ve): add the command that injects the editor into an HTML file (S10.6 Task 3)`
+- [ ] **Step 5: Commit** `feat(ve): add the generic adapter and the injection command (S10.6 Task 3)`
 
-### Task 4: Adaptador genérico e ciclo completo numa página injetada
+### Task 4: Ciclo completo numa página injetada
 
-**Files:** Create `ve/adapters/generic.js`, `ve/fixtures/plain.html` (HTML com `<meta charset="utf-8">`, `main` com seções por `id`, `<footer><p>` direto no `body`, sem nenhum script do VE), `ve/e2e/ve-inject.spec.js`.
+**Files:** Modify `ve/adapters/generic.js` (o que os testes reprovarem). Create `ve/fixtures/plain.html` (HTML com `<meta charset="utf-8">`, `main` com seções por `id`, `<footer><p>` direto no `body`, sem nenhum script do VE), `ve/e2e/ve-inject.spec.js`.
 
-**Interfaces — Consumes:** `inject`, `extractState` (Task 3); modo só exportar e `store.consumed` (Task 1).
-**Produces:** `generic.js` conforme a spec § Adaptador genérico: lê `ve-config` e `ve-state`; `canEdit` trava com `#ve-edit`; botão "Editar" em `document.documentElement` (`id="ve-open"`, `own`); no primeiro clique cria `<style>` e `<script>` no `<head>` com o texto de `ve-src-css`/`ve-src-js`, confere `VE.mount`, senão o botão diz "Editor bloqueado pela página"; `store` com `load`/`save` em `ve.<key>.draft` (sem `localStorage`: `load` devolve `null`), `published`, `consumed`, `publish: false`; `uiKey = 've.' + key`.
+**Interfaces — Consumes:** `inject`, `extractState`, `generic.js` (Task 3); modo só exportar e `store.consumed` (Task 1).
 
-- [ ] **Step 1: Failing tests** em `ve-inject.spec.js` (página montada com `inject(readFileSync('fixtures/plain.html', 'utf8'), { name: 'plain', state })` e servida por `page.route('**/inj/*.html', …)` com `content-type: text/html; charset=utf-8`; no teste `file://`, gravar em `os.tmpdir()`):
+- [ ] **Step 1: Failing tests** em `ve-inject.spec.js` (página montada com `inject(readFileSync(new URL('../fixtures/plain.html', import.meta.url), 'utf8'), { name: 'plain', state })` e servida por `page.route('**/inj/*.html', …)` com `content-type: text/html; charset=utf-8`; no teste `file://`, gravar em `os.tmpdir()`):
   - `inject_Visitor_SeesEmbeddedStateAndNeverRunsEditor` (estilo aplicado; `typeof VE.mount === 'undefined'`; sem `#edx`, sem `#ve-open` visível).
   - `inject_OwnerHash_ShowsButtonAndOpensEditor`; `inject_HashChangedByPageAnchor_KeepsEditorOpen`.
-  - `inject_Keys_SameAsCleanPage` (`VE.rt.keyOf` de `body > footer:nth-child(2) > p:nth-child(1)` é o mesmo antes e depois de injetar, com o editor aberto).
-  - `inject_ExportPartThenReinjectAndReload_VisitorSeesItAndNoFalseConflict` (editar duas coisas, desmarcar uma, exportar; `inject` com `state: lista` e `from: lista`; recarregar como visitante vê só a marcada; como dono, sem "O publicado mudou", e a outra segue no rascunho).
-  - `inject_ApplyToSourcePath_AdoptsOrAsks` (PUB reconstruído com o `state` podado das entradas aplicadas → o rascunho sem edição própria adota; com edição própria pergunta).
+  - `inject_Keys_SameAsCleanPage` (na página injetada, com o editor aberto, `VE.rt.keyOf` do `<p>` do rodapé é o literal `body > footer:nth-child(2) > p:nth-child(1)`, a posição dele na fixture limpa).
+  - `inject_ExportPartThenReinjectAndReload_VisitorSeesItAndNoFalseConflict` (editar duas coisas, desmarcar uma, exportar; `inject` **sobre o HTML já injetado** com `state: lista` e `from: lista`; recarregar como visitante vê só a marcada; como dono, sem "O publicado mudou", e a outra segue no rascunho).
+  - `inject_ApplyToSourcePath_AdoptsOrAsks` (exportar com tudo marcado; página reconstruída com o `state` podado das entradas aplicadas → o rascunho sem edição própria adota; com edição própria pergunta).
   - `inject_FileUrl_Works` e `inject_NoLocalStorage_StillExports` (`Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked') } })` via `addInitScript`; avisa "Não foi possível guardar o rascunho." e a exportação sai).
-  - `inject_EditorBlockedByCsp_ButtonSaysSo` (meta CSP sem `unsafe-inline` para script).
+  - `inject_EditorBlockedByCsp_ButtonSaysSo` (meta CSP `script-src` só com os `sha256` dos dois `<script>` executáveis do bloco, calculados no teste sobre a saída do `inject`, sem `unsafe-inline`).
 - [ ] **Step 2: Run** `npx playwright test --config ve/playwright.config.js ve-inject` → FAIL.
-- [ ] **Step 3: Implement** `generic.js` (IIFE, `'use strict'`, `VE.apply` antes de tudo, nada no `body`).
+- [ ] **Step 3: Implement** em `generic.js` o que os testes reprovarem.
 - [ ] **Step 4: Run** a suíte nova com `--repeat-each=3`, depois todo o `ve` → verde. Medir uma vez, na fixture `plain.html` injetada, o tamanho do HTML e o tempo até `DOMContentLoaded` com e sem injeção; anotar para o relatório.
-- [ ] **Step 5: Commit** `feat(ve): add the generic adapter and run the full embed cycle (S10.6 Task 4)`
+- [ ] **Step 5: Commit** `test(ve): run the full embed cycle on an injected page (S10.6 Task 4)`
 
 ### Task 5: Guia, procedimento, documentação e verificação
 
@@ -149,9 +152,9 @@ Gravar este plano em `docs/superpowers/plans/2026-12-08-s10-6-embutir-artefatos.
 
 - [ ] **Step 1:** `embutir.md` com o conteúdo da spec § Guia: comando e config; dono abre, edita, exporta; os dois caminhos no Claude Code; publicar como artefato (privado, `base_version`, só com OK); limites. Exemplos com os comandos exatos do injetor e uma config.
 - [ ] **Step 2:** `aplicar-no-fonte.md`: seção "Página injetada" com a tabela da spec; `--state` obrigatório depois de aplicar no fonte; nota no passo 1 de que a regra "a lista está publicada" não vale ali.
-- [ ] **Step 3:** `README.md`: linhas de `adapters/generic.js`, `tools/ve-inject.mjs`, `fixtures/plain.html`; seção "Embutir" apontando o guia; contrato: `publish: false`, `store.consumed`, chave `.sent`, `load` que devolve `null` sem armazenamento, troca da frase "Sem os dois métodos nada muda". `TOPOLOGY.md`: citar o injetor na linha `ve/`.
+- [ ] **Step 3:** `README.md`: linhas de `adapters/generic.js`, `tools/ve-inject.mjs`, `fixtures/plain.html`; seção "Embutir" apontando o guia; contrato: `publish: false`, `store.consumed`, chaves `.sent` e `.seen`, `load` que devolve `null` sem armazenamento, troca da frase "Sem os dois métodos nada muda". `TOPOLOGY.md`: citar o injetor na linha `ve/`.
 - [ ] **Step 4:** changelog (skill `changelog-draft`) com `### Added`, `### Fixed` e `### Perf` (estimated: o visitante baixa cerca de 330 KB a mais e compila só o runtime e o adaptador, cerca de 21 KB; o editor compila no primeiro clique; usar os números medidos na Task 4 se existirem).
-- [ ] **Step 5 (controlador):** ensaio do caminho "aplicar no fonte" sobre `plain.html` injetada num repo git temporário do scratchpad: exportar, `ve-inject` de teste para conferir a lista, aplicar no fonte, comparar estilo computado antes e depois nas larguras 1440 e 390, podar, `ve-inject --state podado.json --from lista.json`, reabrir como dono e ver o rascunho adotar o publicado. Registrar no relatório.
+- [ ] **Step 5 (controlador):** ensaio do caminho "aplicar no fonte" sobre `plain.html` injetada num repo git temporário do scratchpad: exportar, `ve-inject` de teste para conferir a lista, `--extract-state` para `estado.json`, aplicar no fonte, comparar estilo computado antes e depois nas larguras 1440 e 390, podar, `ve-inject --state podado.json --from lista.json`, reabrir como dono e ver o rascunho adotar o publicado. Registrar no relatório.
 - [ ] **Step 6 (controlador, com OK do dono):** publicar `plain.html` injetada como artefato **privado**; conferir sob a CSP real que o editor abre, o rascunho persiste e as chaves resolvem. Sem OK, registrar "não verificado em artefato real" no relatório.
 - [ ] **Step 7 (Mechanical):** `npm test`; `npx vitest run --config ve/vitest.config.js`; `npx playwright test --config ve/playwright.config.js`; `npx playwright test --config ve/playwright.config.js ve-export-only ve-inject --repeat-each=3`. Devolver o `exit_code` e a cauda da saída de cada um. Baseline do bm coberto por `ve-runtime.test.js`.
 - [ ] **Step 8: Commit** `docs(ve): add the embed guide and the injected-page procedure (S10.6 Task 5)`
