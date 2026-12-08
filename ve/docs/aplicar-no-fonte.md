@@ -34,11 +34,13 @@ Nada da lista vai cru para o fonte. Escreva como o runtime (`ve-runtime.js`) esc
 
 ## Comandos
 
-Rode da raiz do repositório Layers. Os arquivos de trabalho podem ter qualquer caminho.
+Rode da raiz do repositório Layers. Os arquivos de trabalho podem ter qualquer caminho fora do fonte; `W` é a pasta deles.
 
 ```bash
-# lista de tudo que está publicado
-node ve/tools/ve-trim.mjs --list style.json --media "d=(min-width: 861px),m=(max-width: 860px)" > lista.json
+W=/caminho/da/pasta/de/trabalho
+
+# lista de tudo que está publicado, com outro nome para não apagar a lista exportada
+node ve/tools/ve-trim.mjs --list style.json --media "d=(min-width: 861px),m=(max-width: 860px)" > "$W/publicada.json"
 
 # estado podado, num arquivo novo
 node ve/tools/ve-trim.mjs style.json aplicadas.json > style.podado.json
@@ -103,7 +105,7 @@ O valor a aplicar está em `val`, pelas regras de escrita de [Limites](#limites)
 
 ### 1. Entradas
 
-- A lista: a exportada pelo painel ou a do `--list`.
+- A lista `ve-changes/1`. No modo "aplicar": a de **"Exportar o que foi publicado"** ou a do `--list` sobre o `style.json` publicado. O botão some ao recarregar a página. "Exportar k marcadas" não serve aqui: depois de uma publicação parcial ela lista o que **não** foi publicado. No modo "só o diff" ela serve.
 - O `style.json` **publicado**, lido agora de onde os visitantes o recebem (no artefato, anote a versão). A cópia que está no fonte ou no clone pode estar velha.
 - O fonte: uma pasta local, ou um repositório remoto clonado numa pasta nova.
 - O modo: "só o diff" ou "aplicar". Se o dono não disse, pergunte.
@@ -114,11 +116,11 @@ No modo "aplicar", confira antes que a lista está publicada:
 node ve/tools/ve-trim.mjs style.json lista.json > /dev/null
 ```
 
-Se aparecer `missing` ou `changed`, **não comece**: peça ao dono que publique no editor e exporte de novo. Linhas `remove` e `style-name` não entram nessa conferência, e delas não há o que aplicar. `partial` aqui não impede começar (passo 6). O modo "só o diff" aceita mudanças que ainda são rascunho.
+Se aparecer `missing` ou `changed`, **não comece**. Primeiro confirme que a lista é a certa: gere a do `--list` e pergunte ao dono o que levar ao fonte. O que falta pode ter ficado de fora de propósito. Só peça que publique no editor e exporte de novo se ele disser que aquelas mudanças deviam estar no ar. Linhas `remove` e `style-name` não entram nessa conferência, e delas não há o que aplicar. `partial` aqui não impede começar (passo 6). O modo "só o diff" aceita mudanças que ainda são rascunho.
 
 ### 2. Localizar
 
-Abra o mock com a camada e resolva cada `sel` na página com `VE.rt.find(sel)`, que acha também o que foi copiado ou movido. Para `css-todos-iguais` use `document.querySelectorAll(sel)`. Confira o elemento pelo `label`. Se o fonte é gerado por build, edite as entradas do build, nunca a saída.
+Abra o mock com a camada e resolva cada `sel` na página com `VE.rt.find(sel)`, que acha também o que foi copiado ou movido. Para `css-todos-iguais` use `document.querySelectorAll(sel)`. Confira o elemento pelo `label`, que vem sem o texto quando a publicação deixou um texto de fora. Se o fonte é gerado por build, edite as entradas do build, nunca a saída.
 
 ### 3. Modo "só o diff"
 
@@ -130,18 +132,33 @@ Crie uma branch nova e faça o commit nela, sem push. Ocultar vira CSS, nunca re
 
 ### 5. Conferir
 
-Compare, nas larguras de desktop e de celular, o elemento atingido e o estilo computado:
+A conferência é um ciclo. Aqui `aplicadas.json` (formato no passo 6) é o que foi **aplicado** no fonte e ainda não foi conferido:
+
+1. Gere a camada candidata com o comando do passo 6.
+2. Compare os dois estados abaixo, nas larguras de desktop e de celular, com a página aberta como visitante.
+3. O que não passar: corrija no fonte, ou tire do fonte e de `aplicadas.json`. Volte ao item 1.
+
+O ciclo termina quando tudo que está em `aplicadas.json` passa e nenhuma chave restante muda de elemento.
 
 - **antes:** fonte original com o `style.json` publicado;
-- **depois:** fonte novo com a camada **podada**, gerada agora pelo comando do passo 6.
+- **depois:** fonte novo com a camada candidata (podada).
 
 Com a camada antiga, as regras `!important` dela escondem o fonte: a conferência passaria mesmo com o fonte errado.
 
-Confira **toda** linha e também as chaves que **ficam** na camada (`VE.review.keysOf(estado)` e os seletores de `pat`). Copiar ou mover no fonte desloca chaves `nth-child`. Se alguma chave restante passar a apontar para outro elemento, **pare e relate**.
+**Linhas aplicadas.** Em **toda** linha, compare o elemento atingido e o estilo computado. A linha de uma cópia tem `sel` com `[data-ccm-d=…]`, que não existe "depois": resolva "antes" com `VE.rt.find(sel)` e "depois" com o seletor próprio do elemento novo no fonte. Anote cada par `sel` → seletor novo e ponha no relato.
+
+**Chaves que ficam** na camada candidata (`VE.review.keysOf(VE.norm(estado))` e os seletores de `pat`). Copiar ou mover no fonte desloca chaves `nth-child`, e o estilo computado lido pelo mesmo seletor pode ser igual antes e depois com o estilo já em outro elemento. Em cada chave, nos dois estados e nas duas larguras:
+
+1. Resolva com `VE.rt.find(chave)` (em `pat`, `document.querySelectorAll`, e compare também a contagem).
+2. Leia a tag, as classes e o texto: `aria-label`, senão `textContent`, senão `alt`, com os espaços juntados.
+3. Compare com `fp[chave]` do `style.json` **publicado**: `s` é a tag e até 3 classes, `x` são os primeiros 40 caracteres do texto. `x` pode faltar ou ser antigo, e uma chave pode não ter `fp`.
+4. Compare "depois" com "antes", ignorando espaços e classes que você criou. Essa comparação vale sempre, com ou sem `fp`.
+
+Se a tag, o texto ou a semelhança com `fp[chave]` mudar de "antes" para "depois", a chave passou a apontar para outro elemento: **pare e relate**. Elementos com a mesma tag e o mesmo texto não se distinguem assim: compare também o estilo computado de cada um deles.
 
 ### 6. Podar
 
-`aplicadas.json` é a lista com `changes` reduzido ao que foi **aplicado no fonte e conferido**, nunca a lista inteira sem conferir. Os outros campos ficam. Uma linha `copy` pode trazer vários ids: corte `added` e `val` para os ids de cópia realmente aplicados e conferidos; sem nenhum, tire a linha.
+`aplicadas.json` é a lista com `changes` reduzido ao que foi **aplicado** no fonte, nunca a lista inteira sem aplicar. Os outros campos ficam. A poda só vale com o `aplicadas.json` que passou inteiro pelo passo 5. Uma linha `copy` pode trazer vários ids: corte `added` e `val` para os ids de cópia realmente aplicados; sem nenhum, tire a linha.
 
 Um estilo é amarrado. Um **uso** (`style`) só sai se `aplicadas.json` traz todos os valores do estilo (`style-def`, em todos os escopos). Um **valor** só sai se ela traz também todos os usos. A lista exportada não repete o que já estava publicado: quando ela só acrescenta o uso de um estilo existente, a poda dá `partial` e saída 1. Então:
 
