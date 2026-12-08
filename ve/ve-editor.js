@@ -42,7 +42,13 @@
  *   published() what the visitors see; null = never published; rejects (never null) when unreadable or corrupt
  *   publish(s)  resolves only once the state is live (durable); rejects only after withdrawing a pending send
  * Visitors must never be given the draft (the page applies the draft for the owner, the published state for everyone else).
- * The editor keeps the published state the draft came from in localStorage['<uiKey>.draftBase'] (an interface key, not in the v4 state).
+ * publish(s) may receive a partial state: the published one plus the changes marked in "Revisar". The stored draft stays whole.
+ * Interface keys in localStorage, none in the v4 state:
+ *   <uiKey>.draftBase  hash of the published state the draft came from
+ *   <uiKey>.base       that state itself, valid only while its hash is draftBase: it shows what left the published layer
+ *   <uiKey>.off        rids of the unmarked parent rows (everything starts marked)
+ * "Exportar" in "Revisar" writes a "ve-changes/1" list; docs/aplicar-no-fonte.md takes it to the source and trims the layer
+ * (tools/ve-trim.mjs).
  *
  * VE.review (pure, no DOM; defined before the editor mounts, so Vitest can load it):
  *   diff(pub, draft) → rows {op: add|change|remove, kind, scope, sel, ...}; pub null = empty state; lab, orig and the like never count
@@ -52,6 +58,18 @@
  *   form(state) → JSON.stringify(VE.norm(state)): the one comparison form (queue, hash)
  *   summary(state, mq) → the readable change list (labels and display only, never compared)
  *   keysOf(state) → Set of every element key the state edits
+ *   split(pub, draft, off) → { state, rows, lost, leaked, k, m }: what publishing only the marked groups sends; off = rids of the
+ *     unmarked parent rows; rows = diff(pub, state); k of m groups marked; the rule order goes only when k = m
+ *     lost = marked rows that would not go, leaked = unmarked rows that would: with either one the editor refuses to publish
+ *   list(pub, next, rows, mq) → { format: 've-changes/1', exportedAt, media, changes, styles }: the export of rows with the raw
+ *     values of next; pub = the published state from before; ref, rule-order and move-home rows have nothing to apply and stay out
+ *   listed(rows) → whether list() would have any change
+ *   entries(state) → Map of eid → value, the leaves of a state; an eid is the rid of diff, except that a copy has one per id
+ *   drop(state, eids) → a new state without those entries; a copy takes everything inside it, a style left empty goes too
+ *   trim(state, applied) → { state, kept: [{ rid, why: 'missing' | 'changed' | 'partial' }] }: without what a ve-changes/1 list
+ *     says is in the source; a copy leaves whole, a style use only with all its values and a value only with all its uses
+ *   rebase(base, pub, draft) → { gone, clash, onlyLost }: eids that left base → pub and the draft still has, as they were (gone)
+ *     or edited since (clash); onlyLost = pub has no new or changed entry and no new or renamed style
  *
  * VE.keys (pure, no DOM; defined before the editor mounts, so Vitest can load it):
  *   BIND → the ordered table [{ id, key, ctrl, alt, shift, need, not, arg, hint }]; ctrl = Ctrl or Meta; a modifier left out is not checked

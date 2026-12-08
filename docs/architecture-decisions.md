@@ -10,6 +10,37 @@ Registrar o que foi **descartado** e por quê — é o que evita refazer a anál
 
 ---
 
+## 2026-12-07 · Gravar no fonte passa pelo Claude Code, não pelo Layers
+
+**Contexto.** O editor do `ve/` grava numa camada de estilo (`style.json`) e as edições nunca chegavam
+ao CSS do mock. A leaf S10.5 previa `data-src` no estado e `patchCss` pelo app Layers. Mas as chaves
+do editor são caminhos do DOM sem ligação com o arquivo de origem, o Layers não grava o `<style>` de
+um HTML único, e mover, copiar e texto não viram CSS.
+
+**Decisão.**
+
+- O dono marca as mudanças, publica só as marcadas na camada e exporta a lista `ve-changes/1`.
+- Um [procedimento do Claude Code](../ve/docs/aplicar-no-fonte.md) leva a lista ao fonte, como patch
+  ou numa branch, e `ve/tools/ve-trim.mjs` tira da camada o que foi aplicado e conferido.
+- Push, PR e a publicação do mock com a camada podada exigem o OK explícito do dono.
+- O rascunho não perde nada sozinho: depois de uma poda, o dono escolhe tirar ou manter.
+
+**Alternativas descartadas.**
+
+| Opção | Por que não |
+|---|---|
+| Layers grava no fonte (`data-src` + `patchCss`) | Faltam as marcas de origem; mexe no app; não cobre estrutura nem texto |
+| Reescrever o CSS do mock na aprovação | Só serve para HTML escrito à mão e estilo; uma regra compartilhada muda outros elementos; um build apaga |
+| Anexar o CSS gerado num `<style>` do mock | Deixa seletores `body > …` com `!important` no fonte |
+
+**Consequências.**
+
+- O CSS do mock só muda num segundo passo, feito por IA e conferido pelo estilo computado.
+- A lista `ve-changes/1` vira um contrato entre o editor, a poda e o procedimento.
+- O app Layers não muda e nada de `lib/` passa a ser compartilhado com o `ve/`.
+
+---
+
 ## 2026-12-05 · Liberar o push de `develop` no `pre-push`
 
 **Contexto.** O repo recusava push com destino `develop` por um hook local, diferente dos outros

@@ -156,6 +156,8 @@ Numa publicação parcial as regras saem na ordem do publicado; uma mudança mar
 | "O rascunho mudou em outra aba", publicado ilegível ou publicação em curso | Publicar e Exportar bloqueados, mensagens atuais |
 | Falha ao publicar (inclui artefato público, que não grava arquivos) | Mensagem atual com "Tentar de novo"; as marcas ficam |
 
+*As-built:* há uma segunda frase de recusa, só para `leaked` sem `lost`. Quando uma linha marcada remove o mesmo estilo, a primeira frase nomeia o grupo dela. Sem essa linha, o texto é: "“<item>” iria ao ar sem estar marcada. Marque-a ou desmarque o que depende dela."
+
 Mensagem de sucesso de uma publicação parcial: "Publicado às HH:MM: k mudanças. N seguem no rascunho." Numa publicação total o texto de hoje fica.
 
 Sem `store.published` e `store.publish` o editor não tem revisão, e nada muda.
@@ -217,12 +219,15 @@ Sem tratamento, o rascunho do dono (que ainda tem o que foi podado) republicaria
 
 - A base passa a guardar também o estado publicado, em `localStorage['<uiKey>.base']`, gravado junto com `draftBase`. Ela só vale se o hash dela for igual ao `draftBase`; senão, ou sem a chave, tudo fica como hoje.
 - `VE.review.rebase(base, pub, draft)` → `{ gone, clash }`, pura: das entradas que estão na base e não estão mais no publicado, `gone` são as que o rascunho ainda tem com o valor da base; `clash`, as que o dono mudou depois.
+  - *As-built:* o retorno é `{ gone, clash, onlyLost }`. Os valores e os usos de um estilo andam juntos: um uso só fica em `gone` com todos os valores como estavam, e um valor não fica em `gone` enquanto um uso dele não estiver. Uma cópia que guarda uma entrada `clash` fica em `clash`.
+  - *As-built:* `onlyLost` é falso quando o publicado ganhou ou mudou uma entrada, ou quando um estilo publicado é novo ou foi renomeado em relação à base. É o "só perdeu entradas" da escolha abaixo.
 - Rascunho igual à base (publicação total): o editor adota o publicado, como hoje. Nada muda.
 - Com `gone` não vazio, a revisão mostra, ao abrir e antes de qualquer outro aviso: "N itens saíram do publicado (foram para o fonte?)." com **[Tirar do rascunho]** e **[Manter]**. Publicar fica bloqueado até a escolha.
 - "Tirar do rascunho" aplica `drop` das `gone` (entra no Ctrl+Z). "Manter" as deixa, desmarcadas.
 - As `clash` ficam no rascunho, desmarcadas na linha pai do grupo, com a nota na linha "saiu do publicado; publicar pode duplicar o que já está no fonte" (a nota vale nesta sessão).
 - Depois da escolha, se o publicado só perdeu entradas, `draftBase` e `.base` passam a ser o publicado lido. Se ele também ganhou ou mudou valores, segue o aviso de hoje, "O publicado mudou".
 - Com `gone` vazio, o comportamento é o de hoje.
+- *As-built:* "Publicar por cima" não é oferecido quando o publicado perdeu uma entrada que o rascunho ainda tem, em relação à `.base` ou ao publicado que esta aba leu, mesmo com tudo marcado; a retentativa de uma publicação por cima também some. A segunda comparação não usa a chave `.base`. Limite: sem a chave, uma retirada anterior à leitura da aba não é percebida, e o botão aparece como antes.
 
 ### Procedimento do Claude Code
 

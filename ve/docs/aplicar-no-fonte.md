@@ -50,7 +50,7 @@ As consultas de `--media` são as de `scopes` no adaptador da página (`VE.apply
 | Saída | Significado | O que fazer |
 |---|---|---|
 | 0 | Tudo que a lista pede saiu | Usar o arquivo |
-| 1 | O estado foi escrito, mas sobrou item; cada um aparece na saída de erro como `motivo rid` | Ler os motivos. Este estado não é publicado como está: seguir o passo 6 |
+| 1 | O estado foi escrito, mas sobrou item; cada um aparece na saída de erro como `motivo rid` | Ler os motivos e seguir o passo 6. Este estado não é publicado como está, exceto o `partial` esperado do passo 6 |
 | 2 | Arquivo ilegível, JSON inválido, `format` diferente de `ve-changes/1` ou uso errado | Parar. Nada foi escrito: o arquivo criado pelo `>` está vazio, não o use |
 
 | Motivo | Quer dizer |

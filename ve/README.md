@@ -15,7 +15,7 @@ Origem: o editor do site bm (artefato "Bruno Maida", v1), em 05/12/2026. Compara
 | Caminho | Papel |
 |---|---|
 | `ve-runtime.js` | `VE.apply`, `VE.css`, `VE.around`, `VE.norm`, `VE.count`, `VE.isCp`, `VE.cpKey`. Sem UI, sem dependência. Carrega no `<body>`. |
-| `ve-editor.js`, `ve-editor.css` | `VE.mount(adapter)` → `ed.toggle()`, `ed.select(el)`, `ed.json()`, `ed.css()`… e `VE.review` (diff, group, revert, nextId, form, summary, keysOf), puro, e `VE.keys` (`BIND`, `resolve`, `hint`), puro, e `VE.mark(value, start, end)`, puro. Só para o dono. |
+| `ve-editor.js`, `ve-editor.css` | `VE.mount(adapter)` → `ed.toggle()`, `ed.select(el)`, `ed.json()`, `ed.css()`… e `VE.review` (diff, group, revert, nextId, form, summary, keysOf, split, list, listed, entries, drop, trim, rebase), puro, e `VE.keys` (`BIND`, `resolve`, `hint`), puro, e `VE.mark(value, start, end)`, puro. Só para o dono. |
 | `ve-state.schema.json` | Estado v4 (lê v2 e v3). |
 | `adapters/example.js` | Adaptador mínimo comentado: publicado e rascunho em `localStorage`, dono por `?owner`, editor carregado no primeiro uso. |
 | `adapters/bm-site.js` | Adaptador real do site bm, como referência. Depende do build do site (`/*@VE*/`) e não roda sozinho; o rascunho e a publicação dele não foram verificados contra o `edit.js` do host. |
@@ -25,7 +25,8 @@ Origem: o editor do site bm (artefato "Bruno Maida", v1), em 05/12/2026. Compara
 | `fixtures/bm-style.v3.json` | Estado publicado do site bm: fixture de compatibilidade (v3) e baseline do CSS. |
 | `test/`, `e2e/` | Vitest e Playwright do subprojeto, fora dos gates da raiz. |
 | `tools/serve.mjs` | Servidor estático de `ve/` para os e2e (porta 5181). |
-| `docs/` | Comparação com o Layers, arquitetura, rascunho da ADR e briefing. |
+| `tools/ve-trim.mjs` | Poda de um `style.json` o que uma lista `ve-changes/1` diz estar no fonte, ou lista tudo que está publicado (`--list`). Node, só escreve na saída padrão. |
+| `docs/` | Comparação com o Layers, arquitetura, rascunho da ADR, briefing e o [procedimento para levar as mudanças ao fonte](docs/aplicar-no-fonte.md). |
 
 ## Plugar numa página
 
@@ -43,14 +44,14 @@ Origem: o editor do site bm (artefato "Bruno Maida", v1), em 05/12/2026. Compara
 
 ## Rascunho e publicação
 
-Com `store.published` **e** `store.publish`, as edições ficam num rascunho neste navegador. O painel mostra uma faixa ("Rascunho · N mudanças sem publicar"), "Revisar" lista o que difere do publicado e "Aprovar e publicar" publica o rascunho inteiro. Sem os dois métodos nada muda: `load` e `save` valem como antes e `save` publica.
+Com `store.published` **e** `store.publish`, as edições ficam num rascunho neste navegador. O painel mostra uma faixa ("Rascunho · N mudanças sem publicar"), "Revisar" lista o que difere do publicado e "Aprovar e publicar" publica o que está marcado (por padrão, o rascunho inteiro). Sem os dois métodos nada muda: `load` e `save` valem como antes e `save` publica.
 
 ```js
 store: {
   load: () => Promise<estado|null>,       // o rascunho guardado, relido a cada chamada (objeto novo); null = não há
   save: (estado) => Promise,              // guarda o rascunho; não publica
   published: () => Promise<estado|null>,  // o que os visitantes veem; null = nunca publicado
-  publish: (estado) => Promise            // resolve quando o estado está no ar
+  publish: (estado) => Promise            // resolve quando o estado está no ar; o estado pode ser parcial
 }
 ```
 
@@ -62,19 +63,41 @@ store: {
 - `load()` devolve o rascunho ou `null` e rejeita se a leitura falhar. Ele só resolve depois que a página aplicou o publicado.
 - `save()` só guarda o rascunho. Nada é publicado sozinho ao carregar.
 - `publish()` resolve só quando o estado publicado está durável. Se cancelar um envio pendente (estouro de tempo), rejeita depois de tirá-lo da fila.
+- `publish()` pode receber um estado **parcial**: o publicado mais as mudanças marcadas, diferente do rascunho guardado. O host grava o que recebe e não troca o rascunho por ele.
+
+**Marcar o que publicar**
+
+- Cada mudança da lista tem uma caixa; as filhas (de uma cópia ou de um estilo) seguem a pai. "Ordem das regras" e "Já publicadas, a confirmar" não têm caixa. A ordem das regras só vai quando tudo está marcado.
+- Tudo começa marcado e "Marcar todas" marca ou desmarca o conjunto. Só as desmarcadas são guardadas, em `localStorage['<uiKey>.off']` (chave de interface, fora do estado v4), e as outras abas seguem a mudança.
+- Com algo desmarcado o botão vira "Publicar k de m". O que ficou de fora continua no rascunho, que não muda. Numa publicação parcial as regras saem na ordem do publicado.
+- Publicar e exportar ficam bloqueados, com o motivo na tela, sem nenhuma marcada ou quando uma marcada depende de uma desmarcada (exemplo: uma cópia que usa um estilo novo desmarcado).
+
+**Exportar para o fonte**
+
+"Exportar k marcadas" escreve num campo só de leitura a lista `ve-changes/1` do que iria ao ar. Depois de publicar, "Exportar o que foi publicado" faz o mesmo com o que acabou de mudar, enquanto a mensagem de sucesso está na tela. A lista é a entrada do [procedimento do Claude Code](docs/aplicar-no-fonte.md), que descreve o formato, gera o patch ou a branch no fonte e poda a camada. "Importar" não aceita esse formato.
 
 **Fluxo de "Aprovar e publicar"**
 
 1. Espera a fila de gravação do rascunho esvaziar e relê `load()`. Se o rascunho guardado não é o que esta aba gravou por último, mostra "O rascunho mudou em outra aba" e só libera depois de "Recarregar rascunho".
-2. Relê `published()`. Se rejeitar, mostra "não foi possível ler" e nada é publicado. Se o publicado mudou desde a última leitura do editor, mostra "O publicado mudou" com duas saídas: "Ver a diferença atual" (o publicado novo vira a base da comparação) ou "Publicar por cima".
-3. Se há itens "a confirmar" (alvo que sumiu ou mudou), pede uma confirmação extra, "Publicar assim mesmo", também no "por cima". Nada é descartado.
-4. Chama `publish(cópia do rascunho)`. Se rejeitar, o editor relê `published()` uma vez: se já está igual à cópia enviada, conta como publicado; senão mostra "Não foi possível publicar" e o rascunho continua, com "Tentar de novo". Editar durante a publicação é permitido e o que vier depois fica no rascunho.
+2. Relê `published()`. Se rejeitar, mostra "não foi possível ler" e nada é publicado. Se o publicado mudou desde a última leitura do editor, mostra "O publicado mudou" com duas saídas: "Ver a diferença atual" (o publicado novo vira a base da comparação) ou "Publicar por cima". "Publicar por cima" não aparece com alguma mudança desmarcada, nem quando o publicado perdeu algo que o rascunho ainda tem (ver "Depois de uma poda").
+3. Se há itens "a confirmar" (alvo que sumiu ou mudou) entre os marcados, pede uma confirmação extra, "Publicar assim mesmo", também no "por cima". Nada é descartado.
+4. Chama `publish` com uma cópia do que está marcado: o rascunho inteiro ou o estado parcial de `VE.review.split`. Se rejeitar, o editor relê `published()` uma vez: se já está igual à cópia enviada, conta como publicado; senão mostra "Não foi possível publicar", o rascunho e as marcas continuam e há "Tentar de novo" quando a seleção ainda pode ir. Editar durante a publicação é permitido e o que vier depois fica no rascunho.
+
+**Depois de uma poda**
+
+Quando entradas saem do publicado (foram para o fonte) e o rascunho ainda as tem como estavam, "Revisar" avisa "N itens saíram do publicado (foram para o fonte?)." e bloqueia a publicação até a escolha (um rascunho sem edição própria só adota o publicado novo, sem pergunta):
+
+- **Tirar do rascunho:** remove os itens; entra no Ctrl+Z.
+- **Manter:** os deixa no rascunho, desmarcados.
+
+O que o dono mudou depois fica no rascunho, desmarcado, com a nota "saiu do publicado; publicar pode duplicar o que já está no fonte". A comparação precisa da chave `.base`; sem ela vale o aviso "O publicado mudou", e uma retirada anterior à abertura não é percebida.
 
 **Outras ações**
 
 - **Voltar ao publicado:** em cada mudança da lista (uma cópia ou um estilo novo leva as suas filhas junto). Entra no Ctrl+Z. Sem publicado ainda, o botão é "Tirar do rascunho".
 - **Descartar rascunho:** pede confirmação, só com o publicado carregado, e devolve a página ao que os visitantes veem. Entra no Ctrl+Z. Ctrl+Z nunca desfaz uma publicação.
 - **Marcador `draftBase`:** `localStorage['<uiKey>.draftBase']` guarda o hash do publicado de onde o rascunho saiu (`'?'` se não foi lido). Ao abrir com rascunho: sem diferença = limpo; publicado igual ao marcador = rascunho normal; rascunho sem edição própria = adota o publicado novo; o resto = "O publicado mudou". É chave de interface, fora do estado v4.
+- **Chave `.base`:** `localStorage['<uiKey>.base']` guarda o próprio publicado, gravado junto com `draftBase`, e só vale se o hash dele for o do marcador. É o que permite perceber uma poda ao reabrir.
 - **Textos do site** (`text` do adaptador) publicam na hora, ficam fora do rascunho e da lista.
 - **Destacar trecho:** `text.marks(el)` (opcional) liga o botão nos textos do site em que devolve `true`. O botão grava `==trecho==` em volta da seleção do campo, ou tira a marca; quem desenha o destaque é a página. O clique também chama `text.marks` e `text.get` nos elementos ancestrais: os dois precisam aceitar qualquer elemento (`false` e `null` onde não há texto), e um elemento de dentro e um de fora que devolvem o mesmo texto contam como o mesmo texto. `VE.mark` devolve `null` (botão desativado) sem trecho selecionado; fora de uma marca (os `==` dela contam como dentro): com `=` dentro, cortando ou contendo uma marca; ou quando tirar a marca formaria outra com sinais `=` soltos.
 

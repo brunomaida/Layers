@@ -102,6 +102,10 @@ Para validar, compare o estilo calculado de todos os elementos (hoje 1.323) e os
 
 ## 3. A ponte (passo 3)
 
+> Revisto na S10.5: a gravação no fonte passa pelo Claude Code, não pelo app Layers. Ver a entrada
+> "2026-12-07 · Gravar no fonte passa pelo Claude Code, não pelo Layers" em
+> [architecture-decisions.md](../../docs/architecture-decisions.md). Os passos abaixo são a proposta original.
+
 1. O `layers-ve` exporta o estado como `changes[] { key, ids, prop, from, to, src, scope }`, com `src` vindo do `data-src`.
 2. O Layers abre o site pelo `layers.json`, mostra o diff (`lineDiff`), gera o rascunho, aprova e grava com `patchCss`, preservando a formatação.
 3. A release passa a ser o CSS real atualizado, e o `style.json` volta a ficar vazio.
