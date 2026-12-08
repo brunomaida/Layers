@@ -295,7 +295,7 @@ Executor: none — cada passo escreve teste, código ou prosa.
 
 ### Não verificado
 
-- Artefato real: o CSP do claude.ai não foi conferido com a página publicada (passo 6 da Task 5 depende do OK do dono).
+- Artefato real: o CSP do claude.ai não foi conferido com a página publicada (passo 6 da Task 5). O dono autorizou a publicação privada em 2026-12-08, mas o classificador de permissões do modo automático a negou; o dono mandou integrar sem a conferência.
 
 ### Pendências conhecidas, não corrigidas
 
