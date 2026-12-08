@@ -2,7 +2,7 @@
 title: "S10.6 — Embutir o editor visual em artefatos e mocks — design"
 type: spec
 solution: Layers
-status: approved
+status: implemented
 created: 2026-12-08
 ---
 
@@ -114,6 +114,8 @@ Na página, o único acréscimo visível é o botão "Editar" fixo no canto infe
 
 ### Modo só exportar (`ve-editor.js`)
 
+> As-built: see D7, D8
+
 - Liga com `store.publish === false` **explícito**, junto com `store.published`. A condição da revisão passa a ser `published && (publish || publish === false)`, com uma flag própria do modo. Um host com `published` e sem a chave `publish` continua como hoje (sem revisão).
 - O botão "Aprovar e publicar" não aparece e nenhum caminho chama `publish`. "Publicar por cima" e a retentativa de publicação também não; o "Tentar de novo" da falha de leitura do publicado fica.
 - "Exportar k marcadas" vira o botão principal. O objeto exportado é o `ve-changes/1` de hoje **mais** dois campos: `state`, o publicado com as mudanças marcadas (`VE.review.split(...).state`), e `base`, o `VE.hsh(VE.review.form(publicado))` de onde ele saiu. Um só texto serve para embutir (`state`) e para aplicar no fonte (`changes`).
@@ -161,6 +163,8 @@ As demais mensagens e recusas (nenhuma marcada, dependência entre marcas, itens
 
 ### Comando (`ve/tools/ve-inject.mjs`)
 
+> As-built: see D1, D2, D3, D4
+
 ```
 node ve/tools/ve-inject.mjs <página.html> -o <saída.html> [--state <arquivo.json>] [--from <lista.json>] [--force] [--config <arquivo.json>] [--key <nome>]
 node ve/tools/ve-inject.mjs <página.html> -o <saída.html> --remove
@@ -189,6 +193,8 @@ A base passa a ser a pasta acima do adaptador (`src ? new URL('../', src).href :
 Comando e config; como o dono abre, edita e exporta; os dois caminhos no Claude Code (embutir o `state`, ou aplicar no fonte); publicar como artefato (privado, `base_version`, só com OK do dono); limites (edição em 1440 px ou mais; página desenhada por JS precisa de `data-ve-id` ou `VE.around`; CSP que proíba script inline; `#ve-edit` conflita com página que roteia por `#`; dois mocks de mesmo nome em `file://` precisam de `--key`).
 
 ### Aplicar no fonte a partir de uma página injetada
+
+> As-built: see D5, D6
 
 As mudanças exportadas nunca estiveram no estado embutido, então o procedimento não pode partir dele. `aplicar-no-fonte.md` ganha a seção "Página injetada":
 
@@ -261,3 +267,43 @@ Executor: none — cada passo escreve teste, código ou prosa.
 > - [ ] The owner reviews, marks and exports without a publish button
 > - [ ] Re-injecting the export shows the changes to visitors
 > - [ ] A renamed adapter copy opens the editor
+
+## As-built deviations
+
+| ID | Spec ref | Spec said | As built | Cause | Found by | Commit |
+|---|---|---|---|---|---|---|
+| D1 | Comando, `--from` | `--from` é a exportação consumida; nada exige `--state` | `--from` sem `--state` sai com 2: marcaria como consumida uma exportação sobre o estado antigo | review-finding | review | 9918067 |
+| D2 | Comando, marcadores | Só marcador órfão ou repetido é recusado | Um par que não tem o formato que o comando escreve também é recusado: é texto da página e não pode ser cortado | review-finding | review | 9918067 |
+| D3 | Comando, `</body>` | Antes do último `</body>` | Antes do último `</body>` fora de comentários, scripts e estilos | review-finding | review | 9918067 |
+| D4 | Comando, herança e exportação velha | O bloco da entrada vence o da saída | A precedência fica; a linha de comando recusa, sem `--force`, quando os dois blocos diferem e o estado é herdado ou há `base`. A trava está na linha de comando, não em `inject()`, que só os testes importam | review-finding | review | 175d6a3 |
+| D5 | Aplicar no fonte, passo 7 | Editar fora do bloco e injetar `--state podado.json --from lista.json` | O fonte passa por `--remove` e a injeção vai sobre a página publicada, para a conferência de exportação velha olhar o que está no ar | spec-error | impl | 4a16272 |
+| D6 | Aplicar no fonte | Um caminho só | Caminho "Lista já embutida": compara o `form` da publicada e injeta `--state podado.json --from lista.json --force`, para manter o `consumed` | spec-error | review | 292f864, 175d6a3 |
+| D7 | Modo só exportar | Sem `publish: false` o editor se comporta como antes | A faixa do rascunho deixa de dizer "salvo" quando a gravação falhou, nos dois modos | scope-add | test | d3baaf5 |
+| D8 | Modo só exportar, `.seen` | Gravado quando o dono usa "Descartar rascunho" | Gravado só depois que o rascunho vazio foi guardado | review-finding | review | 175d6a3 |
+
+### Verificação registrada (HEAD `175d6a3`)
+
+- Suítes, todas com saída 0: `npm test` 705; Vitest de `ve/` 142; Playwright de `ve/` 233; `ve-export-only` e `ve-inject` com `--repeat-each=3` 87.
+- Ensaio "aplicar no fonte" sobre `plain.html` injetada, num repositório git temporário, saída 0:
+  1. Exportação com 3 mudanças (css, ocultar, texto).
+  2. `ve-inject page.html --state lista.json -o discard.html` e `--extract-state`: saída 0.
+  3. Fonte aplicado: estilo calculado, texto e caixas iguais ao "antes" em 1440 e 390 px.
+  4. `ve-trim estado.json lista.json`: saída 0, camada vazia.
+  5. `ve-inject plain.html -o page.html --state podado.json --from lista.json`: saída 0, página igual ao "antes".
+  6. O dono reabre: "Em dia com a página · sem rascunho", rascunho vazio.
+- Medido em `plain.html`: 610 B sem o VE, 337312 B injetada; DOMContentLoaded mediano 6,9 e 7,9 ms contra 18,5 e 22,4 ms (duas rodadas, n=40, `page.route`, sem custo de rede). Medida anterior à correção final.
+
+### Não verificado
+
+- Artefato real: o CSP do claude.ai não foi conferido com a página publicada (passo 6 da Task 5 depende do OK do dono).
+
+### Pendências conhecidas, não corrigidas
+
+- `inject()` exportado não tem a trava de D4; movê-la exige editar o teste `inject_InheritsStateAndConfigFromInputThenPrior`.
+- A trava de D4 não age sobre uma lista sem `base` (exportação do modo publicar, `bm-site-edits/1`).
+- `aplicar-no-fonte.md`, passo 1: a saída 2 da trava de D4 não está no texto (o remédio é apagar a saída descartável).
+- `ve-export-only.spec.js`: o teste do descarte lê `.seen` uma vez, sem `expect.poll`; passou em todas as rodadas.
+- `rvDiscard` grava a base antes de o rascunho vazio estar guardado; o aviso "saiu do publicado" ainda esconde o de exportação desconhecida.
+- Anterior a esta branch (S10.3): um rascunho criado na sessão só mostra "Há edições só neste navegador" depois de recarregar.
+- O adaptador genérico não reserva margem: o painel aberto cobre a borda direita da página.
+
