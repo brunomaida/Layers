@@ -43,7 +43,26 @@ Out of scope: `ve-runtime.js`, `ve-state.schema.json`, `VE.keys`, `adapters/bm-s
                                                └──────────────────────────────────────┘
 ```
 
-Sem mudança visual além de textos no painel Revisar e do botão "Editar" (fora do `<body>`); o mockup do painel está na spec.
+### Mockup: painel Revisar no modo só exportar
+
+```
+┌─────────────────────────────────────────────────────┐
+│ Rascunho · 3 mudanças só neste navegador            │
+│                                    [Voltar a editar]│
+├─────────────────────────────────────────────────────┤
+│ ⚠ Há edições só neste navegador. Exporte e entregue │  <-- texto NOVO
+│   ao Claude Code para os visitantes verem.          │
+│ [-] Marcar todas                     2 de 3 marcadas│
+│ [x] MUDOU  h1 · Título        [Voltar ao publicado] │
+│ [x] MUDOU  p.lead · Abertura  [Voltar ao publicado] │
+│ [ ] NOVA   div.card · Gama    [Voltar ao publicado] │
+├─────────────────────────────────────────────────────┤
+│ [Exportar 2 marcadas]   <-- vira o botão principal  │
+│ [Descartar rascunho]    <-- sem "Aprovar e publicar"│
+└─────────────────────────────────────────────────────┘
+```
+
+Na página, o único acréscimo visível é o botão "Editar" fixo no canto inferior direito, só com `#ve-edit`.
 
 ## Global Constraints
 
