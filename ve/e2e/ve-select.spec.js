@@ -395,3 +395,13 @@ test('select_PartialThenReload_RestStaysDraft', async ({ page }) => {
   await expect(msg(page)).not.toContainText('O publicado mudou');
   expect(await stored(page, DRAFT)).toEqual(draft);
 });
+
+test('export_PublishedMovedAfterExport_OutputGoes', async ({ page }) => {
+  await open(page);
+  await expBtn(page).click();
+  await expect(out(page)).toBeVisible();
+  await moveOutside(page);
+  await pubBtn(page).click();
+  await expect(msg(page)).toContainText('O publicado mudou');
+  await expect(out(page)).toBeHidden();
+});

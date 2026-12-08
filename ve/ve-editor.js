@@ -886,7 +886,7 @@
       pub.disabled = !n || rvBlocked() || !!no;
       set('#edx-rv-exp', `Exportar ${sp.k === 1 ? '1 marcada' : `${sp.k} marcadas`}`);
       $('#edx-rv-exp').disabled = rvBlocked() || !sp.k || !!no || !VE.review.listed(sp.rows);
-      if (rvOut && (rvOut.k !== rvMemo.k || rvOut.g !== rvGen || rvOut.o !== rvOffGen)) rvOut = null;
+      if (rvOut && (rvBlocked() || rvOut.k !== rvMemo.k || rvOut.g !== rvGen || rvOut.o !== rvOffGen)) rvOut = null;
       $('#edx-rv-out').hidden = !rvOut;
       set('#edx-rv-why', no); $('#edx-rv-why').hidden = !no;
       $('#edx-rv-bar').hidden = rv.load !== 'ok' || !sp.m;
