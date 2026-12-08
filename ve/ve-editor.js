@@ -728,6 +728,25 @@
       return rvMemo.g;
     }
     const rvBase = () => lsSet(rvKey, VE.hsh(rvForm(rv.pub)));
+    // marks: only the unmarked parent rids are kept, so every row starts marked
+    const rvOffKey = UK + '.off';
+    let rvOff = new Set(), rvOffGen = 0;
+    try { const a = JSON.parse(lsGet(rvOffKey)); if (Array.isArray(a)) rvOff = new Set(a.filter((x) => typeof x === 'string')); } catch (e) { /* unreadable: all marked */ }
+    function rvSetOff(ids) { rvOff = new Set(ids); rvOffGen++; lsSet(rvOffKey, JSON.stringify([...rvOff])); }
+    const rvTops = () => rvGrp().filter((g) => g.row.kind !== 'rule-order').map((g) => g.row.rid);   // the rows that take a mark
+    function rvPrune() {   // only on load, after a publish and on discard: on a repaint an unread published state would wipe the marks
+      const live = new Set(rvTops()), kept = [...rvOff].filter((x) => live.has(x));
+      if (kept.length < rvOff.size) rvSetOff(kept);
+    }
+    function rvSplit() {   // what publishing now would send; memoized beside the rows, redone when a mark changes
+      if (rv.pub === undefined) return { state: null, rows: [], lost: [], leaked: [], k: 0, m: 0 };
+      rvGrp();
+      if (rvMemo.at !== rvOffGen) {
+        const tops = rvTops(), m = tops.length; rvMemo.at = rvOffGen;
+        rvMemo.s = tops.some((x) => rvOff.has(x)) ? VE.review.split(rv.pub, E, rvOff) : { state: E, rows: rvMemo.r, lost: [], leaked: [], k: m, m };
+      }
+      return rvMemo.s;
+    }
     function rvDrain() {   // one write at a time, only the last pending snapshot; re-reads the store first so another tab is never overwritten
       if (rvRun) return rvRun;
       return (rvRun = (async () => {
@@ -765,6 +784,9 @@
     }
     function rvBoot() {   // both the draft and the published state are in
       if (rv.load !== 'ok' || rv.found === null) return;   // a failed draft read is not "no draft": E stays what the page shows
+      rvJoin(); rvPrune();
+    }
+    function rvJoin() {
       const edited = snap() !== bootSnap, mark = () => { if (rv.flag !== 'tabs') rvBase(); };   // a conflict keeps draftBase as it is
       if (!rv.found) { mark(); if (!edited) rvAdopt(false); return; }
       if (!rvRows().length) { mark(); return; }
@@ -777,7 +799,7 @@
     let rvOn = false, rvSig = '', rvGen = 0, rvBusy = false, rvMsgH = '';   // rvGen: bumped by rvSetPub, the only place rv.pub is assigned
     function rvSetPub(p) { rv.pub = p; rvGen++; }
     const rvBlocked = () => rv.load !== 'ok' || rv.found === null || rvBusy || !!(rv.sent && rv.sent.k === 'busy') || rv.flag === 'tabs' || rv.flag === 'moved';
-    function rvStale() { staleCheck(); return rvRows().filter((r) => r.op !== 'remove' && stOf(r)).length; }   // flagged rows of the draft
+    function rvStale() { staleCheck(); return rvSplit().rows.filter((r) => r.op !== 'remove' && stOf(r)).length; }   // flagged rows among the ones going live
     const rvAt = (b) => { const g = rvGrp()[+b.dataset.i], j = +b.dataset.j; return g && (j < 0 ? g.row : g.children[j]); };
     function rvShow(v) {
       cancelDel(false); if (!v) rv.ask = null; rvOn = v; $('#edx-body').hidden = v; $('#edx-review').hidden = !v; $('#edx-rv-acts').hidden = !v;
@@ -790,17 +812,28 @@
       if (r.kind === 'style-def') { const y = E.sty[r.sel] || (rv.pub && rv.pub.sty[r.sel]); return 'estilo ' + (y ? y.n : r.sel); }
       return r.kind === 'rule-order' ? 'Ordem das regras' : E.lab[r.sel] || (rv.pub && rv.pub.lab[r.sel]) || r.sel;
     }
+    const rvName = (r) => (r.kind === 'style-name' ? 'estilo ' + (r.to || r.from) : rvLab(r));   // the label away from whatOf
+    function rvWhy(s) {   // why this selection cannot be published, or ''
+      if (s.m && !s.k) return 'Marque ao menos uma mudança.';
+      const r = s.lost[0] || s.leaked[0]; if (!r) return '';
+      const g = rvGrp().find((x) => x.row.rid === r.rid || x.children.some((c) => c.rid === r.rid));
+      return `“${rvName(g ? g.row : r)}” depende de uma mudança desmarcada. Marque o que ele usa ou desmarque-o.`;
+    }
+    const rvNoGo = (over) => { const s = rvSplit(); return !!rvWhy(s) || (over && s.k < s.m); };   // overwriting would send old values for the unmarked
     function rvRow(g, i, j) {   // j = -1: the parent row (the one with the button); else the index of a child
       const r = j < 0 ? g.row : g.children[j], t = stOf(r), why = whyOf(r), [, , tag, cl] = RVG.find((x) => x[0] === r.op);
       const act = j >= 0 ? `<span class="edx-note">${r.kind === 'move-home' ? 'volta ao bloco de origem' : g.row.kind === 'copy' ? 'segue a cópia' : 'segue o estilo'}</span>`
         : `<button type="button" class="edx-b" data-x="rvback" data-i="${i}" data-j="-1"${rvBlocked() ? ' disabled' : ''} title="Tira esta mudança do rascunho">${rv.pub === null ? 'Tirar do rascunho' : 'Voltar ao publicado'}${g.children.length ? ` (+${g.children.length})` : ''}</button>`;
       const keep = t && t.k === 'changed' ? `<button type="button" class="edx-b" data-x="rvkeep" data-i="${i}" data-j="${j}" title="Este elemento é o certo: atualiza a referência">Manter (atualizar)</button>` : '';
-      return `<li class="edx-rvl${t ? ' is-stale' : ''}${j >= 0 ? ' is-child' : ''}"><button type="button" class="ch-t rv-t" data-x="rvsel" data-i="${i}" data-j="${j}" title="${hx(r.sel)}"><b><span class="edx-tag ${cl}">${tag}</span>${hx(rvLab(r))}</b><br>${r.scope !== 'b' ? `[${SCN[r.scope]}] ` : ''}${whatOf(r)}</button>${act}${why ? `<div class="ch-w"><p>⚠ ${hx(why)}</p>${keep ? `<span>${keep}</span>` : ''}</div>` : ''}</li>`;
+      const mk = j < 0 && r.kind !== 'rule-order';
+      const box = mk ? `<input type="checkbox" data-x="rvmark" data-i="${i}" aria-label="Publicar: ${hx(rvName(r))}"${rvOff.has(r.rid) ? '' : ' checked'}${rvBusy ? ' disabled' : ''}>` : '';
+      const ord = r.kind === 'rule-order' ? '<span class="edx-note rv-ord">vai junto quando tudo está marcado</span>' : '';
+      return `<li class="edx-rvl${mk ? ' has-mk' : ''}${t ? ' is-stale' : ''}${j >= 0 ? ' is-child' : ''}">${box}<button type="button" class="ch-t rv-t" data-x="rvsel" data-i="${i}" data-j="${j}" title="${hx(r.sel)}"><b><span class="edx-tag ${cl}">${tag}</span>${hx(rvLab(r))}</b><br>${r.scope !== 'b' ? `[${SCN[r.scope]}] ` : ''}${whatOf(r)}</button>${act}${ord}${why ? `<div class="ch-w"><p>⚠ ${hx(why)}</p>${keep ? `<span>${keep}</span>` : ''}</div>` : ''}</li>`;
     }
     function rvView() {
       if (!rvOn || !REV) return;
       staleCheck(); rvRows(); rvActs();
-      const sig = [rvMemo && rvMemo.k, stlSig, rv.load, rvGen, rv.pub === null, rvBlocked()].join('#');
+      const sig = [rvMemo && rvMemo.k, stlSig, rv.load, rvGen, rv.pub === null, rvBlocked(), rvBusy, rvOffGen].join('#');
       if (sig === rvSig) return; rvSig = sig;
       const ok = rv.load === 'ok', g = ok ? rvGrp() : [];
       let h = '';
@@ -819,13 +852,14 @@
     // approve, discard, conflicts: the buttons, the one message and the confirmation box follow the state (rv, rvBusy), never the other way
     const rvTime = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
     function rvMsg() {
-      const n = rvGrp().length, s = rv.sent;
-      const m = (cl, role, tx, bt = []) => { if (rvBusy) bt = []; return `<div class="edx-msg ${cl}"${role ? ` role="${role}"` : ''}>${tx}${bt.length ? `<div class="edx-row">${bt.map(([x, t]) => `<button type="button" class="edx-b" data-x="${x}">${t}</button>`).join('')}</div>` : ''}</div>`; };   // no buttons while publishing
+      const n = rvGrp().length, s = rv.sent, sp = rvSplit(), part = sp.k < sp.m, tickAll = part ? ' Para publicar por cima, marque tudo.' : '';
+      const m =(cl, role, tx, bt = []) => { if (rvBusy) bt = []; return `<div class="edx-msg ${cl}"${role ? ` role="${role}"` : ''}>${tx}${bt.length ? `<div class="edx-row">${bt.map(([x, t]) => `<button type="button" class="edx-b" data-x="${x}">${t}</button>`).join('')}</div>` : ''}</div>`; };   // no buttons while publishing
       if (rv.load === 'fail') return m('is-err', 'alert', 'Não foi possível ler a versão publicada, então não há o que comparar. As edições continuam no rascunho.', [['rvretry', 'Tentar de novo']]);
       if (rv.flag === 'tabs' || rv.found === null) return m('is-err', 'alert', 'O rascunho mudou em outra aba. Recarregue antes de publicar.', [['rvreload', 'Recarregar rascunho']]);   // an unreadable draft blocks the same way
-      if (s && s.k === 'fail' && s.over && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', [['rvretry', 'Tentar de novo'], ['rvsee', 'Ver a diferença atual']]);   // a failed overwrite, not the conflict again
-      if (rv.flag === 'moved') return m('is-warn', 'alert', 'O publicado mudou desde o seu rascunho (outro aparelho ou release). Publicar agora sobrescreve essas mudanças.', [['rvsee', 'Ver a diferença atual'], ['rvover', 'Publicar por cima']]);
+      if (s && s.k === 'fail' && s.over && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.' + tickAll, [...(part ? [] : [['rvretry', 'Tentar de novo']]), ['rvsee', 'Ver a diferença atual']]);   // a failed overwrite, not the conflict again
+      if (rv.flag === 'moved') return m('is-warn', 'alert', 'O publicado mudou desde o seu rascunho (outro aparelho ou release). Publicar agora sobrescreve essas mudanças.' + tickAll, [['rvsee', 'Ver a diferença atual'], ...(part ? [] : [['rvover', 'Publicar por cima']])]);
       if (s && s.k === 'fail' && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', [['rvretry', 'Tentar de novo']]);
+      if (s && s.k === 'ok' && s.part && n) return m('is-ok', 'status', `Publicado às ${s.at}: ${rvN(s.n)}. ${n === 1 ? '1 segue' : `${n} seguem`} no rascunho.`);
       if (s && s.k === 'ok') return m('is-ok', 'status', `Publicado às ${s.at}. ` + (!n ? 'Os visitantes já veem esta versão.' : n === 1 ? 'A mudança abaixo é nova desde então e ainda não está no ar.' : `As ${n} mudanças abaixo são novas desde então e ainda não estão no ar.`));
       if (rv.found && rv.pub !== null && n) return m('is-warn', '', 'Há edições neste navegador que ainda não foram publicadas. Os visitantes não as veem.');   // a never-published page gets the "first publication" message instead
       if (rv.pub === null && n) return m('is-warn', '', 'Primeira publicação: nada foi publicado ainda, tudo é novo.');
@@ -837,10 +871,15 @@
       const n = rvRows().length, q = n ? rvStale() : 0, set = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
       let a = rv.ask;
       const pub = $('#edx-rv-pub'), drop = $('#edx-rv-drop'), cf = $('#edx-rv-cf');
-      set('#edx-rv-pub', rvBusy ? 'Publicando…' : q ? `Publicar com ${q} a confirmar` : 'Aprovar e publicar');
-      pub.disabled = !n || rvBlocked();
+      const sp = rvSplit(), no = rvWhy(sp), all = $('#edx-rv-all');
+      set('#edx-rv-pub', rvBusy ? 'Publicando…' : sp.k < sp.m ? `Publicar ${sp.k} de ${sp.m}${sp.k && q ? ` (${q} a confirmar)` : ''}` : q ? `Publicar com ${q} a confirmar` : 'Aprovar e publicar');
+      pub.disabled = !n || rvBlocked() || !!no;
+      set('#edx-rv-why', no); $('#edx-rv-why').hidden = !no;
+      $('#edx-rv-bar').hidden = rv.load !== 'ok' || !sp.m;
+      all.checked = sp.k === sp.m; all.indeterminate = sp.k > 0 && sp.k < sp.m; all.disabled = rvBusy;
+      set('#edx-rv-k', `${sp.k} de ${sp.m} marcadas`);
       drop.disabled = !n || rv.load !== 'ok' || rv.found === null || rvBusy || rv.flag === 'tabs';
-      if (a && (!n || rv.load !== 'ok' || rv.found === null || rv.flag === 'tabs' || (a.drop && rvBusy))) { rv.ask = null; a = null; }   // a box the state no longer allows closes
+      if (a && (!n || rv.load !== 'ok' || rv.found === null || rv.flag === 'tabs' || (a.drop && rvBusy) || (!a.drop && !rvBusy && rvNoGo(a.over)))) { rv.ask = null; a = null; }   // a box the state no longer allows closes
       cf.hidden = !a;
       if (a) {
         set('#edx-rv-cf-t', a.drop ? `Descartar ${rvN(rvGrp().length)} sem publicar?` : `Publicar com ${q} a confirmar?`);
@@ -855,14 +894,23 @@
     }
     const rvNo = () => rvAsk(null, rv.ask && rv.ask.drop ? '#edx-rv-drop' : '#edx-rv-pub');
     function rvYes() { const a = rv.ask; if (!a) return; if (a.drop) rvDiscard(); else rvApprove({ over: a.over, confirmed: true }); }
+    function rvMark(b) {   // one parent row, or every one from "Marcar todas"
+      if (rvBusy || rv.load !== 'ok') return;
+      const off = new Set(rvOff);
+      if (b.dataset.x === 'rvall') { const s = rvSplit(), tick = s.k < s.m; rvTops().forEach((id) => (tick ? off.delete(id) : off.add(id))); }
+      else { const g = rvGrp()[+b.dataset.i]; if (!g) return; if (b.checked) off.delete(g.row.rid); else off.add(g.row.rid); }
+      if (rv.ask && !rv.ask.drop) rv.ask = null;   // a confirmation never covers another selection
+      rvSetOff(off); rvPaint();
+    }
     function rvBack(b) {
       const g = rvGrp()[+b.dataset.i]; if (!g || rvBlocked()) return;
       const pos = $$('#edx-rv-list [data-x="rvback"]').indexOf(b);   // groups render by kind, not by index: focus goes by position
+      if (rvOff.has(g.row.rid)) rvSetOff([...rvOff].filter((x) => x !== g.row.rid));
       rvApply(VE.review.revert(rv.pub, E, [g.row, ...g.children])); status('De volta ao publicado. Ctrl+Z desfaz.');
       const bs = $$('#edx-rv-list [data-x="rvback"]'); (bs[Math.min(pos, bs.length - 1)] || $('#edx-rv-t')).focus();
     }
     async function rvApprove({ over = false, confirmed = false } = {}) {
-      if (rvBusy || rv.load !== 'ok' || rv.found === null || rv.flag === 'tabs' || (rv.flag === 'moved' && !over) || !rvRows().length) return;
+      if (rvBusy || rv.load !== 'ok' || rv.found === null || rv.flag === 'tabs' || (rv.flag === 'moved' && !over) || !rvRows().length || rvNoGo(over)) return;
       rvBusy = true; rv.ask = null; rvPaint();
       try {
         await rvDrain();
@@ -870,20 +918,24 @@
         if (rv.flag === 'tabs' || rvForm(d) !== lastKept) { rv.flag = 'tabs'; return; }
         let cur; try { cur = await rvRead(); } catch (e) { rv.load = 'fail'; return; }
         if (!over && VE.review.diff(cur, rv.pub).length) { rv.flag = 'moved'; rv.next = cur; return; }
+        if (rvNoGo(over)) return;   // the draft may have changed during the reads
         if (!confirmed && rvStale() > 0) { rvAsk({ over }); return; }
-        const j = snap(); rv.sent = { k: 'busy' }; rvPaint();
+        const sp = rvSplit(), j = JSON.stringify(sp.state), part = sp.k < sp.m; rv.sent = { k: 'busy' }; rvPaint();
+        const n = VE.review.group(sp.rows, rv.pub, sp.state).filter((g) => g.row.kind !== 'rule-order').length;   // counted from what goes live, not from the marks
         let ok = false;
         try { await A.store.publish(JSON.parse(j)); ok = true; }
         catch (e) { try { ok = !VE.review.diff(await rvRead(), cp(JSON.parse(j))).length; } catch (e2) { /* unknown: counts as failed */ } }   // it may have arrived before the error
         if (!ok) { rv.sent = { k: 'fail', over }; return; }
-        rvSetPub(cp(JSON.parse(j))); if (rv.flag !== 'tabs') { rv.flag = null; rvBase(); } rv.next = null; rv.found = false; rv.sent = { k: 'ok', at: rvTime() };
+        const next = cp(JSON.parse(j));
+        rvSetPub(next); if (rv.flag !== 'tabs') { rv.flag = null; rvBase(); } rv.next = null; rv.found = rvRows().length > 0; rvPrune();   // found: what stayed behind is still a draft
+        rv.sent = { k: 'ok', at: rvTime(), n, part, prev: cur, next };   // prev: what was live, which an overwrite makes differ from the old rv.pub
       } finally { rvBusy = false; rvPaint(); }
     }
     function rvDiscard() {   // after the confirmation; Ctrl+Z brings the draft back while the editor stays open
       if (!rvRows().length || rv.load !== 'ok' || rv.found === null || rvBusy || rv.flag === 'tabs') { rv.ask = null; rvPaint(); return; }
       rv.ask = null; rv.flag = null; rv.sent = null; rv.found = false;
       if (rv.next) { rvSetPub(rv.next); rv.next = null; }
-      rvApply({ state: rv.pub ? cp(rv.pub) : VE.newState(), txt: Object.keys(E.txt) }); rvBase();
+      rvApply({ state: rv.pub ? cp(rv.pub) : VE.newState(), txt: Object.keys(E.txt) }); rvBase(); rvPrune();
       status('Rascunho descartado. Ctrl+Z desfaz.'); rvPaint(); $('#edx-rv-t').focus();
     }
     async function rvReload() {   // take the draft another tab wrote (or the published state if none): nothing pending survives
@@ -2236,7 +2288,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
           <p class="edx-who" id="edx-who" aria-live="polite"></p><div class="edx-crumb" id="edx-crumb" aria-label="Caminho do elemento"></div>
         </header>
         <div class="edx-draft" id="edx-draft"${REV ? '' : ' hidden'}><span class="edx-draft-t"><span id="edx-draft-s"></span><small id="edx-draft-n"></small></span><button type="button" class="edx-b" id="edx-rv-t" data-x="rv" aria-expanded="false" aria-controls="edx-review">Revisar</button></div>
-        <div class="edx-body" id="edx-review" hidden><div id="edx-rv-msg"></div><p class="edx-note" id="edx-rv-empty" hidden>Nada a publicar. O rascunho é igual ao que os visitantes veem.</p><div id="edx-rv-list"></div></div>
+        <div class="edx-body" id="edx-review" hidden><div id="edx-rv-msg"></div><div class="edx-rv-bar" id="edx-rv-bar" hidden><label class="edx-ck"><input type="checkbox" id="edx-rv-all" data-x="rvall"> Marcar todas</label><span class="edx-note" id="edx-rv-k"></span></div><p class="edx-note" id="edx-rv-empty" hidden>Nada a publicar. O rascunho é igual ao que os visitantes veem.</p><div id="edx-rv-list"></div></div>
         <div class="edx-body" id="edx-body">
         ${SEC('ly', 'Camadas <small id="edx-ly-n"></small>', true, `<div class="edx-in"><div class="edx-q">${IC.find}<input type="search" id="edx-q" placeholder="Buscar elemento ou texto  ( ${keyHint('search')} )" aria-label="Buscar nas camadas" spellcheck="false" autocomplete="off"><button type="button" class="edx-b" data-x="lycol" title="Recolher a árvore">Recolher</button></div>
           <div class="edx-tree" id="edx-tree" role="tree" aria-label="Camadas da página por etapa"></div></div>`)}
@@ -2291,6 +2343,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         </div>
         <div class="edx-acts" id="edx-rv-acts" hidden>
           <div class="edx-cf" id="edx-rv-cf" role="alertdialog" aria-labelledby="edx-rv-cf-t" hidden><p id="edx-rv-cf-t"></p><p id="edx-rv-cf-d"></p><div class="edx-row"><button type="button" class="edx-b" data-x="rvno" id="edx-rv-cf-no">Cancelar</button><button type="button" class="edx-b" data-x="rvyes" id="edx-rv-cf-ok"></button></div></div>
+          <p class="edx-note" id="edx-rv-why" role="status" hidden></p>
           <button type="button" class="edx-b edx-b--go" data-x="rvpub" id="edx-rv-pub">Aprovar e publicar</button><button type="button" class="edx-b edx-b--no" data-x="rvdrop" id="edx-rv-drop">Descartar rascunho</button>
         </div>
         <footer class="edx-foot"><p id="edx-st" role="status" aria-live="polite"></p></footer>`;
@@ -2405,6 +2458,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       else if (x === 'rvsel') goTo(rvAt(b));
       else if (x === 'rvkeep') staleKeep(rvAt(b));
       else if (x === 'rvback') rvBack(b);
+      else if (x === 'rvmark' || x === 'rvall') rvMark(b);
       else if (x === 'rvpub') rvApprove(); else if (x === 'rvover') rvApprove({ over: true });
       else if (x === 'rvdrop') rvAsk({ drop: true }); else if (x === 'rvyes') rvYes(); else if (x === 'rvno') rvNo();
       else if (x === 'rvsee') rvSee(); else if (x === 'rvreload') rvReload(); else if (x === 'rvretry') rvRetry();

@@ -1,0 +1,256 @@
+import { test, expect } from '@playwright/test';
+
+const PUB = 've.review.pub', DRAFT = 've.review.draft', DBASE = 've.review.draftBase', OFF = 've.review.off';
+const RED = { color: 'rgb(255, 0, 0)' }, GREEN = { color: 'rgb(0, 128, 0)' };
+const st = (k, props, extra = {}) => ({ v: 4, els: { b: { [k]: props } }, ...extra });
+const title = (page) => page.locator('#edx-draft-s');
+const D = { v: 4, els: { b: { '#ttl': GREEN, '#lead': GREEN } } };
+const CARD1 = '#grid > div:nth-child(1)', LI3 = '#list > li:nth-child(3)';
+
+// base: what localStorage[DBASE] says the draft came from. 'pub' (default with a draft) | 'draft' | any literal | null = none
+async function seed(page, { pub = null, draft = null, base = draft ? 'pub' : null, query = '?owner', off = null } = {}) {
+  await page.goto('/fixtures/review.html' + query);
+  await page.evaluate(([a, b, c, p, d, h, k, o]) => {
+    localStorage.clear();
+    if (p) localStorage.setItem(a, JSON.stringify(p));
+    if (d) localStorage.setItem(b, JSON.stringify(d));
+    const of = { pub: p, draft: d };
+    if (h) localStorage.setItem(c, h in of ? window.VE.hsh(window.VE.review.form(of[h])) : h);
+    if (o !== null) localStorage.setItem(k, o);
+  }, [PUB, DRAFT, DBASE, pub, draft, base, OFF, off]);
+  await page.reload();
+}
+async function show(page) {   // opens the editor on the review view, keeping localStorage
+  await page.evaluate(() => window.veReview.toggle(true));
+  await expect(page.locator('#edx')).toBeVisible();
+  await page.click('#edx-rv-t');
+}
+async function open(page, opts = {}) {
+  await seed(page, { pub: st('#ttl', RED), draft: D, ...opts });
+  await show(page);
+}
+const stored = (page, k) => page.evaluate((x) => JSON.parse(localStorage.getItem(x)), k);
+const box = (page, n) => page.locator('#edx-rv-list [data-x="rvmark"]').nth(n);
+const mark = (page, label) => page.getByRole('checkbox', { name: `Publicar: ${label}`, exact: true });
+const all = (page) => page.locator('#edx-rv-all');
+const count = (page) => page.locator('#edx-rv-k');
+const pubBtn = (page) => page.locator('#edx-rv-pub');
+const msg = (page) => page.locator('#edx-rv-msg');
+const pubs = (page) => page.evaluate(() => window.vePublishes);
+const ctl = (page, k, v) => page.evaluate(([a, b]) => { window.veCtl[a] = b; }, [k, v]);
+const moveOutside = (page) => page.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), [PUB, st('#ttl', RED, { del: { b: { [LI3]: 1 } } })]);
+const NONE = 'Marque ao menos uma mudança.';
+const ALL_FIRST = 'Para publicar por cima, marque tudo.';
+
+test('select_Default_AllMarkedLabelUnchanged', async ({ page }) => {
+  await open(page);
+  await expect(box(page, 0)).toBeChecked();
+  await expect(box(page, 1)).toBeChecked();
+  await expect(page.locator('#edx-rv-list [data-x="rvmark"]')).toHaveCount(2);
+  await expect(pubBtn(page)).toHaveText('Aprovar e publicar');
+  await expect(count(page)).toHaveText('2 de 2 marcadas');
+  await expect(all(page)).toBeChecked();
+});
+
+test('select_Unmark_PublishesOnlyMarked', async ({ page }) => {
+  await open(page);
+  await mark(page, '#lead').click();
+  await expect(pubBtn(page)).toHaveText('Publicar 1 de 2');
+  await expect(count(page)).toHaveText('1 de 2 marcadas');
+  await expect(all(page)).toBeChecked({ indeterminate: true });
+  await pubBtn(page).click();
+  await expect(msg(page)).toHaveText(/Publicado às \d\d:\d\d: 1 mudança\. 1 segue no rascunho\./);
+  const p = await stored(page, PUB);
+  expect(p.els.b['#ttl']).toEqual(GREEN);
+  expect(p.els.b['#lead']).toBeUndefined();
+  expect(Object.keys((await stored(page, DRAFT)).els.b)).toEqual(['#ttl', '#lead']);
+  await expect(title(page)).toHaveText('Rascunho · 1 mudança sem publicar');
+  await expect(mark(page, '#lead')).not.toBeChecked();
+});
+
+test('select_Reload_KeepsMark', async ({ page }) => {
+  await open(page);
+  await mark(page, '#lead').click();
+  await page.reload();
+  await show(page);
+  await expect(mark(page, '#lead')).not.toBeChecked();
+  await expect(mark(page, '#ttl')).toBeChecked();
+});
+
+test('select_NoneMarked_Disabled', async ({ page }) => {
+  await open(page);
+  await all(page).click();
+  await expect(box(page, 0)).not.toBeChecked();
+  await expect(box(page, 1)).not.toBeChecked();
+  await expect(pubBtn(page)).toHaveText('Publicar 0 de 2');
+  await expect(pubBtn(page)).toBeDisabled();
+  await expect(page.getByText(NONE)).toBeVisible();
+  expect(await pubs(page)).toBe(0);
+  await all(page).click();
+  await expect(pubBtn(page)).toHaveText('Aprovar e publicar');
+  await expect(page.getByText(NONE)).toBeHidden();
+});
+
+test('select_MovedPartial_NoOverButton', async ({ page }) => {
+  await open(page);
+  await mark(page, '#lead').click();
+  await moveOutside(page);
+  await pubBtn(page).click();
+  await expect(msg(page)).toContainText('O publicado mudou');
+  await expect(msg(page)).toContainText(ALL_FIRST);
+  await expect(page.locator('[data-x="rvover"]')).toHaveCount(0);
+  await expect(mark(page, '#lead')).toBeEnabled();
+  await all(page).click();
+  await expect(page.locator('[data-x="rvover"]')).toHaveCount(1);
+  await expect(msg(page)).not.toContainText(ALL_FIRST);
+  expect(await pubs(page)).toBe(0);
+});
+
+test('select_PublishFails_MarksKept', async ({ page }) => {
+  await open(page);
+  await mark(page, '#lead').click();
+  await ctl(page, 'publishFail', true);
+  await pubBtn(page).click();
+  await expect(msg(page)).toContainText('Não foi possível publicar');
+  await expect(mark(page, '#lead')).not.toBeChecked();
+  expect(await stored(page, OFF)).toHaveLength(1);
+});
+
+test('select_StaleUnmarked_NoConfirm', async ({ page }) => {
+  await open(page, { draft: { v: 4, els: { b: { '#ttl': GREEN, '#nope': GREEN } } } });
+  await expect(pubBtn(page)).toHaveText('Publicar com 1 a confirmar');
+  await mark(page, '#nope').click();
+  await expect(pubBtn(page)).toHaveText('Publicar 1 de 2');
+  await pubBtn(page).click();
+  await expect(msg(page)).toContainText('Publicado às');
+  await expect(page.locator('#edx-rv-cf')).toBeHidden();
+  expect((await stored(page, PUB)).els.b['#nope']).toBeUndefined();
+});
+
+test('select_StaleMarkedPartial_AsksFirst', async ({ page }) => {
+  await open(page, { draft: { v: 4, els: { b: { '#ttl': GREEN, '#nope': GREEN } } } });
+  await mark(page, '#ttl').click();
+  await expect(pubBtn(page)).toHaveText('Publicar 1 de 2 (1 a confirmar)');
+  await pubBtn(page).click();
+  await expect(page.locator('#edx-rv-cf')).toContainText('Publicar com 1 a confirmar?');
+  await mark(page, '#ttl').click();   // another selection: the box does not cover it
+  await expect(page.locator('#edx-rv-cf')).toBeHidden();
+  expect(await pubs(page)).toBe(0);
+});
+
+test('select_Space_TogglesWithoutShortcut', async ({ page }) => {
+  await open(page);
+  const before = await title(page).textContent();
+  await mark(page, '#lead').focus();
+  await page.keyboard.press('Space');
+  await expect(mark(page, '#lead')).not.toBeChecked();
+  await expect(mark(page, '#lead')).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(mark(page, '#lead')).toBeChecked();
+  await expect(title(page)).toHaveText(before);
+});
+
+test('select_CorruptOff_AllMarked', async ({ page }) => {
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  await open(page, { off: '{x' });
+  await expect(count(page)).toHaveText('2 de 2 marcadas');
+  await expect(box(page, 0)).toBeChecked();
+  await expect(box(page, 1)).toBeChecked();
+  expect(errs).toEqual([]);
+});
+
+test('select_NoReview_NoControls', async ({ page }) => {
+  await seed(page, { pub: st('#ttl', RED), draft: D, query: '?owner&norev' });
+  await page.evaluate(() => window.veReview.toggle(true));
+  await expect(page.locator('#edx')).toBeVisible();
+  await expect(page.locator('[data-x="rvmark"]:visible')).toHaveCount(0);
+  await expect(page.locator('#edx-rv-exp:visible')).toHaveCount(0);
+  await expect(all(page)).toBeHidden();
+});
+
+test('select_PublishedRetry_KeepsMarks', async ({ page }) => {
+  await open(page);
+  await mark(page, '#lead').click();
+  await page.goto('/fixtures/review.html?owner&pubonce');
+  await show(page);
+  await msg(page).getByRole('button', { name: 'Tentar de novo' }).click();
+  await expect(mark(page, '#lead')).not.toBeChecked();
+  await expect(pubBtn(page)).toHaveText('Publicar 1 de 2');
+});
+
+test('select_FirstPublishPartial_OnlyMarked', async ({ page }) => {
+  await open(page, { pub: null });
+  await mark(page, '#lead').click();
+  await pubBtn(page).click();
+  await expect(msg(page)).toContainText('1 segue no rascunho.');
+  expect(Object.keys((await stored(page, PUB)).els.b)).toEqual(['#ttl']);
+});
+
+test('select_CopyNeedsUnmarkedStyle_Disabled', async ({ page }) => {
+  await page.goto('/fixtures/review.html?owner');
+  const ck = await page.evaluate((k) => window.VE.cpKey(k, 1), CARD1);
+  await open(page, { draft: st('#ttl', RED, { dup: { b: { [CARD1]: [1] } }, use: { [ck]: ['s1'] }, sty: { s1: { n: 'Destaque', b: GREEN } } }) });
+  await mark(page, 'estilo Destaque').click();
+  await expect(pubBtn(page)).toBeDisabled();
+  await expect(page.locator('#edx-rv-why')).toHaveText(`“${CARD1}” depende de uma mudança desmarcada. Marque o que ele usa ou desmarque-o.`);
+  await mark(page, CARD1).click();
+  await expect(page.locator('#edx-rv-why')).toHaveText(NONE);
+  expect(await pubs(page)).toBe(0);
+});
+
+test('select_OverRetryPartial_NotPublished', async ({ page }) => {
+  await open(page);
+  await moveOutside(page);
+  await pubBtn(page).click();
+  await ctl(page, 'publishFail', true);
+  await msg(page).getByRole('button', { name: 'Publicar por cima' }).click();
+  await expect(msg(page).getByRole('button', { name: 'Tentar de novo' })).toHaveCount(1);
+  await mark(page, '#lead').click();
+  await expect(msg(page)).toContainText(ALL_FIRST);
+  await expect(msg(page).getByRole('button', { name: 'Tentar de novo' })).toHaveCount(0);
+  expect(await pubs(page)).toBe(1);
+});
+
+test('select_OverPublishing_BoxesDisabled', async ({ page }) => {
+  await open(page);
+  await moveOutside(page);
+  await pubBtn(page).click();
+  await expect(msg(page)).toContainText('O publicado mudou');
+  await page.evaluate(() => { window.veCtl.publishHold = new Promise((r) => { window.veHoldGo = r; }); });
+  await msg(page).getByRole('button', { name: 'Publicar por cima' }).click();
+  await expect(pubBtn(page)).toHaveText('Publicando…');
+  await expect(box(page, 0)).toBeDisabled();
+  await expect(all(page)).toBeDisabled();
+  await page.evaluate(() => window.veHoldGo());
+  await expect(msg(page)).toContainText('Os visitantes já veem esta versão.');
+});
+
+test('select_BackToPublished_ForgetsMark', async ({ page }) => {
+  await open(page);
+  await mark(page, '#lead').click();
+  await page.locator('#edx-rv-list li', { hasText: '#lead' }).locator('[data-x="rvback"]').click();
+  expect(await stored(page, OFF)).toEqual([]);
+  await page.click('#edx-undo');
+  await expect(mark(page, '#lead')).toBeChecked();
+});
+
+test('select_Discard_ForgetsMarks', async ({ page }) => {
+  await open(page);
+  await mark(page, '#lead').click();
+  await page.click('#edx-rv-drop');
+  await page.click('#edx-rv-cf-ok');
+  await expect(title(page)).toHaveText('Publicado · sem rascunho');
+  expect(await stored(page, OFF)).toEqual([]);
+  await expect(page.locator('#edx-rv-bar')).toBeHidden();
+});
+
+test('select_RuleOrder_NoBoxAndNote', async ({ page }) => {
+  await open(page, { pub: { v: 4, els: { b: { '#ttl': RED, '#lead': GREEN } } }, draft: { v: 4, els: { b: { '#lead': GREEN, '#ttl': RED } } } });
+  await expect(page.locator('#edx-rv-list li')).toContainText('vai junto quando tudo está marcado');
+  await expect(page.locator('#edx-rv-list [data-x="rvmark"]')).toHaveCount(0);
+  await expect(page.locator('#edx-rv-bar')).toBeHidden();
+  await expect(pubBtn(page)).toHaveText('Aprovar e publicar');
+  await expect(pubBtn(page)).toBeEnabled();
+});
