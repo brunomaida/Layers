@@ -75,6 +75,8 @@ describe('ve-trim.mjs', () => {
   it('cli_NothingApplied_BmLayerSameCss', () => {
     const r = run(BM, file('empty.json', String.fromCharCode(0xFEFF) + '{"format":"ve-changes/1","changes":[]}'));   // BOM, as Windows editors write it
     expect([r.status, r.stderr]).toEqual([0, '']);
-    expect(VE.css(JSON.parse(r.stdout))).toBe(VE.css(VE.norm(JSON.parse(readFileSync(BM, 'utf8')))));
+    const out = JSON.parse(r.stdout), input = JSON.parse(readFileSync(BM, 'utf8'));
+    expect(VE.review.form(out)).toBe(VE.review.form(input));
+    expect(VE.css(out)).toBe(VE.css(VE.norm(input)));
   });
 });
