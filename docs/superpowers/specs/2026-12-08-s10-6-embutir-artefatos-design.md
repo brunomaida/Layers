@@ -307,3 +307,9 @@ Executor: none — cada passo escreve teste, código ou prosa.
 - Anterior a esta branch (S10.3): um rascunho criado na sessão só mostra "Há edições só neste navegador" depois de recarregar.
 - O adaptador genérico não reserva margem: o painel aberto cobre a borda direita da página.
 
+### Fechamento da fase S10: avisos não aplicados
+
+- ADR: `ve/docs/adr-draft.md` segue como rascunho e contradiz a ADR aceita; `ve/CLAUDE.md` mantém a seção "Pendente"; a ADR de 2026-12-05 não aponta a revisão de 2026-12-07.
+- README: o da raiz não cita `ve/`; o de `ve/` omite `fixtures/review.html`, `fixtures/review-adapter.js`, `docs/mock/` e `VE.hsh`.
+- Roadmap: título e razão da S10.8 prometem mais do que o destaque de trecho que entrou; a razão da S10.7 não cita as correções.
+- TOPOLOGY: o grafo não desenha `ve/` e as fronteiras do VE não estão na tabela.
