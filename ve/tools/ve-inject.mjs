@@ -1,5 +1,5 @@
 // Puts the VE editor inside a plain HTML file (one file out), or takes it out.
-//   node ve/tools/ve-inject.mjs <page.html> -o <out.html> [--state <f.json>] [--from <list.json>] [--force] [--config <f.json>] [--key <name>]
+//   node ve/tools/ve-inject.mjs <page.html> -o <out.html> [--state <f.json> [--from <list.json>]] [--force] [--config <f.json>] [--key <name>]
 //   node ve/tools/ve-inject.mjs <page.html> -o <out.html> --remove
 //   node ve/tools/ve-inject.mjs <page.html> --extract-state     the embedded state on stdout, null if none
 // Exit: 0 done, 2 invalid input or usage (nothing written).
@@ -11,11 +11,14 @@ import { parseArgs } from 'node:util';
 await import('../ve-runtime.js'); await import('../ve-editor.js');
 const { VE } = globalThis;
 
-const USAGE = 'uso: ve-inject.mjs <página.html> -o <saída.html> [--state <arq.json>] [--from <lista.json>] [--force] [--config <arq.json>] [--key <nome>]\n     ve-inject.mjs <página.html> -o <saída.html> --remove\n     ve-inject.mjs <página.html> --extract-state';
+const USAGE = 'uso: ve-inject.mjs <página.html> -o <saída.html> [--state <arq.json> [--from <lista.json>]] [--force] [--config <arq.json>] [--key <nome>]\n     ve-inject.mjs <página.html> -o <saída.html> --remove\n     ve-inject.mjs <página.html> --extract-state';
 const BEGIN = '<!-- ve:begin -->', END = '<!-- ve:end -->';
 const HOST = ['root', 'pages', 'own', 'models', 'scopes'];   // the config fields the page's author sets; key and consumed are the command's
 const isState = (x) => [2, 3, 4].includes(x?.v);
 const ENVELOPES = ['ve-changes/1', 'bm-site-edits/1'];
+const SHAPE = /^<!-- ve:begin -->\r?\n<script type="application\/json" id="ve-config">[\s\S]*\r?\n<!-- ve:end -->$/;   // as written, CRLF or not
+const OPAQUE = /<!--(?:-?>|[\s\S]*?(?:--!?>|$))|<(script|style)(?=[\s/>])[\s\S]*?(?:<\/\1(?=[\s/>])[^>]*>|$)/gi;   // comments, scripts, styles
+const mask = (html) => html.replace(OPAQUE, (m) => ' '.repeat(m.length));   // same length: an index in the mask fits the page
 const json = (x) => JSON.stringify(x).replace(/[^\x00-\x3b\x3d-\x7f]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));   // "<" and non-ASCII
 const slug = (name) => name.replace(/\.[^.]*$/, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 
@@ -24,7 +27,9 @@ function split(html) {   // the page without the block, and the block (null = no
   if (i < 0 && j < 0) return { page: html, block: null };
   if (parts(BEGIN) !== 1 || parts(END) !== 1 || j < i) throw new Error('marcador ve:begin / ve:end órfão ou repetido');
   const end = j + END.length, eol = /^\r?\n/.exec(html.slice(end, end + 2))?.[0] ?? '';
-  return { page: html.slice(0, i) + html.slice(end + eol.length), block: html.slice(i, end) };
+  const block = html.slice(i, end);
+  if (!SHAPE.test(block)) throw new Error('marcador ve:begin / ve:end fora de um bloco ve');   // page text, never cut
+  return { page: html.slice(0, i) + html.slice(end + eol.length), block };
 }
 
 function data(block, id) {
@@ -41,7 +46,7 @@ export function extractState(html) {
 
 function declaresUtf8(page) {   // a BOM or the first meta charset outside comments, scripts and styles
   if (page.charCodeAt(0) === 0xfeff) return true;
-  const bare = page.replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1\s*>/gi, '');
+  const bare = mask(page);
   return /^utf-?8$/i.test(/<meta\b[^>]*?[\s;"'/]charset\s*=\s*["']?\s*([\w-]+)/i.exec(bare)?.[1] ?? '');
 }
 
@@ -57,6 +62,7 @@ function check({ state, from, config }) {   // the shapes of what was read; retu
   const given = state == null ? null : isState(state) ? state : ENVELOPES.includes(state.format) ? state.state : null;
   if (state != null && !isState(given)) throw new Error('--state: não é um estado VE (v 2, 3 ou 4) nem um objeto com "state" assim');
   if (from != null && (from.format !== 've-changes/1' || typeof from.exportedAt !== 'string')) throw new Error('--from: não é uma exportação ve-changes/1');
+  if (from != null && state == null) throw new Error('--from: exige --state');
   if (config != null && (typeof config !== 'object' || Array.isArray(config))) throw new Error('config: não é um objeto JSON');
   return given;
 }
@@ -82,7 +88,7 @@ export function inject(html, o) {
   const config = { key, consumed, ...Object.fromEntries(HOST.map((k) => [k, host[k]])) };
 
   if (!declaresUtf8(page)) throw new Error('a página não declara UTF-8 (BOM ou <meta charset="utf-8">)');
-  const at = [...page.matchAll(/<\/body\s*>/gi)].at(-1)?.index;
+  const at = [...mask(page).matchAll(/<\/body\s*>/gi)].at(-1)?.index;
   if (at === undefined) throw new Error('a página não tem </body>');
 
   const notes = [];

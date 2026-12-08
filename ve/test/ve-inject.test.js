@@ -147,6 +147,24 @@ describe('ve-inject.mjs', () => {
     expect(out).toContain('const s = "</body>";</script>\n' + BEGIN);
     expect(remove(out)).toBe(page);
   });
+  it('inject_BodyCloseInScriptAfterRealClose_UsesRealClose', () => {
+    for (const tail of ['<script>var s="</body>"</script>', '<SCRIPT type="x">var s="</body>"</SCRIPT >', '<style>/* </body> */</style>']) {
+      const page = PAGE.replace('</body>\n', `</body>\n${tail}\n`);
+      const out = put(page);
+      expect(out).toContain(`${END}\n</body>\n${tail}`);
+      expect(remove(out)).toBe(page);
+    }
+  });
+  it('inject_BodyCloseInCommentAfterRealClose_UsesRealClose', () => {
+    for (const tail of ['<!-- old </body> -->', '<!-- <script> </body> -->', '<!-- never closed </body>']) {
+      const page = PAGE + tail;
+      const out = put(page);
+      expect(out).toContain(`${END}\n</body>\n</html>\n${tail}`);
+      expect(remove(out)).toBe(page);
+    }
+    const early = PAGE.replace('<body>', '<body><!--><script-note></script-note>');   // an empty comment and a look-alike tag hide nothing
+    expect(put(early)).toContain(`${END}\n</body>`);
+  });
   it('inject_UpperCaseBodyWithSpace_Accepted', () => {
     const page = PAGE.replace('</body>', '</BODY >');
     const out = put(page);
@@ -183,6 +201,26 @@ describe('ve-inject.mjs', () => {
       expect(() => put(PAGE, { prior: page })).toThrow(/marcador/);
     }
   });
+  it('inject_MarkerPairInPageContent_Refused', () => {
+    const inPage = (s) => PAGE.replace('</h1>', `</h1>\n${s}`);
+    const head = '<script type="application/json" id="ve-config">{}</script>';
+    for (const page of [inPage(`<script>const doc = "${BEGIN} KEEP ME ${END}";</script>`), inPage(`${BEGIN}\n<p>KEEP ME</p>\n${END}`), inPage(`${BEGIN}\n${head} KEEP ME ${END}`)]) {
+      for (const call of [() => put(page), () => remove(page), () => extractState(page), () => put(PAGE, { prior: page })])
+        expect(call).toThrow(/fora de um bloco ve/);
+    }
+    const crlf = put(PAGE, { state: st('red') }).replace(/\n/g, '\r\n');   // a whole file converted to CRLF keeps its block
+    expect([remove(crlf), extractState(crlf)]).toEqual([PAGE.replace(/\n/g, '\r\n'), st('red')]);
+  });
+  it('inject_FromWithoutState_Refused', () => {
+    const page = put(PAGE, { state: st('red') }), from = listOf(st('red'), st('green'));
+    expect(() => put(page, { from })).toThrow(/--state/);
+    expect(() => put(page, { from, force: true })).toThrow(/--state/);
+    expect(() => put(PAGE, { from, prior: page })).toThrow(/--state/);
+    const input = file('from-only.html', page), out = join(dir, 'from-only-out.html');
+    const r = run(input, '-o', out, '--from', file('from-only.json', from));
+    expect([r.status, r.stdout, existsSync(out), text(input)]).toEqual([2, '', false, page]);
+    expect(r.stderr).toContain('--state');
+  });
   it('sources_NoScriptCloseNoCommentOpen', () => {
     for (const name of ['ve-runtime.js', 've-editor.js', 've-editor.css', 'adapters/generic.js'])
       expect([name, /<\/script|<!--/i.test(source(name))]).toEqual([name, false]);
@@ -202,7 +240,7 @@ describe('ve-inject.mjs', () => {
     expect([gone.status, gone.stderr]).toEqual([0, '']);
     expect(readFileSync(clean).equals(Buffer.from(original, 'utf8'))).toBe(true);
     expect(run(clean, '--extract-state').stdout).toBe('null\n');
-    const cfg = run(clean, '-o', page, '--config', file('cfg.json', { own: '#bar', key: 'x' }), '--key', 'k', '--from', file('from.json', listOf(null, st('red'), 'A')), '--force');
+    const cfg = run(clean, '-o', page, '--config', file('cfg.json', { own: '#bar', key: 'x' }), '--key', 'k', '--state', file('raw.json', st('red')), '--from', file('from.json', listOf(null, st('red'), 'A')), '--force');
     expect([cfg.status, config(text(page))]).toEqual([0, { key: 'k', consumed: 'A', own: '#bar' }]);
     expect(cfg.stderr).toMatch(/config.*key/);
   });
