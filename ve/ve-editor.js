@@ -52,6 +52,7 @@
  *
  * VE.review (pure, no DOM; defined before the editor mounts, so Vitest can load it):
  *   diff(pub, draft) → rows {op: add|change|remove, kind, scope, sel, ...}; pub null = empty state; lab, orig and the like never count
+ *     (fp does, as a "ref" row; a published fp without x matches by signature and language)
  *   group(rows, pub, draft) → [{ row, children }]: rows under a created or removed copy or style follow their parent
  *   revert(pub, draft, rows) → { state, txt }: the draft with those rows back at the published value (deep copies; the DOM is untouched)
  *   nextId(draft, pub, key) → the next copy id of key: 1 + the biggest in the draft and in pub, so an id never comes back
@@ -61,6 +62,7 @@
  *   split(pub, draft, off) → { state, rows, lost, leaked, k, m }: what publishing only the marked groups sends; off = rids of the
  *     unmarked parent rows; rows = diff(pub, state); k of m groups marked; the rule order goes only when k = m
  *     lost = marked rows that would not go, leaked = unmarked rows that would: with either one the editor refuses to publish
+ *     with a text unmarked, what is not already public goes without page snippets (fp.x, lab, an order's rotulo, a copy's txt orig)
  *   list(pub, next, rows, mq) → { format: 've-changes/1', exportedAt, media, changes, styles }: the export of rows with the raw
  *     values of next; pub = the published state from before; ref, rule-order and move-home rows have nothing to apply and stay out
  *   listed(rows) → whether list() would have any change
@@ -98,6 +100,8 @@
     const eq = (a, b) => a === b || (Array.isArray(a) ? Array.isArray(b) && a.length === b.length && a.every((x, i) => eq(x, b[i]))
       : isObj(a) && isObj(b) && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => has(b, k) && eq(a[k], b[k])));
     const cl = (x) => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
+    const bare = (v) => (isObj(v) && v.order ? { ...v, rotulo: '' } : v), alike = (a, b) => eq(bare(a), bare(b));   // an order's label is no value
+    const sameFp = (a, b) => eq(a, b) || (!!b && b.x === undefined && a.s === b.s && a.l === b.l);   // a published fp without x had its text withheld
     const form = (x) => JSON.stringify(VE.norm(x));
     const keys = (a, b) => { const o = Object.keys(a || {}); for (const k of Object.keys(b || {})) if (!a || !has(a, k)) o.push(k); return o; };
     const get = (o, k) => (o && has(o, k) ? o[k] : undefined);
@@ -173,7 +177,7 @@
         if ((cp || cd) && !(cp && cd && P.sty[id].n === D.sty[id].n)) add('style-name', cp ? (cd ? 'change' : 'remove') : 'add', 'b', id, 'nome', cp ? P.sty[id].n : '', cd ? D.sty[id].n : '');
       }
       const kp = keysOf(P);
-      for (const k of keysOf(D)) if (kp.has(k) && D.fp[k] !== undefined && !eq(D.fp[k], P.fp[k])) add('ref', 'change', 'b', k, 'fp', fpTx(P.fp[k]), fpTx(D.fp[k]));
+      for (const k of keysOf(D)) if (kp.has(k) && D.fp[k] !== undefined && !sameFp(D.fp[k], P.fp[k])) add('ref', 'change', 'b', k, 'fp', fpTx(P.fp[k]), fpTx(D.fp[k]));
       if (ruleOrder(P, D)) add('rule-order', 'change', 'b', '', '', '', '');
       return out;
     }
@@ -298,6 +302,17 @@
       return m + 1;
     }
 
+    // ---- mute: a page snippet may quote an unmarked text (an ancestor, a copy), so only what is already public keeps its words ----
+    const noText = (t) => { const s = String(t || ''), i = s.indexOf(' · '); return i < 0 ? '' : s.slice(0, i + 3); };   // labOf without the snippet
+    function mute(pub, S) {
+      const P = pub || VE.newState();
+      for (const k in S.fp) if (!eq(S.fp[k], get(P.fp, k))) { const { x, ...f } = S.fp[k]; S.fp[k] = f; }
+      for (const k in S.lab) if (S.lab[k] !== get(P.lab, k)) { const t = noText(S.lab[k]); if (t) S.lab[k] = t; else delete S.lab[k]; }
+      for (const sc of SCS) for (const k in S.ord[sc]) { const o = S.ord[sc][k], was = get(P.ord[sc], k); if (o.rotulo && o.rotulo !== (was && was.rotulo)) o.rotulo = noText(o.rotulo); }
+      for (const o in S.orig) if (o.startsWith('txt|[data-ccm-d=') && S.orig[o] !== get(P.orig, o)) delete S.orig[o];   // a copy's original is cloned from the page
+      return S;
+    }
+
     // ---- split: what publishing only the marked groups sends; off = rids of the unmarked parent rows ----
     const withKids = (groups) => groups.flatMap((g) => [g.row, ...g.children]);
     const without = (a, b) => { const s = new Set(b.map((r) => r.rid)); return a.filter((r) => !s.has(r.rid)); };
@@ -306,7 +321,8 @@
       const groups = group(all, pub, draft).filter((g) => g.row.kind !== 'rule-order');
       const on = groups.filter((g) => !no.has(g.row.rid)), m = groups.length, k = on.length;
       const left = [...withKids(groups.filter((g) => no.has(g.row.rid))), ...order];
-      const state = k < m ? revert(pub, draft, left).state : VE.norm(cl(draft || VE.newState()));   // norm alone shares the bags
+      let state = k < m ? revert(pub, draft, left).state : VE.norm(cl(draft || VE.newState()));   // norm alone shares the bags
+      if (left.some((r) => r.kind === 'text')) state = mute(pub, state);
       const rows = diff(pub, state), marked = [...withKids(on).filter((r) => r.kind !== 'move-home'), ...(k === m ? order : [])];
       return { state, rows, lost: without(marked, rows), leaked: without(rows, marked), k, m };
     }
@@ -438,7 +454,7 @@
         if (c.kind === 'copy') for (const { id } of c.added) want.push([eidOf('copy', c.scope, c.sel, 'cópias', id), true]);
         else want.push([c.rid, c.kind === 'style' ? true : c.val]);
       }
-      const match = new Set(want.filter(([x, v]) => all.has(x) && eq(all.get(x), v)).map(([x]) => x)), out = new Set(match);
+      const match = new Set(want.filter(([x, v]) => all.has(x) && alike(all.get(x), v)).map(([x]) => x)), out = new Set(match);
       const parsed = [...all.keys()].map((x) => [x, ...JSON.parse(x)]), { defs, uses } = byStyle(all);
       for (const [id, xs] of uses) if (!(defs.get(id) || []).every((d) => match.has(d))) xs.forEach((x) => out.delete(x));   // a use needs the whole style applied
       const copies = parsed.filter((p) => p[1] === 'copy').map(([x, , , sel, , id]) => [x, heldBy(E, all, sel, id)]);
@@ -448,14 +464,14 @@
         for (const [x, inside] of copies) if (!out.has(x) || !inside.every((y) => out.has(y))) { out.delete(x); inside.forEach((y) => out.delete(y)); }   // all of a copy, or nothing in it
         for (const [id, xs] of defs) if (!(uses.get(id) || []).every((u) => out.has(u))) xs.forEach((x) => out.delete(x));   // a value stays while a use stays
       } while (out.size < n);
-      const kept = want.filter(([x]) => !out.has(x)).map(([x, v]) => ({ rid: x, why: !all.has(x) ? 'missing' : !eq(all.get(x), v) ? 'changed' : 'partial' }));
+      const kept = want.filter(([x]) => !out.has(x)).map(([x, v]) => ({ rid: x, why: !all.has(x) ? 'missing' : !alike(all.get(x), v) ? 'changed' : 'partial' }));
       return { state: drop(E, out), kept };
     }
 
     // ---- rebase: what left the published state and the draft still has: as it was (gone) or edited since (clash) ----
     function rebase(base, pub, draft) {
       const BS = VE.norm(base), DS = VE.norm(draft), B = entries(BS), P = entries(pub), D = entries(DS);
-      const gone = [], clash = [], held = new Set(), same = (x) => D.has(x) && eq(B.get(x), D.get(x));
+      const gone = [], clash = [], held = new Set(), same = (x) => D.has(x) && alike(B.get(x), D.get(x));
       for (const x of B.keys()) {
         if (P.has(x) || !D.has(x)) continue;
         const [kind, , sel, , id] = JSON.parse(x);
@@ -478,7 +494,7 @@
         for (const [x, inside] of copies) if (out.has(x) && inside.some((y) => clash.includes(y))) { move(x); inside.forEach((y) => out.delete(y)); }   // dropping it would take a clash
       } while (out.size < n);
       const PS = VE.norm(pub), named = Object.keys(PS.sty).every((id) => has(BS.sty, id) && BS.sty[id].n === PS.sty[id].n);   // a name is no entry
-      return { gone: [...out], clash, onlyLost: named && [...P].every(([x, v]) => B.has(x) && eq(B.get(x), v)) };
+      return { gone: [...out], clash, onlyLost: named && [...P].every(([x, v]) => B.has(x) && alike(B.get(x), v)) };
     }
     return { summary, keysOf, form, diff, group, revert, nextId, split, list, listed, entries, drop, trim, rebase };
   })();

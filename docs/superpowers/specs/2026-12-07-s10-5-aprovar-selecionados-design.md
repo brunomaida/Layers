@@ -137,6 +137,10 @@ No painel, `rvApprove` publica `split(...).state`. O rascunho guardado não muda
 
 Numa publicação parcial as regras saem na ordem do publicado; uma mudança marcada pode render diferente no ar quando atalho e propriedade longa ou seletores sobrepostos dependem da ordem. `lab`, `fp` e `orig` de elementos não publicados podem ir no arquivo publicado; eles não aplicam nada.
 
+*As-built:* não aplicar nada não basta, porque o `style.json` é público: o texto de uma edição desmarcada não vai ao ar. `fp` e `lab` são lidos da página com o rascunho aplicado, e o trecho de um ancestral, de um destino de movimento ou de uma cópia cita o texto de dentro. Por isso, com alguma linha de texto desmarcada, o que ainda não é público vai sem o trecho da página: `fp` sem `x`, `lab` e o `rotulo` de uma ordem só com `tag.classes · ` (um rótulo em outro formato sai), e sem o `orig` de texto de elemento de cópia. O rascunho guarda os valores inteiros. Um `fp` publicado sem `x` casa pela tag, classes e idioma, então não cria linha "a referência mudou"; `trim` e `rebase` ignoram o `rotulo`. Custo: nesses itens a lista exportada não traz o texto no `label`, e quem adota o publicado não compara o texto de um elemento sem classe.
+
+*As-built, limite:* um texto que não é mais linha do rascunho (desfeito ou voltado ao publicado), ou a primeira versão de um texto reescrito, pode seguir em `fp`, `lab` ou `rotulo` de um elemento carimbado enquanto ele estava na página, e ir numa publicação posterior, total ou parcial. É assim desde a S10.3 e não é coberto aqui.
+
 ### Botões e recusas
 
 | Marcadas | "A confirmar" entre as marcadas | Rótulo do botão de publicar |

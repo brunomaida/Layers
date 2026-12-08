@@ -63,6 +63,65 @@ describe('VE.review.split', () => {
   });
 });
 
+describe('VE.review.split, unmarked texts stay private', () => {
+  const NEW = 'Segredo-novo';
+  const fp = (x, s = 'p') => ({ s, x, l: 'pt' });
+  const offText = (p, d, prop = 'text') => parents(p, d).filter((r) => r.kind === 'text' && r.prop === prop).map((r) => r.rid);
+  const hidden = (p, d, off) => {
+    const before = V.form(d), r = V.split(p, d, off);
+    expect(JSON.stringify(r.state)).not.toContain('Segredo');
+    expect([r.lost, r.leaked]).toEqual([[], []]);
+    expect(parents(r.state, d).map((x) => x.rid).sort()).toEqual([...off].sort());   // no extra ref row to mark
+    expect(V.form(d)).toBe(before);
+    return r;
+  };
+  it('split_UnmarkedTextSameKey_NotInState', () => {
+    const d = S({ v: 4, els: { b: { '#k': { color: 'red' } } }, txt: { '#k': { t: NEW } }, orig: { 'txt|#k|t': 'Antes' }, lab: { '#k': 'p · Antes' }, fp: { '#k': fp(NEW) } });
+    const r = hidden(null, d, offText(null, d));
+    expect([r.k, r.m]).toEqual([1, 2]); expect(r.state.fp['#k']).toEqual({ s: 'p', l: 'pt' }); expect(r.state.lab['#k']).toBe('p · ');
+  });
+  it('split_UnmarkedAriaLabel_NotInState', () => {
+    const d = S({ v: 4, els: { b: { '#k': { color: 'red' } } }, txt: { '#k': { 'aria-label': NEW } }, lab: { '#k': 'button.x · ' + NEW }, fp: { '#k': fp(NEW, 'button.x') } });
+    expect(hidden(null, d, offText(null, d, 'aria-label')).state.lab['#k']).toBe('button.x · ');
+  });
+  const around = () => {   // the unmarked text quoted by an ancestor, an order, a move target, a copy and a refreshed reference
+    const cpk = VE.cpKey('#wrap', 1);
+    const pub = S({ v: 4, els: { b: { '#old': { color: 'red' }, '#man': { color: 'red' } } }, lab: { '#old': 'p · Publico', '#man': 'p · Publico' }, fp: { '#old': fp('Publico'), '#man': fp('Publico') } });
+    const d = S({ v: 4, els: { b: { '#old': { color: 'red' }, '#man': { color: 'red' }, '#wrap': { color: 'blue' }, [cpk]: { color: 'green' } } },
+      dup: { b: { '#wrap': [1] } }, ord: { b: { '#list': { n: 2, order: [2, 1], orig: [1, 2], rotulo: 'ul · ' + NEW } } }, mov: { b: { '#m': { to: '#dest', i: 0 } } },
+      txt: { '#k': { t: NEW, title: 'Dica' }, [cpk]: { t: 'Copia' } }, orig: { ['txt|' + cpk + '|t']: NEW },
+      lab: { '#old': 'p · Publico', '#man': 'p · ' + NEW, '#wrap': 'div.w · ' + NEW, '#dest': 'div · ' + NEW, '#k': 'p · Antes', [cpk]: 'div.w · ' + NEW },
+      fp: { '#old': fp('Publico'), '#man': fp(NEW), '#wrap': fp('abc ' + NEW, 'div.w'), '#dest': fp(NEW, 'div'), '#k': fp(NEW), [cpk]: fp(NEW, 'div.w') } });
+    return [pub, d];
+  };
+  it('split_UnmarkedTextQuotedElsewhere_NotInState', () => {
+    const [p, d] = around(), r = hidden(p, d, offText(p, d));
+    expect([r.state.lab['#old'], r.state.fp['#old']]).toEqual(['p · Publico', fp('Publico')]);   // already public: kept
+  });
+  it('split_EverySubsetWithQuotedText_NoLossNoExtraRow', () => {
+    const [p, d] = around(), groups = V.group(V.diff(p, d), p, d).filter((g) => g.row.kind !== 'rule-order');
+    expect(groups.map((g) => g.row.kind)).toContain('ref');
+    const [body] = offText(p, d);
+    for (let bits = 0; bits < 2 ** groups.length; bits++) {
+      const off = groups.filter((g, i) => !(bits & (1 << i))).map((g) => g.row.rid);
+      if (off.includes(body)) hidden(p, d, off);
+      else expect([bits, V.split(p, d, off).lost, V.split(p, d, off).leaked]).toEqual([bits, [], []]);
+    }
+  });
+  it('diff_PublishedFingerprintWithoutText_RefOnlyForOtherElement', () => {
+    const st = (f) => S({ v: 4, els: { b: { '#k': { color: 'red' } } }, fp: { '#k': f } });
+    expect(V.diff(st({ s: 'p', l: 'pt' }), st(fp('x')))).toEqual([]);
+    expect(V.diff(st({ s: 'div', l: 'pt' }), st(fp('x'))).map((r) => r.kind)).toEqual(['ref']);
+  });
+  it('rebaseAndTrim_OrderLabelWithheld_SameOrder', () => {
+    const o = (rotulo) => S({ v: 4, ord: { b: { '#l': { n: 2, order: [2, 1], orig: [1, 2], rotulo } } } });
+    const id = eid('order', 'b', '#l', 'order', '');
+    expect(V.rebase(o('ul · '), VE.newState(), o('ul · Um Dois'))).toEqual({ gone: [id], clash: [], onlyLost: true });
+    expect(V.rebase(o('ul · '), o('ul · Um Dois'), o('ul · ')).onlyLost).toBe(true);
+    expect(V.trim(o('ul · Um Dois'), listAll(o('ul · '))).kept).toEqual([]);
+  });
+});
+
 describe('VE.review.list', () => {
   const all = (p, d) => V.list(p, d, V.diff(p, d), MQ);
   it('list_Copy_CarriesIdsAndCpKey', () => {

@@ -697,3 +697,29 @@ test('gone_Drop_NewEditBornMarked', async ({ page }) => {
   await page.click('#edx-rv-t');
   await expect(page.locator('#edx-rv-list li:has([title="#ttl"]) [data-x="rvmark"]')).toBeChecked();
 });
+
+test('select_UnmarkedTextEdit_NotInPublishedFile', async ({ page }) => {
+  const NEW = 'Segredo ainda sem publicar';
+  const nudgeOn = async (sel) => { await page.evaluate((s) => window.veReview.select(window.VE.rt.find(s)), sel); await page.keyboard.press('ArrowRight'); };
+  await seed(page, { pub: { v: 4 } });
+  await page.evaluate(() => window.veReview.toggle(true));
+  await page.evaluate(() => window.veReview.select(window.VE.rt.find('#ttl')));
+  await page.fill('#edx-t0', NEW);
+  await page.locator('#edx-t0').blur();
+  await nudgeOn('#ttl');
+  await nudgeOn('#intro');   // an ancestor: its snippet quotes the new text
+  await expect.poll(async () => Object.keys((await stored(page, DRAFT))?.els?.b || {}).length).toBe(2);
+  const draft = await stored(page, DRAFT);
+  expect([draft.fp['#ttl'].x, draft.fp['#intro'].x].every((x) => x.includes('Segredo'))).toBe(true);
+  await page.click('#edx-rv-t');
+  await page.locator('#edx-rv-list li', { hasText: 'text: Título da página' }).locator('[data-x="rvmark"]').click();
+  await expect(pubBtn(page)).toHaveText('Publicar 2 de 3');
+  await pubBtn(page).click();
+  await expect(msg(page)).toContainText('1 segue no rascunho.');
+  const sent = await stored(page, PUB);
+  expect(Object.keys(sent.els.b)).toEqual(['#ttl', '#intro']);
+  expect(JSON.stringify(sent)).not.toContain('Segredo');
+  await expect(page.locator('#edx-rv-list [data-x="rvmark"]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Exportar o que foi publicado' }).click();
+  expect(await page.inputValue('#edx-rv-io')).not.toContain('Segredo');
+});
