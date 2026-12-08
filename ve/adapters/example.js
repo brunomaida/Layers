@@ -8,7 +8,8 @@
   const owner = new URLSearchParams(location.search).has('owner');
   const read = (k, t) => { try { return JSON.parse((t === undefined ? localStorage.getItem(k) : t) || 'null'); } catch (e) { return null; } };
   VE.apply(owner ? read(DRAFT) || read(PUB) : read(PUB), { scopes: SC });   // visitors: the published edits; the owner: the draft if any
-  const base = ((document.currentScript && document.currentScript.src) || '').replace(/adapters\/example\.js.*$/, '');
+  const src = (document.currentScript && document.currentScript.src) || '';
+  const base = src ? new URL('../', src).href : '';   // the editor files sit one folder above the adapter, whatever its name; pasted inline = relative to the page
   let ed = null, p = null;
   function load() {   // the editor's two files, once, then the one mount
     if (!p) p = new Promise((res, rej) => {
