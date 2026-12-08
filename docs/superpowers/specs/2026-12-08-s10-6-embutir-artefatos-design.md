@@ -2,7 +2,7 @@
 title: "S10.6 — Embutir o editor visual em artefatos e mocks — design"
 type: spec
 solution: Layers
-status: draft
+status: approved
 created: 2026-12-08
 ---
 

@@ -2,7 +2,7 @@
 title: "S10.6 · Embutir o editor visual em artefatos e mocks: plano de implementação"
 type: plan
 solution: Layers
-status: draft
+status: approved
 created: 2026-12-08
 ---
 
@@ -14,7 +14,7 @@ created: 2026-12-08
 
 ## Context
 
-Spec aprovada (autoridade): `docs/superpowers/specs/2026-12-08-s10-6-embutir-artefatos-design.md`. Issue: criada na aprovação deste plano (callout abaixo); até lá, `0` no slug.
+Spec aprovada (autoridade): `docs/superpowers/specs/2026-12-08-s10-6-embutir-artefatos-design.md`. Issue: #106 (o slug da branch fica com `0`).
 
 Reuses: `VE.review.split/list/form`, `rvBase`, `rvJoin`, `rvDrain`, `rvExport`, `rvMsg`, `rvActs`, `rvPaint` (`ve/ve-editor.js` ~733-1070); `VE.hsh`, `VE.norm` (`ve/ve-runtime.js`); `ve/tools/ve-trim.mjs` (padrão de CLI e de saídas 0/2); `ve/fixtures/review.html` e `review-adapter.js`; os helpers `seed`/`show`/`stored` de `ve/e2e/ve-select.spec.js`.
 ADRs: 2026-12-05 · Hospedar o editor visual embutível (layers-ve) em `ve/`; 2026-12-07 · Gravar no fonte passa pelo Claude Code. Nenhuma entrada nova.
