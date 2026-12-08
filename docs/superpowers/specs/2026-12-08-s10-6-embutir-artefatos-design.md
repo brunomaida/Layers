@@ -113,13 +113,32 @@ Na página, o único acréscimo visível é o botão "Editar" fixo no canto infe
 
 ### Modo só exportar (`ve-editor.js`)
 
-- Liga com `store.publish === false` **explícito**, junto com `store.published`. Um host com `published` e sem a chave `publish` continua como hoje (sem revisão).
-- O botão "Aprovar e publicar" não aparece e nenhum caminho chama `publish`. "Publicar por cima" e "Tentar de novo" de publicação também não.
-- "Exportar k marcadas" vira o botão principal. O objeto exportado é o `ve-changes/1` de hoje **mais** `state`: o publicado com as mudanças marcadas (`VE.review.split(...).state`). Um só texto serve para embutir (`state`) e para aplicar no fonte (`changes`).
-- Efeito aceito: "Importar do texto" aceita essa lista, porque ela tem `state`. Fora do modo só exportar o formato não muda e "Importar" continua recusando.
+- Liga com `store.publish === false` **explícito**, junto com `store.published`. A condição da revisão passa a ser `published && (publish || publish === false)`, com uma flag própria do modo. Um host com `published` e sem a chave `publish` continua como hoje (sem revisão).
+- O botão "Aprovar e publicar" não aparece e nenhum caminho chama `publish`. "Publicar por cima" e a retentativa de publicação também não; o "Tentar de novo" da falha de leitura do publicado fica.
+- "Exportar k marcadas" vira o botão principal. O objeto exportado é o `ve-changes/1` de hoje **mais** dois campos: `state`, o publicado com as mudanças marcadas (`VE.review.split(...).state`), e `base`, o `VE.hsh(VE.review.form(publicado))` de onde ele saiu. Um só texto serve para embutir (`state`) e para aplicar no fonte (`changes`).
+- Antes de montar a lista, Exportar esvazia a fila do rascunho e relê `load()`, como o passo 1 de "Aprovar e publicar". Rascunho mudado em outra aba bloqueia.
+- Exportar fica ativo quando `sp.rows` não está vazio, mesmo sem nada para a lista (só uma linha de referência ou só a ordem das regras): `changes` vem vazio e `state` leva a mudança.
+- "Importar do texto" recusa `format: "ve-changes/1"`, como na S10.5. Sem isso, o `state` da lista trocaria o rascunho inteiro e as desmarcadas se perderiam.
+
+**A página reconstruída a partir da exportação**
+
+- Ao exportar, o editor guarda `{ at: exportedAt, state }` em `localStorage['<uiKey>.sent']`.
+- `store.consumed()` (novo, opcional, só neste modo) devolve o `exportedAt` da exportação com que a página foi construída, ou `null`.
+- No boot, se `consumed()` é igual ao `.sent.at`, o `state` guardado vira a base (`draftBase` e `.base`) **antes** das regras de hoje, e a chave `.sent` é apagada. Então:
+
+| A página nova traz | O que as regras de hoje fazem |
+|---|---|
+| O `state` exportado inteiro | Sem conflito; o rascunho fica só com o que não foi marcado |
+| O `state` sem o que foi aplicado no fonte, rascunho sem edição nova | O rascunho adota o publicado (entra no Ctrl+Z) |
+| O mesmo, com edição própria | "N itens saíram do publicado (foram para o fonte?)." com [Tirar do rascunho] e [Manter] |
+
+- Sem `consumed` ou com outro `exportedAt` (duas exportações antes de reconstruir), nada muda: vale o aviso "O publicado mudou".
 
 | Situação | Texto no modo só exportar |
 |---|---|
+| Faixa: com rascunho | "Rascunho · N mudanças só neste navegador" |
+| Faixa: nada embutido, com rascunho | "Nada embutido ainda · N mudanças no rascunho" |
+| Faixa: sem diferença | "Em dia com a página · sem rascunho" |
 | Há rascunho | "Há edições só neste navegador. Exporte e entregue ao Claude Code para os visitantes verem." |
 | Nada embutido ainda | "Nada embutido ainda: tudo é novo. Exporte e entregue ao Claude Code." |
 | Estado embutido mudou | "O publicado mudou desde o seu rascunho (outra versão da página). Veja a diferença antes de exportar." + [Ver a diferença atual] |
@@ -130,51 +149,75 @@ As demais mensagens e recusas (nenhuma marcada, dependência entre marcas, itens
 
 ### Adaptador genérico (`ve/adapters/generic.js`)
 
-- Lê `ve-config` e `ve-state` da página.
-- Visitante: `VE.apply(ve-state)`. Com `#ve-edit` no carregamento, aplica o rascunho se houver, senão o `ve-state`. Um `hashchange` para `#ve-edit` mostra o botão.
-- Botão "Editar": criado em `<html>`, fora do `<body>`, para não entrar na árvore nem nas chaves. No primeiro clique cria um `<style>` e um `<script>` com o texto dos blocos inertes, confere que `VE.mount` existe e monta. Se não existir (CSP da página), o botão passa a dizer "Editor bloqueado pela página".
-- `store`: `load`/`save` em `localStorage['ve.<key>.draft']`; `published` devolve o `ve-state` embutido, `null` sem ele e rejeita se estiver corrompido; `publish: false`. `uiKey` = `ve.<key>`.
-- Sem `localStorage` (acesso lança exceção), `load` devolve `null`: dá para editar e exportar na sessão, e o aviso "Não foi possível guardar o rascunho." aparece.
-- `canEdit` = `#ve-edit` presente. Não é controle de acesso: quem forçar o `#` só edita o próprio navegador.
-- Config padrão: `root` = `body`; `pages` = filhos de `body` que não são `script`, `style`, `link`, `template`, `noscript` nem os painéis do editor; `own` = o botão. `models`, `scopes`, `root`, `pages` e `own` podem vir da config; `own` da config soma ao botão.
+- Lê `ve-config` e `ve-state` da página (`<script type="application/json">`). O editor vem em `<script type="text/plain" id="ve-src-css">` e `id="ve-src-js"`: o navegador não interpreta nem decodifica o texto.
+- Visitante: `VE.apply(ve-state)`. Com `#ve-edit`, aplica o rascunho se houver, senão o `ve-state`.
+- O sinal de dono **trava** na primeira vez que `#ve-edit` aparece (no carregamento ou por `hashchange`) e vale até a página fechar. Uma âncora da página que troque o `#` não fecha o editor.
+- Botão "Editar": criado em `<html>`, fora do `<body>`, para não entrar na árvore nem nas chaves. No primeiro clique põe no `<head>` um `<style>` e um `<script>` com o texto dos blocos inertes, confere que `VE.mount` existe e monta. Se não existir (CSP da página), o botão passa a dizer "Editor bloqueado pela página".
+- `store`: `load`/`save` em `localStorage['ve.<key>.draft']`; `published` devolve o `ve-state` embutido, `null` sem ele e rejeita se estiver corrompido; `consumed` devolve `ve-config.consumed`; `publish: false`. `uiKey` = `ve.<key>`.
+- Sem `localStorage` (acesso lança exceção), `load` devolve `null`, não rejeita. É um desvio do contrato, registrado no README: sem armazenamento não existe rascunho, e rejeitar desligaria o Exportar. Dá para editar e exportar na sessão, com o aviso "Não foi possível guardar o rascunho."
+- `canEdit` = sinal de dono travado. Não é controle de acesso: quem forçar o `#` só edita o próprio navegador.
+- Config padrão: `root` = `body`; `pages` = `body > :not(script, style, link, template, noscript, #edx, #edx-cm, #edx-cms)`; `own` = o botão. `models`, `scopes`, `root`, `pages` e `own` podem vir da config; `own` da config soma ao botão.
 
 ### Comando (`ve/tools/ve-inject.mjs`)
 
 ```
-node ve/tools/ve-inject.mjs <página.html> -o <saída.html> [--state <arquivo.json>] [--config <arquivo.json>] [--key <nome>]
+node ve/tools/ve-inject.mjs <página.html> -o <saída.html> [--state <arquivo.json>] [--from <lista.json>] [--force] [--config <arquivo.json>] [--key <nome>]
 node ve/tools/ve-inject.mjs <página.html> -o <saída.html> --remove
 node ve/tools/ve-inject.mjs <página.html> --extract-state
 ```
 
-- Escreve o bloco antes do último `</body>`. Sem `</body>`, recusa. `-o` pode ser a própria entrada (lê tudo antes de gravar).
+- Escreve o bloco antes do último `</body>` (sem diferenciar maiúsculas, aceita espaço antes do `>`). Sem `</body>`, recusa. `-o` pode ser a própria entrada (lê tudo antes de gravar).
+- Marcadores: no máximo um par `<!-- ve:begin -->` / `<!-- ve:end -->`. Marcador órfão ou repetido é recusado.
 - `--state` aceita um estado VE (v 2, 3 ou 4) ou um objeto com `state` assim (a lista do modo só exportar e o `bm-site-edits/1`). Outro formato é recusado.
-- `--key` identifica o rascunho no navegador. Padrão: o nome do arquivo de entrada, só com letras, números e hífen.
-- Estado, config e chave não informados são herdados do bloco da entrada; se ela não tem bloco, do bloco do arquivo de saída existente. Assim reconstruir a partir do mock limpo não apaga a camada publicada.
-- JSON embutido troca `<` por `<`.
+- `--from` é a exportação que esta injeção consome. Quando o `--state` é a própria lista, vale implicitamente. O comando grava `ve-config.consumed = exportedAt`.
+- **Exportação velha é recusada:** se a lista traz `base` e o hash do estado embutido hoje é outro, e o estado novo também difere do embutido, sai com 2. `--force` aceita assim mesmo. Um estado cru, sem `base`, não é conferido.
+- `--key` identifica o rascunho no navegador. Precedência: `--key`, depois a herdada, depois o nome do arquivo de entrada, só com letras, números e hífen. Chave vazia é recusada.
+- Estado, config e chave não informados são herdados do bloco da entrada; se ela não tem bloco, do bloco do arquivo de saída existente. O comando diz na saída de erro de onde herdou o estado. Assim reconstruir a partir do mock limpo não apaga a camada publicada.
+- Codificação: lê UTF-8 estrito (como o `ve-trim`). Recusa página que não declara UTF-8 (BOM ou `<meta charset>`), porque o editor tem texto acentuado.
+- `ve-config` e `ve-state` vão com `<` e todo caractere não ASCII escapados como `\uXXXX`.
 - Injetar duas vezes dá o mesmo arquivo; `--remove` devolve os bytes originais (inclusive BOM e fim de linha).
-- Avisa na saída de erro quando a página não declara `charset`.
 - Saída 0 feito; 2 entrada ou uso inválido, sem escrever nada. `--extract-state` sem estado embutido escreve `null`.
 - A função de montar o texto é exportada para os testes; a linha de comando só lê, chama e grava.
 
 ### Caminho do editor (`example.js`)
 
-A base passa a ser a pasta acima do adaptador (`new URL('../', script.src)`), qualquer que seja o nome do arquivo. Um adaptador copiado para `ve/adapters/` abre o editor.
+A base passa a ser a pasta acima do adaptador (`src ? new URL('../', src).href : ''`), qualquer que seja o nome do arquivo. Um adaptador copiado para `ve/adapters/` abre o editor. Sem `src` (adaptador colado inline) o script não pode lançar exceção.
 
 ### Guia (`ve/docs/embutir.md`)
 
 Comando e config; como o dono abre, edita e exporta; os dois caminhos no Claude Code (embutir o `state`, ou aplicar no fonte); publicar como artefato (privado, `base_version`, só com OK do dono); limites (edição em 1440 px ou mais; página desenhada por JS precisa de `data-ve-id` ou `VE.around`; CSP que proíba script inline; `#ve-edit` conflita com página que roteia por `#`; dois mocks de mesmo nome em `file://` precisam de `--key`).
 
-### Depois de aplicar no fonte
+### Aplicar no fonte a partir de uma página injetada
 
-Mudanças que foram direto ao fonte, sem nunca estar no estado embutido, continuam no rascunho do dono, e o editor não tem como saber. O procedimento manda avisar o dono para usar "Voltar ao publicado" nesses itens (ou "Descartar rascunho") antes da próxima exportação. Os visitantes não são afetados. `aplicar-no-fonte.md` ganha a seção "Página injetada": o `style.json` é a saída de `--extract-state`, publicar é `ve-inject --state`, e o passo que exige a lista publicada não se aplica.
+As mudanças exportadas nunca estiveram no estado embutido, então o procedimento não pode partir dele. `aplicar-no-fonte.md` ganha a seção "Página injetada":
+
+| Passo do procedimento | Na página injetada |
+|---|---|
+| Camada de trabalho (`style.json`) | o `state` da lista (publicado + marcadas) |
+| 1. Entradas | antes de começar, `ve-inject <página> --state lista.json` numa saída descartável confirma que a lista não está velha |
+| 5. Conferir | "antes" = fonte sem o VE + `state` da lista |
+| 6. Podar | `ve-trim` sobre o `state` da lista |
+| 7. Publicar | editar fora do bloco `ve:`, depois `ve-inject --state podado.json --from lista.json`, só com OK do dono |
+
+O fonte pode ser o mock limpo ou a própria página injetada (fora do bloco). Se o dono recusou ou o Claude não aplicou um item, ele fica na camada podada e é publicado com ela. Depois de aplicar no fonte, `--state` é obrigatório: herdar o estado antigo duplicaria as mudanças.
+
+### Decisões minhas, para o dono confirmar
+
+| Decisão | Alternativa descartada |
+|---|---|
+| Chave `.sent` + `store.consumed` | aceitar o aviso "O publicado mudou" a cada ciclo e pedir limpeza manual do rascunho |
+| Exportação velha é recusada, com `--force` | só avisar |
+| Página sem `charset` UTF-8 é recusada | só avisar e arriscar texto ilegível |
+| Página sem `</body>` é recusada | anexar no fim do arquivo |
+| "Importar" recusa a lista | aceitar e perder as desmarcadas |
 
 ## Testes
 
 | Camada | Cobre |
 |---|---|
-| Vitest `ve/test/ve-inject.test.js` | injetar é idempotente; `--remove` devolve os bytes; o texto inerte é igual ao arquivo (`$$` intacto); texto com `</script>` no estado não fecha o bloco; `--state` aceita cru e envelopado e recusa o resto; herança da entrada e da saída existente; recusa sem `</body>`; as três fontes sem `</script` e `<!--` |
-| Playwright `ve/e2e/ve-export-only.spec.js` | sem botão de publicar; exportação com `state` e `changes` só do marcado; textos do modo; `publish` nunca é chamado; "Ver a diferença atual" libera exportar |
-| Playwright `ve/e2e/ve-inject.spec.js` | página injetada: visitante vê o estado embutido, `VE.mount` indefinido e nenhum nó do editor; `#ve-edit` mostra o botão e o editor abre; chaves iguais às da página sem injeção; exportar, reinjetar e recarregar mostra a mudança ao visitante e o rascunho limpo; funciona em `file://`; sem `localStorage` ainda exporta |
+| Vitest `ve/test/ve-inject.test.js` | injetar é idempotente; `--remove` devolve os bytes; o texto inerte é igual ao arquivo (`$$` intacto); texto com `</script>` e acentos no estado ida e volta; `--state` aceita cru e envelopado e recusa o resto; exportação velha recusada, aceita com `--force` e quando o estado já é o embutido; `consumed` gravado; precedência da chave; herança da entrada e da saída existente; recusa sem `</body>`, sem charset, não UTF-8 e com marcador órfão; aceita `</BODY >`; as três fontes sem `</script` e `<!--` |
+| Playwright `ve/e2e/ve-export-only.spec.js` | sem botão de publicar; exportação com `state`, `base` e `changes` só do marcado; textos do modo; rascunho só com linha de referência ainda exporta; rascunho mudado em outra aba bloqueia; "Importar" recusa a lista; reconstrução com o `state` inteiro, com o `state` podado (adota) e podado com edição própria (pergunta); "Ver a diferença atual" libera exportar |
+| Playwright `ve/e2e/ve-inject.spec.js` | página injetada: visitante vê o estado embutido, `VE.mount` indefinido e nenhum nó do editor; `#ve-edit` mostra o botão e o editor abre; chaves iguais às da página sem injeção; exportar parte, reinjetar e recarregar mostra a mudança ao visitante, sem aviso de conflito, e o resto segue no rascunho; âncora da página não fecha o editor; funciona em `file://`; sem `localStorage` ainda exporta |
 | Playwright (junto) | cópia renomeada do `example.js` abre o editor |
 | Manual | publicar uma fixture injetada como artefato privado (com OK do dono): editor abre sob a CSP, rascunho persiste, chaves resolvem; registrado no relatório da leaf |
 | Existentes | `ve-keys`, `ve-mark`, `ve-review`, `ve-select`, `ve-smoke`, `ve-stale`, sem edição |
@@ -185,7 +228,8 @@ Nomes `Metodo_Cenario_Esperado`.
 
 - `npm test`, `npx vitest run --config ve/vitest.config.js` e `npx playwright test --config ve/playwright.config.js` verdes, os E2E novos também com `--repeat-each=3`.
 - Baseline do site bm inalterado (9671 bytes, sha256 `877d40e401e3f248…`).
-- `ve/README.md` e o cabeçalho de `ve-editor.js` documentam `publish: false`, o comando e o guia.
+- `ve/README.md` e o cabeçalho de `ve-editor.js` documentam `publish: false` (a frase "Sem os dois métodos nada muda" muda), `consumed`, a chave `.sent`, o comando e o guia.
+- Uma execução do caminho "aplicar no fonte" sobre uma fixture injetada, registrada no relatório da leaf.
 - Fragmento em `changelog.d/` com `### Added`, `### Fixed` e `### Perf` (estimado: o visitante baixa cerca de 330 KB a mais e compila só o runtime e o adaptador, cerca de 21 KB; o editor é compilado no primeiro clique do dono).
 
 ## Model Routing
