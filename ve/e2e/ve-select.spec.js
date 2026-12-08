@@ -463,6 +463,7 @@ test('gone_Drop_UndoBringsBack', async ({ page }) => {
   await expect.poll(() => draftEls(page)).toEqual(['#lead']);
   await page.click('#edx-undo');
   await expect.poll(() => draftEls(page)).toEqual(['#ttl', '#lead']);
+  await expect(mark(page, '#ttl')).toBeChecked();
 });
 
 test('gone_Keep_UnmarkedNoRepeat', async ({ page }) => {
@@ -645,21 +646,7 @@ test('gone_LayerRemovedUnderOpenTab_NoOverwrite', async ({ page }) => {
   await expect(msg(page)).toContainText(GONE1);
 });
 
-test('gone_Drop_PublishThenUndo_Unmarked', async ({ page }) => {
-  await trimmed(page);
-  await goneDrop(page).click();
-  await expect(goneDrop(page)).toHaveCount(0);
-  await page.click('#edx-undo');
-  await expect(mark(page, '#ttl')).not.toBeChecked();
-  await page.click('#edx-redo');
-  await mark(page, '#lead').click();
-  await pubBtn(page).click();
-  await expect(msg(page)).toContainText('Publicado às');
-  await page.click('#edx-undo');
-  await expect(mark(page, '#ttl')).not.toBeChecked();
-});
-
-test('gone_KeptInOtherTab_UnmarkedHere', async ({ page, context }) => {
+test('gone_KeptInOtherTab_StaleViewNoOverwrite', async ({ page, context }) => {
   await partial(page);
   await write(page, PUB, EMPTY);
   const tab = await context.newPage();
@@ -669,8 +656,15 @@ test('gone_KeptInOtherTab_UnmarkedHere', async ({ page, context }) => {
   await expect(goneKeep(tab)).toHaveCount(0);
   await mark(page, '#lead').click();   // this tab never saw the trim
   await pubBtn(page).click();
+  await expect(msg(page)).toContainText('O publicado mudou');
+  await expect(over(page)).toHaveCount(0);
   await see(page);
   await expect(mark(page, '#ttl')).not.toBeChecked();
+  await pubBtn(page).click();
+  await expect(msg(page)).toContainText('Publicado às');
+  const p = await stored(page, PUB);
+  expect(p.els.b['#ttl']).toBeUndefined();
+  expect(p.els.b['#lead']).toEqual(GREEN);
 });
 
 const discard = async (page) => { await page.click('#edx-rv-drop'); await page.click('#edx-rv-cf-ok'); };
@@ -690,30 +684,16 @@ test('gone_DiscardSaveFails_BaseKept', async ({ page }) => {
   await expect(msg(page)).toContainText(GONE1);
 });
 
-test('gone_Discard_UndoUnmarked', async ({ page }) => {
-  await trimmed(page);
-  await discard(page);
-  await expect(title(page)).toHaveText('Publicado · sem rascunho');
-  await expect(goneDrop(page)).toHaveCount(0);
-  await page.click('#edx-undo');
-  await expect(mark(page, '#ttl')).not.toBeChecked();
-});
-
-test('gone_KeptThenBackAndUndo_Unmarked', async ({ page }) => {
-  await trimmed(page);
-  await goneKeep(page).click();
-  await page.locator('#edx-rv-list li', { hasText: '#ttl' }).locator('[data-x="rvback"]').click();
-  await page.click('#edx-undo');
-  await expect(mark(page, '#ttl')).not.toBeChecked();
-});
-
-test('gone_Drop_SecondTabOpens_UndoStillUnmarked', async ({ page, context }) => {
-  await trimmed(page);
+test('gone_Drop_NewEditBornMarked', async ({ page }) => {
+  await partial(page, { pub: EMPTY, draft: { v: 4, txt: { '#ttl': { t: 'Enviado' } }, els: { b: { '#lead': GREEN } } } });
+  await write(page, PUB, EMPTY);
+  await reopen(page);
   await goneDrop(page).click();
   await expect(goneDrop(page)).toHaveCount(0);
-  const tab = await context.newPage();
-  await tab.goto('/fixtures/review.html?owner');   // loading prunes the marks that have no row
-  await expect.poll(() => stored(page, OFF)).toHaveLength(1);
-  await page.click('#edx-undo');
-  await expect(mark(page, '#ttl')).not.toBeChecked();
+  await page.click('#edx-rv-t');
+  await page.evaluate(() => window.veReview.select(window.VE.rt.find('#ttl')));
+  await page.fill('#edx-t0', 'Texto novo');
+  await expect.poll(async () => (await stored(page, DRAFT)).txt['#ttl']?.t).toBe('Texto novo');
+  await page.click('#edx-rv-t');
+  await expect(page.locator('#edx-rv-list li:has([title="#ttl"]) [data-x="rvmark"]')).toBeChecked();
 });
