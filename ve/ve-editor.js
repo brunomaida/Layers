@@ -869,7 +869,7 @@
     function rvCon(pair) {   // a build this browser did not export may already hold the draft's changes
       const c = rv.con; if (!XO || c == null || rv.load !== 'ok' || rv.found === null) return;
       if (pair || !rvRows().length) lsSet(rvSeenKey, c);
-      else if (c !== lsGet(rvSeenKey) && !rv.flag) { rv.flag = 'moved'; rv.unknown = true; }
+      else if (c !== lsGet(rvSeenKey) && (!rv.flag || rv.flag === 'moved')) { rv.flag = 'moved'; rv.unknown = true; }
     }
     function rvSettle() { rv.unknown = false; if (XO && rv.con != null) lsSet(rvSeenKey, rv.con); }   // the owner dealt with this build
 
@@ -1094,8 +1094,9 @@
       if (rv.next) { rvSetPub(rv.next); rv.next = null; }
       rvApply({ state: rv.pub ? cp(rv.pub) : VE.newState(), txt: Object.keys(E.txt) });
       if (asked) { if (!(await rvSaved())) return; rv.flag = null; rv.gone = null; }
-      rv.found = false; rvBase(); rvPrune(); rvSettle();
+      rv.found = false; rvBase(); rvPrune(); rv.unknown = false;
       status('Rascunho descartado. Ctrl+Z desfaz.'); rvPaint(); $('#edx-rv-t').focus();
+      await rvDrain(); if (!rvUnsaved && rv.flag !== 'tabs') rvSettle();   // .seen only over a stored draft
     }
     async function rvReload() {   // take the draft another tab wrote (or the published state if none): nothing pending survives
       if (rvBusy) return;

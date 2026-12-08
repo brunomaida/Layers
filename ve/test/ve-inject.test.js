@@ -101,6 +101,39 @@ describe('ve-inject.mjs', () => {
     expect(() => put(PAGE, { state: listOf(st('red'), st('green')), prior })).toThrow(/velha/);
     expect(extractState(put(PAGE, { state: listOf(st('blue'), st('green')), prior }))).toEqual(st('green'));
   });
+  const copies = (name) => ({   // an old injected copy as input, a newer published page as output
+    old: file(`${name}-old.html`, put(PAGE, { state: st('red') })),
+    out: file(`${name}-out.html`, put(PAGE, { state: st('blue') })),
+    list: file(`${name}-list.json`, listOf(st('red'), st('green'))),
+  });
+  const refused = (out, ...args) => {
+    const before = text(out), r = run(...args);
+    expect([args, r.status, r.stdout, text(out)]).toEqual([args, 2, '', before]);
+    expect(r.stderr).toMatch(/--remove.*--force/);
+  };
+  it('cli_OldInjectedInputOverNewerOutput_Exit2', () => {
+    const { old, out } = copies('inherited');
+    refused(out, old, '-o', out);
+    const bare = file('no-state-out.html', put(PAGE));   // a block without state differs too
+    refused(bare, old, '-o', bare);
+  });
+  it('cli_ListBasedOnOldInputOverNewerOutput_Exit2', () => {
+    const { old, out, list } = copies('listed');
+    refused(out, old, '-o', out, '--state', list);
+    refused(out, old, '-o', out, '--state', file('green.json', st('green')), '--from', list);
+  });
+  it('cli_OldInjectedInputWithForce_Writes', () => {
+    const { old, out, list } = copies('forced');
+    expect([run(old, '-o', out, '--force').status, extractState(text(out))]).toEqual([0, st('red')]);
+    expect([run(old, '-o', out, '--state', list, '--force').status, extractState(text(out))]).toEqual([0, st('green')]);
+  });
+  it('cli_NothingNewerToRevert_NotRefused', () => {
+    const { old, out, list } = copies('free');
+    expect([run(old, '-o', old).status, run(old, '-o', old, '--state', list).status, extractState(text(old))]).toEqual([0, 0, st('green')]);   // the output is the input
+    expect([run(old, '-o', out, '--state', file('raw-blue.json', st('blue'))).status, extractState(text(out))]).toEqual([0, st('blue')]);   // a raw state without base
+    const clean = file('free-clean.html', PAGE);
+    expect([run(old, '-o', clean).status, extractState(text(clean))]).toEqual([0, st('green')]);   // an output without a block
+  });
   it('inject_From_WritesConsumed', () => {
     const at = '2026-12-08T11:22:33.000Z';
     expect(config(put(PAGE, { state: listOf(null, st('red'), at) })).consumed).toBe(at);

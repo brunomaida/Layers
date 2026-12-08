@@ -256,6 +256,27 @@ test('exportOnly_UnknownConsumed_SeenOnDiscardOrNoDraftNeverOnFailedRead', async
   await expect(msg(page)).toContainText(UNKNOWN);
 });
 
+test('exportOnly_UnknownConsumedAndStateChanged_ShowsUnknownExport', async ({ page }) => {
+  await open(page, { base: 'outra', consumed: 'elsewhere' });
+  await expect(msg(page)).toContainText(UNKNOWN);
+  await expect(msg(page).locator('button')).toHaveText(['Ver a diferença atual']);
+  await expect(expBtn(page)).toBeDisabled();
+});
+
+test('exportOnly_DiscardWithFailedSave_WarnsAgainOnReload', async ({ page }) => {
+  await open(page, { consumed: 'elsewhere' });
+  await page.evaluate(() => { window.veCtl.saveFail = true; });
+  await page.click('#edx-rv-drop');
+  await page.click('#edx-rv-cf-ok');
+  await expect(msg(page)).not.toContainText(UNKNOWN);
+  await expect(page.locator('#edx-st')).toHaveText('Não foi possível guardar o rascunho.');
+  expect(await raw(page, SEEN)).toBeNull();
+  await page.reload();
+  await show(page);
+  await expect(title(page)).toHaveText('Rascunho · 2 mudanças só neste navegador');
+  await expect(msg(page)).toContainText(UNKNOWN);
+});
+
 test('exportOnly_SixExports_KeepsTheLastFive', async ({ page }) => {
   await open(page);
   const at = [];
@@ -289,4 +310,14 @@ test('exportOnly_WithoutXo_ReviewUnchanged', async ({ page }) => {
   expect(o.state).toBeUndefined();
   expect(o.base).toBeUndefined();
   expect(await raw(page, SENT)).toBeNull();
+});
+
+test('exportOnly_WithoutXoFailedSave_StripDoesNotSaySaved', async ({ page }) => {
+  await open(page, { query: '?owner' });
+  await expect(page.locator('#edx-draft-n')).toContainText('salvo');
+  await page.evaluate(() => { window.veCtl.saveFail = true; });
+  await hide(page, LI3);
+  await expect(page.locator('#edx-st')).toHaveText('Não foi possível guardar o rascunho.');
+  await expect(title(page)).toHaveText('Rascunho · 3 mudanças sem publicar');
+  await expect(page.locator('#edx-draft-n')).not.toContainText('salvo');
 });

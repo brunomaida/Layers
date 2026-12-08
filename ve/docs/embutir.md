@@ -33,7 +33,7 @@ A página precisa declarar UTF-8 (BOM ou `<meta charset="utf-8">`) e ter `</body
 | `-o <saída>` | Arquivo gerado. Pode ser a própria entrada |
 | `--state <arq.json>` | Estado a embutir: um estado VE (v 2, 3 ou 4), uma lista `ve-changes/1` ou um `bm-site-edits/1` |
 | `--from <lista.json>` | A exportação que esta injeção consome. **Exige `--state`**: sozinha é recusada. Quando o `--state` é a própria lista, não precisa |
-| `--force` | Grava mesmo com a exportação velha |
+| `--force` | Grava mesmo com a exportação velha, ou com uma entrada cujo estado difere do da saída |
 | `--config <arq.json>` | Config do editor para esta página |
 | `--key <nome>` | Nome do rascunho no navegador. Padrão: a chave que a página já tem, senão o nome do arquivo de entrada |
 
@@ -94,7 +94,7 @@ node ve/tools/ve-inject.mjs "$W/mock.html" -o "$W/fonte-limpo.html" --remove
 node ve/tools/ve-inject.mjs "$W/fonte-limpo.html" -o "$W/pagina.html" --state "$W/lista.json"
 ```
 
-O `--remove` não é opcional. Um mock que ainda traz um bloco `ve:` faz o comando conferir a `base` contra o estado velho dele, não contra o da página: uma exportação velha sai com 0 e apaga o que estava publicado. Um mock sem bloco passa igual.
+O `--remove` não é opcional. Um mock que ainda traz um bloco `ve:` faz o comando conferir a `base` contra o estado velho dele, não contra o da página. Se esse estado difere do da página, o comando recusa (saída 2). Um mock sem bloco passa igual.
 
 **Exportação velha é recusada** (saída 2): a `base` da lista difere do estado embutido e o estado novo também. `--force` grava assim mesmo e apaga o que a lista não conhece, então peça o OK do dono. Com entrada limpa e saída nova não há estado embutido: o comando compara com um estado vazio e recusa a exportação feita sobre um estado embutido.
 
@@ -122,6 +122,7 @@ node ve/tools/ve-inject.mjs "$W/pagina.html" -o "$W/limpa.html" --remove
 |---|---|
 | `--from: exige --state` | Passar o estado junto |
 | `exportação velha` | Conferir se a entrada ou a saída é a página publicada; exportar de novo |
+| `o estado embutido na entrada difere do que está no arquivo de saída` | A entrada é uma cópia injetada que desfaria o que a saída já tem. Vale sem `--state` ou com uma lista que traz `base`. Usar uma entrada limpa (`--remove`) ou, com OK do dono, `--force` |
 | `marcador ve:begin / ve:end fora de um bloco ve` | Um formatador reindentou o bloco, ou o texto da página tem os marcadores. Vale para `--remove` e para injetar de novo. Voltar à cópia não formatada ou apagar o bloco à mão |
 | `a página não declara UTF-8` | Pôr `<meta charset="utf-8">` no `<head>` |
 | `a página não tem </body>` | Fechar o `body` |

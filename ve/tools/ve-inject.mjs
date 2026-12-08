@@ -118,6 +118,12 @@ function readObject(path) {
   return x;
 }
 
+function reverts(input, output, state, from) {   // an old injected copy as input would put its layer back over the output's
+  if (output === null || split(input).block === null || split(output).block === null) return false;
+  if (state !== null && (from?.base ?? state.base) == null) return false;   // a raw state without base is the owner's word
+  return VE.review.form(extractState(input)) !== VE.review.form(extractState(output));
+}
+
 function run(args) {
   const text = { type: 'string' }, flag = { type: 'boolean' };
   const { values: v, positionals } = parseArgs({ args, allowPositionals: true, options: { out: { ...text, short: 'o' }, state: text, from: text, force: flag, config: text, key: text, remove: flag, 'extract-state': flag } });
@@ -126,8 +132,9 @@ function run(args) {
   const [input] = positionals, html = readPage(input);
   if (extract) { process.stdout.write(JSON.stringify(extractState(html)) + '\n'); return; }
   if (v.remove) { writeFileSync(v.out, remove(html)); return; }
-  const result = inject(html, { state: readObject(v.state), from: readObject(v.from), config: readObject(v.config), force: v.force, key: v.key,
-    name: basename(input), prior: existsSync(v.out) ? readPage(v.out) : null });
+  const state = readObject(v.state), from = readObject(v.from), prior = existsSync(v.out) ? readPage(v.out) : null;
+  const result = inject(html, { state, from, config: readObject(v.config), force: v.force, key: v.key, name: basename(input), prior });
+  if (!v.force && reverts(html, prior, state, from)) throw new Error('o estado embutido na entrada difere do que está no arquivo de saída: use uma entrada limpa (--remove) ou --force');
   writeFileSync(v.out, result.html);
   process.stderr.write(result.notes.map((n) => `ve-inject: ${n}\n`).join(''));
 }

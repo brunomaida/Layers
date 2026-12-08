@@ -230,6 +230,7 @@ echo $?
 **Saída 1, o caso comum:**
 
 ```bash
+rm -f "$W/descartavel.html"   # sobra de outra rodada faria o comando recusar
 node ve/tools/ve-inject.mjs "$W/pagina.html" -o "$W/descartavel.html" --state "$W/lista.json"
 node ve/tools/ve-inject.mjs "$W/descartavel.html" --extract-state > "$W/estado.json"
 ```
@@ -267,7 +268,7 @@ node ve/tools/ve-inject.mjs "$W/fonte-limpo.html" -o "$W/pagina.html" --state "$
 
 Saída 2 (`exportação velha`): o publicado mudou. Aborte e refaça desde o passo 1. A reinjeção substitui a comparação com `style.agora.json`.
 
-**Lista já embutida** (passo 1 com saída 0): o `--from` recusaria sempre, porque a `base` da lista é a de antes de embutir. Compare o publicado de agora com o `estado.json`:
+**Lista já embutida** (passo 1 com saída 0): a conferência de `base` do comando recusaria sempre, porque a `base` da lista é a de antes de embutir. Compare o publicado de agora com o `estado.json`:
 
 ```bash
 node ve/tools/ve-inject.mjs "$W/pagina.html" --extract-state > "$W/estado.agora.json"
@@ -275,13 +276,15 @@ node --input-type=module -e "await import('./ve/ve-runtime.js'); await import('.
 echo $?
 ```
 
-Se a saída não for 0, **aborte** e refaça desde o passo 1. Com 0, injete **sem `--from`**:
+Se a saída não for 0, **aborte** e refaça desde o passo 1. Com 0, injete com `--from` e `--force`. Aqui o `--force` é seguro porque a comparação de `form` acima substitui a conferência de `base`.
 
 ```bash
 node ve/tools/ve-inject.mjs "$W/mock-novo.html" -o "$W/fonte-limpo.html" --remove
-node ve/tools/ve-inject.mjs "$W/fonte-limpo.html" -o "$W/pagina.html" --state "$W/podado.json"
+node ve/tools/ve-inject.mjs "$W/fonte-limpo.html" -o "$W/pagina.html" --state "$W/podado.json" --from "$W/lista.json" --force
 ```
+
+O `--from` mantém o `consumed`. Sem ele, um dono que não reabriu o editor veria como novas as mudanças já aplicadas e poderia aplicá-las duas vezes.
 
 **Depois de aplicar no fonte, `--state` é obrigatório.** Sem ele o comando herda o estado antigo e as mudanças aparecem em dobro.
 
-Avise o dono: ao reabrir o editor, o rascunho sem edição própria adota o publicado; com mudança desmarcada ou edição posterior, "Revisar" pergunta se os itens que saíram devem ser tirados do rascunho. Com a lista já embutida, a página sai sem `consumed`: peça que confira em "Revisar" que o que foi para o fonte não aparece como novo e, se aparecer (depois de "Ver a diferença atual", quando houver o aviso), que o tire do rascunho em vez de exportar.
+Avise o dono: ao reabrir o editor, o rascunho sem edição própria adota o publicado; com mudança desmarcada ou edição posterior, "Revisar" pergunta se os itens que saíram devem ser tirados do rascunho.
