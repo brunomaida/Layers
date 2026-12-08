@@ -202,9 +202,9 @@ As mudanças exportadas nunca estiveram no estado embutido, então o procediment
 
 O fonte pode ser o mock limpo ou a própria página injetada (fora do bloco). Se o dono recusou ou o Claude não aplicou um item, ele fica na camada podada e é publicado com ela. Depois de aplicar no fonte, `--state` é obrigatório: herdar o estado antigo duplicaria as mudanças.
 
-### Decisões minhas, para o dono confirmar
+### Decisões além do pedido
 
-| Decisão | Alternativa descartada |
+| Decisão (a última linha é minha; as demais o dono confirmou em 2026-12-08, junto com o mockup do painel) | Alternativa descartada |
 |---|---|
 | Chaves `.sent` e `.seen` + `store.consumed` | aceitar o aviso "O publicado mudou" a cada ciclo e pedir limpeza manual do rascunho |
 | Exportação velha é recusada, com `--force` | só avisar |
