@@ -405,3 +405,210 @@ test('export_PublishedMovedAfterExport_OutputGoes', async ({ page }) => {
   await expect(msg(page)).toContainText('O publicado mudou');
   await expect(out(page)).toBeHidden();
 });
+
+// ---------- the draft after the published layer was trimmed ----------
+const BASE = 've.review.base';
+const GONE1 = '1 item saiu do publicado (foi para o fonte?).';
+const NOTE = 'saiu do publicado; publicar pode duplicar o que já está no fonte';
+const EMPTY = { v: 4 };
+const write = (page, k, v) => page.evaluate(([a, b]) => localStorage.setItem(a, JSON.stringify(b)), [k, v]);
+const goneDrop = (page) => page.locator('#edx-rv-msg [data-x="rvgonedrop"]');
+const goneKeep = (page) => page.locator('#edx-rv-msg [data-x="rvgonekeep"]');
+const reopen = async (page) => { await page.reload(); await show(page); };   // never seed again: it clears localStorage
+async function partial(page, opts) {   // a real publish with #lead unmarked, so the editor writes its own base
+  await open(page, opts);
+  await mark(page, '#lead').click();
+  await pubBtn(page).click();
+  await expect(msg(page)).toContainText('no rascunho.');
+}
+async function trimmed(page, pub = EMPTY) {
+  await partial(page);
+  await write(page, PUB, pub);
+  await reopen(page);
+}
+const draftEls = async (page) => Object.keys((await stored(page, DRAFT)).els.b);
+const nudge = async (page, css) => { await page.evaluate((s) => window.veReview.select(window.VE.rt.find(s)), css); await page.keyboard.press('ArrowRight'); };
+const copyDraft = { v: 4, els: { b: { '#lead': GREEN, '#ttl': RED } }, dup: { b: { [CARD1]: [1] } } };
+
+test('gone_AfterTrim_PromptBlocksPublish', async ({ page }) => {
+  await trimmed(page);
+  await expect(msg(page)).toContainText(GONE1);
+  await expect(msg(page)).not.toContainText('O publicado mudou');
+  await expect(goneDrop(page)).toHaveText('Tirar do rascunho');
+  await expect(goneKeep(page)).toHaveText('Manter');
+  await mark(page, '#lead').click();
+  await expect(pubBtn(page)).toBeDisabled();
+  await expect(expBtn(page)).toBeDisabled();
+  await expect(title(page)).toHaveText('Rascunho · 2 mudanças sem publicar');
+  await expect(page.locator('#edx-rv-list [data-x="rvmark"]')).toHaveCount(2);
+  expect(await draftEls(page)).toEqual(['#ttl', '#lead']);
+});
+
+test('gone_Drop_NotRepublished', async ({ page }) => {
+  await trimmed(page);
+  await goneDrop(page).click();
+  await expect(goneDrop(page)).toHaveCount(0);
+  await mark(page, '#lead').click();
+  await pubBtn(page).click();
+  await expect(msg(page)).toContainText('Publicado às');
+  expect(Object.keys((await stored(page, PUB)).els.b)).toEqual(['#lead']);
+  await reopen(page);
+  await expect(title(page)).toHaveText('Publicado · sem rascunho');
+  await expect(goneDrop(page)).toHaveCount(0);
+});
+
+test('gone_Drop_UndoBringsBack', async ({ page }) => {
+  await trimmed(page);
+  await goneDrop(page).click();
+  await expect.poll(() => draftEls(page)).toEqual(['#lead']);
+  await page.click('#edx-undo');
+  await expect.poll(() => draftEls(page)).toEqual(['#ttl', '#lead']);
+});
+
+test('gone_Keep_UnmarkedNoRepeat', async ({ page }) => {
+  await trimmed(page);
+  await goneKeep(page).click();
+  await expect(mark(page, '#ttl')).not.toBeChecked();
+  await expect(goneKeep(page)).toHaveCount(0);
+  await expect(msg(page)).not.toContainText('O publicado mudou');
+  await reopen(page);
+  await expect(mark(page, '#ttl')).not.toBeChecked();
+  await expect(goneKeep(page)).toHaveCount(0);
+  await expect(msg(page)).not.toContainText('O publicado mudou');
+  expect(await draftEls(page)).toEqual(['#ttl', '#lead']);
+});
+
+test('gone_FullPublishThenTrim_AdoptsAsToday', async ({ page }) => {
+  await open(page);
+  await pubBtn(page).click();
+  await expect(msg(page)).toContainText('Publicado às');
+  await write(page, PUB, st('#lead', GREEN));
+  await reopen(page);
+  await expect(title(page)).toHaveText('Publicado · sem rascunho');
+  await expect(goneDrop(page)).toHaveCount(0);
+});
+
+test('gone_ChangedAfter_UnmarkedWithNote', async ({ page }) => {
+  await partial(page);
+  await write(page, DRAFT, { v: 4, els: { b: { '#ttl': RED, '#lead': GREEN } } });
+  await write(page, PUB, EMPTY);
+  await reopen(page);
+  await expect(msg(page)).toContainText('O publicado mudou');
+  await expect(goneDrop(page)).toHaveCount(0);
+  await expect(mark(page, '#ttl')).not.toBeChecked();
+  await expect(page.locator('#edx-rv-list li', { hasText: '#ttl' })).toContainText(NOTE);
+  await expect(page.locator('#edx-rv-list li', { hasText: '#lead' })).not.toContainText(NOTE);
+});
+
+test('gone_StaleBaseHash_AsToday', async ({ page }) => {
+  await partial(page);
+  await write(page, BASE, st('#ttl', RED));
+  await write(page, PUB, EMPTY);
+  await reopen(page);
+  await expect(msg(page)).toContainText('O publicado mudou');
+  await expect(goneDrop(page)).toHaveCount(0);
+});
+
+test('gone_ReloadDraft_PromptStays', async ({ page }) => {
+  await trimmed(page);
+  await expect(msg(page)).toContainText(GONE1);
+  await write(page, DRAFT, { v: 4, els: { b: { '#ttl': GREEN, '#lead': RED } } });
+  await nudge(page, LI3);
+  await expect(msg(page)).toContainText('outra aba');
+  await msg(page).getByRole('button', { name: 'Recarregar rascunho' }).click();
+  await expect(msg(page)).toContainText(GONE1);
+  await expect(pubBtn(page)).toBeDisabled();
+});
+
+test('gone_KeepWithOtherChange_NoLoop', async ({ page }) => {
+  await trimmed(page, { v: 4, del: { b: { [LI3]: 1 } } });
+  await goneKeep(page).click();
+  await expect(msg(page)).toContainText('O publicado mudou');
+  await msg(page).getByRole('button', { name: 'Ver a diferença atual' }).click();
+  await expect(msg(page)).not.toContainText('O publicado mudou');
+  await expect(goneKeep(page)).toHaveCount(0);
+  await expect(mark(page, '#ttl')).not.toBeChecked();
+  await reopen(page);
+  await expect(goneKeep(page)).toHaveCount(0);
+});
+
+test('gone_SeeThenReload_PromptStays', async ({ page }) => {
+  await partial(page);
+  await write(page, PUB, EMPTY);
+  await mark(page, '#lead').click();
+  await pubBtn(page).click();
+  await expect(msg(page)).toContainText('O publicado mudou');
+  await msg(page).getByRole('button', { name: 'Ver a diferença atual' }).click();
+  await expect(msg(page)).toContainText(GONE1);
+  await reopen(page);
+  await expect(msg(page)).toContainText(GONE1);
+  await expect(pubBtn(page)).toBeDisabled();
+  expect(await pubs(page)).toBe(0);
+});
+
+test('gone_CopyClash_Unmarked', async ({ page }) => {
+  await partial(page, { draft: copyDraft });
+  const ck = await page.evaluate((k) => window.VE.cpKey(k, 1), CARD1);
+  await write(page, DRAFT, { ...copyDraft, els: { b: { ...copyDraft.els.b, [ck]: GREEN } } });
+  await write(page, PUB, st('#ttl', RED));
+  await reopen(page);
+  await expect(mark(page, CARD1)).not.toBeChecked();
+  await expect(page.locator('#edx-rv-list li', { hasText: NOTE })).toHaveCount(1);
+});
+
+test('gone_EditedWhilePrompt_DropKeepsIt', async ({ page }) => {
+  await partial(page, { draft: copyDraft });
+  await write(page, PUB, st('#ttl', RED));
+  await reopen(page);
+  await expect(msg(page)).toContainText(GONE1);
+  const ck = await page.evaluate((k) => window.VE.cpKey(k, 1), CARD1);
+  await nudge(page, ck);   // the owner edits inside the copy while the question is up
+  await expect.poll(async () => ck in (await stored(page, DRAFT)).els.b).toBe(true);
+  await goneDrop(page).click();
+  await expect(goneDrop(page)).toHaveCount(0);
+  expect((await stored(page, DRAFT)).dup.b[CARD1]).toEqual([1]);
+  await expect(mark(page, CARD1)).not.toBeChecked();
+  await expect(page.locator('#edx-rv-list li', { hasText: NOTE })).toHaveCount(1);
+});
+
+test('gone_DropSaveFails_AsksAgain', async ({ page }) => {
+  await trimmed(page);
+  const base = await stored(page, BASE);
+  await ctl(page, 'saveFail', true);
+  await goneDrop(page).click();
+  await expect(page.locator('#edx-st')).toHaveText('Não foi possível guardar o rascunho.');
+  await expect(goneDrop(page)).toHaveCount(1);
+  expect(await stored(page, BASE)).toEqual(base);
+  await ctl(page, 'saveFail', false);
+  await goneDrop(page).click();
+  await expect(goneDrop(page)).toHaveCount(0);
+  expect(await draftEls(page)).toEqual(['#lead']);
+});
+
+test('gone_DropAfterOtherTab_BaseKept', async ({ page }) => {
+  await trimmed(page);
+  const base = await stored(page, BASE);
+  await write(page, DRAFT, { v: 4, els: { b: { '#ttl': GREEN, '#lead': RED } } });
+  await goneDrop(page).click();
+  await expect(msg(page)).toContainText('outra aba');
+  expect(await stored(page, BASE)).toEqual(base);
+  await msg(page).getByRole('button', { name: 'Recarregar rascunho' }).click();
+  await expect(msg(page)).toContainText(GONE1);
+});
+
+test('gone_ReloadWithOlderPublished_NoPrompt', async ({ page }) => {
+  await open(page);
+  const newer = { v: 4, els: { b: { '#ttl': RED, '#lead': GREEN } } };
+  await write(page, PUB, newer);   // another tab published after this one read, and left its base and draft
+  await page.evaluate(([b, h, v]) => { localStorage.setItem(b, window.VE.review.form(v)); localStorage.setItem(h, window.VE.hsh(window.VE.review.form(v))); }, [BASE, DBASE, newer]);
+  await write(page, DRAFT, { v: 4, els: { b: { '#ttl': { color: 'rgb(0, 0, 255)' }, '#lead': GREEN } } });
+  await nudge(page, LI3);
+  await msg(page).getByRole('button', { name: 'Recarregar rascunho' }).click();
+  await expect(msg(page)).not.toContainText('outra aba');
+  await expect(goneDrop(page)).toHaveCount(0);
+});
+
+test('gone_UnchangedWithoutBase_WritesIt', async ({ page }) => {
+  await open(page);   // the draft base of an older editor: a hash and no state
+  await expect.poll(() => stored(page, BASE)).not.toBeNull();
+});
