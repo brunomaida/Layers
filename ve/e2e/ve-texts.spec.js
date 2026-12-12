@@ -33,4 +33,18 @@ test('headers_Subsection_30px', async ({ page }) => {
 test('headers_ThirdLevel_26px', async ({ page }) => {
   await openOnTitle(page);
   expect(await height(page, 'pg0')).toBe(26);
+  await expect(head(page, 'pg0')).toHaveCSS('font-size', '11.5px');
+});
+
+test('headers_CounterPill_UsesInk2', async ({ page }) => {
+  await openOnTitle(page);
+  await expect(page.locator('#edx-ly-n')).toHaveCSS('color', 'rgb(196, 200, 210)');
+});
+
+test('headers_StyleCard_30px', async ({ page }) => {
+  await openOnTitle(page);
+  await page.click('#edx [data-sec="el"] [data-x="synew"]');
+  const card = page.locator('#edx-sy .sy > summary');
+  await expect(card).toBeVisible();
+  expect((await card.boundingBox()).height).toBe(30);   // the approved proposal draws the style cards at the new subsection size
 });
