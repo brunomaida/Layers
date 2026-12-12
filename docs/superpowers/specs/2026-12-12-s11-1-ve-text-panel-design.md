@@ -24,7 +24,7 @@ Fontes visuais, nesta ordem:
 1. O canvas Design [VE · Painel Textos](https://claude.ai/artifact/XXYKRNP98nc3f2EJQMvMFc), que já traz as decisões.
 2. O mock [s11-1-text-panel.html](../../../ve/docs/mock/s11-1-text-panel.html).
 
-Onde o canvas e o mock discordam, vale o canvas.
+Onde o canvas e o mock discordam, vale o canvas. Onde o canvas e esta spec discordam, vale a spec.
 
 Decisões do dono em 2026-12-12:
 
@@ -423,7 +423,7 @@ A linha `:8` passa a ter `--s1: 36px` e `--s2: 30px`. O `top` empilhado (`:66-67
   - Sem MutationObserver: o runtime observa `document.body` e muda o DOM ele mesmo.
 - **Custo por elemento:** um `childNodes` (`txMode`), 5 `getAttribute`, um `closest(own)` e um `text.get` por idioma, que é código do host. Sem `getComputedStyle`. A visibilidade vem de `checkVisibility()`, só nas linhas desenhadas.
 - **`txSync`:** custa O(entradas de `tx`) por `applyAll` e só chama `preview` quando algo mudou.
-- **Orçamento** (Chromium do Playwright, 1440 x 900, página sintética com 1.500 elementos, mediana de 20 execuções):
+- **Orçamento** (estimado, fora do `RELEASE-CHECKLIST.md` § D; Chromium do Playwright, 1440 x 900, página sintética com 1.500 elementos, mediana de 20 execuções):
   - `extract` em até 8 ms.
   - Desenhar 400 linhas em até 16 ms.
   - Acima de 600 linhas, desenhar só a janela visível. A técnica fica a critério de quem implementa.

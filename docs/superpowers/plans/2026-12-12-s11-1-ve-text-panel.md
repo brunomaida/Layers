@@ -521,7 +521,7 @@ A spec e este plano entram por commits do controlador. Depois, rodar `gh-issue-g
 > - Section headers get a taller, readable style.
 >
 > ## Acceptance criteria
-> - [ ] Editing a site text never calls `text.set` before approval, and the page previews it
+> - [ ] On hosts with draft and review (`store.published` + `publish`), editing a site text never calls `text.set` before approval and the page previews it (with `text.preview`); hosts without review keep calling `text.set` on each edit
 > - [ ] The published state never contains `tx`; the bm CSS baseline (9671 bytes, `877d40e401e3f248`) is unchanged
 > - [ ] Approve calls `set` once per edited language, then `publish`, and unconfirmed texts stay in the draft
 > - [ ] Export-only lists `site-text` rows with `key` and `lang`
