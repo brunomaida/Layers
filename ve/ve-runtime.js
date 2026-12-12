@@ -32,9 +32,19 @@
     for (const b of ['txt', 'orig', 'lab', 'fp']) if (isObj(o[b])) e[b] = o[b];
     if (isObj(o.sty)) for (const id in o.sty) { const s = o.sty[id]; if (isObj(s) && typeof s.n === 'string') e.sty[id] = { n: s.n, b: isObj(s.b) ? s.b : {}, d: isObj(s.d) ? s.d : {}, m: isObj(s.m) ? s.m : {} }; }
     if (isObj(o.use)) for (const k in o.use) { const a = Array.isArray(o.use[k]) ? o.use[k].filter((id) => id in e.sty) : []; if (a.length) e.use[k] = a; }
+    if (isObj(o.tx)) { const tx = normTx(o.tx); if (Object.keys(tx).length) e.tx = tx; }   // last key, and only with a valid entry: a state without it keeps the same form
     return e;
   }
-  function count(e) {   // one per property, hidden element, order, move, copy set, text attribute, style use and style value
+  function normTx(o) {   // draft site texts: id -> { s: selector, v: { lang: text } }
+    const tx = {};
+    for (const id in o) {
+      const x = o[id]; if (!isObj(x) || typeof x.s !== 'string' || !isObj(x.v)) continue;
+      const v = Object.fromEntries(Object.entries(x.v).filter(([, t]) => typeof t === 'string'));
+      if (Object.keys(v).length) tx[id] = { s: x.s, v };
+    }
+    return tx;
+  }
+  function count(e) {   // one per property, hidden element, order, move, copy set, text attribute, draft site text, style use and style value
     let n = 0;
     for (const sc of SCS) {
       for (const b of ['els', 'pat']) for (const k in e[b][sc]) n += Object.keys(e[b][sc][k]).length;
@@ -43,6 +53,7 @@
     }
     for (const k in e.txt) n += Object.keys(e.txt[k]).length;
     for (const k in e.use) n += e.use[k].length;
+    for (const id in e.tx) n += Object.keys(e.tx[id].v).length;
     return n;
   }
   // the properties the editor writes: nothing else reaches the stylesheet
@@ -113,7 +124,7 @@
     const s = css(R.e, R.MQ); if (sheet.textContent !== s) sheet.textContent = s;
   }
   // texts: an element's own text node, or its lines (text and <br>), and its attributes; the originals kept to restore
-  const TXA = ['t', 'aria-label', 'title', 'alt'];
+  const TXA = ['t', 'aria-label', 'title', 'alt', 'placeholder'];
   const ownText = (el) => [...el.childNodes].find((n) => n.nodeType === 3 && n.nodeValue.trim()) || null;
   function txMode(el) {
     const ks = [...el.childNodes].filter((n) => n.nodeType !== 8);

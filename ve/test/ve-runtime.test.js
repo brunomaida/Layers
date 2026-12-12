@@ -32,6 +32,45 @@ describe('VE.norm', () => {
   });
 });
 
+describe('draft site texts (tx)', () => {
+  const tx = () => ({ a: { s: '#x', v: { pt: 'Oi' } } });
+
+  it('Norm_StateWithTx_KeepsTx', () => {
+    const e = VE.norm({ v: 4, tx: tx() });
+    expect(e.tx).toEqual(tx());
+    expect(Object.keys(e).at(-1)).toBe('tx');
+  });
+
+  it('Norm_StateWithoutTx_FormHasNoTxKey', () => {
+    expect('tx' in VE.norm({ v: 4 })).toBe(false);
+    expect('tx' in VE.norm({ v: 4, tx: { a: { s: '#x', v: {} } } })).toBe(false);
+  });
+
+  it('Norm_InvalidTxEntryOrLang_Dropped', () => {
+    const e = VE.norm({ tx: { a: { s: '#x', v: { pt: '', en: 1 } }, b: { v: { pt: 'x' } }, c: { s: '#c', v: { pt: null } }, d: null, e: { s: '#e', v: ['x'] } } });
+    expect(e.tx).toEqual({ a: { s: '#x', v: { pt: '' } } });
+  });
+
+  it('Count_Tx_CountsEachLang', () => {
+    expect(VE.count(VE.norm({ v: 4, tx: { a: { s: '#x', v: { pt: '1', en: '2' } } } }))).toBe(2);
+  });
+
+  it('Css_StateWithTx_SameAsWithout', () => {
+    const o = { v: 4, els: { b: { '#x': { color: 'red' } } } };
+    expect(VE.css(VE.norm({ ...o, tx: tx() }), SC)).toBe(VE.css(VE.norm(o), SC));
+  });
+});
+
+describe('ve-state.schema.json', () => {
+  it('Schema_TxAndPlaceholder_Declared', () => {
+    const s = JSON.parse(fs.readFileSync(here('../ve-state.schema.json'), 'utf8'));
+    expect(s.properties.tx.description).toBe('draft only; never in a published state');
+    expect(s.properties.tx.additionalProperties.required).toEqual(['s', 'v']);
+    expect(s.properties.tx.additionalProperties.additionalProperties).toBe(false);
+    expect(s.$defs.text.properties.placeholder).toEqual({ type: 'string' });
+  });
+});
+
 describe('VE.css', () => {
   it('css_DesktopScope_WrappedInMediaQuery', () => {
     const css = VE.css(VE.norm({ els: { d: { '#a': { 'font-size': '12px' } } } }), SC);

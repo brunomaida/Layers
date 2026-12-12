@@ -44,6 +44,29 @@
       },
       "description": "per element: its own text and attributes (every width)"
     },
+    "tx": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "s",
+          "v"
+        ],
+        "properties": {
+          "s": {
+            "type": "string"
+          },
+          "v": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "draft only; never in a published state"
+    },
     "orig": {
       "type": "object",
       "additionalProperties": {
@@ -334,6 +357,9 @@
           "type": "string"
         },
         "alt": {
+          "type": "string"
+        },
+        "placeholder": {
           "type": "string"
         }
       },

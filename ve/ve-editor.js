@@ -2468,6 +2468,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
             <label for="edx-ta-aria-label">Nome acessível (aria-label)</label><input type="text" id="edx-ta-aria-label" data-ta="aria-label">
             <label for="edx-ta-title">Dica (title)</label><input type="text" id="edx-ta-title" data-ta="title">
             <label for="edx-ta-alt">Texto alternativo (alt)</label><input type="text" id="edx-ta-alt" data-ta="alt">
+            <label for="edx-ta-placeholder">Texto de exemplo (placeholder)</label><input type="text" id="edx-ta-placeholder" data-ta="placeholder">
             <p class="edx-note" id="edx-tx-n"></p></div>`)}
           ${SUB('bm', 'Caixa', true, `<div class="edx-f">${bmHtml()}
             <div class="bm-st" role="group" aria-label="Ajustar o valor escolhido"><span id="edx-bm-k"></span><button type="button" class="edx-b" data-x="bm" data-d="-10">−10</button><button type="button" class="edx-b" data-x="bm" data-d="-1">−1</button><input type="text" id="edx-bm-n" inputmode="decimal" spellcheck="false" aria-labelledby="edx-bm-k"><button type="button" class="edx-b" data-x="bm" data-d="1">+1</button><button type="button" class="edx-b" data-x="bm" data-d="10">+10</button></div>
@@ -2762,7 +2763,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         if (moved) TXH[i] = { k, v: new Set() };
         TXH[i].v.add(ta.value);
       });
-      ['aria-label', 'title', 'alt'].forEach((a) => { const i = $('#edx-ta-' + a); if (i !== ac) i.value = el.getAttribute(a) || ''; });
+      ['aria-label', 'title', 'alt', 'placeholder'].forEach((a) => { const i = $('#edx-ta-' + a); if (i !== ac) i.value = el.getAttribute(a) || ''; });
       $('#edx-tx-n').textContent = bound ? (T.note || 'Texto do site: muda em todo lugar onde aparece.') + (T.marks && T.marks(el) ? ' Destaque: selecione um trecho sem o sinal = e sem cortar outro destaque.' : '') : 'O texto muda no desktop e no celular.' + (TXB[0].lines ? ' Quebra de linha = <br>.' : '');
       mkSync();
     }

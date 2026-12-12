@@ -65,6 +65,10 @@ describe('ve-inject.mjs', () => {
     expect(extractState(PAGE)).toBeNull();
     expect(extractState(put(PAGE))).toBeNull();
   });
+  it('Inject_StateWithPlaceholderTxt_RoundTrips', () => {
+    const state = { v: 4, txt: { '#f > input:nth-child(1)': { placeholder: 'voce@empresa.com' } } };
+    expect(extractState(put(PAGE, { state }))).toEqual(state);
+  });
   it('inject_StateRawOrEnveloped_Accepted', () => {
     for (const given of [st('red'), listOf(null, st('red')), { format: 'bm-site-edits/1', css: '', changes: [], state: st('red') }, { v: 2, els: {} }, { v: 3 }])
       expect(extractState(put(PAGE, { state: given }))).toEqual(given.state ?? given);
