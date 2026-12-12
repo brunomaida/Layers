@@ -287,7 +287,7 @@ form.ct input { width: 260px; padding: 9px 12px; border-radius: 8px; border: 1px
 <p class="sub"><span class="prop">PROPOSTA</span>Um arquivo à parte (<code>ve-texts.json</code>, ao lado de <code>style.json</code>). O estado v4 não ganha chave nova, o schema não muda, e o runtime continua lendo v2, v3 e v4 sem migração. O baseline do bm fica intacto: o arquivo nunca entra em <code>VE.norm</code> nem em <code>VE.css</code>, então <code>VE.css(VE.norm(bm-style.v3.json))</code> continua com 9671 bytes e sha256 <code>877d40e4…</code>. O arquivo não é a fonte dos valores atuais: os textos livres continuam em <code>E.txt</code> e os do site na tabela do host. Ele guarda o que nenhum dos dois tem, que é a base capturada, todos os textos (inclusive os que nunca foram editados), o idioma, o tipo, o caminho na árvore e um id estável.</p>
 <div><table>
   <tr><th>Quem</th><th>Lê</th><th>Grava</th></tr>
-  <tr><td>Captura (<code>tools/ve-texts.mjs</code> mais o procedimento <code>docs/capturar-textos.md</code>)</td><td>A página num navegador sem tela, o adaptador (<code>pages</code>, <code>text</code>, <code>own</code>), o <code>style.json</code> publicado e o <code>ve-texts.json</code> anterior</td><td><code>ve-texts.json</code> (a base e o valor atual) e um relatório</td></tr>
+  <tr><td>Captura (<code>tools/ve-texts.mjs</code> mais o procedimento <code>docs/text-capture.md</code>)</td><td>A página num navegador sem tela, o adaptador (<code>pages</code>, <code>text</code>, <code>own</code>), o <code>style.json</code> publicado e o <code>ve-texts.json</code> anterior</td><td><code>ve-texts.json</code> (a base e o valor atual) e um relatório</td></tr>
   <tr><td>Editor (aba Textos)</td><td><code>ve-texts.json</code>, opcional: a base de cada nó (para "difere da base") e o id estável</td><td>Não grava no arquivo. As edições seguem por <code>setTxt</code> e <code>text.set</code>. "Exportar textos" gera um <code>ve-texts.json</code> novo, com o valor atual, num campo só de leitura (como "Exportar")</td></tr>
   <tr><td>Runtime (visitantes)</td><td>Nada</td><td>Nada</td></tr>
   <tr><td>Claude Code (<code>aplicar-no-fonte.md</code>)</td><td>Os nós em que <code>now</code> é diferente de <code>base</code>, mais a lista <code>ve-changes/1</code>, como hoje</td><td>O fonte: o texto literal no HTML ou a tabela do host, com as regras de escrita de "Limites". Depois, uma nova captura vira a base, e <code>ve-trim</code> poda <code>E.txt</code> como hoje</td></tr>
@@ -309,7 +309,7 @@ form.ct input { width: 260px; padding: 9px 12px; border-radius: 8px; border: 1px
 3/6 idiomas     pt: 73 lidos · en: 73 lidos, 2 vazios (ct.send, steps.5) · 24 livres sem idioma
 4/6 estado      style.json publicado: 8 textos livres em E.txt · 2 a confirmar pela fp
 5/6 juntar      com a captura de 03/12: 93 iguais · 2 novos · 1 sumido (a confirmar) · 3 editados mantêm a base
-6/6 gravar      ve-texts.json · relatorio-textos.md
+6/6 gravar      ve-texts.json · text-report.md
 avisos          1 botão sem nome acessível (#p-relay button.next)
                 24 nós só com keyOf: sugerir data-ve-id em ul.cv-l, ul.cv-ex e article.gal-p</pre>
 <p class="sub">Números do quadro: a página-exemplo dos quadros acima. No bm real, com 11 etapas, a varredura passa por 1.323 elementos.</p>
@@ -320,7 +320,7 @@ avisos          1 botão sem nome acessível (#p-relay button.next)
   <tr><td>3 · Idiomas</td><td>Para cada idioma de <code>text.langs()</code>, lê <code>text.get(el, lang)</code>, sem trocar o idioma da página, e conta as traduções vazias</td><td><code>text</code> do adaptador</td><td><code>base</code> e <code>now</code> por idioma</td></tr>
   <tr><td>4 · Estado</td><td>Lê o <code>style.json</code> publicado: o <code>now</code> dos nós livres vem de <code>E.txt</code> e a <code>base</code> de <code>E.orig</code>; confere o <code>fp</code></td><td><code>store.published</code></td><td>Os nós livres e os "a confirmar"</td></tr>
   <tr><td>5 · Juntar</td><td>Casa os nós com o arquivo anterior, primeiro pelo <code>id</code> e depois pelo <code>fp</code>. Não apaga nem sobrescreve uma edição</td><td><code>--prev</code></td><td>Novos, sumidos e conflitos</td></tr>
-  <tr><td>6 · Gravar</td><td>Grava o JSON (em bash, por causa dos acentos, como em <code>aplicar-no-fonte</code>) e o relatório</td><td>—</td><td><code>ve-texts.json</code> e <code>relatorio-textos.md</code></td></tr>
+  <tr><td>6 · Gravar</td><td>Grava o JSON (em bash, por causa dos acentos, como em <code>aplicar-no-fonte</code>) e o relatório</td><td>—</td><td><code>ve-texts.json</code> e <code>text-report.md</code></td></tr>
 </table></div>
 <p class="sub"><b>Quando rodar de novo:</b> ao adotar o Layers num site (primeira base); depois de um build do host que mude a estrutura; depois de aplicar textos no fonte (o resultado vira a nova base); antes de uma rodada de tradução; quando a aba mostrar itens "a confirmar"; antes de um release.</p>
 </div>
@@ -339,7 +339,7 @@ avisos          1 botão sem nome acessível (#p-relay button.next)
   <li><span class="prop">PROPOSTA</span><b>Ícones sem texto:</b> aparecem em Ocultos como "sem nome acessível". Digitar um nome grava <code>aria-label</code> como texto livre, que vai ao rascunho.</li>
   <li><span class="prop">PROPOSTA</span><b><code>placeholder</code> editável:</b> o runtime já aplica qualquer atributo de <code>txt</code>. Falta só a interface, que hoje edita <code>aria-label</code>, <code>title</code> e <code>alt</code>.</li>
   <li><span class="prop">PROPOSTA</span><b>Arquivo padrão <code>ve-texts/1</code>:</b> um arquivo irmão do estado, não uma extensão do v4. Guarda a base e o valor atual por idioma, o id estável, o caminho, o tipo, o <code>fp</code> e os usos. O runtime não o lê, e o estado v4 e o baseline do bm ficam intactos (seção 4).</li>
-  <li><span class="prop">PROPOSTA</span><b>Captura:</b> <code>tools/ve-texts.mjs capture</code> mais o procedimento <code>docs/capturar-textos.md</code> do Claude Code. Usa a mesma função de extração do painel (<code>VE.texts.extract</code>). Uma recaptura nunca apaga nem sobrescreve uma edição.</li>
+  <li><span class="prop">PROPOSTA</span><b>Captura:</b> <code>tools/ve-texts.mjs capture</code> mais o procedimento <code>docs/text-capture.md</code> do Claude Code. Usa a mesma função de extração do painel (<code>VE.texts.extract</code>). Uma recaptura nunca apaga nem sobrescreve uma edição.</li>
   <li><span class="prop">PROPOSTA</span><b>Aplicar:</b> <code>aplicar-no-fonte.md</code> passa a aceitar também <code>ve-texts/1</code> (os nós em que <code>now</code> difere de <code>base</code>), com as mesmas regras de escrita. A captura feita depois de aplicar vira a nova base.</li>
 </ol>
 <h3>Perguntas abertas (só o dono responde)</h3>
