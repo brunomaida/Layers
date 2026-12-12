@@ -3190,6 +3190,41 @@
     ]
   },
   {
+    "id": "S11",
+    "type": "phase",
+    "name": "Textos e identificação no editor ve",
+    "start": "2026-12-09",
+    "end": "2026-12-11",
+    "status": "todo",
+    "statusLabel": "Registered",
+    "tags": [
+      "scaffold"
+    ],
+    "progress": 0,
+    "docs": [],
+    "children": [
+      {
+        "id": "S11.1",
+        "type": "spec",
+        "name": "Painel Textos e cabeçalhos de seção",
+        "start": "2026-12-09",
+        "end": "2026-12-11",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [],
+        "reason": "Árvore de textos com rascunho, arquivo ve-texts/1, captura e cabeçalho novo; mock aprovado em 2026-12-12",
+        "is_branch": false,
+        "start_synthetic": true,
+        "end_synthetic": true,
+        "version": "Unreleased"
+      }
+    ]
+  },
+  {
     "id": "PRJ",
     "type": "phase",
     "name": "Project & Cross-cutting Docs",

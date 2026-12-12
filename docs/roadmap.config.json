@@ -158,6 +158,13 @@
         "S10.7",
         "S10.8"
       ]
+    },
+    {
+      "id": "S11",
+      "name": "Textos e identificação no editor ve",
+      "members": [
+        "S11.1"
+      ]
     }
   ],
   "phase_docs": {
