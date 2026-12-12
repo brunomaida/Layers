@@ -5,7 +5,7 @@
 :root.is-edx.edx-left { --edx-l: var(--edx-w); --edx-r: 0px; }
 :root.edx-rs, :root.edx-rs * { cursor: ew-resize !important; user-select: none !important; }
 
-#edx { --bg: #14171c; --band2: #2c313c; --panel: #1b1f26; --line: #3a404d; --line2: #525a6c; --ink: #f1f2f6; --ink2: #c4c8d2; --muted: #8b909c; --gold: #f5c518; --cyan: #2ee6d6; --ok: #5fcf80; --warn: #f5a524; --bad: #f47368; --mono: "JetBrains Mono", ui-monospace, monospace; --s1: 30px; --s2: 27px;
+#edx { --bg: #14171c; --band2: #2c313c; --panel: #1b1f26; --line: #3a404d; --line2: #525a6c; --ink: #f1f2f6; --ink2: #c4c8d2; --muted: #8b909c; --gold: #f5c518; --cyan: #2ee6d6; --ok: #5fcf80; --warn: #f5a524; --bad: #f47368; --mono: "JetBrains Mono", ui-monospace, monospace; --s1: 36px; --s2: 30px;
   color-scheme: dark; position: fixed; z-index: 2147483642; top: 0; right: 0; bottom: 0; width: var(--edx-w); display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--panel); color: var(--ink); font: 12px/1.35 "Space Grotesk", system-ui, sans-serif; text-align: left; letter-spacing: normal; text-transform: none; }
 :root.edx-left #edx { right: auto; left: 0; border-left: 0; border-right: 1px solid var(--line); }
 #edx[hidden] { display: none !important; }
@@ -63,8 +63,14 @@
 #edx details[open] > summary::before { content: "▾"; color: var(--cyan); }
 #edx summary small { margin-left: auto; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font: 400 11px var(--mono); }
 #edx summary:hover { color: var(--cyan); }
-#edx .edx-sec details > summary { top: var(--s1); z-index: 3; height: var(--s2); margin: 0; padding: 0 4px; background: #20252d; color: var(--ink2); font-size: 11.5px; font-weight: 600; }
-#edx .edx-sec details details > summary { top: calc(var(--s1) + var(--s2)); z-index: 2; height: 25px; padding-left: 10px; background: var(--panel); color: var(--ink2); font-weight: 600; }
+#edx .edx-body .edx-sec > summary { background: #20252d; font: 600 14px/1 "Space Grotesk", system-ui, sans-serif; }
+#edx .edx-body .edx-sec > summary small { padding: 0 6px; border-radius: 9px; background: var(--band2); font: 600 11px/18px var(--mono); }
+#edx .edx-body .edx-sec > summary small:empty { display: none; }
+#edx .edx-body .edx-sec[open] > summary { color: var(--ink); box-shadow: inset 0 -2px var(--cyan); }
+#edx .edx-body .edx-sec:not([open]) > summary, #edx .edx-body .edx-sec:not([open]) > summary::before { color: var(--ink2); }
+#edx .edx-body .edx-sec > summary:hover { color: var(--cyan); background: #252a33; }
+#edx .edx-sec details > summary { top: var(--s1); z-index: 3; height: var(--s2); margin: 0; padding: 0 4px; background: var(--panel); color: var(--ink2); font-size: 12px; font-weight: 600; }
+#edx .edx-sec details details > summary { top: calc(var(--s1) + var(--s2)); z-index: 2; height: 26px; padding-left: 14px; background: var(--panel); color: var(--ink2); font-size: 11.5px; font-weight: 600; }
 #edx .edx-sec details details { border-top-color: #2c313c; }
 .edx-in, .edx-f { display: grid; gap: 6px; padding: 6px 0 10px; }
 .edx-f > label { color: var(--ink2); }
