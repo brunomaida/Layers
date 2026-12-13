@@ -714,7 +714,7 @@
     let modelSel = null;   // a text model chosen in the panel: "Todos iguais" then means every element of that model
     const patKey = (el) => modelSel || patOf(el);
     const snip = (el) => (el.getAttribute('aria-label') || el.textContent || el.getAttribute('alt') || '').trim().replace(/\s+/g, ' ').slice(0, 40);
-    const pubSnip = (el) => (txShown(el) ? '' : snip(el));   // what fp.x and lab may carry: never a previewed site text
+    const pubSnip = (el) => (txDirty(el) ? '' : snip(el));   // what fp.x and lab may carry: never a draft site text
     const labOf = (el) => { const c = cls(el).slice(0, 3); return el.localName + (c.length ? '.' + c.join('.') : '') + ' · ' + pubSnip(el); };
     const els = (f) => (f ? sel.map((k) => find(f, k)).filter(Boolean) : []);
     const refF = () => (els(F).length ? F : null);
@@ -761,6 +761,7 @@
 
     // ---------- draft site texts (E.tx, only with review): text.set waits for the approval; the owner's page previews them ----------
     const TXP = new Map(), TXM = new Set();   // TXP: id|lang -> the preview on the page; TXM: ids of entries with no element
+    let txSent = false;   // a preview was on the page: a copy may have cloned its words, and keeps them after it goes
     const txId = (el) => A.text.key?.(el) ?? '@' + keyOf(el);   // the host's table key, else the element
     function txEl(id, s) {   // an element showing the entry: the one at s while it still has that key, else the first with the key
       const byKey = id[0] !== '@' && !!A.text?.key, at = R.find(s);
@@ -768,10 +769,18 @@
       if (at && A.text.key(at) === id) return at;
       return [...ROOT().querySelectorAll('*')].find((x) => !x.closest(OWN) && A.text.key(x) === id) || null;
     }
-    function txShown(el) {   // el is, holds or sits in an element showing a preview
-      if (!TXP.size) return false;
-      const shown = [...TXP.values()], ids = new Set(shown.map((p) => p.id)), l = shown[0].l;
-      return shown.some((p) => p.el.contains(el)) || [el, ...el.querySelectorAll('*')].some((x) => A.text.get(x, l) != null && ids.has(txId(x)));
+    // x is bound and shows words the host holds in no language (by value: without text.key each element has its own id)
+    function txDraftWords(x) {
+      const T = A.text, kept = (T.langs ? T.langs() : [null]).map((l) => T.get(x, l)).filter((v) => v != null);
+      return kept.length > 0 && !kept.some((v) => VE.review.normText(v) === VE.review.normText(x.textContent));
+    }
+    function txOwn(el) {   // el's own words may be a draft: it sits in a copy, or it is or sits in a previewed element
+      if (txSent && el.closest('[data-ccm-d]')) return true;
+      if (TXP.size) for (let a = el; a && a !== D.body; a = a.parentElement) if (txDraftWords(a)) return true;
+      return false;
+    }
+    function txDirty(el) {   // the words under el too: it holds a copy or a previewed element
+      return txOwn(el) || (txSent && !!el.querySelector('[data-ccm-d]')) || (TXP.size > 0 && [...el.querySelectorAll('*')].some(txDraftWords));
     }
     const txVal = (el, l) => E.tx?.[txId(el)]?.v[l] ?? A.text.get(el, l) ?? '';   // the draft, else what the host holds
     function txCut(id, l) {   // one language of an entry and its original; an emptied entry and bag go too
@@ -799,7 +808,7 @@
         for (const l in v) want.set(id + '|' + l, { id, l, s, el, v: v[l] });
       }
       const T = A.text; if (!T?.preview) return;
-      const send = (p, v) => T.preview(p.el, v, T.langs ? p.l : null);   // without langs() the entry's language is the text "null"
+      const send = (p, v) => { txSent = true; T.preview(p.el, v, T.langs ? p.l : null); };   // without langs() the entry's language is the text "null"
       for (const [k, p] of TXP) {
         if (want.has(k)) continue;
         TXP.delete(k);
@@ -823,7 +832,7 @@
     function fpDiff(f, el, k) {   // '' while it still is the edited element; else what it is now
       const [t0, ...c0] = f.s.split('.'), c1 = cls(el);
       if (t0 !== el.localName || (c0.length ? !c1.includes(c0[0]) : c1.length)) return sigOf(el) + (snip(el) ? ' · ' + snip(el).slice(0, 30) : '');
-      if (!c0.length && f.l && f.l === lang() && !E.txt[k] && !txShown(el)) { const a = nt(f.x), b = nt(snip(el)); if (a && b && !a.startsWith(b) && !b.startsWith(a)) return sigOf(el) + ' · ' + snip(el).slice(0, 30); }   // no classes: the text tells
+      if (!c0.length && f.l && f.l === lang() && !E.txt[k] && !txDirty(el)) { const a = nt(f.x), b = nt(snip(el)); if (a && b && !a.startsWith(b) && !b.startsWith(a)) return sigOf(el) + ' · ' + snip(el).slice(0, 30); }   // no classes: the text tells
       return '';
     }
     const keysOf = VE.review.keysOf;
@@ -1561,7 +1570,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function setTxt(el, a, v) {
       const k = keyOf(el); if (!k) return;
       const o = E.txt[k] || (E.txt[k] = {}), okey = 'txt|' + k + '|' + a;
-      if (!(okey in E.orig)) E.orig[okey] = a === 't' ? origText(el) : el.getAttribute(a) || '';
+      if (!(okey in E.orig) && !(a === 't' && txOwn(el))) E.orig[okey] = a === 't' ? origText(el) : el.getAttribute(a) || '';   // a draft's words are no original
       E.lab[k] = E.lab[k] || labOf(el);
       if (v === E.orig[okey]) { delete o[a]; R.restoreTxt(k); } else o[a] = v;
       if (!Object.keys(o).length) delete E.txt[k];
@@ -2997,12 +3006,13 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     if (A.onRender) A.onRender(() => { renders++; if (on) { placeAll(); fill(); } });   // the host re-rendered: values and texts follow
 
     // ---------- boot: the state to edit comes from the host's store (the runtime already shows it) ----------
+    const bootE = () => (REV ? rvBare(R.e) : noTx(R.e));   // no draft to take: the page's state is the published one, so its tx is a host error
     ready = Promise.resolve(A.store && A.store.load ? A.store.load() : R.e).then((s) => {
-      if (s && s !== R.e) { R.restoreAllTxt(); setE(REV ? cp(s) : VE.norm(s)); R.applyAll(); } else E = noTx(R.e);
+      if (s && s !== R.e) { R.restoreAllTxt(); setE(REV ? cp(s) : VE.norm(s)); R.applyAll(); } else E = s ? noTx(R.e) : bootE();
       legacy(); txSync();
       if (REV) { lastKept = rvForm(s); rv.found = s != null; bootSnap = snap(); }
       if (on) resetHist();
-    }, () => { E = noTx(R.e); legacy(); txSync(); if (REV) { rv.found = null; lastKept = rvForm(null); bootSnap = snap(); } });
+    }, () => { E = bootE(); legacy(); txSync(); if (REV) { rv.found = null; lastKept = rvForm(null); bootSnap = snap(); } });
     if (REV) {
       const pubRead = rvRead().then((p) => { rvSetPub(p); rv.load = 'ok'; }, () => { rv.load = 'fail'; });
       const conRead = XO && A.store.consumed ? Promise.resolve().then(() => A.store.consumed()).then((c) => { rv.con = c; }, () => {}) : null;   // an error counts as null

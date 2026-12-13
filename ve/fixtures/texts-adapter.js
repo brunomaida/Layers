@@ -1,6 +1,7 @@
 /* Test host for site texts: a translation table in localStorage (ve.texts.copy, the durable value) rendered on [data-k],
  * with a preview layer over it that get() never reads. Query: ?owner (applies the draft), ?xo (export-only: publish false),
- * ?norev (host without published/publish), ?setdrop (set does not write), ?nokey (no text.key), ?noprev (no text.preview).
+ * ?norev (host without published/publish), ?setdrop (set does not write), ?nokey (no text.key), ?noprev (no text.preview),
+ * ?loadfail (store.load rejects).
  * window.veCalls records set / preview / publish; window.veText is the host's text object; window.veRender() renders again
  * in window.veLang. The editor mounts on demand: window.veOpen(), also the #ve-open button. */
 (function () {
@@ -44,7 +45,7 @@
   render();
   VE.apply(Q.has('owner') ? read(DRAFT) || read(PUB) : read(PUB), { scopes: SC });
   const store = {
-    load: () => Promise.resolve(read(DRAFT)),
+    load: () => (Q.has('loadfail') ? Promise.reject(new Error('load')) : Promise.resolve(read(DRAFT))),
     save: (st) => { write(DRAFT, st); return Promise.resolve(); }
   };
   if (!Q.has('norev')) {

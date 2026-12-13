@@ -262,6 +262,14 @@ test('boot_PublishedWithTx_IgnoredAndWarned', async ({ page }) => {
   await expect(page.locator('#edx-draft-s')).toHaveText('Publicado · sem rascunho');
   await shows(page, OLD);
   expect(await count(page)).toBe(1);
+  expect((await calls(page)).preview).toEqual([]);
+});
+
+test('boot_PublishedWithTx_LoadFails_NeverPreviewed', async ({ page }) => {
+  await open(page, { query: '?owner&loadfail', pub: DRAFT_TALK() });
+  await expect(page.locator('#edx-rv-t')).toBeVisible();
+  await shows(page, OLD);
+  expect((await calls(page)).preview).toEqual([]);
 });
 
 test('noReview_SiteEdit_CallsSetAtOnce', async ({ page }) => {
@@ -324,4 +332,56 @@ test('preview_EditedClasslessElement_NotFlagged', async ({ page }) => {
   await typeText(page, '#hero h1', 'Outro título');
   await expect(page.locator('#hero h1')).toHaveText('Outro título');
   await expect(page.locator('#edx-stale')).toBeHidden();
+});
+
+const SECRET = 'Rascunho secreto';
+const nudge = async (page, css) => { await select(page, css); await page.keyboard.press('ArrowRight'); await settle(page); };
+
+test('stamp_NoKey_PreviewShownElsewhere_NoDraftSnippet', async ({ page }) => {
+  await open(page, { query: '?owner&nokey' });
+  await typeText(page, BTN, SECRET);
+  await expect(page.locator(NAV)).toHaveText(SECRET);   // the host's preview goes by table key: other instances show it too
+  for (const s of ['#hero nav', '#list > p', '#hero h1']) await nudge(page, s);
+  const d = await stored(page, DRAFT), stamps = JSON.stringify([d.fp, d.lab]);
+  expect(Object.keys(d.fp)).toHaveLength(3);
+  expect(stamps).not.toContain(SECRET);
+  expect(stamps).toContain('Um texto com');
+  expect(stamps).toContain('Bem-vindo');   // bound, but its words are public
+});
+
+// A copy of the previewed button. bm binds by data-e, which a copy loses: the fixture's data-k is taken off the copy to match.
+const COPY = '#hero [data-ccm-d]';
+async function copyPreviewed(page) {
+  await open(page);
+  await typeText(page, BTN, SECRET);
+  await select(page, BTN);
+  await page.keyboard.press('Control+d');
+  await expect(page.locator(COPY)).toHaveText(SECRET);
+  await page.evaluate((s) => document.querySelector(s).removeAttribute('data-k'), COPY);
+  await settle(page);
+}
+async function editCopy(page) {
+  await nudge(page, COPY);
+  await typeText(page, COPY, 'Texto da cópia');
+  const d = await stored(page, DRAFT);
+  expect(Object.values(d.txt)).toEqual([{ t: 'Texto da cópia' }]);
+  return d;
+}
+
+test('copy_OfPreviewedElement_NoDraftWordsInStampsOrOrig', async ({ page }) => {
+  await copyPreviewed(page);
+  const d = await editCopy(page);
+  await nudge(page, CTAS);   // the block that holds the copy
+  const after = await stored(page, DRAFT);
+  expect(JSON.stringify([after.orig, after.lab, after.fp])).not.toContain(SECRET);
+  expect(Object.keys(d.fp).length).toBeGreaterThan(0);
+});
+
+test('copy_DraftRevertedAfterwards_NoDraftWordsAnywhere', async ({ page }) => {
+  await copyPreviewed(page);
+  await typeText(page, BTN, OLD);   // the preview goes; the copy still holds the draft words
+  await expect(page.locator(FOOT)).toHaveText(OLD);
+  await editCopy(page);
+  await nudge(page, CTAS);
+  expect(JSON.stringify(await stored(page, DRAFT))).not.toContain(SECRET);
 });
