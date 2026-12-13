@@ -2,7 +2,7 @@
 title: "S11.1 — Painel Textos e cabeçalhos de seção — design"
 type: spec
 solution: Layers
-status: draft
+status: implemented
 created: 2026-12-12
 ---
 
@@ -72,6 +72,8 @@ Restrições lidas no código:
 | O ve não carrega fonte: o CSS pede "Space Grotesk", com `system-ui` de reserva | `ve/ve-editor.css:9,13` | O cabeçalho usa a fonte quando a página já a tem. Sem ela, cai na reserva. Nada é buscado na rede |
 | `generic.js`, `example.js` e `ve-inject.mjs` não têm `text`; os três hosts abrem o editor por `#ve-open` | `ve/adapters/generic.js:14,35`; `ve/adapters/example.js:21,33` | Nesses hosts só existem textos livres. A ferramenta de captura abre o editor por esse botão |
 | O Vitest do ve roda em node, sem DOM | `ve/vitest.config.js` | A extração no DOM se testa por e2e; as regras puras, por Vitest |
+
+> As-built: ver D7.
 
 **Reaproveita:** `VE.review` (S10.3, S10.5), `fp` e a checagem de edições velhas (S10.7), `VE.mark` (S10.8), `ve-changes/1` e `ve-trim` (S10.6) e a árvore de Camadas (`ve/ve-editor.js:2099-2140`).
 
@@ -171,6 +173,8 @@ Para cada elemento das etapas (`stList`, como em Camadas) e de "Fora das etapas"
    - O resto é `text`.
 6. **Colapso:** um ancestral sem texto e com um só filho no caminho se funde ao rótulo do caminho. Um ramo sem nós não aparece.
 
+> As-built: ver D4.
+
 ### Ids
 
 O `id` de um nó é o primeiro que existir nesta lista:
@@ -202,6 +206,8 @@ Sem `text.key`, os textos do site caem no item 3 e "usado em N lugares" não apa
   - `VE.apply` e `VE.css` ignoram `tx`.
 - **Schema:** `ve/ve-state.schema.json` ganha `tx`, opcional e documentado como "draft only; never in a published state".
 - **Publicado:** um estado publicado com `tx` é erro de host. `published()` o lê, mas o editor descarta `tx` dele antes de comparar.
+
+> As-built: ver D1.
 
 ### `placeholder` no texto livre
 
@@ -255,6 +261,8 @@ No modo só exportar (`publish: false`), `set` nunca é chamado: as entradas sae
    - `setOn(false)` (`:2801-2805`) não restaura `E`. Os estilos do rascunho continuam na página, e a prévia dos textos também, porque `TXP` não muda.
    - Ao recarregar, o adaptador aplica os estilos do rascunho ao dono antes do editor (bm: `ve/adapters/bm-site.js:15`). Já a prévia dos textos só volta quando o editor monta (passo 3, boot), porque `VE.apply` ignora `tx`. Essa diferença é esperada e entra nos testes.
 
+> As-built: ver D5, D7, D8, D9 e D11.
+
 ### `VE.review` e o formato `ve-changes/1`
 
 O kind novo é `site-text`. Seu `rid` é `eidOf('site-text', 'b', <id da entrada>, <lang>)`, montado à parte: o `add` de `diff` deriva o rid de `sel` e `prop`, e aqui `sel` é o `s` e `prop` é `text`. O `op` é sempre `change`. Cada linha leva `id`, `key` (`null` sem `text.key`), `lang`, `sel` (que é o `s` da entrada), `from` e `to`.
@@ -274,6 +282,8 @@ O kind novo é `site-text`. Seu `rid` é `eidOf('site-text', 'b', <id da entrada
 | `trim` | `:459` | O publicado não tem `tx`: linhas `site-text` de `applied` são ignoradas, sem entrar em `kept` |
 | `rebase` | `:481` | `base` e `pub` não têm `tx`: `site-text` nunca é `gone` nem `clash` |
 | `ve-trim.mjs --list` | `ve/tools/ve-trim.mjs:21` | Nunca lista `site-text`, porque lê o publicado. Os textos do site já estão na tabela do host. Uma linha de código: `--list` apaga `tx` do estado lido, porque um publicado com `tx` é erro de host |
+
+> As-built: ver D2.
 
 Exemplo de linha exportada:
 
@@ -328,6 +338,8 @@ Roda na página com o editor montado e devolve `{ file, report }`. Faz estes pas
 3. **Idiomas:** `text.get` em cada idioma de `langs()`, sem trocar a página.
 4. **Estado:** usa o publicado já lido (`rv.pub` com revisão; sem revisão, `E`) e confere o `fp`.
 5. **Junção com `prev`:** casa pelo `id`, depois pelo `fp`. Nunca apaga nem sobrescreve uma edição. Um nó que sumiu vira `stale`.
+
+> As-built: ver D6 e D10.
 
 ### `ve/tools/ve-texts.mjs`
 
@@ -393,6 +405,8 @@ Fonte: o canvas, estados 1 a 8 e Variante A.
 | Terceiro nível | `:67`: 25 px | 26 px, `600 11.5px`, recuo 14 px, borda `#2c313c` |
 
 A linha `:8` passa a ter `--s1: 36px` e `--s2: 30px`. O `top` empilhado (`:66-67`) e o `scroll-padding-top` (`:24`) seguem as variáveis. Nada muda no celular.
+
+> As-built: ver D12.
 
 ## Erros e casos de borda
 
@@ -493,6 +507,8 @@ Gates:
 | `ve/ve-editor.css:8`, `:60-68` | Cabeçalhos |
 | Novos | `ve/tools/ve-texts.mjs`, `ve/docs/text-capture.md`, `ve/fixtures/texts.html`, `ve/fixtures/texts-adapter.js`, `ve/test/ve-texts.test.js`, `ve/e2e/ve-texts.spec.js` |
 
+> As-built: ver D3.
+
 ## A critério de quem implementa
 
 - Onde fica `VE.texts` dentro de `ve-editor.js`, desde que antes do `mount`.
@@ -503,3 +519,37 @@ Gates:
 ## Decisões abertas
 
 1. A premissa de durabilidade do bm (seção Contrato): verificar no `edit.js` do host, fora deste repo, antes de usar o adaptador do bm em produção.
+
+## As-built deviations
+
+Base: branch mesclada em `develop` em `54db02f`. Só o que difere desta spec ou que ela não tratava.
+
+| ID | Spec ref | Spec said | As built | Cause | Found by | Commit |
+|---|---|---|---|---|---|---|
+| D1 | Rascunho do texto do site | Sem revisão o editor nunca cria `tx` | Também retira o `tx` que vem de fora (carga, importação, desfazer) | review-finding | impl | d5cd838 |
+| D2 | `ve-changes/1`, `split` | `tx` não leva `lab` nem `fp`, então não há o que silenciar | A prévia vazava para `fp.x` e `lab` de outras mudanças; o elemento em prévia publica trecho vazio | spec-error | review | d5cd838 |
+| D3 | Pontos tocados | `ve-inject.mjs` sem mudança de código | `ve-inject.mjs` retira `tx` do estado injetado | review-finding | review | a79c5f9 |
+| D4 | Regra de extração, tipo | `a[href]` é `link` | Classe `btn` ou `button` é botão, também em `a[href]` | spec-error | review | cc80e13 |
+| D5 | Fluxo, editar na linha | Tab e Shift+Tab gravam e passam ao próximo | No texto do site, Tab percorre os campos de idioma e só sai da linha pelo último (o primeiro, com Shift) | review-finding | review | c082c45 |
+| D6 | Captura | Junção por `id`, depois por `fp` | A identidade de um nó é o par `id` e `attr` | spec-error | impl | 643015b |
+| D7 | Contexto, `draftBase` | O publicado não ganha `tx`, então o hash não muda | A comparação do rascunho ignora `tx` e `orig` `tx\|*`: rascunho só com textos adota o publicado novo na abertura, no bm e na aprovação | review-finding | review | 6936df6, b41ee14 |
+| D8 | Fluxo, editar na linha | Não tratado | Revisar, Edição e Fechar gravam o campo aberto; com o alvo sumido, a saída é recusada até Esc | review-finding | review | 6936df6 |
+| D9 | Fluxo, aprovar | Só a mensagem "N textos do site não confirmados" | Também "N textos do site já estão no ar." e "Nada foi publicado: N textos do site não confirmados." | review-finding | review | 8308f9f, 9a90b4e |
+| D10 | Captura | Não tratado | Pelo console e por "Exportar textos", cópias e mudanças do rascunho entram; `id` e `uses` podem diferir da CLI | env-constraint | review | 07d33db |
+| D11 | Objetivos, decisão 8 | O rascunho nunca vai ao publicado | A cópia de um elemento em prévia nasce com as palavras do rascunho; publica como mudança de texto visível no "Revisar" | review-finding | review | d5cd838 |
+| D12 | Cabeçalhos de seção | Só a tabela de medidas e cores | Também os valores do canvas: seta 12px, vão 8px, texto `--ink2` no contador, hover e foco nos níveis de baixo | brief-drift | review | eef1966 |
+
+### Não verificado
+
+O `edit.js` do site bm não está neste repositório. Conferir antes de usar o adaptador do bm em produção.
+
+- `text.set` re-renderiza `copyFor(LANG)` antes de `save`: `get` provavelmente devolve texto ainda não gravado, e uma publicação que falhe pode perdê-lo.
+- A prévia fica na página depois de fechar o editor: se `editMode` semear `EDITS` pelo DOM, uma edição ali publica o rascunho sem aprovação.
+- `__visual.toggle(false)` pode resolver `true` quando a saída é recusada.
+
+### Adiado
+
+- Com uma entrada "a confirmar", `txEl` e `rvSite` refazem varreduras do DOM a cada tecla.
+- `txUses` conta a mais em "usado em N" quando `text.key` sobe pelos ancestrais (`closest`).
+- `rvBase()` grava `draftBase` antes do rascunho adotado: se a gravação e a publicação falharem juntas, os estilos antigos passam por edição do dono.
+- `ve-texts.mjs`: `-o` com o nome `text-report.md` perde o JSON, e `capture` não tem limite de tempo.
