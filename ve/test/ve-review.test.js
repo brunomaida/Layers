@@ -171,3 +171,137 @@ describe('VE.review.revert one group at a time', () => {
     expect(V.diff(pub, r.state)).toEqual([]);
   });
 });
+
+// ---- draft site texts: the site-text kind ----
+const TX = (v) => ({ tx: { 'cta.talk': { s: '#a', v } }, orig: { 'tx|cta.talk|pt': 'Vamos falar?' } });
+const NEW = 'Vamos conversar?';
+const RID = (lang, id = 'cta.talk') => JSON.stringify(['site-text', 'b', id, lang, '']);
+const RULES = { els: { b: { '#a': { color: 'red' }, '#b': { color: 'blue' } } } };
+const SWAPPED = { els: { b: { '#b': { color: 'blue' }, '#a': { color: 'green' } } } };   // one value changed and the rules in another order
+const draftWith = (rules, tx) => S({ ...rules, ...tx });
+const noTx = (state) => [state.tx, Object.keys(state.orig).filter((k) => k.startsWith('tx|'))];
+
+describe('VE.review site-text diff and group', () => {
+  it('NormText_SpacesAndNull_Collapsed', () => {
+    expect([V.normText('  a \n  b\t '), V.normText(null), V.normText(undefined), V.normText(3)]).toEqual(['a b', '', '', '3']);
+  });
+  it('Diff_SiteTextWithSite_FromIsDurable', () => {
+    const rows = V.diff(S({}), S(TX({ pt: NEW })), { 'cta.talk': { pt: 'Falar' } });
+    expect(rows).toEqual([{ rid: RID('pt'), kind: 'site-text', op: 'change', scope: 'b', sel: '#a', prop: 'text', id: 'cta.talk', key: 'cta.talk', lang: 'pt', from: 'Falar', to: NEW }]);
+  });
+  it('Diff_SiteTextWithoutSiteOrKey_FromIsOrigKeyNull', () => {
+    expect(V.diff(null, S(TX({ pt: NEW })))[0].from).toBe('Vamos falar?');
+    expect(V.diff(null, S({ tx: { '@#a': { s: '#a', v: { en: 'Hi' } } } }))).toMatchObject([{ id: '@#a', key: null, lang: 'en', from: '', to: 'Hi' }]);
+  });
+  it('Diff_SiteTextEqualToSite_NoRow', () => {
+    expect(V.diff(S({}), S(TX({ pt: 'Vamos  conversar? ' })), { 'cta.talk': { pt: NEW } })).toEqual([]);
+  });
+  it('Diff_PubWithTx_Ignored', () => {
+    expect(V.diff(S(TX({ pt: 'x' })), S({}))).toEqual([]);
+  });
+  it('Diff_TxtPlaceholder_TextRow', () => {
+    const rows = V.diff(null, S({ txt: { '#i': { placeholder: 'voce@empresa.com' } } }));
+    expect(rows).toMatchObject([{ kind: 'text', op: 'add', sel: '#i', prop: 'placeholder', to: 'voce@empresa.com' }]);
+  });
+  it('Summary_SiteText_OneLinePerLang', () => {
+    const out = V.summary(S({ tx: { 'cta.talk': { s: '#a', v: { pt: NEW, en: 'Talk' } }, '@#b': { s: '#b', v: { pt: 'Oi' } } }, orig: { 'tx|cta.talk|pt': 'Vamos falar?' } }), {});
+    const line = (id, sel, lang, name, from, to) => ({ kind: 'site-text', scope: 'b', media: '', sel, id, lang, label: 'Texto do site · ' + name + ' · ' + lang.toUpperCase(), prop: 'text', from, to });
+    expect(out).toEqual([
+      line('cta.talk', '#a', 'pt', 'cta.talk', 'Vamos falar?', NEW),
+      line('cta.talk', '#a', 'en', 'cta.talk', '', 'Talk'),
+      line('@#b', '#b', 'pt', '#b', '', 'Oi'),
+    ]);
+  });
+  it('Group_SiteTextUnderCopy_StaysRoot', () => {
+    const draft = S({ dup: { b: { '#c': [1] } }, tx: { 'cta.talk': { s: VE.cpKey('#c', 1) + ' > a', v: { pt: NEW } } } });
+    const g = V.group(V.diff(null, draft), null, draft);
+    expect(g.map((x) => [x.row.kind, x.children.length])).toEqual([['copy', 0], ['site-text', 0]]);
+  });
+});
+
+describe('VE.review site-text revert and split', () => {
+  const off = [RID('pt')];
+  it('Revert_SiteText_RemovesDraftEntry', () => {
+    const draft = S(TX({ pt: NEW })), before = JSON.stringify(draft), r = V.revert(null, draft, V.diff(null, draft));
+    expect(noTx(r.state)).toEqual([undefined, []]);
+    expect(JSON.stringify(draft)).toBe(before);
+  });
+  it('Revert_OneLang_OtherStays', () => {
+    const draft = S({ tx: { 'cta.talk': { s: '#a', v: { pt: NEW, en: 'Talk' } } }, orig: { 'tx|cta.talk|pt': 'Vamos falar?', 'tx|cta.talk|en': 'Chat' } });
+    const r = V.revert(null, draft, V.diff(null, draft).filter((x) => x.lang === 'pt'));
+    expect(r.state.tx).toEqual({ 'cta.talk': { s: '#a', v: { en: 'Talk' } } });
+    expect(r.state.orig).toEqual({ 'tx|cta.talk|en': 'Chat' });
+  });
+  it('Split_MarkedSiteText_InTextsNotInState', () => {
+    const r = V.split(S({}), draftWith(css(RED, '#z'), TX({ pt: NEW })), [V.diff(null, S(css(RED, '#z')))[0].rid], { 'cta.talk': { pt: 'Falar' } });
+    expect(noTx(r.state)).toEqual([undefined, []]);
+    expect(r.texts).toEqual([{ rid: RID('pt'), kind: 'site-text', op: 'change', scope: 'b', sel: '#a', prop: 'text', id: 'cta.talk', key: 'cta.talk', lang: 'pt', from: 'Falar', to: NEW }]);
+    expect([r.rows, r.lost, r.leaked, r.k, r.m]).toEqual([[], [], [], 1, 2]);
+  });
+  it('Split_UnmarkedSiteText_StaysInDraft', () => {
+    const draft = draftWith(css(RED), TX({ pt: NEW })), before = JSON.stringify(draft), r = V.split(S({}), draft, off);
+    expect(noTx(r.state)).toEqual([undefined, []]);
+    expect([r.texts, r.lost, r.leaked, r.k, r.m]).toEqual([[], [], [], 1, 2]);
+    expect(kinds(r.rows)).toEqual(['css:add']);
+    expect(JSON.stringify(draft)).toBe(before);
+  });
+  it('Split_AllMarked_StateHasNoTx', () => {
+    const draft = draftWith(css(RED), TX({ pt: NEW })), before = JSON.stringify(draft), r = V.split(S({}), draft, []);
+    expect(noTx(r.state)).toEqual([undefined, []]);
+    expect([r.texts.length, r.lost, r.leaked, r.k, r.m]).toEqual([1, [], [], 2, 2]);
+    expect(JSON.stringify(draft)).toBe(before);
+  });
+  it('Split_SiteTextEqualToSite_StillStripped', () => {
+    const r = V.split(S({}), S(TX({ pt: NEW })), [], { 'cta.talk': { pt: NEW } });
+    expect(noTx(r.state)).toEqual([undefined, []]);
+    expect([r.texts, r.k, r.m]).toEqual([[], 0, 0]);
+  });
+  it('Split_UnmarkedSiteTextOnly_RuleOrderGoes', () => {
+    const pub = S(RULES), r = V.split(pub, draftWith(SWAPPED, TX({ pt: NEW })), off);
+    expect([r.k, r.m]).toEqual([1, 2]);
+    expect(kinds(V.diff(pub, r.state))).toEqual(['css:change', 'rule-order:change']);
+    expect([r.lost, r.leaked]).toEqual([[], []]);
+  });
+  it('Split_UnmarkedCssWithMarkedSiteText_RuleOrderStays', () => {
+    const pub = S(RULES), draft = draftWith(SWAPPED, TX({ pt: NEW })), css0 = V.diff(pub, draft).filter((x) => x.kind === 'css').map((x) => x.rid);
+    const r = V.split(pub, draft, css0);
+    expect(V.diff(pub, r.state)).toEqual([]);
+    expect([r.texts.length, r.lost, r.leaked]).toEqual([1, [], []]);
+  });
+});
+
+describe('VE.review site-text export, entries and rebase', () => {
+  it('List_SiteText_HasKeyLangVal', () => {
+    const pub = S({}), r = V.split(pub, S(TX({ pt: NEW })), []);
+    const out = V.list(pub, r.state, [...r.rows, ...r.texts], {});
+    expect(out.changes).toEqual([{ rid: RID('pt'), kind: 'site-text', op: 'change', scope: 'b', media: '', sel: '#a', label: 'texto do site · cta.talk', prop: 'text', from: 'Vamos falar?', to: NEW, val: NEW, key: 'cta.talk', lang: 'pt' }]);
+    expect(V.listed(r.texts)).toBe(true);
+  });
+  it('List_SiteTextWithoutKey_LabelUsesSelector', () => {
+    const d = S({ tx: { '@#a': { s: '#a', v: { pt: NEW } } } });
+    expect(V.list(null, d, V.diff(null, d), {}).changes).toMatchObject([{ label: 'texto do site · #a', key: null, lang: 'pt' }]);
+  });
+  it('Entries_SiteText_OnePerLang', () => {
+    expect([...V.entries(TX({ pt: NEW, en: 'Talk' }))]).toEqual([[RID('pt'), NEW], [RID('en'), 'Talk']]);
+  });
+  it('Entries_SiteTextEid_EqualsDiffRid', () => {
+    const d = S(TX({ pt: NEW, en: 'Talk' }));
+    expect([...V.entries(d).keys()]).toEqual(V.diff(null, d).map((r) => r.rid));
+  });
+  it('Drop_LastLang_RemovesEntry', () => {
+    const d = S(TX({ pt: NEW, en: 'Talk' })), before = JSON.stringify(d);
+    const one = V.drop(d, [RID('pt')]);
+    expect(one.tx).toEqual({ 'cta.talk': { s: '#a', v: { en: 'Talk' } } });
+    expect(noTx(one)[1]).toEqual([]);
+    const none = V.drop(d, [RID('pt'), RID('en')]);
+    expect('tx' in none).toBe(false);
+    expect(noTx(none)).toEqual([undefined, []]);
+    expect(JSON.stringify(d)).toBe(before);
+  });
+  it('Rebase_DraftTx_NeverGoneOrClash', () => {
+    const { gone, clash } = V.rebase(S(css(RED)), S({}), draftWith(css(RED), TX({ pt: NEW })));
+    expect([gone.filter((x) => x.includes('site-text')), clash.filter((x) => x.includes('site-text'))]).toEqual([[], []]);
+    const empty = V.rebase(S({}), S({}), S(TX({ pt: NEW })));
+    expect([empty.gone, empty.clash]).toEqual([[], []]);
+  });
+});

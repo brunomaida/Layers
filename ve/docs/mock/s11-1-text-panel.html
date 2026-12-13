@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel Textos (editor do ve)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* Proposal mock: the ve editor's "Textos" panel. Tokens and row chrome copied from ve/ve-editor.css (#edx, .lt-r, .edx-*); the editor is always dark. */
+:root { color-scheme: dark; --bg:#14171c; --band2:#2c313c; --panel:#1b1f26; --line:#3a404d; --line2:#525a6c; --ink:#f1f2f6; --ink2:#c4c8d2; --muted:#8b909c; --gold:#f5c518; --cyan:#2ee6d6; --ok:#5fcf80; --warn:#f5a524; --bad:#f47368; --mono:"JetBrains Mono",ui-monospace,monospace; --sans:"Space Grotesk",system-ui,sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0c0e12; color: var(--ink); font: 13px/1.45 var(--sans); padding: 16px 20px 60px; }
+h1 { font-size: 18px; margin: 0 0 4px; }
+h2 { font-size: 15px; margin: 26px 0 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+h3 { font-size: 13.5px; margin: 0 0 2px; }
+p { margin: 0 0 6px; }
+.sub { color: var(--muted); max-width: 96ch; }
+.ctl { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 12px 0; position: sticky; top: 0; z-index: 10; background: #0c0e12; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.ctl label, .ctl > span.muted { color: var(--muted); }
+button, select, input { font: inherit; color: var(--ink); }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+.seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: var(--band2); color: var(--ink2); padding: 4px 12px; }
+.seg button + button { border-left: 1px solid var(--line2); }
+.seg button[aria-pressed=true] { background: var(--cyan); color: #06201d; font-weight: 700; }
+table { border-collapse: collapse; width: 100%; max-width: 1180px; margin: 6px 0 10px; }
+th, td { text-align: left; vertical-align: top; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; }
+td code, p code, li code { font: 11.5px var(--mono); color: var(--cyan); }
+pre.ascii { font: 12px/1.4 var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; overflow: auto; color: var(--ink2); max-width: 1180px; margin: 6px 0 10px; }
+ol.dec, ul.risk { max-width: 1180px; padding-left: 22px; margin: 6px 0; }
+ol.dec li, ul.risk li { margin: 0 0 6px; color: var(--ink2); }
+ol.dec li b, ul.risk li b { color: var(--ink); }
+.prop { display: inline-block; font: 700 10px/16px var(--mono); padding: 0 5px; border-radius: 4px; background: #12352a; color: var(--ok); margin-right: 4px; }
+.ask { display: inline-block; font: 700 10px/16px var(--mono); padding: 0 5px; border-radius: 4px; background: #33300f; color: var(--gold); margin-right: 4px; }
+.rec { padding: 8px 12px; border-left: 3px solid var(--cyan); background: color-mix(in srgb, var(--cyan) 8%, var(--panel)); max-width: 1180px; border-radius: 0 6px 6px 0; margin: 8px 0; }
+.frame { margin: 22px 0 30px; }
+.wrap { width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; margin-top: 6px; }
+.stage { position: relative; width: 1440px; height: 900px; transform-origin: 0 0; background: #0b0d11; font-size: 12px; line-height: 1.35; overflow: hidden; }
+.cmp { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; margin: 8px 0; }
+.cmp figure { margin: 0; }
+.cmp figcaption { color: var(--muted); margin-bottom: 6px; max-width: 480px; }
+.cmp-cell { position: relative; height: 640px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+
+/* the host page (bm-like content) */
+.site { position: absolute; top: 0; bottom: 0; overflow: auto; padding: 0 56px 120px; font: 16px/1.5 var(--sans); color: #e9eef4; background: #0b0d11; }
+.site section { padding: 40px 0; border-bottom: 1px solid #22262e; }
+.sn { position: sticky; top: 0; z-index: 1; display: flex; gap: 22px; align-items: center; padding: 14px 0; background: #0b0d11; border-bottom: 1px solid #22262e; font-size: 13px; color: #c4c8d2; }
+.sn .sp { flex: 1; }
+.site .big { margin: 0 0 6px; font-size: 56px; letter-spacing: .04em; line-height: 1.05; }
+.site .lead { margin: 0 0 14px; color: #c4c8d2; max-width: 60ch; }
+.site .kick { margin: 0 0 10px; color: #f5c518; font: 600 13px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.site .kick.big2 { font-size: 28px; letter-spacing: 0; text-transform: none; font-family: var(--sans); }
+.ctas { display: flex; gap: 14px; align-items: center; }
+.site .btn { display: inline-block; padding: 10px 18px; border-radius: 999px; background: #f5c518; color: #1a1500; font-weight: 700; border: 0; font-size: 15px; }
+.site .lnk, .site .go, .site .ex { color: #2ee6d6; text-decoration: none; }
+.site .ic { width: 36px; height: 36px; border-radius: 50%; border: 1px solid #3a404d; background: #1b1f26; color: #c4c8d2; display: inline-grid; place-items: center; }
+.rows { list-style: none; padding: 0; margin: 8px 0 18px; display: grid; gap: 8px; }
+.rows li { padding: 10px 14px; border: 1px solid #2a2f38; border-radius: 8px; }
+.ex { list-style: none; padding: 0; margin: 0; }
+.gal { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.card { padding: 16px; background: #14171c; border: 1px solid #22262e; border-radius: 10px; display: grid; gap: 6px; }
+.card .num { font: 11px var(--mono); color: #8b909c; font-style: normal; }
+.card .ct { font-size: 20px; }
+.card .cd { margin: 0; color: #c4c8d2; font-size: 14px; }
+.tags { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 4px 0; }
+.tags li, .steps li { padding: 2px 10px; border: 1px solid #3a404d; border-radius: 999px; font-size: 12px; color: #c4c8d2; }
+.cf { display: flex; justify-content: space-between; align-items: center; }
+.steps { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 10px 0 0; }
+.site mark { background: rgba(245, 197, 24, .18); color: #f5c518; padding: 0 2px; }
+form.ct { display: flex; gap: 10px; align-items: center; margin: 8px 0 18px; }
+form.ct input { width: 260px; padding: 9px 12px; border-radius: 8px; border: 1px solid #3a404d; background: #14171c; color: #e9eef4; }
+.fin { color: #8b909c; font-size: 14px; }
+.ph { display: grid; place-items: center; border: 1px dashed #3a404d; border-radius: 10px; color: #525a6c; font: 12px var(--mono); height: 180px; }
+.gal3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 14px; }
+.site .hit { outline: 2px solid var(--cyan); outline-offset: 3px; border-radius: 3px; }
+
+/* the panel: #edx chrome */
+.pn { position: absolute; top: 0; bottom: 0; right: 0; width: 340px; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); color: var(--ink); font: 12px/1.35 var(--sans); }
+.pn.left { left: 0; right: auto; width: 480px; border-left: 0; border-right: 1px solid var(--line); }
+.cmp-cell .pn { inset: 0; width: auto; border: 0; }
+.pn h2 { font: 700 15px/1.2 var(--sans); margin: 0; padding: 0; border: 0; }
+.pn h2 small { font: 400 11px var(--mono); color: var(--muted); margin-left: 6px; }
+.pn button, .pn input { font-size: 12px; }
+.edx-top { flex: none; display: grid; gap: 6px; padding: 10px 12px 8px; border-bottom: 1px solid var(--line); }
+.edx-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.edx-tools { display: inline-flex; align-items: center; gap: 4px; }
+.edx-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.edx-k { min-width: 50px; color: var(--muted); }
+.edx-b { border: 1px solid var(--line2); background: var(--band2); color: var(--ink); border-radius: 6px; min-height: 26px; padding: 2px 8px; }
+.edx-b:hover { border-color: var(--cyan); }
+.edx-b[aria-pressed=true] { background: var(--cyan); color: #06201d; border-color: var(--cyan); }
+.edx-b.sm { min-height: 22px; padding: 0 7px; font-size: 11px; }
+.edx-i { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line2); border-radius: 6px; background: var(--band2); color: var(--ink2); }
+.edx-i[aria-pressed=true] { background: var(--cyan); border-color: var(--cyan); color: #06201d; }
+.edx-seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 6px; overflow: hidden; }
+.edx-seg button { border: 0; background: var(--band2); color: var(--ink2); min-height: 26px; padding: 2px 10px; }
+.edx-seg button + button { border-left: 1px solid var(--line2); }
+.edx-seg button[aria-pressed=true] { background: var(--cyan); color: #06201d; font-weight: 600; }
+.edx-seg button small { font: 10px var(--mono); opacity: .8; margin-left: 3px; }
+.edx-note { color: var(--muted); margin: 0; }
+.edx-lang { display: inline-block; font: 600 10px/16px var(--mono); padding: 0 5px; border-radius: 4px; background: var(--band2); color: var(--gold); margin-left: 4px; }
+.edx-stale { justify-self: start; border: 1px solid var(--warn); border-radius: 12px; background: color-mix(in srgb, var(--warn) 14%, var(--panel)); color: var(--warn); padding: 2px 10px; font-weight: 600; }
+.edx-draft { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--gold) 12%, var(--panel)); }
+.edx-draft-t { display: grid; min-width: 0; }
+.edx-draft-t small { color: var(--muted); }
+.ds::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 4px; background: var(--gold); }
+.edx-q { display: flex; align-items: center; gap: 6px; padding: 0 3px 0 7px; border: 1px solid var(--line2); border-radius: 6px; background: var(--bg); color: var(--muted); }
+.edx-q:focus-within { border-color: var(--cyan); }
+.edx-q input { flex: 1 1 auto; min-width: 0; border: 0; padding: 5px 0; background: none; color: var(--ink); outline: none; }
+.edx-q .edx-b { min-height: 22px; padding: 0 6px; font-size: 11px; }
+.edx-aff { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; padding: 4px 8px; border-radius: 6px; background: color-mix(in srgb, var(--gold) 10%, var(--bg)); color: var(--gold); white-space: normal; }
+.edx-aff span { flex: 1 1 auto; }
+.edx-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 12px 14px; }
+.sec { border-top: 1px solid var(--line); height: 30px; display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.sec small { margin-left: auto; color: var(--muted); font: 400 11px var(--mono); }
+.edx-foot { flex: none; min-height: 30px; padding: 6px 12px 8px; border-top: 1px solid var(--line); display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+.edx-foot p { margin: 0; color: var(--gold); overflow-wrap: anywhere; }
+.edx-foot p.is-pub { color: var(--gold); } .edx-foot p.is-draft { color: var(--ok); }
+
+/* tree rows: .lt-r of the Camadas tree */
+.lt-r { position: relative; display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px 0 calc(4px + var(--d, 0) * 12px); color: var(--ink2); cursor: pointer; white-space: nowrap; }
+.lt-r:hover { background: var(--band2); }
+.lt-r:focus-visible { outline: 1px solid var(--cyan); outline-offset: -1px; }
+.lt-r.is-sel { background: color-mix(in srgb, var(--cyan) 18%, var(--bg)); color: var(--ink); box-shadow: inset 2px 0 var(--cyan); }
+.lt-st { position: sticky; top: 0; z-index: 2; height: 26px; background: var(--band2); color: var(--ink); border-bottom: 1px solid var(--line); font-family: var(--sans); }
+.lt-c { flex: none; width: 10px; color: var(--muted); text-align: center; }
+.lt-l { flex: none; font-size: 9.5px; color: var(--muted); }
+.lt-r b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.lt-r small { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font: 11px var(--sans); }
+.lt-r em { flex: none; font: normal 10px var(--mono); color: var(--muted); }
+.lt-e { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); }
+.lt-e.is-pub { background: var(--gold); }
+
+/* the Textos tab */
+.tx-tools { flex: none; display: grid; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.tx-f { display: flex; flex-wrap: wrap; gap: 4px; }
+.tx-fc { border: 1px solid var(--line2); background: none; color: var(--muted); border-radius: 12px; padding: 1px 8px; font-size: 11px !important; }
+.tx-fc.on { border-color: color-mix(in srgb, var(--cyan) 55%, var(--line2)); background: color-mix(in srgb, var(--cyan) 10%, var(--bg)); color: var(--ink); }
+.tx-fc i { font: normal 10px var(--mono); color: var(--muted); margin-left: 2px; }
+.tx-leg { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.tx-leg .tx-s, .tx-leg .edx-b { display: inline-block; vertical-align: 1px; }
+.tx-leg code { font: 10.5px var(--mono); color: var(--cyan); }
+.tx-tree { flex: 1 1 auto; min-height: 0; overflow: auto; background: var(--bg); font: 11.5px/1.2 var(--mono); }
+.tx-k { flex: none; width: 36px; font: 600 9.5px/16px var(--mono); text-align: center; border-radius: 4px; background: var(--band2); color: var(--ink2); }
+.tx-k.k-attr { background: none; border: 1px dashed var(--line2); color: var(--muted); }
+.tx-v { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 12px var(--sans); color: var(--ink); }
+.tx-v mark { background: color-mix(in srgb, var(--gold) 22%, transparent); color: var(--gold); border-radius: 2px; padding: 0 1px; }
+.tx-miss { color: var(--warn); font-style: italic; }
+.tx-m { flex: none; display: inline-flex; align-items: center; gap: 4px; justify-content: flex-end; }
+.tx-s { flex: none; font: 600 9.5px/15px var(--mono); padding: 0 4px; border-radius: 4px; border: 1px solid var(--line2); color: var(--muted); }
+.tx-s.is-site { border-color: color-mix(in srgb, var(--gold) 60%, transparent); color: var(--gold); }
+.tx-1 { flex: none !important; font: 10px var(--mono) !important; color: var(--muted); }
+.tx-w { color: var(--warn); font-style: normal; }
+.tx-r.is-stale { background: color-mix(in srgb, var(--warn) 9%, transparent); box-shadow: inset 2px 0 var(--warn); }
+.tx-r.is-gone .tx-v { text-decoration: line-through; color: var(--muted); }
+.tx-r.has-cr { flex-wrap: wrap; height: auto; padding-top: 3px; padding-bottom: 3px; row-gap: 1px; }
+.tx-r .tx-cr { flex: 1 0 100%; padding-left: 41px; font: 10.5px var(--mono); color: var(--muted); }
+.tx-why { display: grid; gap: 4px; padding: 2px 8px 6px calc(45px + var(--d, 0) * 12px); font: 11px/1.35 var(--sans); color: var(--warn); background: color-mix(in srgb, var(--warn) 9%, transparent); box-shadow: inset 2px 0 var(--warn); white-space: normal; }
+.tx-why p { margin: 0; }
+.tx-why span { display: flex; flex-wrap: wrap; gap: 4px; }
+.tx-sg { border-bottom: 2px solid var(--warn); }
+.tx-sg .lt-st { background: #3a2412; color: #ffd7a8; }
+.tx-ed { display: grid; gap: 5px; padding: 6px 8px 8px calc(4px + var(--d, 0) * 12px); background: color-mix(in srgb, var(--cyan) 10%, var(--bg)); box-shadow: inset 2px 0 var(--cyan); font: 12px var(--sans); white-space: normal; }
+.tx-ed.is-site { background: color-mix(in srgb, var(--gold) 6%, var(--bg)); box-shadow: inset 2px 0 var(--gold); }
+.tx-ed input { width: 100%; border: 1px solid var(--line2); border-radius: 5px; padding: 4px 6px; background: var(--bg); color: var(--ink); font: 12px var(--sans); }
+.tx-ed input:focus { border-color: var(--cyan); outline: none; }
+.tx-ed label { color: var(--ink2); }
+.tx-fl { display: grid; gap: 4px; }
+.tx-ed-h { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.tx-ed-h b { font: 600 11px var(--mono); }
+.tx-ed-h small { min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10.5px var(--mono); }
+.tx-keys { margin: 0; color: var(--muted); font-size: 11px; }
+.tx-empty { display: grid; gap: 8px; padding: 14px 12px; font: 12px/1.45 var(--sans); color: var(--ink2); white-space: normal; }
+.tx-empty b { color: var(--ink); }
+/* variant B: its own panel, PT | EN columns */
+.pn.left .tx-r:not(.lt-st) { display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr) 76px; gap: 8px; }
+.pn.left .tx-r.has-cr { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr) 76px; }
+.pn.left .tx-r .tx-cr { grid-column: 1 / -1; padding-left: 0; }
+.pn.left .tx-span { grid-column: 2 / 4; color: var(--ink2); }
+.tx-cols { flex: none; display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr) 76px; gap: 8px; padding: 4px 6px 4px 28px; font: 600 10px var(--mono); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; border-bottom: 1px solid var(--line); background: var(--panel); }
+.pn.left .tx-ed .tx-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+</style>
+</head>
+<body>
+<h1>Painel Textos (editor do ve): extrair, ver em árvore e editar rótulos e textos</h1>
+<p class="sub">Proposta. O painel junta numa árvore só os textos da página: botões, chips, links, rótulos, títulos e nomes ocultos (aria-label, title, alt, placeholder). A árvore é a mesma da aba Camadas (etapa L0, depois os elementos), sem os ramos que não têm texto. A página e os dados são de exemplo, tirados do site bm (<code>fixtures/bm-style.v3.json</code>). Os quadros respondem: clique numa linha para selecionar, duplo clique, Enter ou F2 para editar, Tab para ir ao próximo e Esc para cancelar. Os filtros, a busca e o idioma funcionam.</p>
+<div class="ctl">
+  <span class="muted">Variante dos quadros</span>
+  <span class="seg" id="vars" role="group" aria-label="Variante">
+    <button type="button" data-v="A" aria-pressed="true">A · Aba no painel, 340 px, idioma alternável</button>
+    <button type="button" data-v="B" aria-pressed="false">B · Painel próprio, 480 px, colunas PT | EN</button>
+  </span>
+  <span class="muted">Trocar a variante volta todos os quadros ao estado inicial.</span>
+</div>
+
+<h2>1. Modelo</h2>
+<h3>a) O que vira nó de texto</h3>
+<div><table>
+  <tr><th>Caso</th><th>Regra</th></tr>
+  <tr><td>Texto próprio</td><td>Vira nó todo elemento com texto próprio (<code>ownT(el)</code> não vazio, a mesma função da busca de Camadas). O tipo sai do próprio elemento ou do ancestral interativo mais próximo: <code>button</code> e <code>[role=button]</code> são Botão; <code>a[href]</code> é Link; <code>label</code>, <code>legend</code> e <code>dt</code> são Rótulo; <code>h1</code>…<code>h6</code>, <code>[role=heading]</code> e os seletores de <code>models</code> do tipo título são Título. Um item curto (até 32 caracteres) de uma lista com 2 ou mais irmãos, ou um elemento com classe <code>chip|tag|pill|badge</code>, é Chip. Só seta, número ou barra (<code>→</code>, <code>↗</code>, <code>01 / 06</code>) é Símbolo. O resto é Texto corrido.</td></tr>
+  <tr><td>Atributo</td><td>Cada um de <code>aria-label</code>, <code>title</code>, <code>alt</code> e <code>placeholder</code> vira um nó do tipo Oculto. Um <code>button</code> ou <code>a</code> sem texto e sem <code>aria-label</code> vira um nó Oculto vazio, "sem nome acessível".</td></tr>
+  <tr><td>Texto do site</td><td>Quando <code>text.get(el, lang)</code> não é <code>null</code>, o nó é "site" e mostra o texto da tabela do host. Pela regra que já vale no "Destacar trecho", um elemento de dentro e um de fora que devolvem o mesmo texto são um nó só: fica o mais externo.</td></tr>
+  <tr><td>Ignorado</td><td>Tags de <code>NOTREE</code> (script, style, template…), a interface do host (<code>own</code>), o próprio editor, texto de SVG, o interior de <code>whole</code> (um bloco inteiro), nós só com espaços, e o <code>value</code> que o visitante digita num campo.</td></tr>
+  <tr><td>Colapso</td><td>Um ancestral sem texto próprio com um só filho no caminho até um texto se funde ao caminho: <code>ul.cv-l › li › a</code> fica numa linha só. Um ramo sem nenhum texto embaixo não aparece. Etapas (L0) vêm de <code>pages</code>/<code>pageNav</code>, como em Camadas, e o que está fora delas vai para "Fora das etapas".</td></tr>
+</table></div>
+<h3>b) Forma do nó</h3>
+<pre class="ascii">{ id:   '#cv > ul:nth-child(2) > li:nth-child(1) > a > span:nth-child(4)',  // keyOf(el): the same key as E.txt; fp detects breakage
+  part: 1, path: 'ul.cv-l › li › a', tag: 'span.ini-go',                  // stage (L0), collapsed path, the element
+  kind: 'btn' | 'link' | 'chip' | 'label' | 'head' | 'text' | 'sym' | 'attr',
+  attr: 't' | 'aria-label' | 'title' | 'alt' | 'placeholder',
+  src:  'site' | 'livre',                                                  // site: text.get(el) != null
+  text: { pt: 'Vamos falar?', en: 'Let’s talk?' }  |  { '*': '→' },        // livre: one value, no language (as E.txt today)
+  key:  'cta.talk' | null,                                                 // text.key(el): NEW, optional (question 1)
+  uses: 3,                                                                 // nodes with the same key; livre = 1
+  fp:   { s: 'span.ini-go', l: 'pt', x: 'SportCore ↗' } | null,            // from the state, livre edits only
+  st:   '' | 'rascunho' | 'publicado agora' | 'a confirmar' }</pre>
+<h3>c) Fluxo: duas vias, conforme a origem do texto</h3>
+<pre class="ascii">  página (DOM do host)
+     │  extrair: ao abrir a aba · depois de onRender · só a linha, depois de cada edição do painel
+     ▼
+  nós { kind, text, src, key, uses, fp, st }  ──▶  aba Textos: árvore podada  (L0 etapa ▸ caminho ▸ nó)
+                                                        │  Enter / F2 / duplo clique: editar na linha
+                         ┌──────────────────────────────┴──────────────────────────────┐
+                 src = livre                                                      src = site
+          setTxt(el, 't' | attr, v)                                       text.set(el, v, lang)
+          E.txt + orig + lab + fp                                         tabela do host (copy.json)
+          commit()  ──▶ Ctrl+Z                                            publica NA HORA
+          store.save ──▶ rascunho                                         fora do rascunho, da lista
+          Revisar ──▶ Aprovar e publicar | Exportar                       e do Ctrl+Z (regra de hoje)
+          alvo mudou ou sumiu ──▶ "a confirmar" (fp)                      "Voltar ao anterior" (proposta 6)</pre>
+
+<h2>2. Variantes lado a lado</h2>
+<p class="sub">O mesmo conteúdo nas duas formas. A é uma aba "Textos" dentro do painel <code>#edx</code>: troca o corpo do painel, como já faz "Revisar". B é um painel à parte, no lado oposto ao <code>#edx</code>, com uma coluna por idioma.</p>
+<div class="cmp" id="cmp"></div>
+<div><table>
+  <tr><th>Critério</th><th>A · aba, lista, idioma alternável</th><th>B · painel próprio, colunas PT | EN</th></tr>
+  <tr><td>Largura a 1440 px</td><td>Cabe nos 340 px padrão (o painel vai de 280 a 760 px). A página fica com 1100 px.</td><td>Precisa de cerca de 480 px. Com o <code>#edx</code> aberto, a página fica com 620 px e o layout desktop do site pode quebrar.</td></tr>
+  <tr><td>Textos livres (um valor só)</td><td>Ocupam a linha toda, sem buraco.</td><td>Metade da linha fica vazia, ou a célula se funde nas duas colunas.</td></tr>
+  <tr><td>Contrato de espaço (<code>--edx-l</code>, <code>--edx-r</code>)</td><td>Sem mudança: um painel, um lado.</td><td>Hoje o editor usa um lado só (<code>.edx-left</code> zera <code>--edx-r</code>). B exige os dois lados ao mesmo tempo e muda o que o host precisa fazer.</td></tr>
+  <tr><td>Tradução em lote</td><td>Uma troca de PT para EN por vez. A edição de um texto do site mostra os dois idiomas, empilhados.</td><td>Melhor: os dois idiomas ficam à vista, sem trocar.</td></tr>
+  <tr><td>Custo</td><td>Uma aba nova no mesmo painel. Faixa do rascunho, rodapé, grip e lado são os que já existem.</td><td>Segundo painel com grip, lado e memória próprios, e foco e atalhos divididos entre os dois.</td></tr>
+</table></div>
+<p class="rec"><b>Recomendada: A.</b> Ela cabe na largura padrão e não mexe no contrato de espaço com o host. Também não deixa células vazias nos textos livres, que têm um valor só. O ganho de B, ver PT e EN lado a lado, A cobre na edição (os dois idiomas empilhados) e no filtro "Sem tradução". Refinamento possível sem custo de contrato: na variante A, quando o dono alarga o painel além de cerca de 520 px, a lista passa a mostrar as colunas PT | EN.</p>
+
+<h2>3. Estados</h2>
+<p class="sub">Cada quadro é a tela inteira (1440 x 900, reduzida para caber) e guarda o próprio estado. A página à esquerda é o host. Na variante A, o painel à direita é o <code>#edx</code> com a aba Textos.</p>
+<div id="frames"></div>
+
+<h2>4. Arquivo de textos: <code>ve-texts/1</code></h2>
+<p class="sub">O que o ve já tem: o estado v4 guarda em <code>txt</code> um valor por elemento, sem idioma, com o original em <code>orig</code> (<code>txt|chave|atributo</code>), o rótulo em <code>lab</code> e a impressão em <code>fp</code>. A lista <code>ve-changes/1</code> (<code>VE.review.list</code>) é só o diff exportado, com linhas <code>kind: "text"</code> e <code>from</code>/<code>to</code>/<code>val</code>, também sem idioma. A tabela PT/EN (o <code>copy.json</code> do bm) é do host, e o <code>text</code> do adaptador só lê e grava nela. Nenhum desses arquivos guarda todos os textos da página com a base capturada e o valor atual por idioma. A proposta é um arquivo novo, irmão do estado, que aproveita as chaves, o <code>fp</code> e as regras de escrita que já existem. Os comentários <code>//</code> do exemplo abaixo são só explicação: o arquivo real é JSON sem comentários.</p>
+<pre class="ascii">{
+  "format": "ve-texts/1",
+  "page": "index.html",
+  "capturedAt": "2026-12-10T22:14:03.000Z",            // when the base was photographed
+  "langs": ["pt", "en"], "pageLang": "pt",
+  "source": { "table": "content/copy.json",            // the host's table (site texts); null = none
+              "state": "style.json", "stateBase": "1k9x2qa" },   // VE.hsh(VE.review.form(published)) at capture
+  "parts": [ { "i": 0, "label": "Início", "sel": "#inicio" }, { "i": 1, "label": "Currículo", "sel": "#cv" } ],
+  "nodes": [
+    { "id": "t:cta.talk#2",                               // stable: data-ve-id &gt; table key + occurrence &gt; keyOf
+      "sel": "#inicio > header > div:nth-child(3) > a:nth-child(1)",   // keyOf(el): joins with E.txt
+      "part": 0, "path": "header.hero › div.ctas", "tag": "a.btn",
+      "kind": "btn", "attr": "t", "src": "site", "key": "cta.talk", "uses": 3,
+      "base": { "pt": "Vamos falar?", "en": "Let’s talk?" },        // captured
+      "now":  { "pt": "Vamos conversar?", "en": "Let’s talk?" },    // current; differs = edited
+      "fp": { "s": "a.btn", "l": "pt", "x": "Vamos falar?" }, "st": "edited" },
+    { "id": "#cv > section:nth-child(5) > ul:nth-child(2) > li:nth-child(2) > a:nth-child(1) > span:nth-child(4)",
+      "stable": false,                                    // keyOf only: breaks when the structure changes
+      "sel": "#cv > section:nth-child(5) > ul:nth-child(2) > li:nth-child(2) > a:nth-child(1) > span:nth-child(4)",
+      "part": 1, "path": "ul.cv-l › li › a", "tag": "span.ini-go",
+      "kind": "link", "attr": "t", "src": "livre", "key": null, "uses": 1,
+      "base": { "*": "SportCore" }, "now": { "*": "SportCore ↗" },  // livre: one value; now = E.txt, base = E.orig
+      "fp": { "s": "span.ini-go", "l": "pt", "x": "SportCore ↗" }, "st": "stale" },
+    { "id": "t:ct.email.ph#1", "sel": "#fin > form > input:nth-child(2)", "part": 4, "path": "form.ct", "tag": "input",
+      "kind": "attr", "attr": "placeholder", "src": "site", "key": "ct.email.ph", "uses": 1,
+      "base": { "pt": "voce@empresa.com", "en": "you@company.com" }, "now": { "pt": "voce@empresa.com", "en": "you@company.com" },
+      "fp": { "s": "input", "l": "pt", "x": "" }, "st": "" },
+    { "id": "#p-relay > footer > button:nth-child(2)", "stable": false, "sel": "#p-relay > footer > button:nth-child(2)",
+      "part": 2, "path": "article.gal-p#p-relay", "tag": "button.next", "kind": "attr", "attr": "aria-label", "src": "livre",
+      "base": { "*": "" }, "now": { "*": "" }, "warn": ["no-name"], "st": "" }
+  ]
+}</pre>
+<h3>Irmão, não extensão do v4</h3>
+<p class="sub"><span class="prop">PROPOSTA</span>Um arquivo à parte (<code>ve-texts.json</code>, ao lado de <code>style.json</code>). O estado v4 não ganha chave nova, o schema não muda, e o runtime continua lendo v2, v3 e v4 sem migração. O baseline do bm fica intacto: o arquivo nunca entra em <code>VE.norm</code> nem em <code>VE.css</code>, então <code>VE.css(VE.norm(bm-style.v3.json))</code> continua com 9671 bytes e sha256 <code>877d40e4…</code>. O arquivo não é a fonte dos valores atuais: os textos livres continuam em <code>E.txt</code> e os do site na tabela do host. Ele guarda o que nenhum dos dois tem, que é a base capturada, todos os textos (inclusive os que nunca foram editados), o idioma, o tipo, o caminho na árvore e um id estável.</p>
+<div><table>
+  <tr><th>Quem</th><th>Lê</th><th>Grava</th></tr>
+  <tr><td>Captura (<code>tools/ve-texts.mjs</code> mais o procedimento <code>docs/text-capture.md</code>)</td><td>A página num navegador sem tela, o adaptador (<code>pages</code>, <code>text</code>, <code>own</code>), o <code>style.json</code> publicado e o <code>ve-texts.json</code> anterior</td><td><code>ve-texts.json</code> (a base e o valor atual) e um relatório</td></tr>
+  <tr><td>Editor (aba Textos)</td><td><code>ve-texts.json</code>, opcional: a base de cada nó (para "difere da base") e o id estável</td><td>Não grava no arquivo. As edições seguem por <code>setTxt</code> e <code>text.set</code>. "Exportar textos" gera um <code>ve-texts.json</code> novo, com o valor atual, num campo só de leitura (como "Exportar")</td></tr>
+  <tr><td>Runtime (visitantes)</td><td>Nada</td><td>Nada</td></tr>
+  <tr><td>Claude Code (<code>aplicar-no-fonte.md</code>)</td><td>Os nós em que <code>now</code> é diferente de <code>base</code>, mais a lista <code>ve-changes/1</code>, como hoje</td><td>O fonte: o texto literal no HTML ou a tabela do host, com as regras de escrita de "Limites". Depois, uma nova captura vira a base, e <code>ve-trim</code> poda <code>E.txt</code> como hoje</td></tr>
+</table></div>
+<h3>Regras de compatibilidade</h3>
+<ul class="risk">
+  <li><b>Junção com o v4:</b> o <code>sel</code> de um nó livre é a chave de <code>E.txt</code>. O <code>now</code> vem de <code>E.txt[sel][attr]</code>, e a <code>base</code> vem de <code>E.orig['txt|sel|attr']</code>, ou da captura quando não há <code>orig</code>.</li>
+  <li><b>Com <code>ve-changes/1</code>:</b> a lista continua sendo a entrada de "aplicar" para os textos livres que foram publicados. O <code>ve-texts/1</code> acrescenta o idioma e os textos do site, que a lista não tem. Se o mesmo nó livre estiver nos dois, vale a lista, porque ela diz o que foi publicado.</li>
+  <li><b>Valores:</b> sempre texto puro, nunca marcação. <code>==destaque==</code> fica literal. O <code>id</code> estável segue esta ordem: <code>data-ve-id</code>, depois a chave da tabela mais a ocorrência, depois <code>keyOf</code>. No último caso, o nó leva <code>"stable": false</code>. A chave da tabela depende de <code>text.key</code> (pergunta 1). Sem ela, os textos do site também caem em <code>keyOf</code>. O número da ocorrência (<code>#2</code>) muda quando entra um uso antes. Quem absorve essa mudança é o passo "juntar" da captura, que casa primeiro pelo id e depois pelo <code>fp</code>.</li>
+  <li><b>Recaptura:</b> nunca apaga uma edição. Um nó com <code>now</code> diferente de <code>base</code> mantém a base antiga até alguém aplicar a edição no fonte. Um nó que sumiu vira <code>"st": "stale"</code>, a confirmar, e não é retirado.</li>
+</ul>
+
+<div class="frame">
+<h3>Quadro · Captura: gerar o arquivo base</h3>
+<p class="sub">Um procedimento do Claude Code, no padrão de <code>aplicar-no-fonte.md</code>, com uma ferramenta Node em <code>ve/tools/</code>. A extração é a mesma função da aba Textos (<code>VE.texts.extract(root, adaptador)</code>, que só lê o DOM e não desenha nada), carregada na página. Assim o painel e o arquivo nunca discordam sobre o que é um nó.</p>
+<pre class="ascii">$ node ve/tools/ve-texts.mjs capture site/index.html --langs pt,en --prev ve-texts.json -o ve-texts.json
+1/6 estrutura   5 etapas · 412 elementos · 97 com texto ou nome · data-ve-id: 0 · ids estáveis: 73 de 97 (pela chave da tabela)
+2/6 extrair     97 nós   BOT 3 · LNK 16 · CHIP 26 · RÓT 1 · TÍT 15 · TXT 13 · SÍM 11 · ATR 12
+3/6 idiomas     pt: 73 lidos · en: 73 lidos, 2 vazios (ct.send, steps.5) · 24 livres sem idioma
+4/6 estado      style.json publicado: 8 textos livres em E.txt · 2 a confirmar pela fp
+5/6 juntar      com a captura de 03/12: 93 iguais · 2 novos · 1 sumido (a confirmar) · 3 editados mantêm a base
+6/6 gravar      ve-texts.json · text-report.md
+avisos          1 botão sem nome acessível (#p-relay button.next)
+                24 nós só com keyOf: sugerir data-ve-id em ul.cv-l, ul.cv-ex e article.gal-p</pre>
+<p class="sub">Números do quadro: a página-exemplo dos quadros acima. No bm real, com 11 etapas, a varredura passa por 1.323 elementos.</p>
+<div><table>
+  <tr><th>Passo</th><th>Faz</th><th>Entrada</th><th>Saída</th></tr>
+  <tr><td>1 · Estrutura</td><td>Abre a página a 1440 px (servidor do <code>ve/tools/serve.mjs</code>, Chromium do Playwright do ve), lista as etapas, conta os elementos e aponta onde faltam âncoras (<code>data-ve-id</code>) e onde há chaves <code>nth-child</code> em estrutura gerada por JS</td><td>HTML ou URL; o adaptador</td><td>Parte do relatório: etapas e chaves instáveis</td></tr>
+  <tr><td>2 · Extrair</td><td>Roda <code>VE.texts.extract</code> com a regra da seção 1a</td><td>A página carregada</td><td>Nós com tipo, caminho, <code>sel</code> e <code>fp</code></td></tr>
+  <tr><td>3 · Idiomas</td><td>Para cada idioma de <code>text.langs()</code>, lê <code>text.get(el, lang)</code>, sem trocar o idioma da página, e conta as traduções vazias</td><td><code>text</code> do adaptador</td><td><code>base</code> e <code>now</code> por idioma</td></tr>
+  <tr><td>4 · Estado</td><td>Lê o <code>style.json</code> publicado: o <code>now</code> dos nós livres vem de <code>E.txt</code> e a <code>base</code> de <code>E.orig</code>; confere o <code>fp</code></td><td><code>store.published</code></td><td>Os nós livres e os "a confirmar"</td></tr>
+  <tr><td>5 · Juntar</td><td>Casa os nós com o arquivo anterior, primeiro pelo <code>id</code> e depois pelo <code>fp</code>. Não apaga nem sobrescreve uma edição</td><td><code>--prev</code></td><td>Novos, sumidos e conflitos</td></tr>
+  <tr><td>6 · Gravar</td><td>Grava o JSON (em bash, por causa dos acentos, como em <code>aplicar-no-fonte</code>) e o relatório</td><td>—</td><td><code>ve-texts.json</code> e <code>text-report.md</code></td></tr>
+</table></div>
+<p class="sub"><b>Quando rodar de novo:</b> ao adotar o Layers num site (primeira base); depois de um build do host que mude a estrutura; depois de aplicar textos no fonte (o resultado vira a nova base); antes de uma rodada de tradução; quando a aba mostrar itens "a confirmar"; antes de um release.</p>
+</div>
+
+<h2>5. Para aprovar</h2>
+<h3>Decisões (marcadas como proposta)</h3>
+<ol class="dec">
+  <li><span class="prop">PROPOSTA</span><b>Lugar:</b> uma aba "Textos" no cabeçalho do <code>#edx</code>, ao lado de "Edição". Ela troca o corpo do painel e mantém a faixa do rascunho, "Revisar", o rodapé, o grip e o lado. O campo Texto do inspetor continua onde está.</li>
+  <li><span class="prop">PROPOSTA</span><b>Idioma:</b> a lista mostra um idioma por vez, com o seletor PT | EN e o filtro "Sem tradução". Ao editar um texto do site, os dois idiomas aparecem empilhados, o da página primeiro, como no inspetor (<code>txFill</code>). Os textos livres mostram "1 valor".</li>
+  <li><span class="prop">PROPOSTA</span><b>Filtros padrão:</b> Botões, Links, Chips, Rótulos e Títulos ligados. Texto corrido, Símbolos e Ocultos começam desligados e mostram a contagem. A escolha fica salva em <code>localStorage['&lt;uiKey&gt;.tx']</code>, uma chave de interface fora do estado v4.</li>
+  <li><span class="prop">PROPOSTA</span><b>Identidade:</b> o id do nó é <code>keyOf(el)</code>, a mesma chave de <code>E.txt</code>, e <code>fp</code> acusa a quebra. A memória do que está aberto usa a etapa mais o caminho, não o nó do DOM. Os textos do site se agrupam por <code>text.key(el)</code>, se o adaptador a tiver (pergunta 1).</li>
+  <li><span class="prop">PROPOSTA</span><b>Quando extrair:</b> ao abrir a aba, depois de cada <code>onRender</code> (no quadro seguinte) e, após uma edição do próprio painel, só a linha editada. Sem MutationObserver: o runtime observa <code>document.body</code> e muda o DOM ele mesmo (<code>txt</code>, cópias), e um segundo observer dispararia com as próprias edições.</li>
+  <li><span class="prop">PROPOSTA</span><b>Texto do site continua publicando na hora.</b> O painel diz isso em três lugares: o selo <code>site</code> em cada linha, a legenda fixa e o aviso amarelo ao editar ("muda em todos e publica na hora"). Depois de gravar, o rodapé oferece "Voltar ao anterior" até a próxima edição. Esse botão chama <code>text.set</code> de novo com o valor de antes, o que publica outra vez.</li>
+  <li><span class="prop">PROPOSTA</span><b>A confirmar:</b> um grupo fixo no topo da árvore, com as mesmas ações de Alterações: "Manter (atualizar)" quando o alvo mudou e "Ver em Alterações" quando sumiu. O painel não tem botão de descartar, e nada sai sozinho.</li>
+  <li><span class="prop">PROPOSTA</span><b><code>==destaque==</code>:</b> na lista, o trecho aparece realçado. Na edição, o campo mostra o texto cru, com os sinais <code>==</code>, e o botão "Destacar trecho" (<code>VE.mark</code>) aparece quando <code>text.marks(el)</code> é verdadeiro. A seleção do trecho é feita no próprio campo da linha.</li>
+  <li><span class="prop">PROPOSTA</span><b>Ícones sem texto:</b> aparecem em Ocultos como "sem nome acessível". Digitar um nome grava <code>aria-label</code> como texto livre, que vai ao rascunho.</li>
+  <li><span class="prop">PROPOSTA</span><b><code>placeholder</code> editável:</b> o runtime já aplica qualquer atributo de <code>txt</code>. Falta só a interface, que hoje edita <code>aria-label</code>, <code>title</code> e <code>alt</code>.</li>
+  <li><span class="prop">PROPOSTA</span><b>Arquivo padrão <code>ve-texts/1</code>:</b> um arquivo irmão do estado, não uma extensão do v4. Guarda a base e o valor atual por idioma, o id estável, o caminho, o tipo, o <code>fp</code> e os usos. O runtime não o lê, e o estado v4 e o baseline do bm ficam intactos (seção 4).</li>
+  <li><span class="prop">PROPOSTA</span><b>Captura:</b> <code>tools/ve-texts.mjs capture</code> mais o procedimento <code>docs/text-capture.md</code> do Claude Code. Usa a mesma função de extração do painel (<code>VE.texts.extract</code>). Uma recaptura nunca apaga nem sobrescreve uma edição.</li>
+  <li><span class="prop">PROPOSTA</span><b>Aplicar:</b> <code>aplicar-no-fonte.md</code> passa a aceitar também <code>ve-texts/1</code> (os nós em que <code>now</code> difere de <code>base</code>), com as mesmas regras de escrita. A captura feita depois de aplicar vira a nova base.</li>
+</ol>
+<h3>Perguntas abertas (só o dono responde)</h3>
+<ol class="dec">
+  <li><span class="ask">PERGUNTA</span><b>O adaptador pode ganhar <code>text.key(el) → string | null</code></b>, a chave da tabela (no bm, o <code>veKey</code> que já existe)? Sem ela, "usado em N lugares" fica sem fonte confiável: ou vira uma comparação por texto igual, que junta chaves diferentes com o mesmo texto, ou some do painel. Sem ela, os textos do site também ficam sem id estável no <code>ve-texts/1</code>.</li>
+  <li><span class="ask">PERGUNTA</span><b>Os textos do site continuam publicando na hora também por este painel</b> (proposta 6), <b>ou entram no rascunho?</b> Levá-los ao rascunho exige que o host forneça o rascunho e a diferença do copy.json. É a mesma pergunta 3 da S10.3, agora com mais peso, porque o painel convida a editar textos em lote.</li>
+  <li><span class="ask">PERGUNTA</span><b>Variante A ou B?</b> Se o uso principal for traduzir em lote, B, ou A com colunas acima de 520 px, ganha peso.</li>
+  <li><span class="ask">PERGUNTA</span><b>O <code>ve-texts.json</code> é só um retrato (base e atual, como na proposta) ou vira a fonte dos textos?</b> Se o runtime passar a aplicá-lo aos visitantes, ele substitui o <code>txt</code> do v4 e o copy.json do host. Isso muda o contrato do runtime e exige migrar o bm. Como retrato, nada do que já funciona muda.</li>
+  <li><span class="ask">PERGUNTA</span><b>Texto livre precisa de um valor por idioma?</b> O <code>ve-texts/1</code> já guarda o valor por idioma (com <code>"*"</code> para o texto livre). Hoje <code>E.txt</code> guarda um valor só, que vale para PT e EN. Separar por idioma muda o estado v4 e o schema, e exige um caso novo em <code>test/ve-runtime.test.js</code>.</li>
+</ol>
+<h3>Riscos</h3>
+<ul class="risk">
+  <li><b>Custo de varrer a página grande:</b> o bm tem 1.323 elementos (<code>proposta-arquitetura.md</code>). Cada elemento custa um <code>ownT</code> (filhos de texto), 4 <code>getAttribute</code>, um <code>closest(own)</code> e uma chamada a <code>text.get</code>, que é código do host e no bm resolve um caminho no copy. Estimado em 2 a 6 ms por varredura completa. Não foi medido: medir com <code>bench/</code>, no padrão do Layers. Nada de <code>getComputedStyle</code> na varredura: a visibilidade vem de <code>checkVisibility()</code>, só nas linhas desenhadas.</li>
+  <li><b>Tamanho da árvore:</b> a aba Camadas já limita 400 filhos por nível e 80 achados na busca. Acima de cerca de 600 linhas, a lista precisa ser virtual (desenhar só as visíveis). O quadro 8 tem cerca de 100.</li>
+  <li><b>Ids estáveis:</b> <code>keyOf</code> é um caminho <code>nth-child</code>. Quando o host muda a estrutura, a chave passa a apontar para outro elemento. As 6 edições velhas do bm vieram daí, e o quadro 6 mostra uma delas. <code>fp</code> acusa, mas não conserta. Corrigir de verdade é tarefa do host (<code>data-ve-id</code>).</li>
+  <li><b><code>==destaque==</code>:</b> o realce na lista não pode reescrever o valor. Gravar uma marca pela metade cria sinais <code>=</code> soltos, e <code>VE.mark</code> já recusa esses casos.</li>
+  <li><b>Ícones sem texto e símbolos:</b> o tipo é decidido por regra (setas, números, botões SVG) e pode errar. Por isso cada tipo tem filtro e contagem, e nada fica escondido sem aviso.</li>
+  <li><b>Duas formas de editar o mesmo texto:</b> o campo do inspetor e a linha da aba gravam pelo mesmo <code>setTxt</code> ou <code>text.set</code>. Com as duas abertas, a que não tem foco precisa ser preenchida de novo. É o mesmo cuidado que <code>txFill</code> já tem com o campo que está em foco.</li>
+</ul>
+
+<script>
+'use strict';
+const PAGE_LANG = 'pt';
+const K = { btn: ['BOT', 'Botões'], link: ['LNK', 'Links'], chip: ['CHIP', 'Chips'], label: ['RÓT', 'Rótulos'], head: ['TÍT', 'Títulos'], text: ['TXT', 'Texto corrido'], sym: ['SÍM', 'Símbolos'], attr: ['ATR', 'Ocultos'] };
+const ATTRN = { 'aria-label': 'ARIA', placeholder: 'PH', alt: 'ALT', title: 'TITLE' };
+const DEF_ON = ['btn', 'link', 'chip', 'label', 'head'];
+const LGL = { pt: 'PT', en: 'EN' };
+const PJ = [
+  ['relay', 'Relay', 'Saída que passa para o próximo sink saudável.', 'Output that hands over to the next healthy sink.', ['.NET 10', 'baixa latência']],
+  ['log2', 'Log2', 'Log binário mais rápido do mercado estruturado.', 'Fast binary log for structured market data.', ['.NET 10', 'zero alocação']],
+  ['reddy', 'Reddy', 'Coordenação de redundância com um primário.', 'Redundancy coordination with one primary.', ['.NET 10', 'failover']],
+  ['kstream', 'KStream', 'Pipelines de stream que filtram e agrupam.', 'Stream pipelines that filter and group.', ['Kafka', '.NET 10']],
+  ['schedule', 'Schedule', 'Agendas escritas como texto, transformadas em tarefas.', 'Schedules written as text, turned into jobs.', ['DSL', '.NET 10']],
+  ['metron', 'Metron', 'Um medidor de custo de execução reproduzível.', 'A reproducible execution cost meter.', ['benchmark', '.NET 10']],
+  ['wave', 'Wave', 'Um simulador de trading para backtests.', 'A trading simulator for backtests.', ['Vite', 'TypeScript']],
+  ['atlas', 'Atlas', 'Uma visão ao vivo, somente leitura, do projeto.', 'A live, read-only view of the project.', ['Node 22', 'sem framework']],
+  ['layers', 'Layers', 'Um editor visual que mostra uma página web em camadas.', 'A visual editor that shows a web page in layers.', ['React 18', 'sem bundler']],
+  ['swan', 'SWAN', 'Uma base de código transformada em modelo navegável.', 'A codebase turned into a navigable model.', ['.NET 10', 'visualizador']]
+];
+const TAGEN = { 'baixa latência': 'low latency', 'zero alocação': 'zero allocation', 'sem framework': 'no framework', 'sem bundler': 'no bundler', visualizador: 'viewer' };
+const STEPS = [['Brainstorm', 'Brainstorm'], ['Spec', 'Spec'], ['Plano', 'Plan'], ['Roadmap e branch', 'Roadmap and branch'], ['Tarefas', 'Tasks'], ['Revisão', '']];
+const slug = (s) => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '');
+const hx = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const marked = (v) => hx(v).replace(/==([^=\s](?:[^=]*[^=\s])?)==/g, '<mark>$1</mark>');
+
+function makeData(kind, st) {
+  const keys = {}, parts = [], byId = {};
+  const R = (id, kd, key, pt, en, o) => {
+    if (key && !keys[key]) keys[key] = { pt, en };
+    const r = Object.assign({ id, kind: kd, src: key ? 'site' : 'livre', key, pt: key ? null : pt, st: '', tag: '' }, o || {});
+    byId[id] = r; return r;
+  };
+  const P = (label, sel, groups) => parts.push({ label, sel, groups });
+  const G = (path, lv, rows) => ({ path, lv, rows });
+  if (kind === 'empty') {
+    P('Hero', '#hero', []);
+    P('Galeria', '#galeria', [G('div.ctas › button.ic', 3, [R('e1', 'attr', null, '', null, { tag: 'button.ic', attr: 'aria-label', noname: true }), R('e2', 'attr', null, '', null, { tag: 'button.ic', attr: 'aria-label', noname: true })])]);
+    P('Rodapé', '#rodape', []);
+  } else {
+    P('Início', '#inicio', [
+      G('nav.top', 2, [R('hc', 'btn', 'cta.talk', 'Vamos falar?', 'Let’s talk?', { tag: 'a#h-contato › span' }), R('h5', 'attr', null, 'Trocar idioma', null, { tag: 'button.lang', attr: 'aria-label' })]),
+      G('header.hero', 2, [R('h1', 'head', 'hero.name', 'BRUNO MAIDA', 'BRUNO MAIDA', { tag: 'h1.cv-n' }), R('h2', 'text', 'hero.sub', '22 anos entre engenharia de soluções, gestão e produto.', '22 years across solution engineering, management and product.', { tag: 'p.lead' })]),
+      G('header.hero › div.ctas', 3, [R('h3', 'btn', 'cta.talk', 'Vamos falar?', 'Let’s talk?', { tag: 'a.btn' }), R('h4', 'link', 'cta.projects', 'Ver projetos', 'See projects', { tag: 'a.lnk' })])
+    ]);
+    P('Currículo', '#cv', [
+      G('p.kick', 2, [R('c2', 'head', 'cv.now', 'O que faço atualmente:', 'What I do now:', { tag: 'p.kick' })]),
+      G('p.cv-h', 2, [R('c1', 'text', 'cv.head', 'Tecnologia, gestão de portfólio e projetos.', 'Technology, portfolio and project management.', { tag: 'p.cv-h' })]),
+      G('ul.cv-l › li › a', 4, [R('c3', 'link', null, 'calendar.capital ↗', null, { tag: 'span.ini-go' }), R('c4', 'link', null, 'SportCore ↗', null, { tag: 'span.ini-go' }), R('c5', 'link', 'cv.method', 'metodologia →', 'methodology →', { tag: 'span.ini-go' })]),
+      G('ul.cv-ex › li › a.ex', 4, [R('c6', 'link', 'cv.ex.4', 'Consultoria e Definição de Processos', 'Consulting and Process Definition', { tag: 'a.ex' }), R('c7', 'sym', null, '→', null, { tag: 'span:nth-child(3)' })])
+    ]);
+    P('Projetos', '#projetos', PJ.map(([id, t, d, de, tags], i) => G(`article.gal-p#p-${id}`, 2, [
+      R(id + 'n', 'sym', null, `${String(i + 1).padStart(2, '0')} / ${String(PJ.length).padStart(2, '0')}`, null, { tag: 'p.gal-h › i' }),
+      R(id + 't', 'head', `gal.${id}.t`, t, t, { tag: 'p.gal-h › b' }),
+      R(id + 'd', 'text', `gal.${id}.d`, d, de, { tag: 'div.gal-a' }),
+      ...tags.map((c, j) => R(id + 'c' + j, 'chip', 'tag.' + slug(c), c, TAGEN[c] || c, { tag: 'ul.tags › li' })),
+      R(id + 'g', 'link', 'gal.gh', 'Ver no GitHub ↗', 'View on GitHub ↗', { tag: 'a.gh' }),
+      R(id + 'x', 'attr', null, i ? 'Próximo projeto' : '', null, { tag: 'button.next', attr: 'aria-label', noname: !i })
+    ])));
+    P('Metodologia', '#metodologia', [
+      G('div.hw-t', 2, [R('m1', 'head', 'hw.title', 'O caminho de cada mudança', 'The path of every change', { tag: 'p › span' }), R('m2', 'text', 'hw.lead', 'Cada mudança nasce de uma ==spec aprovada== e vira um plano.', 'Every change starts from an ==approved spec== and becomes a plan.', { tag: 'p.lead', marks: true })]),
+      G('ol.steps.lc › li', 3, STEPS.map(([pt, en], i) => R('s' + i, 'chip', 'steps.' + i, pt, en, { tag: 'li › b' })))
+    ]);
+    P('Contato', '#fin', [
+      G('p.kick', 2, [R('f1', 'head', 'cta.talk', 'Vamos falar?', 'Let’s talk?', { tag: 'p.kick › span' })]),
+      G('form.ct', 2, [R('f2', 'label', 'ct.email', 'Seu e-mail', 'Your e-mail', { tag: 'label' }), R('f3', 'attr', 'ct.email.ph', 'voce@empresa.com', 'you@company.com', { tag: 'input', attr: 'placeholder' }), R('f4', 'btn', 'ct.send', 'Enviar', '', { tag: 'button' })]),
+      G('p.fin-s', 2, [R('f5', 'head', 'hero.name', 'BRUNO MAIDA', 'BRUNO MAIDA', { tag: 'b' }), R('f6', 'link', 'fin.top', 'Voltar ao início', 'Back to top', { tag: 'a' })])
+    ]);
+  }
+  const uses = {};
+  parts.forEach((p) => p.groups.forEach((g) => g.rows.forEach((r) => { if (r.key) uses[r.key] = (uses[r.key] || 0) + 1; })));
+  const gone = [];
+  if (byId.c7) byId.c7.st = 'draft';
+  if (byId.c4) {
+    if (st === 'stale') {
+      byId.c4.st = 'stale';
+      byId.c4.why = 'Mudou: a edição era de span.ini-go "SportCore ↗"; nesse caminho a página agora traz "calendar.capital ↗" (a lista ganhou um item). A edição continua aplicada aqui.';
+      gone.push({ kind: 'link', pt: 'SportCore ↗', where: '#cv > section:nth-child(6) > ul > li:nth-child(2) > a > span > span > span:nth-child(2)' });
+    } else byId.c4.st = 'draft';
+  }
+  return { kind, keys, parts, byId, uses, gone };
+}
+
+const ST = [
+  ['padrao', 'Padrão', 'Árvore expandida com botões, links, chips, rótulos e títulos de duas etapas. "Vamos falar?" está selecionado: a linha clara na árvore e o contorno ciano na página.'],
+  ['edit', 'Edição na linha', 'Um texto livre (só deste elemento) em edição. Enter grava no rascunho, Tab grava e passa ao próximo, Esc cancela. A faixa do rascunho conta a mudança.'],
+  ['filtro', 'Busca e filtro por tipo', 'Busca "falar" com só Botões e Links ligados. O resultado é plano e mostra a etapa e o caminho de cada achado. O aviso conta o que o filtro escondeu: o título "Vamos falar?" do Contato.'],
+  ['bound', 'Texto do site usado em 3 lugares', 'A chave cta.talk aparece em 3 lugares, contados por text.key (pergunta 1). Antes de gravar, o aviso amarelo diz que a mudança vale para todos e publica na hora. "Ver os 3" contorna os três na página.'],
+  ['lang', 'Idioma da lista: EN', 'A lista mostra EN, e a página segue em PT. As traduções que faltam aparecem marcadas e têm filtro próprio. Os textos livres mostram "1 valor".'],
+  ['stale', 'A confirmar', 'Uma edição de texto cujo alvo mudou e outra cujo alvo sumiu. As duas ficam no topo, com as ações de Alterações, e nada sai sozinho. O selo do cabeçalho é o mesmo de hoje.'],
+  ['empty', 'Vazio', 'Página sem textos, só com imagens e ícones. O painel diz o que varreu e aponta os botões sem nome acessível.'],
+  ['long', 'Árvore longa', 'Todas as etapas abertas e todos os tipos ligados, cerca de 100 textos. Ao rolar, o cabeçalho da etapa fica fixo no topo.']
+];
+
+function preset(st, v) {
+  const S = { v, st, data: makeData(st === 'empty' ? 'empty' : 'full', st), open: new Set(), sel: null, edit: null, q: '', f: new Set(DEF_ON), lang: 'pt', miss: false, draft: 5, flash: null, tab: 'tx', multi: null, scroll: 0, prev: null };
+  const openPart = (pi) => { S.open.add('p' + pi); S.data.parts[pi].groups.forEach((g, gi) => S.open.add(pi + ':' + gi)); };
+  if (st === 'padrao' || st === 'cmp') { openPart(0); openPart(1); S.sel = 'h3'; }
+  else if (st === 'edit') { openPart(0); openPart(1); S.sel = 'c3'; S.edit = 'c3'; }
+  else if (st === 'filtro') { S.q = 'falar'; S.f = new Set(['btn', 'link']); S.sel = 'h3'; }
+  else if (st === 'bound') { openPart(0); openPart(4); S.sel = 'h3'; S.edit = 'h3'; S.multi = 'cta.talk'; }
+  else if (st === 'lang') { S.lang = 'en'; openPart(4); openPart(3); S.sel = 'f4'; }
+  else if (st === 'stale') { openPart(1); S.sel = 'c4'; }
+  else if (st === 'empty') { S.data.parts.forEach((p, i) => openPart(i)); S.draft = 0; }
+  else if (st === 'long') { S.data.parts.forEach((p, i) => openPart(i)); S.f = new Set(Object.keys(K)); S.scroll = 1150; }
+  return S;
+}
+const val = (S, r, l) => (r.src === 'site' ? (S.data.keys[r.key][l] ?? '') : r.pt);
+const usesOf = (S, r) => (r.key ? S.data.uses[r.key] : 1);
+function allRows(S) { const o = []; S.data.parts.forEach((p, pi) => p.groups.forEach((g, gi) => g.rows.forEach((r) => o.push({ r, p, pi, g, gi })))); return o; }
+const missing = (S, r, B) => r.src === 'site' && (B ? !val(S, r, 'pt') || !val(S, r, 'en') : !val(S, r, S.lang));
+function shown(S, r) {
+  if (!S.f.has(r.kind)) return false;
+  if (S.miss && !missing(S, r, S.v === 'B')) return false;
+  if (S.q) { const q = S.q.toLowerCase(); const s = [val(S, r, 'pt'), r.src === 'site' ? val(S, r, 'en') : '', r.key || '', r.tag].join(' ').toLowerCase(); if (!s.includes(q)) return false; }
+  return true;
+}
+function where(S, key) {
+  const n = {}; allRows(S).forEach((x) => { if (x.r.key === key) n[x.p.label] = (n[x.p.label] || 0) + 1; });
+  return Object.entries(n).map(([l, c]) => (c > 1 ? `${l} ×${c}` : l)).join(', ');
+}
+const kindTag = (r) => `<span class="tx-k${r.kind === 'attr' ? ' k-attr' : ''}">${r.kind === 'attr' ? ATTRN[r.attr] : K[r.kind][0]}</span>`;
+
+function leaf(S, x, d, opt = {}) {
+  const r = x.r, B = S.v === 'B';
+  if (!opt.noVis) S._vis.push(r.id);
+  if (S.edit === r.id && !opt.noVis) return editor(S, x, d);
+  const u = usesOf(S, r), sel = S.sel === r.id || (S.multi && r.key === S.multi);
+  const cell = (l) => { const v = val(S, r, l); return v ? `<span class="tx-v">${marked(v)}</span>` : `<span class="tx-v tx-miss">${r.noname ? 'sem nome acessível' : 'sem ' + LGL[l]}</span>`; };
+  let body;
+  if (!B) body = r.src === 'site' ? cell(S.lang) : (r.pt ? `<span class="tx-v">${marked(r.pt)}</span>` : '<span class="tx-v tx-miss">sem nome acessível</span>') + (S.lang !== PAGE_LANG ? '<small class="tx-1" title="Texto livre: um valor para todos os idiomas">1 valor</small>' : '');
+  else body = r.src === 'site' ? cell('pt') + cell('en') : `<span class="tx-v tx-span">${r.pt ? marked(r.pt) : '<span class="tx-miss">sem nome acessível</span>'} <small class="tx-1">· 1 valor, todos os idiomas</small></span>`;
+  const dot = r.st === 'draft' ? '<i class="lt-e" title="No rascunho"></i>' : r.st === 'pub' ? '<i class="lt-e is-pub" title="Publicado agora"></i>' : r.st === 'stale' ? '<i class="tx-w" title="A confirmar">⚠</i>' : '';
+  const meta = `<span class="tx-m">${u > 1 ? `<em title="Usado em ${u} lugares">×${u}</em>` : ''}<span class="tx-s${r.src === 'site' ? ' is-site' : ''}" title="${r.src === 'site' ? 'Texto do site: publica na hora' : 'Texto livre: só este elemento, vai ao rascunho'}">${r.src}</span>${dot}</span>`;
+  const cr = opt.crumb ? `<small class="tx-cr">${hx(x.p.label)} · ${hx(x.g.path)} › ${hx(r.tag)}</small>` : '';
+  const cls = ['lt-r', 'tx-r', sel ? 'is-sel' : '', r.st === 'stale' ? 'is-stale' : '', cr ? 'has-cr' : ''].join(' ');
+  return `<div class="${cls}" data-r="${r.id}" style="--d:${d}" tabindex="0" title="${hx(x.p.sel + ' › ' + x.g.path + ' › ' + r.tag + (r.key ? ' · chave ' + r.key : ''))}">${kindTag(r)}${body}${meta}${cr}</div>`;
+}
+
+function editor(S, x, d) {
+  const r = x.r, u = usesOf(S, r), site = r.src === 'site', B = S.v === 'B';
+  const langs = site ? (B ? ['pt', 'en'] : [S.lang, S.lang === 'pt' ? 'en' : 'pt']) : ['*'];
+  const fld = (l) => `<div class="tx-fl"><label>Texto ${l === '*' ? '<span class="edx-lang">deste elemento</span>' : `<span class="edx-lang">${LGL[l]}</span>${l === PAGE_LANG ? ' (na tela)' : ' (outro idioma)'}`}</label><input type="text" data-ed="${l}" value="${hx(l === '*' ? r.pt : val(S, r, l))}" spellcheck="false" aria-label="Texto ${l === '*' ? 'deste elemento' : LGL[l]}"></div>`;
+  const aff = site
+    ? `<p class="edx-aff"><span>${u > 1 ? `Texto do site · usado em ${u} lugares (${hx(where(S, r.key))}). ` : 'Texto do site. '}Muda em todos e publica na hora, fora do rascunho e do Ctrl+Z.</span>${u > 1 ? `<button type="button" class="edx-b sm" data-act="multi">Ver os ${u}</button>` : ''}</p>`
+    : '<p class="edx-note">Texto livre: vale só para este elemento, nos dois idiomas. Vai ao rascunho; Ctrl+Z desfaz.</p>';
+  const mk = r.marks ? '<div class="edx-row"><button type="button" class="edx-b sm" data-act="mark">Destacar trecho</button><span class="edx-note">a página desenha ==trecho== como destaque</span></div>' : '';
+  return `<div class="tx-ed${site ? ' is-site' : ''}" data-r="${r.id}" style="--d:${d}"><div class="tx-ed-h">${kindTag(r)}<b>${hx(r.tag)}</b><small>${hx(x.p.label)} › ${hx(x.g.path)}${r.key ? ' · ' + hx(r.key) : ''}</small></div>${aff}<div class="${B && site ? 'tx-two' : 'tx-fl'}">${langs.map(fld).join('')}</div>${mk}<p class="tx-keys">Enter grava · Tab próximo · Shift+Tab anterior · Esc cancela</p></div>`;
+}
+
+function staleBlock(S) {
+  const rows = allRows(S).filter((x) => x.r.st === 'stale'), gone = S.data.gone, n = rows.length + gone.length;
+  if (!n) return '';
+  return `<div class="tx-sg"><div class="lt-r lt-st"><span class="lt-c">▾</span><b>A confirmar</b><small>o alvo mudou ou sumiu</small><em>${n}</em></div>` +
+    rows.map((x) => leaf(S, x, 1, { noVis: true }) + `<div class="tx-why" style="--d:1"><p>${hx(x.r.why)}</p><span><button type="button" class="edx-b sm" data-act="keep" data-id="${x.r.id}">Manter (atualizar)</button><button type="button" class="edx-b sm" data-act="alt">Ver em Alterações</button></span></div>`).join('') +
+    gone.map((g) => `<div class="lt-r tx-r is-stale is-gone" style="--d:1"><span class="tx-k">${K[g.kind][0]}</span><span class="tx-v">${hx(g.pt)}</span><span class="tx-m"><span class="tx-s">livre</span></span></div><div class="tx-why" style="--d:1"><p>Não encontrado na página: ${hx(g.where)}.</p><span><button type="button" class="edx-b sm" data-act="alt">Ver em Alterações</button></span></div>`).join('') + '</div>';
+}
+
+function tree(S) {
+  S._vis = []; let h = S.st === 'stale' ? staleBlock(S) : '';
+  const all = allRows(S), vis = all.filter((x) => shown(S, x.r));
+  if (!all.length || (S.data.kind === 'empty' && !vis.length)) {
+    const nn = all.filter((x) => x.r.noname).length;
+    return h + `<div class="tx-empty"><b>Nenhum texto nesta página.</b><span>A varredura passou por ${S.data.parts.length} etapas e 214 elementos: só imagens, ícones e blocos inteiros (whole).</span>${nn ? `<span class="tx-miss">${nn} botões só com ícone, sem texto nem aria-label.</span><span><button type="button" class="edx-b sm" data-act="showattr">Mostrar em Ocultos</button></span>` : ''}</div>`;
+  }
+  if (!vis.length) {
+    const hid = all.filter((x) => !S.f.has(x.r.kind)).length;
+    return h + `<div class="tx-empty"><b>Nada com a busca e os filtros atuais.</b><span>${hid} textos escondidos pelos filtros de tipo.</span><span><button type="button" class="edx-b sm" data-act="allf">Mostrar todos os tipos</button></span></div>`;
+  }
+  if (S.q) {
+    const hidByF = all.filter((x) => !S.f.has(x.r.kind) && (val(S, x.r, 'pt') + ' ' + (x.r.src === 'site' ? val(S, x.r, 'en') : '')).toLowerCase().includes(S.q.toLowerCase())).length;
+    h += vis.map((x) => leaf(S, x, 0, { crumb: true })).join('');
+    if (hidByF) h += `<div class="tx-empty"><span>+ ${hidByF} ${hidByF === 1 ? 'achado escondido' : 'achados escondidos'} pelo filtro de tipo.</span><span><button type="button" class="edx-b sm" data-act="allf">Mostrar todos os tipos</button></span></div>`;
+    return h;
+  }
+  S.data.parts.forEach((p, pi) => {
+    const pv = vis.filter((x) => x.pi === pi); if (!pv.length) return;
+    const po = S.open.has('p' + pi);
+    h += `<div class="lt-r lt-st" data-tog="p${pi}" tabindex="-1"><span class="lt-c">${po ? '▾' : '▸'}</span><span class="lt-l">L0</span><b>${hx(p.label)}</b><small>${hx(p.sel)}</small><em>${pv.length}</em></div>`;
+    if (!po) return;
+    p.groups.forEach((g, gi) => {
+      const gv = pv.filter((x) => x.gi === gi); if (!gv.length) return;
+      const go = S.open.has(pi + ':' + gi);
+      h += `<div class="lt-r" data-tog="${pi}:${gi}" style="--d:1" tabindex="-1"><span class="lt-c">${go ? '▾' : '▸'}</span><span class="lt-l">L${g.lv}</span><b>${hx(g.path)}</b><small></small><em>${gv.length}</em></div>`;
+      if (go) h += gv.map((x) => leaf(S, x, 2)).join('');
+    });
+  });
+  return h;
+}
+function counts(S) { const c = {}; Object.keys(K).forEach((k) => (c[k] = 0)); allRows(S).forEach((x) => c[x.r.kind]++); return c; }
+function tools(S) {
+  const B = S.v === 'B', c = counts(S), nm = allRows(S).filter((x) => missing(S, x.r, B)).length;
+  const all = allRows(S), ed = all.filter((x) => x.r.st).length;
+  return `<div class="tx-tools">
+    <div class="edx-q tx-q"><span aria-hidden="true">⌕</span><input type="search" value="${hx(S.q)}" placeholder="Buscar texto, chave ou elemento" aria-label="Buscar nos textos" spellcheck="false"><button type="button" class="edx-b" data-act="col">Recolher</button></div>
+    <div class="tx-f" role="group" aria-label="Tipos">${Object.keys(K).map((k) => `<button type="button" class="tx-fc${S.f.has(k) ? ' on' : ''}" data-f="${k}" aria-pressed="${S.f.has(k)}">${K[k][1]} <i>${c[k]}</i></button>`).join('')}</div>
+    <div class="edx-row">${B ? '' : `<span class="edx-k">Idioma</span><span class="edx-seg" role="group" aria-label="Idioma da lista"><button type="button" data-lang="pt" aria-pressed="${S.lang === 'pt'}">PT</button><button type="button" data-lang="en" aria-pressed="${S.lang === 'en'}">EN</button></span>`}<span class="edx-note">página em PT</span><button type="button" class="edx-b sm" data-act="miss" aria-pressed="${S.miss}">Sem tradução ${nm}</button></div>
+    <p class="tx-leg"><span class="tx-s is-site">site</span> tabela do host: publica na hora, fora do rascunho e do Ctrl+Z · <span class="tx-s">livre</span> só este elemento: rascunho e Ctrl+Z</p>
+    <p class="tx-leg">Base: <code>ve-texts.json</code> · capturada 10/12 22:14 · ${all.length} nós · ${ed} diferem da base <button type="button" class="edx-b sm" data-act="exp">Exportar textos</button></p>
+  </div>`;
+}
+const band = (S, mini) => `<div class="edx-draft"><span class="edx-draft-t"><span class="ds">${S.draft ? `Rascunho · ${S.draft} ${S.draft === 1 ? 'mudança' : 'mudanças'} sem publicar` : 'Publicado · sem rascunho'}</span><small>${mini ? 'Revisar fica no painel de edição.' : 'Rascunho salvo neste navegador.'} Textos do site publicam na hora.</small></span><button type="button" class="edx-b sm" data-act="rv">Revisar</button></div>`;
+function foot(S) {
+  const f = S.flash, r = S.sel && S.data.byId[S.sel];
+  const x = r && allRows(S).find((y) => y.r === r);
+  const t = f ? f.t : x ? `Selecionado: ${r.tag} · ${x.p.label} › ${x.g.path}` : 'Clique num texto: seleciona e rola até ele. Enter ou F2 edita.';
+  return `<footer class="edx-foot"><p class="${f ? 'is-' + f.k : ''}" role="status">${hx(t)}</p>${f && f.undo ? '<button type="button" class="edx-b sm" data-act="undo">Voltar ao anterior</button>' : ''}</footer>`;
+}
+const staleBadge = (S) => (S.st === 'stale' && S.data.gone.length + allRows(S).filter((x) => x.r.st === 'stale').length ? `<button type="button" class="edx-stale">${S.data.gone.length + allRows(S).filter((x) => x.r.st === 'stale').length} a confirmar</button>` : '');
+const editBody = () => '<div class="edx-body"><div class="sec">▸ Camadas <small>5 etapas</small></div><div class="sec">▾ Elemento <small>a.btn · L3</small></div><p class="edx-note">Texto, caixa e propriedades como hoje. O campo Texto do inspetor continua aqui.</p><div class="sec">▸ Estilos</div><div class="sec">▸ Modelos de texto</div><div class="sec">▸ Alterações <small>5</small></div><div class="sec">▸ Arquivo</div><div class="sec">▸ Atalhos</div></div>';
+function panelA(S) {
+  const n = allRows(S).length;
+  const head = `<header class="edx-top"><div class="edx-hd"><h2>Edição visual</h2><span class="edx-tools"><button type="button" class="edx-i" title="Desfazer">↶</button><button type="button" class="edx-i" title="Refazer">↷</button><button type="button" class="edx-i" title="Camadas em 3D">◫</button><button type="button" class="edx-i" title="Passar o painel para a esquerda">⇤</button><button type="button" class="edx-b">Fechar</button></span></div>${staleBadge(S)}
+    <div class="edx-row"><span class="edx-seg" role="tablist" aria-label="Modo do painel"><button type="button" role="tab" data-act="tab" data-v="ed" aria-pressed="${S.tab === 'ed'}">Edição</button><button type="button" role="tab" data-act="tab" data-v="tx" aria-pressed="${S.tab === 'tx'}">Textos <small>${n}</small></button></span></div></header>`;
+  const body = S.tab === 'ed' ? editBody() : tools(S) + `<div class="tx-tree" role="tree" aria-label="Textos da página por etapa">${tree(S)}</div>`;
+  return `<aside class="pn">${head}${band(S)}${body}${foot(S)}</aside>`;
+}
+function panelB(S) {
+  const n = allRows(S).length;
+  return `<aside class="pn left"><header class="edx-top"><div class="edx-hd"><h2>Textos<small>${n} em ${S.data.parts.length} etapas</small></h2><span class="edx-tools"><button type="button" class="edx-i" title="Passar para a direita">⇥</button><button type="button" class="edx-b">Fechar</button></span></div>${staleBadge(S)}</header>${band(S, true)}${tools(S)}<div class="tx-cols"><span>Tipo</span><span>PT <small>· na tela</small></span><span>EN</span><span></span></div><div class="tx-tree" role="tree" aria-label="Textos da página por etapa">${tree(S)}</div>${foot(S)}</aside>`;
+}
+function panelEd(S) {
+  return `<aside class="pn"><header class="edx-top"><div class="edx-hd"><h2>Edição visual</h2><span class="edx-tools"><button type="button" class="edx-i">↶</button><button type="button" class="edx-i">↷</button><button type="button" class="edx-i">◫</button><button type="button" class="edx-i" aria-pressed="true" title="Painel Textos (aberto à esquerda)">T</button><button type="button" class="edx-b">Fechar</button></span></div></header>${band(S)}${editBody()}<footer class="edx-foot"><p>Painel Textos aberto à esquerda.</p></footer></aside>`;
+}
+
+function site(S, l, r) {
+  const D = S.data, st = `left:${l}px;right:${r}px`;
+  const hit = (id) => { const x = D.byId[id]; return S.sel === id || (S.multi && x && x.key === S.multi) ? ' hit' : ''; };
+  const pv = (id) => marked(val(S, D.byId[id], PAGE_LANG));
+  const A = (id, tag, cls = '', inner) => `<${tag} data-k="${id}" class="${cls}${hit(id)}">${inner ?? pv(id)}</${tag}>`;
+  if (D.kind === 'empty') return `<div class="site" style="${st}"><section><div class="ph" style="height:300px">imagem · hero.jpg</div></section><section><div class="gal3"><div class="ph">imagem</div><div class="ph">imagem</div><div class="ph">imagem</div></div><div class="ctas">${A('e1', 'button', 'ic', '‹')}${A('e2', 'button', 'ic', '›')}</div></section><section><div class="ph" style="height:120px">logo.svg</div></section></div>`;
+  const card = ([id, , , , tags]) => `<article class="card"><div>${A(id + 'n', 'i', 'num')} ${A(id + 't', 'b', 'ct')}</div>${A(id + 'd', 'p', 'cd')}<ul class="tags">${tags.map((c, j) => A(id + 'c' + j, 'li')).join('')}</ul><div class="cf">${A(id + 'g', 'a', 'lnk')}${A(id + 'x', 'button', 'ic', '›')}</div></article>`;
+  return `<div class="site" style="${st}">
+    <nav class="sn"><b>BM</b><span>Currículo</span><span>Projetos</span><span>Metodologia</span><span class="sp"></span>${A('hc', 'a', 'lnk')}${A('h5', 'button', 'ic', '◐')}</nav>
+    <section id="inicio">${A('h1', 'h1', 'big')}${A('h2', 'p', 'lead')}<div class="ctas">${A('h3', 'a', 'btn')}${A('h4', 'a', 'lnk')}</div></section>
+    <section id="cv">${A('c2', 'p', 'kick')}${A('c1', 'p', 'lead')}<ul class="rows"><li>${A('c3', 'a', 'go')}</li><li>${A('c4', 'a', 'go')}</li><li>${A('c5', 'a', 'go')}</li></ul><ul class="ex"><li>${A('c6', 'a', 'ex')} ${A('c7', 'span', 'go')}</li></ul></section>
+    <section id="projetos"><div class="gal">${PJ.slice(0, 3).map(card).join('')}</div></section>
+    <section id="metodologia">${A('m1', 'p', 'kick')}${A('m2', 'p', 'lead')}<ol class="steps">${STEPS.map((s, i) => A('s' + i, 'li')).join('')}</ol></section>
+    <section id="fin">${A('f1', 'p', 'kick big2')}<form class="ct" onsubmit="return false">${A('f2', 'label')}<input data-k="f3" class="${hit('f3').trim()}" placeholder="${hx(val(S, D.byId.f3, PAGE_LANG))}" aria-label="e-mail">${A('f4', 'button', 'btn')}</form><p class="fin">${A('f5', 'b')} · ${A('f6', 'a', 'lnk')}</p></section>
+  </div>`;
+}
+function stage(S) { return S.v === 'A' ? site(S, 0, 340) + panelA(S) : site(S, 480, 340) + panelB(S) + panelEd(S); }
+const $ = (q, r = document) => r.querySelector(q);
+let V = 'A';
+const FR = [];
+function render(fr, focus) {
+  const S = fr.S;
+  fr.el.innerHTML = fr.kind === 'stage' ? stage(S) : S.v === 'A' ? panelA(S) : panelB(S);
+  const tr = $('.tx-tree', fr.el); if (tr && S.scroll) tr.scrollTop = S.scroll;
+  const sv = $('.site', fr.el);
+  if (sv && (S.sel || S.multi)) { const t = $(`.site [data-k="${S.sel}"]`, fr.el) || $('.site .hit', fr.el); if (t) sv.scrollTop = Math.max(0, t.offsetTop - 140); }
+  if (focus === 'edit') { const i = $('.tx-ed input', fr.el); if (i) { i.focus({ preventScroll: true }); i.select(); } }
+  else if (focus === 'row') { const r = $(`.tx-r[data-r="${S.sel}"]`, fr.el); if (r) r.focus({ preventScroll: true }); }
+  else if (focus === 'q') { const q = $('.tx-q input', fr.el); if (q) { q.focus({ preventScroll: true }); q.setSelectionRange(q.value.length, q.value.length); } }
+}
+function save(fr) {
+  const S = fr.S, box = $('.tx-ed', fr.el); if (!box) return;
+  const r = S.data.byId[S.edit], ins = [...box.querySelectorAll('input[data-ed]')];
+  let changed = false;
+  if (r.src === 'site') {
+    const o = S.data.keys[r.key], prev = { ...o }, u = usesOf(S, r);
+    ins.forEach((i) => { if (o[i.dataset.ed] !== i.value) { o[i.dataset.ed] = i.value; changed = true; } });
+    if (changed) { S.prev = { key: r.key, v: prev }; allRows(S).forEach((x) => { if (x.r.key === r.key) x.r.st = 'pub'; }); S.flash = { k: 'pub', t: `Publicado agora: "${o[S.lang] || o.pt}" em ${u} ${u > 1 ? 'lugares' : 'lugar'}. Ctrl+Z não desfaz.`, undo: true }; }
+  } else {
+    const v = ins[0].value;
+    if (v !== r.pt) { if (!r.st) S.draft++; r.pt = v; if (r.st !== 'stale') r.st = 'draft'; S.flash = { k: 'draft', t: `No rascunho: "${v}". Ctrl+Z desfaz; Revisar lista.` }; changed = true; }
+  }
+  if (!changed) S.flash = { k: '', t: 'Sem mudança.' };
+  S.edit = null; S.multi = null;
+}
+function wire(fr) {
+  const el = fr.el;
+  el.addEventListener('scroll', (e) => { if (e.target.classList && e.target.classList.contains('tx-tree')) fr.S.scroll = e.target.scrollTop; }, true);
+  el.addEventListener('click', (e) => {
+    const S = fr.S, t = e.target;
+    if (t.closest('.tx-ed')) { const b = t.closest('[data-act]'); if (b && b.dataset.act === 'multi') { S.multi = S.data.byId[S.edit].key; render(fr, 'edit'); } else if (b && b.dataset.act === 'mark') { S.flash = { k: '', t: 'Destacar trecho: selecione o trecho no campo (VE.mark).' }; render(fr, 'edit'); } return; }
+    const tg = t.closest('[data-tog]'); if (tg) { const k = tg.dataset.tog; if (S.open.has(k)) S.open.delete(k); else S.open.add(k); render(fr); return; }
+    const f = t.closest('[data-f]'); if (f) { const k = f.dataset.f; if (S.f.has(k)) S.f.delete(k); else S.f.add(k); render(fr); return; }
+    const lg = t.closest('[data-lang]'); if (lg) { S.lang = lg.dataset.lang; render(fr); return; }
+    const a = t.closest('[data-act]');
+    if (a) {
+      const act = a.dataset.act;
+      if (act === 'tab') S.tab = a.dataset.v;
+      else if (act === 'miss') S.miss = !S.miss;
+      else if (act === 'allf') S.f = new Set(Object.keys(K));
+      else if (act === 'showattr') S.f.add('attr');
+      else if (act === 'col') { S.open.clear(); S.scroll = 0; }
+      else if (act === 'keep') { const r = S.data.byId[a.dataset.id]; r.st = 'draft'; r.why = ''; S.flash = { k: 'draft', t: 'Mantida: a impressão (fp) passa a ser a do elemento atual. Ctrl+Z desfaz.' }; }
+      else if (act === 'alt') S.flash = { k: '', t: 'Abre Edição › Alterações com a linha marcada (como hoje).' };
+      else if (act === 'rv') S.flash = { k: '', t: 'Revisar troca o corpo do painel pela lista (S10.3). Textos livres aparecem lá; textos do site não.' };
+      else if (act === 'exp') S.flash = { k: '', t: 'Exportar textos: grava ve-texts.json com a base e o valor atual de cada nó (seção 5).' };
+      else if (act === 'undo' && S.prev) { Object.assign(S.data.keys[S.prev.key], S.prev.v); S.flash = { k: 'pub', t: 'Valor anterior publicado de novo.' }; S.prev = null; }
+      render(fr); return;
+    }
+    const r = t.closest('.tx-r[data-r]'); if (r) { S.sel = r.dataset.r; S.multi = null; S.flash = null; render(fr, 'row'); }
+  });
+  el.addEventListener('dblclick', (e) => { const r = e.target.closest('.tx-r[data-r]'); if (!r || fr.S.edit) return; fr.S.sel = fr.S.edit = r.dataset.r; render(fr, 'edit'); });
+  el.addEventListener('input', (e) => { if (e.target.closest('.tx-q')) { fr.S.q = e.target.value.trim(); fr.S.scroll = 0; render(fr, 'q'); } });
+  el.addEventListener('keydown', (e) => {
+    const S = fr.S, t = e.target;
+    if (t.matches('input[data-ed]')) {
+      if (e.key === 'Enter') { e.preventDefault(); save(fr); render(fr, 'row'); }
+      else if (e.key === 'Escape') { e.preventDefault(); S.edit = null; S.multi = null; S.flash = { k: '', t: 'Edição cancelada.' }; render(fr, 'row'); }
+      else if (e.key === 'Tab') {
+        const ins = [...t.closest('.tx-ed').querySelectorAll('input[data-ed]')], j = ins.indexOf(t);
+        if (!e.shiftKey && j < ins.length - 1) return; if (e.shiftKey && j > 0) return;   // inside the row: the browser moves between its fields
+        e.preventDefault(); const cur = S.edit, i = S._vis.indexOf(cur); save(fr);
+        const nx = S._vis[i + (e.shiftKey ? -1 : 1)]; if (nx) { S.sel = S.edit = nx; render(fr, 'edit'); } else render(fr, 'row');
+      }
+      return;
+    }
+    const r = t.closest && t.closest('.tx-r[data-r]');
+    if (r && (e.key === 'Enter' || e.key === 'F2')) { e.preventDefault(); S.sel = S.edit = r.dataset.r; render(fr, 'edit'); }
+    else if (r && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); const rs = [...el.querySelectorAll('.tx-r[data-r]')], i = rs.indexOf(r), n = rs[i + (e.key === 'ArrowDown' ? 1 : -1)]; if (n) n.focus(); }
+    else if (t.closest && t.closest('.tx-q') && e.key === 'Escape' && S.q) { S.q = ''; render(fr, 'q'); }
+  });
+}
+function fit() { FR.forEach((fr) => { if (fr.kind !== 'stage') return; const k = fr.wrap.clientWidth / 1440; fr.el.style.transform = `scale(${k})`; fr.wrap.style.height = Math.ceil(900 * k) + 2 + 'px'; }); }
+function build() {
+  const host = $('#frames');
+  ST.forEach(([id, t, d], i) => {
+    const sec = document.createElement('section'); sec.className = 'frame';
+    sec.innerHTML = `<h3>${i + 1} · ${t}</h3><p class="sub">${d}</p><div class="wrap"><div class="stage"></div></div>`;
+    host.append(sec);
+    const fr = { kind: 'stage', el: $('.stage', sec), wrap: $('.wrap', sec), st: id }; fr.S = preset(id, V); FR.push(fr); wire(fr); render(fr);
+  });
+  const cmp = $('#cmp');
+  [['A', 340, 'A · aba "Textos" no #edx, 340 px: um idioma por vez; ao editar um texto do site, os dois idiomas aparecem.'], ['B', 480, 'B · painel próprio, 480 px, no lado oposto ao #edx: colunas PT | EN; os textos livres ocupam as duas.']].forEach(([v, w, cap]) => {
+    const f = document.createElement('figure'); f.innerHTML = `<figcaption>${cap}</figcaption><div class="cmp-cell" style="width:${w}px"></div>`; cmp.append(f);
+    const fr = { kind: 'panel', el: $('.cmp-cell', f), st: 'cmp' }; fr.S = preset('cmp', v); fr.S.f.add('text'); FR.push(fr); wire(fr); render(fr);
+  });
+  fit();
+}
+$('#vars').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return; V = b.dataset.v;
+  document.querySelectorAll('#vars button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.v === V)));
+  FR.forEach((fr) => { if (fr.kind === 'stage') { fr.S = preset(fr.st, V); render(fr); } });
+});
+addEventListener('resize', fit);
+build();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => FR.forEach((fr) => render(fr)));
+</script>
+</body>
+</html>

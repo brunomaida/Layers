@@ -2494,8 +2494,8 @@
     "id": "S8",
     "type": "phase",
     "name": "Trilha MCP e plugin",
-    "start": "2026-12-09",
-    "end": "2026-12-16",
+    "start": "2026-12-14",
+    "end": "2026-12-21",
     "status": "todo",
     "statusLabel": "Registered",
     "tags": [
@@ -2515,8 +2515,8 @@
         "id": "S8.1",
         "type": "spec",
         "name": "Spike de servidor MCP stdio sobre o core",
-        "start": "2026-12-09",
-        "end": "2026-12-11",
+        "start": "2026-12-14",
+        "end": "2026-12-16",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2534,8 +2534,8 @@
         "id": "S8.2",
         "type": "spec",
         "name": "Spike Playwright: data-vite-dev-id sobrevive",
-        "start": "2026-12-10",
-        "end": "2026-12-12",
+        "start": "2026-12-15",
+        "end": "2026-12-17",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2553,8 +2553,8 @@
         "id": "S8.3",
         "type": "spec",
         "name": "Snapshot headless (slice 3)",
-        "start": "2026-12-11",
-        "end": "2026-12-13",
+        "start": "2026-12-16",
+        "end": "2026-12-18",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2572,8 +2572,8 @@
         "id": "S8.4",
         "type": "spec",
         "name": "apply_patch e porta Node de writeText",
-        "start": "2026-12-12",
-        "end": "2026-12-14",
+        "start": "2026-12-17",
+        "end": "2026-12-19",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2591,8 +2591,8 @@
         "id": "S8.5",
         "type": "spec",
         "name": "Proveniência SPA via data-vite-dev-id",
-        "start": "2026-12-13",
-        "end": "2026-12-15",
+        "start": "2026-12-18",
+        "end": "2026-12-20",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2610,8 +2610,8 @@
         "id": "S8.6",
         "type": "spec",
         "name": "Re-snapshot sem renovar mtimes com changes pendentes",
-        "start": "2026-12-14",
-        "end": "2026-12-16",
+        "start": "2026-12-19",
+        "end": "2026-12-21",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3190,11 +3190,59 @@
     ]
   },
   {
+    "id": "S11",
+    "type": "phase",
+    "name": "Textos e identificação no editor ve",
+    "start": "2026-12-12",
+    "end": "2026-12-14",
+    "status": "done",
+    "statusLabel": "Completed",
+    "tags": [
+      "scaffold"
+    ],
+    "progress": 100,
+    "docs": [],
+    "children": [
+      {
+        "id": "S11.1",
+        "type": "spec",
+        "name": "Painel Textos e cabeçalhos de seção",
+        "start": "2026-12-12",
+        "end": "2026-12-14",
+        "status": "done",
+        "statusLabel": "Completed",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 100,
+        "docs": [
+          {
+            "name": "2026-12-12-s11-1-ve-text-panel-design.md)",
+            "type": "spec",
+            "path": "/[](superpowers/specs/2026-12-12-s11-1-ve-text-panel-design.md)",
+            "title": "2026-12-12-s11-1-ve-text-panel-design.md)"
+          },
+          {
+            "name": "feature-261212-0-s11-1-ve-text-panel.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/feature-261212-0-s11-1-ve-text-panel.md)",
+            "title": "feature-261212-0-s11-1-ve-text-panel.md)"
+          }
+        ],
+        "reason": "Árvore de textos com rascunho, arquivo ve-texts/1, captura e cabeçalho novo; mock aprovado em 2026-12-12",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      }
+    ]
+  },
+  {
     "id": "PRJ",
     "type": "phase",
     "name": "Project & Cross-cutting Docs",
     "start": "2026-09-12",
-    "end": "2026-12-16",
+    "end": "2026-12-21",
     "statusLabel": "Reference",
     "tags": [
       "bdn",

@@ -31,7 +31,8 @@ Nada da lista vai cru para o fonte. Escreva como o runtime (`ve-runtime.js`) esc
 | `order` | `val.n` e `val.order` são inteiros. `val.disp` é vazio ou exatamente `display:flex !important;flex-direction:column !important` ou `display:grid !important;grid-template-columns:minmax(0, 1fr) !important` |
 | `sel`, `val.to` | Servem para achar o elemento. Seletor que o `querySelector` recusa não vai para o fonte |
 | `media` | Use as consultas do adaptador da página; se a lista traz outra, pare e relate |
-| `text` | Só `text`, `aria-label`, `title` e `alt`. Texto puro, escapado para o formato do arquivo (em HTML, `&amp;`, `&lt;`, `&gt;` e, em atributo, `&quot;`; em JS ou JSON, o escape da linguagem), **nunca como marcação**. A quebra de linha vira `<br>` só em elemento que tem apenas texto e `<br>`; nos outros, vira espaço |
+| `text` | Só `text`, `aria-label`, `title`, `alt` e `placeholder`. Texto puro, escapado para o formato do arquivo (em HTML, `&amp;`, `&lt;`, `&gt;` e, em atributo, `&quot;`; em JS ou JSON, o escape da linguagem), **nunca como marcação**. A quebra de linha vira `<br>` só em elemento que tem apenas texto e `<br>`; nos outros, vira espaço |
+| `site-text` | Texto do site: `val` é texto puro, com as mesmas regras de escape de `text`. Vai para a tabela de tradução do host em `key` e `lang`; sem `key` (`null`), para o texto literal no fonte do elemento `sel`. `==trecho==` fica como está |
 | `label`, `styles[].n` | Não viram código. Para uma classe, crie um nome só com letras, números e hífen |
 
 ## Comandos
@@ -98,7 +99,8 @@ O valor a aplicar está em `val`, pelas regras de escrita de [Limites](#limites)
 | `order` | chave do pai | `val.order` lista os filhos (posição `nth-child`) na nova ordem, por CSS `order`; `val.disp`, se houver, é uma declaração do pai |
 | `move` | chave do movido | vai para dentro de `val.to`, na posição `val.i` (começa em 0) |
 | `copy` | chave do original | cada item de `added` é uma cópia logo depois do original; as linhas dela têm o `cpKey` no `sel` |
-| `text` | chave | `prop` é `text`, `aria-label`, `title` ou `alt` |
+| `text` | chave | `prop` é `text`, `aria-label`, `title`, `alt` ou `placeholder` |
+| `site-text` | um elemento que mostra o texto | nada: a linha traz `id`, `key` e `lang`; grave `val` na tabela do host em `key`/`lang`, ou no literal quando `key` é `null`. Não há camada a podar |
 | `style` | chave | o elemento passa a usar o estilo `id`, definido em `styles` |
 | `style-def` | id do estilo (não é seletor) | `prop: val` em quem usa o estilo |
 | `style-name` | id do estilo | só o nome do estilo na camada |
@@ -111,6 +113,9 @@ O valor a aplicar está em `val`, pelas regras de escrita de [Limites](#limites)
 - O `style.json` **publicado**, lido agora de onde os visitantes o recebem (no artefato, anote a versão). A cópia que está no fonte ou no clone pode estar velha.
 - O fonte: uma pasta local, ou um repositório remoto clonado numa pasta nova.
 - O modo: "só o diff" ou "aplicar". Se o dono não disse, pergunte.
+- Opcional: um arquivo [`ve-texts/1`](text-capture.md). Dele valem os nós em que `now` difere de `base` ou que têm um `draft` diferente de `now`. Se o mesmo texto vier nas duas entradas, vale a lista.
+
+**Linhas `site-text`** só vêm de "Exportar k marcadas". Num host só exportar, são a entrada normal; num host que publica, ainda são rascunho: leve-as ao fonte só no modo "só o diff" ou se o dono pedir. O que "Aprovar e publicar" gravou já está na tabela do host, e o `--list` não as traz. O `ve-trim.mjs` as ignora, então a conferência "a lista está publicada" não vale para elas e não há o que podar. Elas somem do "Revisar" quando o fonte aplicado faz o `text.get` do host devolver o mesmo valor.
 
 **Numa página injetada** a regra "a lista está publicada" não vale (salvo para uma lista já embutida): as mudanças exportadas nunca estiveram no estado embutido. A lista é a de "Exportar k marcadas" e a conferência abaixo é trocada pela de [Página injetada](#página-injetada).
 

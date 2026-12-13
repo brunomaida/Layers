@@ -15,20 +15,23 @@ Origem: o editor do site bm (artefato "Bruno Maida", v1), em 05/12/2026. Compara
 | Caminho | Papel |
 |---|---|
 | `ve-runtime.js` | `VE.apply`, `VE.css`, `VE.around`, `VE.norm`, `VE.count`, `VE.isCp`, `VE.cpKey`. Sem UI, sem dependência. Carrega no `<body>`. |
-| `ve-editor.js`, `ve-editor.css` | `VE.mount(adapter)` → `ed.toggle()`, `ed.select(el)`, `ed.json()`, `ed.css()`… e `VE.review` (diff, group, revert, nextId, form, summary, keysOf, split, list, listed, entries, drop, trim, rebase), puro, e `VE.keys` (`BIND`, `resolve`, `hint`), puro, e `VE.mark(value, start, end)`, puro. Só para o dono. |
+| `ve-editor.js`, `ve-editor.css` | `VE.mount(adapter)` → `ed.toggle()`, `ed.select(el)`, `ed.json()`, `ed.css()`… e `VE.review` (diff, group, revert, nextId, form, summary, keysOf, split, list, listed, entries, drop, trim, rebase), puro, e `VE.keys` (`BIND`, `resolve`, `hint`), puro, e `VE.mark(value, start, end)`, puro. `ed.capture({ prev })` → Promise de `{ file, report }` ([`ve-texts/1`](docs/text-capture.md)); `VE.ed` é o último editor montado; `VE.texts` (norm, kindOf, fold, ids, merge, puros; extract lê o DOM). Só para o dono. |
 | `ve-state.schema.json` | Estado v4 (lê v2 e v3). |
 | `adapters/example.js` | Adaptador mínimo comentado: publicado e rascunho em `localStorage`, dono por `?owner`, editor carregado no primeiro uso. |
 | `adapters/generic.js` | Adaptador que o `ve-inject.mjs` embute: dono por `#ve-edit`, rascunho em `localStorage`, modo só exportar. |
-| `adapters/bm-site.js` | Adaptador real do site bm, como referência. Depende do build do site (`/*@VE*/`) e não roda sozinho; o rascunho e a publicação dele não foram verificados contra o `edit.js` do host. |
+| `adapters/bm-site.js` | Adaptador real do site bm, como referência. Depende do build do site (`/*@VE*/`) e não roda sozinho; o rascunho, a publicação, a prévia e os textos do site dele não foram verificados contra o `edit.js` do host. |
 | `fixtures/host.html` | Página host dos testes e2e. |
 | `fixtures/stale.html`, `fixtures/stale-adapter.js` | Página host dos testes da checagem de edições velhas (`e2e/ve-stale.spec.js`). |
 | `fixtures/mark.html`, `fixtures/mark-adapter.js` | Página host dos testes do destaque de trecho (`e2e/ve-mark.spec.js`). |
+| `fixtures/texts.html`, `fixtures/texts-adapter.js` | Página host dos testes dos textos do site, da aba "Textos" e da captura (`e2e/ve-texts.spec.js`). |
 | `fixtures/bm-style.v3.json` | Estado publicado do site bm: fixture de compatibilidade (v3) e baseline do CSS. |
 | `fixtures/plain.html` | Página comum, sem VE: entrada dos testes de injeção (`e2e/ve-inject.spec.js`). |
 | `test/`, `e2e/` | Vitest e Playwright do subprojeto, fora dos gates da raiz. |
 | `tools/serve.mjs` | Servidor estático de `ve/` para os e2e (porta 5181). |
 | `tools/ve-trim.mjs` | Poda de um `style.json` o que uma lista `ve-changes/1` diz estar no fonte, ou lista tudo que está publicado (`--list`). Node, só escreve na saída padrão. |
 | `tools/ve-inject.mjs` | Embute o VE num HTML comum e gera um arquivo só; também retira (`--remove`) e lê o estado (`--extract-state`). Node. |
+| `tools/ve-texts.mjs` | Captura os textos de uma URL pelo editor montado nela e grava `ve-texts/1` e `text-report.md`. Node, com o Chromium do Playwright. |
+| `docs/text-capture.md` | Instrução para a IA capturar os textos (`ve-texts/1`). |
 | `docs/` | Comparação com o Layers, arquitetura, rascunho da ADR, briefing, o [guia para embutir](docs/embutir.md) e o [procedimento para levar as mudanças ao fonte](docs/aplicar-no-fonte.md). |
 
 ## Plugar numa página
@@ -64,7 +67,7 @@ store: {
   load: () => Promise<estado|null>,       // o rascunho guardado, relido a cada chamada (objeto novo); null = não há
   save: (estado) => Promise,              // guarda o rascunho; não publica
   published: () => Promise<estado|null>,  // o que os visitantes veem; null = nunca publicado
-  publish: (estado) => Promise,           // resolve quando o estado está no ar; o estado pode ser parcial. false = só exportar
+  publish: (estado) => Promise,           // resolve quando o estado e os textos de `set` antes dele estão duráveis; o estado pode ser parcial. false = só exportar
   consumed: () => string|null|Promise     // opcional, só exportar: o exportedAt da lista com que a página foi feita
 }
 ```
@@ -76,19 +79,21 @@ store: {
 - `published()` **rejeita** (nunca devolve `null`) quando o publicado não pode ser lido ou está corrompido; o editor mostra "Não foi possível ler a versão publicada" e não publica nada. `null` significa só "nunca publicado".
 - `load()` devolve o rascunho ou `null` e rejeita se a leitura falhar. Ele só resolve depois que a página aplicou o publicado. Desvio do `adapters/generic.js`: sem `localStorage` (o acesso lança exceção) `load` devolve `null`, porque não existe rascunho e rejeitar desligaria o Exportar; o `save` rejeita e o editor avisa.
 - `save()` só guarda o rascunho. Nada é publicado sozinho ao carregar.
-- `publish()` resolve só quando o estado publicado está durável. Se cancelar um envio pendente (estouro de tempo), rejeita depois de tirá-lo da fila.
+- `publish()` resolve só quando o estado publicado **e** os textos do site passados a `text.set` antes dele estão duráveis. É chamado mesmo quando só há textos do site marcados. Se cancelar um envio pendente (estouro de tempo), rejeita depois de tirá-lo da fila.
 - `publish()` pode receber um estado **parcial**: o publicado mais as mudanças marcadas, diferente do rascunho guardado. O host grava o que recebe e não troca o rascunho por ele.
 
 **Marcar o que publicar**
 
-- Cada mudança da lista tem uma caixa; as filhas (de uma cópia ou de um estilo) seguem a pai. "Ordem das regras" e "Já publicadas, a confirmar" não têm caixa. A ordem das regras só vai quando tudo está marcado.
+- Cada mudança da lista tem uma caixa; as filhas (de uma cópia ou de um estilo) seguem a pai. "Ordem das regras" e "Já publicadas, a confirmar" não têm caixa. Cada texto do site tem a própria caixa. A ordem das regras só vai quando tudo que não é texto do site está marcado.
 - Tudo começa marcado e "Marcar todas" marca ou desmarca o conjunto. Só as desmarcadas são guardadas, em `localStorage['<uiKey>.off']` (chave de interface, fora do estado v4), e as outras abas seguem a mudança.
 - Com algo desmarcado o botão vira "Publicar k de m". O que ficou de fora continua no rascunho, que não muda. Numa publicação parcial as regras saem na ordem do publicado.
 - Publicar e exportar ficam bloqueados, com o motivo na tela, sem nenhuma marcada ou quando uma marcada depende de uma desmarcada (exemplo: uma cópia que usa um estilo novo desmarcado).
 
 **Exportar para o fonte**
 
-"Exportar k marcadas" escreve num campo só de leitura a lista `ve-changes/1` do que iria ao ar. Depois de publicar, "Exportar o que foi publicado" faz o mesmo com o que acabou de mudar, enquanto a mensagem de sucesso está na tela. A lista é a entrada do [procedimento do Claude Code](docs/aplicar-no-fonte.md), que descreve o formato, gera o patch ou a branch no fonte e poda a camada. "Importar" não aceita esse formato.
+"Exportar k marcadas" escreve num campo só de leitura a lista `ve-changes/1` do que iria ao ar. Depois de publicar, "Exportar o que foi publicado" faz o mesmo com o que acabou de mudar, enquanto a mensagem de sucesso está na tela. A lista é a entrada do [procedimento do Claude Code](docs/aplicar-no-fonte.md), que descreve o formato, gera o patch ou a branch no fonte e poda a camada. "Importar" não aceita esse formato. As linhas `site-text` vão em "Exportar k marcadas"; o que o "Aprovar e publicar" gravou já está na tabela do host e não aparece em "Exportar o que foi publicado".
+
+"Exportar textos", também em "Revisar", escreve o retrato [`ve-texts/1`](docs/text-capture.md) com o rascunho no campo `draft`.
 
 **Modo só exportar**
 
@@ -96,16 +101,17 @@ Liga com `publish: false` (esse valor) junto com `published`, para uma página q
 
 - "Aprovar e publicar" não aparece e nada chama `publish`. "Exportar k marcadas" é o botão principal e fica ativo mesmo quando a diferença não gera linha na lista (só uma referência ou a ordem das regras).
 - Antes de exportar, o editor grava o rascunho e relê `load()`; rascunho mudado em outra aba bloqueia.
-- A lista `ve-changes/1` ganha `state` (o publicado mais as marcadas) e `base` (`VE.hsh(VE.review.form(publicado))`).
+- Os textos do site marcados saem como linhas `site-text`, com `key` e `lang`; `text.set` nunca é chamado.
+- A lista `ve-changes/1` ganha `state` (o publicado mais as marcadas, sem `tx`) e `base` (`VE.hsh(VE.review.form(publicado))`).
 - `localStorage['<uiKey>.sent']` guarda `{ at, state }` das 5 últimas exportações. Quando `consumed()` é o `at` de uma delas, esse `state` vira a base do rascunho, sem aviso de conflito.
 - Um `consumed()` que este navegador não reconhece avisa enquanto há rascunho. `localStorage['<uiKey>.seen']` guarda o `consumed` já resolvido. Um `consumed()` que rejeita conta como `null`.
 
 **Fluxo de "Aprovar e publicar"**
 
 1. Espera a fila de gravação do rascunho esvaziar e relê `load()`. Se o rascunho guardado não é o que esta aba gravou por último, mostra "O rascunho mudou em outra aba" e só libera depois de "Recarregar rascunho".
-2. Relê `published()`. Se rejeitar, mostra "não foi possível ler" e nada é publicado. Se o publicado mudou desde a última leitura do editor, mostra "O publicado mudou" com duas saídas: "Ver a diferença atual" (o publicado novo vira a base da comparação) ou "Publicar por cima". "Publicar por cima" não aparece com alguma mudança desmarcada, nem quando o publicado perdeu algo que o rascunho ainda tem (ver "Depois de uma poda").
+2. Relê `published()`. Se rejeitar, mostra "não foi possível ler" e nada é publicado. Se o publicado mudou desde a última leitura do editor, mostra "O publicado mudou" com duas saídas: "Ver a diferença atual" (o publicado novo vira a base da comparação) ou "Publicar por cima". "Publicar por cima" não aparece com alguma mudança desmarcada, nem quando o publicado perdeu algo que o rascunho ainda tem (ver "Depois de uma poda"). Exceção: um rascunho só com textos do site adota o publicado novo sem pergunta, e a publicação segue (o histórico do Ctrl+Z recomeça).
 3. Se há itens "a confirmar" (alvo que sumiu ou mudou) entre os marcados, pede uma confirmação extra, "Publicar assim mesmo", também no "por cima". Nada é descartado.
-4. Chama `publish` com uma cópia do que está marcado: o rascunho inteiro ou o estado parcial de `VE.review.split`. Se rejeitar, o editor relê `published()` uma vez: se já está igual à cópia enviada, conta como publicado; senão mostra "Não foi possível publicar", o rascunho e as marcas continuam e há "Tentar de novo" quando a seleção ainda pode ir. Editar durante a publicação é permitido e o que vier depois fica no rascunho.
+4. Chama `text.set` uma vez por idioma de cada texto do site marcado e depois `publish` com uma cópia do que está marcado, sempre sem `tx`: o rascunho inteiro ou o estado parcial de `VE.review.split`. Depois relê `text.get` (ver [Textos do site](#textos-do-site)). Se rejeitar, o editor relê `published()` uma vez: se já está igual à cópia enviada, conta como publicado; senão mostra "Não foi possível publicar", o rascunho e as marcas continuam e há "Tentar de novo" quando a seleção ainda pode ir. Editar durante a publicação é permitido e o que vier depois fica no rascunho.
 
 **Depois de uma poda**
 
@@ -120,12 +126,54 @@ O que o dono mudou depois fica no rascunho, desmarcado, com a nota "saiu do publ
 
 - **Voltar ao publicado:** em cada mudança da lista (uma cópia ou um estilo novo leva as suas filhas junto). Entra no Ctrl+Z. Sem publicado ainda, o botão é "Tirar do rascunho".
 - **Descartar rascunho:** pede confirmação, só com o publicado carregado, e devolve a página ao que os visitantes veem. Entra no Ctrl+Z. Ctrl+Z nunca desfaz uma publicação.
-- **Marcador `draftBase`:** `localStorage['<uiKey>.draftBase']` guarda o hash do publicado de onde o rascunho saiu (`'?'` se não foi lido). Ao abrir com rascunho: sem diferença = limpo; publicado igual ao marcador = rascunho normal; rascunho sem edição própria = adota o publicado novo; o resto = "O publicado mudou". É chave de interface, fora do estado v4.
+- **Marcador `draftBase`:** `localStorage['<uiKey>.draftBase']` guarda o hash do publicado de onde o rascunho saiu (`'?'` se não foi lido). Ao abrir com rascunho: sem diferença = limpo; publicado igual ao marcador = rascunho normal; rascunho sem edição própria (textos do site não contam) = adota o publicado novo, mantendo os textos; o resto = "O publicado mudou". É chave de interface, fora do estado v4.
 - **Chave `.base`:** `localStorage['<uiKey>.base']` guarda o próprio publicado, gravado junto com `draftBase`, e só vale se o hash dele for o do marcador. É o que permite perceber uma poda ao reabrir.
-- **Textos do site** (`text` do adaptador) publicam na hora, ficam fora do rascunho e da lista.
+- **Textos do site** (`text` do adaptador) entram no rascunho e passam pelo "Revisar": ver [Textos do site](#textos-do-site).
 - **Destacar trecho:** `text.marks(el)` (opcional) liga o botão nos textos do site em que devolve `true`. O botão grava `==trecho==` em volta da seleção do campo, ou tira a marca; quem desenha o destaque é a página. O clique também chama `text.marks` e `text.get` nos elementos ancestrais: os dois precisam aceitar qualquer elemento (`false` e `null` onde não há texto), e um elemento de dentro e um de fora que devolvem o mesmo texto contam como o mesmo texto. `VE.mark` devolve `null` (botão desativado) sem trecho selecionado; fora de uma marca (os `==` dela contam como dentro): com `=` dentro, cortando ou contendo uma marca; ou quando tirar a marca formaria outra com sinais `=` soltos.
 
 O `generic.js` lê o publicado do bloco da própria página e guarda o rascunho em `ve.<chave>.draft`. O `example.js` guarda o publicado em `ve.example` e o rascunho em `ve.example.draft`. O `bm-site.js` guarda o rascunho em `site.style`, lê `style.json` como publicado e publica pela fila de gravação do `edit.js`.
+
+## Textos do site
+
+Texto do site é o que a tabela de tradução do host guarda. O adaptador o expõe em `text`; sem `text` (`generic.js`, `example.js`), a página só tem textos livres.
+
+```js
+text: {
+  get: (el, lang) => string | null,        // o valor durável; null = o elemento não é vinculado
+  set: (el, value, lang) => {},            // grava na tabela
+  langs: () => ['pt', 'en'],               // opcional; o editor usa os 2 primeiros
+  key: (el) => string | null,              // opcional: a chave da tabela
+  preview: (el, value | null, lang) => {}, // opcional: mostra o rascunho na página; null tira
+  marks: (el) => boolean,                  // opcional: a página desenha ==trecho== neste texto
+  note: ''                                 // opcional: o aviso do inspetor
+}
+```
+
+**Obrigações do host**
+
+- `get` devolve só o valor durável, nunca a prévia nem uma escrita pendente. É o publicado do texto do site.
+- O editor grava e compara os textos com `s.replace(/\s+/g, ' ').trim()` (`VE.review.normText`). Com revisão, `set` recebe o valor já normalizado. O host grava `v.replace(/\s+/g, ' ').trim()`.
+- `preview` não grava, não aparece em `get` e sobrevive às renderizações do host.
+- O publicado nunca tem `tx`. Se tiver, é erro do host: o editor o ignora e avisa.
+
+**Rascunho, publicação e poda** (host com `published` e `publish`, ou `publish: false`)
+
+1. Editar um texto do site grava em `tx` e `orig['tx|id|lang']` do rascunho, sem chamar `set`. Entra no Ctrl+Z e no contador da faixa. Voltar ao valor original tira a entrada.
+2. O `id` da entrada é `text.key(el)`; sem `text.key`, `'@' +` a chave do elemento. Sem `text.key` também não há "usado em N lugares" e cada elemento tem a própria entrada.
+3. A página do dono mostra o rascunho por `preview`, com o editor aberto ou fechado. Ao recarregar, a prévia só volta quando o editor monta. Sem `preview`, a página mostra o publicado e a aba avisa.
+4. "Revisar" lista uma linha `site-text` por idioma que difere de `get`. Uma entrada que já está igual sai do rascunho.
+5. "Aprovar e publicar" chama `set` nas marcadas e depois `publish`. Quando `publish` resolve ou rejeita, o editor relê `get`: o que ficou igual sai do rascunho, o resto fica, com o aviso de textos não confirmados.
+6. Uma entrada sem elemento na página vai para "a confirmar": fica no rascunho e na lista, sem prévia e sem `set`.
+
+`tx` nunca vai ao publicado: nem em `publish`, nem no `state` e no `base` da exportação, nem em `.sent`, nem na página do `ve-inject.mjs`. O JSON `bm-site-edits/1` do painel o mantém, como cópia de segurança do rascunho.
+
+Sem revisão nada muda: o editor chama `set` a cada edição e não cria `tx`.
+
+**Aba "Textos"**
+
+O painel lista os rótulos e textos da página (do site e livres, inclusive `aria-label`, `title`, `alt` e `placeholder`) numa árvore por etapa, com busca, filtro por tipo e troca de idioma, e edita na linha. A aba escolhida fica em `<uiKey>.ui` e os filtros em `localStorage['<uiKey>.tx']`.
+
+`ed.capture({ prev })` e `tools/ve-texts.mjs` gravam o retrato `ve-texts/1` da página: ver [captura de textos](docs/text-capture.md).
 
 ## Testes (na raiz do repo)
 

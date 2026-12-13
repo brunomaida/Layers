@@ -13,8 +13,18 @@
  *     own: '#my-toolbar',                  // the host's own UI: never selectable
  *     models: [['Title', 'h2'], ...],      // the page's text styles: right-click menu, toolbar, the Modelos list
  *     tokens: () => ['--accent'],          // colour tokens tried first when a picked colour equals a theme value
- *     text: { get: (el, lang) => string | null, set: (el, value, lang) => {}, langs: () => ['pt', 'en'], note: '', marks: (el) => boolean },
+ *     text: { get: (el, lang) => string | null, set: (el, value, lang) => {}, langs: () => ['pt', 'en'], note: '', marks: (el) => boolean,
+ *             key: (el) => string | null, preview: (el, value | null, lang) => {} },
  *                                          // optional: texts bound to a translation table (get null = not bound)
+ *                                          // get: the durable value only, never a preview or a pending write
+ *                                          // set: without review on each edit; with review only on "Aprovar e publicar", before
+ *                                          // publish, once per language of each marked entry, value normalized (VE.review.normText:
+ *                                          // runs of spaces as one, trimmed), the form the host stores. Export-only never calls it
+ *                                          // key, optional: the table key or null (one draft entry per key, "used in N", stable ids);
+ *                                          // without it ids come from keyOf and each element has its own entry
+ *                                          // preview, optional: shows a draft value on the owner's page without writing it (null
+ *                                          // removes it); get never sees it and host re-renders keep it. Without it the page
+ *                                          // shows the published value and the Textos tab says so
  *                                          // marks, optional: true = the page renders ==phrase== in this bound text ("Destacar trecho").
  *                                          // The click also calls marks and get on ancestors: both must accept any element (false / null
  *                                          // where there is no text); an inner and an outer element reporting the same text are one text
@@ -27,7 +37,11 @@
  *     lang: () => 'pt', legacyLang: 'pt',   // optional: the page's language now; the one older edits (no fingerprint) were made in
  *     whole: '.demo', structures: '.timeline', snap: 'section, header, footer', fonts: [...], uiKey: 've' });   // optional
  *
- *   ed.toggle(on?) → Promise · ed.on() · ed.count() · ed.json() · ed.css() · ed.refresh() · ed.select(el)
+ *   ed.toggle(on?) → Promise (still on when an open text field cannot be written) · ed.on() · ed.count() · ed.json() · ed.css() · ed.refresh() · ed.select(el)
+ *   ed.capture({ prev }) → Promise<{ file, report }>: the page's texts as "ve-texts/1" and a Markdown report, panel open or
+ *     closed, without changing anything. prev = an earlier file (marks "edited" and "stale"). now = the published values;
+ *     drafts go only in "Exportar textos" (in "Revisar"). Rejects when the published version cannot be read
+ *   VE.ed: the object the last VE.mount returned, for the console and tools/ve-texts.mjs (guide in docs/text-capture.md)
  *
  * Right-click lists the layers under the pointer (L0 its part … Ln); Shift + right-click opens the position controls. Edits whose
  * element is gone or changed are flagged ("N a confirmar") from each key's fingerprint (fp), never dropped on their own.
@@ -42,9 +56,11 @@
  *   load()      the draft kept by save, re-read on every call (a new object); null = none; rejects when it cannot be read. Required for the draft to come back
  *   save(state) keeps the draft only; never publishes
  *   published() what the visitors see; null = never published; rejects (never null) when unreadable or corrupt
- *   publish(s)  resolves only once the state is live (durable); rejects only after withdrawing a pending send
+ *   publish(s)  resolves only once the state and the texts passed to text.set before it are live (durable); rejects only after withdrawing a pending send
  * Visitors must never be given the draft (the page applies the draft for the owner, the published state for everyone else).
  * publish(s) may receive a partial state: the published one plus the changes marked in "Revisar". The stored draft stays whole.
+ * Site texts wait in the draft (state.tx) and never reach a published state. Once publish resolves or rejects, the editor re-reads
+ * text.get: what the host now holds leaves the draft, the rest stays there as unconfirmed.
  * Export-only (publish: false): the page cannot publish. "Aprovar e publicar" is gone and "Exportar" is the main action; its list also has
  * state (the published one plus the marked changes) and base (VE.hsh(VE.review.form(published))). "Importar do texto" refuses a list.
  *   consumed()  the exportedAt of the list the page was built from; null = none (a rejection counts as null)
@@ -60,17 +76,21 @@
  * A plain HTML page gets all of this from tools/ve-inject.mjs (adapters/generic.js, export-only): guide in docs/embutir.md.
  *
  * VE.review (pure, no DOM; defined before the editor mounts, so Vitest can load it):
- *   diff(pub, draft) → rows {op: add|change|remove, kind, scope, sel, ...}; pub null = empty state; lab, orig and the like never count
+ *   diff(pub, draft, site) → rows {op: add|change|remove, kind, scope, sel, ...}; pub null = empty state; lab, orig and the like never count
  *     (fp does, as a "ref" row; a published fp without x matches by signature and language)
- *   group(rows, pub, draft) → [{ row, children }]: rows under a created or removed copy or style follow their parent
+ *     site, optional = { id: { lang: text } }: what the host holds, normalized. One "site-text" row {id, key, lang, from, to} per language
+ *     of draft.tx that differs from it (from = site, else the draft's orig); pub.tx never counts
+ *   normText(value) → the form a site text is compared in: runs of spaces as one, trimmed; null = ''
+ *   group(rows, pub, draft) → [{ row, children }]: rows under a created or removed copy or style follow their parent; a site text never does
  *   revert(pub, draft, rows) → { state, txt }: the draft with those rows back at the published value (deep copies; the DOM is untouched)
  *   nextId(draft, pub, key) → the next copy id of key: 1 + the biggest in the draft and in pub, so an id never comes back
  *   form(state) → JSON.stringify(VE.norm(state)): the one comparison form (queue, hash)
  *   summary(state, mq) → the readable change list (labels and display only, never compared)
  *   keysOf(state) → Set of every element key the state edits
- *   split(pub, draft, off) → { state, rows, lost, leaked, k, m }: what publishing only the marked groups sends; off = rids of the
- *     unmarked parent rows; rows = diff(pub, state); k of m groups marked; the rule order goes only when k = m
- *     lost = marked rows that would not go, leaked = unmarked rows that would: with either one the editor refuses to publish
+ *   split(pub, draft, off, site) → { state, rows, lost, leaked, k, m, texts }: what publishing only the marked groups sends; off = rids
+ *     of the unmarked parent rows; state never has tx; rows = diff(pub, state); texts = the marked "site-text" rows, for text.set
+ *     k of m groups marked; the rule order goes only when every group but the site texts is marked
+ *     lost = marked rows that would not go, leaked = unmarked rows that would (site texts aside): with either one the editor refuses to publish
  *     with a text unmarked, what is not already public goes without page snippets (fp.x, lab, an order's rotulo, a copy's txt orig)
  *   list(pub, next, rows, mq) → { format: 've-changes/1', exportedAt, media, changes, styles }: the export of rows with the raw
  *     values of next; pub = the published state from before; ref, rule-order and move-home rows have nothing to apply and stay out
@@ -96,6 +116,25 @@
  *     null: nothing selected but spaces; outside a mark (its == count as inside): a selection with = in it, cutting a mark or
  *     containing one; a removal that would form another mark from stray = signs
  *
+ * VE.texts (pure, no DOM; defined before the editor mounts, so Vitest can load it):
+ *   norm = VE.review.normText
+ *   kindOf({ attr, near, value, inList, chipCls }) → 'btn'|'link'|'chip'|'label'|'head'|'text'|'sym'|'attr'
+ *     attr other than 't' = 'attr'; then near ('btn'|'link'|'label'|'head'|null, read by the caller from the element or an
+ *     ancestor); then 'chip' for chipCls, or inList with up to 32 characters; 'sym' = only arrows, digits, / and spaces
+ *   fold(tree) → tree | null; tree = { name, own?, kids: [tree | { leaf: true, ... }] }: a node without own text and with a
+ *     single non-leaf child joins it ('a › b'); a branch without a leaf goes; the input is not changed
+ *   ids(nodes) → copies of the nodes { veId, key, sel }, in document order, with id and uses: id = veId, else 't:key#n'
+ *     (n = occurrence of the key, from 1), else sel with stable: false; uses = nodes with the same key, null without key
+ *   merge(prev, nodes) → the nodes { id, attr, now: { lang: text }, fp } with base and st, matched to prev (a ve-texts/1
+ *     or null) by id, then by fp (s, l and a non-empty x), always with the same attr: base = prev's, else now; a draft the
+ *     node lacks stays from prev; st 'edited' when a language of now differs from base, else ''. Unmatched prev nodes
+ *     follow as st 'stale'. Another prev format, or a prev node without a string id and an object base, throws
+ *   extract(ctx) → { parts: [{ i, label, sel }], nodes, tree }: the page's texts, read from the DOM (needs VE.rt at call time)
+ *     ctx = { parts, outer: Element[], label(i), skip(el) → leave el and its subtree out, keyOf, text: A.text | null,
+ *     langs: string[] ([null] without langs()), lang: the page's now, notree: RegExp over tag names }
+ *     node = { id, stable?, sel, part (-1 outside the parts), path, tag, kind, attr, src: 'site'|'livre', key, uses, el, empty? }
+ *     tree[i] = fold of parts[i] (null without texts), tree[parts.length] = the outer one; a leaf is { leaf: true, n: node index }
+ *
  * Plug, unplug and release: see ve-runtime.js and build.py.
  */
 (function (g) {
@@ -119,6 +158,16 @@
     const fpTx = (f) => (f ? f.s + (f.x ? ' · ' + String(f.x).slice(0, 30) : '') : '');
     const usedIds = (e) => { const s = new Set(); for (const k in e.use) e.use[k].forEach((id) => s.add(id)); return s; };
     const counted = (e, u, id) => has(e.sty, id) && (u.has(id) || SCS.some((sc) => Object.keys(e.sty[id][sc] || {}).length > 0));
+    const eidOf = (kind, scope, sel, prop, id = '') => JSON.stringify([kind, scope, sel, prop, id]);
+    const normText = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();   // the one form a site text is compared in
+    const tableKey = (id) => (id[0] === '@' ? null : id);   // a tx entry id: the host's table key, or '@' + the element key
+    function cutTx(D, id, lang) {   // one language of a draft site text and its original; an emptied entry and bag go too
+      delete D.orig['tx|' + id + '|' + lang];
+      const v = D.tx?.[id]?.v; if (!v) return;
+      delete v[lang];
+      if (!Object.keys(v).length) delete D.tx[id];
+      if (!Object.keys(D.tx).length) delete D.tx;
+    }
 
     // ---- the readable change list: labels and display only, never compared ----
     function summary(e, mq) {
@@ -133,6 +182,7 @@
       }
       for (const k in e.txt) for (const a in e.txt[k]) out.push({ kind: 'text', scope: 'b', media: '', sel: k, label: e.lab[k] || '', prop: a === 't' ? 'text' : a, from: e.orig['txt|' + k + '|' + a] ?? '', to: e.txt[k][a] });
       for (const k in e.use) e.use[k].forEach((id) => out.push({ kind: 'style', scope: 'b', media: '', sel: k, label: e.lab[k] || '', prop: 'estilo', from: '', to: (e.sty[id] || {}).n || id, id }));
+      for (const id in e.tx) for (const lang in e.tx[id].v) out.push({ kind: 'site-text', scope: 'b', media: '', sel: e.tx[id].s, id, lang, label: 'Texto do site · ' + (tableKey(id) || e.tx[id].s) + (lang === 'null' ? '' : ' · ' + lang.toUpperCase()), prop: 'text', from: e.orig['tx|' + id + '|' + lang] ?? '', to: e.tx[id].v[lang] });
       return out;
     }
     function keysOf(e) {   // every element key the state edits
@@ -161,7 +211,7 @@
       }
       return false;
     }
-    function diff(pub, draft) {
+    function diff(pub, draft, site) {
       const P = pub || VE.newState(), D = draft || VE.newState(), out = [];
       const add = (kind, op, scope, sel, prop, from, to, x) => out.push({ rid: JSON.stringify([kind, scope, sel, prop, (x && x.id) || '']), kind, op, scope, sel, prop, ...x, from, to });
       for (const sc of SCS) {
@@ -176,6 +226,10 @@
         each(P.sty, D.sty, () => false, (id) => each(get(get(P.sty, id), sc), get(get(D.sty, id), sc), eq, (p, a, b, op) => add('style-def', op, sc, id, p, a ?? '', b ?? '')));
       }
       each(P.txt, D.txt, () => false, (k) => each(get(P.txt, k), get(D.txt, k), eq, (a, x, y, op) => add('text', op, 'b', k, a === 't' ? 'text' : a, x ?? D.orig['txt|' + k + '|' + a] ?? P.orig['txt|' + k + '|' + a] ?? '', y ?? '')));
+      for (const id in D.tx) for (const lang in D.tx[id].v) {   // draft site texts against what the host holds (site); P.tx never counts
+        const to = D.tx[id].v[lang], from = site?.[id]?.[lang] ?? D.orig['tx|' + id + '|' + lang] ?? '';
+        if (normText(to) !== normText(from)) out.push({ rid: eidOf('site-text', 'b', id, lang), kind: 'site-text', op: 'change', scope: 'b', sel: D.tx[id].s, prop: 'text', id, key: tableKey(id), lang, from, to });
+      }
       each(P.use, D.use, () => false, (k) => {
         const pa = P.use[k] || [], da = D.use[k] || [];
         for (const id of new Set([...da, ...pa])) if (pa.includes(id) !== da.includes(id)) add('style', da.includes(id) ? 'add' : 'remove', 'b', k, 'estilo', pa.includes(id) ? nm(P, id) : '', da.includes(id) ? nm(D, id) : '', { id });
@@ -210,7 +264,7 @@
         const root = parent.get(c) || c, [gone, made] = copyIds(P, D, c), homes = new Set();
         for (const id of [...gone, ...made]) {
           const u = under(VE.cpKey(c.sel, id)), into = movesInto(P, D, u);
-          for (const r of rows) if (r !== c && !parent.has(r) && (u(r.sel) || (r.kind === 'move' && into.has(r.scope + r.sel)))) give(root, r);
+          for (const r of rows) if (r !== c && !parent.has(r) && r.kind !== 'site-text' && (u(r.sel) || (r.kind === 'move' && into.has(r.scope + r.sel)))) give(root, r);   // a site text is no edit of the copy
           if (!gone.includes(id)) continue;
           for (const sc of SCS) for (const k in D.mov[sc]) {
             const m = D.mov[sc][k];
@@ -283,6 +337,7 @@
             } else if (styleOf(r.sel)) D.sty[r.sel].n = P.sty[r.sel].n;
             break;
           case 'ref': sync(['fp', r.sel]); sync(['lab', r.sel]); break;
+          case 'site-text': cutTx(D, r.id, r.lang); break;   // the published value is the host's: nothing to copy back
           case 'rule-order': ordered = true; break;
           default: break;   // move-home: the copy comes back with its own row
         }
@@ -325,15 +380,19 @@
     // ---- split: what publishing only the marked groups sends; off = rids of the unmarked parent rows ----
     const withKids = (groups) => groups.flatMap((g) => [g.row, ...g.children]);
     const without = (a, b) => { const s = new Set(b.map((r) => r.rid)); return a.filter((r) => !s.has(r.rid)); };
-    function split(pub, draft, off) {
-      const no = new Set(off), all = diff(pub, draft), order = all.filter((r) => r.kind === 'rule-order');
+    function split(pub, draft, off, site) {
+      const no = new Set(off), all = diff(pub, draft, site), order = all.filter((r) => r.kind === 'rule-order');
       const groups = group(all, pub, draft).filter((g) => g.row.kind !== 'rule-order');
       const on = groups.filter((g) => !no.has(g.row.rid)), m = groups.length, k = on.length;
-      const left = [...withKids(groups.filter((g) => no.has(g.row.rid))), ...order];
+      const orderGoes = groups.every((g) => g.row.kind === 'site-text' || !no.has(g.row.rid));   // a site text holds no rule
+      const left = [...withKids(groups.filter((g) => no.has(g.row.rid))), ...(orderGoes ? [] : order)];
       let state = k < m ? revert(pub, draft, left).state : VE.norm(cl(draft || VE.newState()));   // norm alone shares the bags
       if (left.some((r) => r.kind === 'text')) state = mute(pub, state);
-      const rows = diff(pub, state), marked = [...withKids(on).filter((r) => r.kind !== 'move-home'), ...(k === m ? order : [])];
-      return { state, rows, lost: without(marked, rows), leaked: without(rows, marked), k, m };
+      delete state.tx;   // a site text reaches the host by text.set, never inside the published state
+      for (const o in state.orig) if (o.startsWith('tx|')) delete state.orig[o];
+      const texts = on.filter((g) => g.row.kind === 'site-text').map((g) => g.row);
+      const rows = diff(pub, state), marked = [...withKids(on).filter((r) => r.kind !== 'move-home' && r.kind !== 'site-text'), ...(orderGoes ? order : [])];
+      return { state, rows, lost: without(marked, rows), leaked: without(rows, marked), k, m, texts };
     }
 
     // ---- list: the ve-changes/1 export of rows, with the raw values of next (the state that has them) ----
@@ -351,6 +410,7 @@
         case 'style': return true;
         case 'style-def': return N.sty[r.sel][r.scope][r.prop];
         case 'style-name': return N.sty[r.sel].n;
+        case 'site-text': return r.to;   // N has no tx: the row carries the value
         default: return undefined;
       }
     };
@@ -359,9 +419,10 @@
       for (const sc of SCS) media[sc] = mq[sc] || '';
       const item = (r) => {
         const { rid, kind, op, scope, sel, prop, from, to } = r, ofStyle = kind === 'style-def' || kind === 'style-name';
-        const label = ofStyle ? 'estilo ' + ((N.sty[sel] || P.sty[sel] || {}).n || sel) : N.lab[sel] || P.lab[sel] || sel;
+        const label = kind === 'site-text' ? 'texto do site · ' + (r.key || sel) : ofStyle ? 'estilo ' + ((N.sty[sel] || P.sty[sel] || {}).n || sel) : N.lab[sel] || P.lab[sel] || sel;
         const out = { rid, kind, op, scope, media: media[scope], sel, label, prop, from, to };
         if (op !== 'remove') out.val = rawOf(N, r);
+        if (kind === 'site-text') Object.assign(out, { key: r.key, lang: r.lang });
         if (kind === 'move') Object.assign(out, { target: r.target, index: (get(N.mov[scope], sel) || get(P.mov[scope], sel)).i });
         if (kind === 'copy') {
           const [gone, made] = copyIds(P, N, r), ref = (id) => ({ id, cpKey: VE.cpKey(sel, id) });
@@ -379,7 +440,6 @@
     }
 
     // ---- entries: the leaves of a state; an eid is the rid of diff, except that a copy has one per id ----
-    const eidOf = (kind, scope, sel, prop, id = '') => JSON.stringify([kind, scope, sel, prop, id]);
     function entries(state) {
       const E = VE.norm(state), out = new Map(), put = (v, ...a) => out.set(eidOf(...a), v);
       for (const sc of SCS) {
@@ -392,6 +452,7 @@
       }
       for (const k in E.txt) for (const a in E.txt[k]) put(E.txt[k][a], 'text', 'b', k, a === 't' ? 'text' : a);
       for (const k in E.use) for (const id of E.use[k]) put(true, 'style', 'b', k, 'estilo', id);
+      for (const id in E.tx) for (const lang in E.tx[id].v) put(E.tx[id].v[lang], 'site-text', 'b', id, lang);
       return out;
     }
     const insideCopy = (E, sel, id) => {   // the test for a key of the copy or of a copy made inside it (its key has another hash)
@@ -447,6 +508,7 @@
             break;
           }
           case 'style-def': if (D.sty[k] && has(D.sty[k][sc], prop)) { delete D.sty[k][sc][prop]; touched.add(k); } break;
+          case 'site-text': cutTx(D, k, prop); break;   // here the eid holds the entry id and the language
           default: break;
         }
       }
@@ -459,7 +521,7 @@
     function trim(state, applied) {
       const E = VE.norm(state), all = entries(E), want = [];
       for (const c of applied.changes) {
-        if (c.op === 'remove' || c.kind === 'style-name') continue;
+        if (c.op === 'remove' || c.kind === 'style-name' || c.kind === 'site-text') continue;   // a site text is never in a published layer
         if (c.kind === 'copy') for (const { id } of c.added) want.push([eidOf('copy', c.scope, c.sel, 'cópias', id), true]);
         else want.push([c.rid, c.kind === 'style' ? true : c.val]);
       }
@@ -505,7 +567,7 @@
       const PS = VE.norm(pub), named = Object.keys(PS.sty).every((id) => has(BS.sty, id) && BS.sty[id].n === PS.sty[id].n);   // a name is no entry
       return { gone: [...out], clash, onlyLost: named && [...P].every(([x, v]) => B.has(x) && alike(B.get(x), v)) };
     }
-    return { summary, keysOf, form, diff, group, revert, nextId, split, list, listed, entries, drop, trim, rebase };
+    return { summary, keysOf, form, normText, diff, group, revert, nextId, split, list, listed, entries, drop, trim, rebase };
   })();
 
   // ---------- VE.keys: which action a keydown means. Pure: ordered table, first match wins ----------
@@ -574,6 +636,119 @@
     return now.length === was.length + 1 && now.some((x) => x.index === start && x.index + x[0].length === end + 4) ? { op: 'add', value: next, start: start + 2, end: end + 2 } : null;
   };
 
+  // ---------- VE.texts: kind, tree, ids and previous capture of the page's texts, pure (no DOM) ----------
+  VE.texts = (() => {
+    const norm = VE.review.normText, SYM = /^[←→↑↓↗↘↙↖›‹»«\d\/\s]+$/;
+    function kindOf({ attr, near, value, inList, chipCls }) {
+      if (attr !== 't') return 'attr';
+      if (near) return near;
+      if (chipCls || (inList && value.length <= 32)) return 'chip';
+      return SYM.test(value) ? 'sym' : 'text';
+    }
+    function fold(t) {
+      const kids = t.kids.map((k) => (k.leaf ? k : fold(k))).filter(Boolean);
+      if (!kids.length) return null;
+      if (!t.own && kids.length === 1 && !kids[0].leaf) return { ...kids[0], name: t.name + ' › ' + kids[0].name };
+      return { ...t, kids };
+    }
+    function ids(nodes) {
+      const uses = new Map(), seen = new Map();
+      for (const n of nodes) if (n.key) uses.set(n.key, (uses.get(n.key) || 0) + 1);
+      return nodes.map((n) => {
+        const nth = n.key ? (seen.get(n.key) || 0) + 1 : 0;   // a veId node takes an occurrence too: adding one renumbers nothing
+        if (nth) seen.set(n.key, nth);
+        const out = { ...n, id: n.veId || (nth ? 't:' + n.key + '#' + nth : n.sel), uses: nth ? uses.get(n.key) : null };
+        if (!n.veId && !nth) out.stable = false;
+        return out;
+      });
+    }
+    // the texts of one element share its veId or selector, so attr is part of both matches
+    const byId = (p, n) => p.id === n.id && p.attr === n.attr;
+    const byFp = (p, n) => !!p.fp && !!n.fp && !!n.fp.x && p.attr === n.attr && p.fp.s === n.fp.s && p.fp.l === n.fp.l && p.fp.x === n.fp.x;   // an empty x says nothing
+    const isNode = (p) => typeof p?.id === 'string' && !!p.base && typeof p.base === 'object' && !Array.isArray(p.base);
+    function merge(prev, nodes) {
+      if (prev != null && (prev.format !== 've-texts/1' || !Array.isArray(prev.nodes) || !prev.nodes.every(isNode))) throw new Error('prev não é ve-texts/1');
+      const left = new Set(prev?.nodes), pair = new Map();
+      for (const same of [byId, byFp]) {   // every id match before any fp match
+        for (const n of nodes) {
+          if (pair.has(n)) continue;
+          for (const p of left) if (same(p, n)) { pair.set(n, p); left.delete(p); break; }
+        }
+      }
+      const out = nodes.map((n) => {
+        const was = pair.get(n), base = was ? was.base : { ...n.now };
+        return { ...n, ...(was?.draft && !n.draft && { draft: was.draft }), base, st: Object.keys(n.now).some((l) => n.now[l] !== base[l]) ? 'edited' : '' };
+      });
+      for (const p of left) out.push({ ...p, st: 'stale' });
+      return out;
+    }
+    const ATTRS = ['aria-label', 'title', 'alt', 'placeholder'], CHIP = /^(chip|tag|pill|badge)$/;
+    const nearOf = (el) => {
+      const t = el.localName, role = el.getAttribute('role');
+      if (t === 'button' || role === 'button' || el.classList.contains('btn') || el.classList.contains('button')) return 'btn';
+      if (t === 'a' && el.hasAttribute('href')) return 'link';
+      if (t === 'label' || t === 'legend' || t === 'dt') return 'label';
+      return /^h[1-6]$/.test(t) || role === 'heading' ? 'head' : null;
+    };
+    const isItem = (el) => !!el && (el.localName === 'li' || el.getAttribute('role') === 'listitem');
+    function inList(el) {   // a list item, or the only element of one, with a sibling item
+      const it = isItem(el) ? el : isItem(el.parentElement) && el.parentElement.children.length === 1 ? el.parentElement : null;
+      return !!it && (isItem(it.previousElementSibling) || isItem(it.nextElementSibling));
+    }
+    function extract(ctx) {
+      const R = VE.rt, T = ctx.text, nodes = [];
+      const tagFor = (el) => { const c = R.cls(el)[0]; return el.localName + (el.id ? '#' + el.id : '') + (c ? '.' + c : ''); };
+      // keyOf walks and counts siblings: only an anchored element asks it, the others extend their parent's key
+      const keyIn = (el, parentKey, i) => (el.id || el.hasAttribute('data-ve-id') || el.hasAttribute('data-ccm-d') || el.hasAttribute('data-ccm-m') || el.hasAttribute('data-ccm-x')
+        ? ctx.keyOf(el) : parentKey + ' > ' + R.tagOf(el) + ':nth-child(' + i + ')');
+      // → what el holds: its own leaves and the branches of its children; bound = the site values of the ancestors
+      function walk(el, sel, part, near, bound) {
+        const own = [], below = [], svg = R.isSvg(el), tag = el.localName, here = (!svg && nearOf(el)) || near;
+        const add = (attr, src, value, more) => {
+          const kind = kindOf({ attr, near: here, value, inList: attr === 't' && inList(el), chipCls: attr === 't' && [...el.classList].some((c) => CHIP.test(c)) });
+          own.push({ leaf: true, n: nodes.length });
+          nodes.push({ veId: el.getAttribute('data-ve-id'), key: null, sel, part, path: '', tag: tagFor(el), kind, attr, src, el, ...more });
+        };
+        let site = null;
+        if (T && !svg) { const v = ctx.langs.map((l) => T.get(el, l)); if (v.some((x) => x != null)) site = JSON.stringify(v); }
+        if (site !== null) { if (!bound.includes(site)) add('t', 'site', R.textOf(el) || el.textContent.trim(), { key: T.key?.(el) ?? null }); }   // else an ancestor is this text
+        else if (!svg && tag !== 'textarea' && R.txMode(el)) add('t', 'livre', R.textOf(el));   // a textarea's text is its value
+        const unnamed = (tag === 'button' || tag === 'a') && site === null && !el.getAttribute('aria-label') && !el.textContent.trim();
+        for (const a of ATTRS) {
+          const v = el.getAttribute(a), empty = unnamed && a === 'aria-label';
+          if (v != null || empty) add(a, 'livre', v || '', empty ? { empty: true } : null);
+        }
+        if (!svg) {
+          const inner = site === null ? bound : bound.concat(site);
+          let i = 0;
+          for (const c of el.children) {
+            if (!c.hasAttribute('data-ccm-x')) i++;   // the editor's own nodes are not counted, as in keyOf
+            if (ctx.notree.test(c.localName) || ctx.skip(c)) continue;
+            below.push(...branch(c, keyIn(c, sel, i), part, here, inner));
+          }
+        }
+        return [own, below];
+      }
+      // an element with texts under it is a branch; one with only its own gives them to its parent
+      function branch(el, sel, part, near, bound) {
+        const [own, below] = walk(el, sel, part, near, bound);
+        return below.length ? [{ name: tagFor(el), own: own.length > 0, kids: own.concat(below) }] : own;
+      }
+      const paths = (kids, pre) => { for (const k of kids) if (k.leaf) nodes[k.n].path = pre; else paths(k.kids, pre ? pre + ' › ' + k.name : k.name); };
+      const root = (name, kids) => { paths(kids, ''); return kids.length ? fold({ name, own: true, kids }) : null; };
+      const above = (el) => { for (let a = el.parentElement; a; a = a.parentElement) { const n = nearOf(a); if (n) return n; } return null; };
+      const top = (el) => !ctx.notree.test(el.localName) && !ctx.skip(el);
+      const parts = [], tree = ctx.parts.map((el, i) => {
+        const part = { i, label: ctx.label(i), sel: ctx.keyOf(el) };
+        parts.push(part);
+        return root(part.label, top(el) ? walk(el, part.sel, i, above(el), []).flat() : []);
+      });
+      tree.push(root('', ctx.outer.filter(top).flatMap((el) => branch(el, ctx.keyOf(el), -1, above(el), []))));
+      return { parts, nodes: ids(nodes).map(({ veId, ...n }) => n), tree };   // veId only feeds the id
+    }
+    return { norm, kindOf, fold, ids, merge, extract };
+  })();
+
   if (!VE.rt) return;
   VE.mount = function (A) {
     A = A || {};
@@ -595,7 +770,12 @@
     const { keyOf, kidsOf, cls, isSvg, tagOf, isCp, cpKey, cpSrc, nextCounted, txMode, textOf, origText } = R;
     const find = (f, k) => R.find(k);
     let E = R.e;
-    const setE = (x) => { E = x; R.set(x); };
+    const noTx = (e) => {   // without review the state never holds draft site texts: store.save publishes it
+      if (REV) return e;
+      delete e.tx; for (const o in e.orig) if (o.startsWith('tx|')) delete e.orig[o];
+      return e;
+    };
+    const setE = (x) => { E = noTx(x); R.set(E); };
     const sheetUI = () => matchMedia('(max-width: 900px)').matches;   // the panel as a bottom sheet
 
     let on = false, sel = [], scope = 'b', many = 'one', addMode = false, drag = null, ready = null;
@@ -603,7 +783,7 @@
     // the page itself is the one "frame" of the mock's engine; its kind follows the window
     const F = { get kind() { return R.cur(); }, doc: D, win: window, ready: true, k: 1, hov: null, ov: null, bx: null };
     const FR = [F];
-    const UI = Object.assign({ w: 340, side: 'r', h: 0, pf: 'def', sec: {} }, (() => { try { return JSON.parse(localStorage.getItem(UK + '.ui')) || {}; } catch (e) { return {}; } })());
+    const UI = Object.assign({ w: 340, side: 'r', h: 0, pf: 'def', tab: 'ed', sec: {} }, (() => { try { return JSON.parse(localStorage.getItem(UK + '.ui')) || {}; } catch (e) { return {}; } })());
     const uiSave = () => { try { localStorage.setItem(UK + '.ui', JSON.stringify(UI)); } catch (e) { /* memory only */ } };
 
     // ---------- element names ----------
@@ -617,7 +797,8 @@
     let modelSel = null;   // a text model chosen in the panel: "Todos iguais" then means every element of that model
     const patKey = (el) => modelSel || patOf(el);
     const snip = (el) => (el.getAttribute('aria-label') || el.textContent || el.getAttribute('alt') || '').trim().replace(/\s+/g, ' ').slice(0, 40);
-    const labOf = (el) => { const c = cls(el).slice(0, 3); return el.localName + (c.length ? '.' + c.join('.') : '') + ' · ' + snip(el); };
+    const pubSnip = (el) => (txDirty(el) ? '' : snip(el));   // what fp.x and lab may carry: never a draft site text
+    const labOf = (el) => { const c = cls(el).slice(0, 3); return el.localName + (c.length ? '.' + c.join('.') : '') + ' · ' + pubSnip(el); };
     const els = (f) => (f ? sel.map((k) => find(f, k)).filter(Boolean) : []);
     const refF = () => (els(F).length ? F : null);
     const cs = (f, el) => getComputedStyle(el);
@@ -658,8 +839,102 @@
 
     // ---------- apply: the runtime's one stylesheet, structure and texts; the editor's view after ----------
     const cssFor = (e) => VE.css(e, MQ);
-    function applyAll() { R.applyAll(); if (on) { placeAll(); fill(); } }
+    function applyAll() { R.applyAll(); txSync(); if (on) { placeAll(); fill(); tabSoon(); } }
     R.hooks.push(() => { if (on) placeAll(); });   // the page rendered parts again (language, a stage, a drawer)
+
+    // ---------- draft site texts (E.tx, only with review): text.set waits for the approval; the owner's page previews them ----------
+    const TXP = new Map(), TXM = new Set();   // TXP: id|lang -> the preview on the page; TXM: ids of entries with no element
+    let txSent = false;   // a preview was on the page: a copy may have cloned its words, and keeps them after it goes
+    const txId = (el) => A.text?.key?.(el) ?? '@' + keyOf(el);   // the host's table key, else the element
+    function txEl(id, s) {   // an element showing the entry: the one at s while it still has that key, else the first with the key
+      const byKey = id[0] !== '@' && !!A.text?.key, at = R.find(s);
+      if (!byKey) return at;
+      if (at && A.text.key(at) === id) return at;
+      return [...ROOT().querySelectorAll('*')].find((x) => !x.closest(OWN) && A.text.key(x) === id) || null;
+    }
+    // x is bound and shows words the host holds in no language (by value: without text.key each element has its own id)
+    function txDraftWords(x) {
+      const T = A.text, kept = (T.langs ? T.langs() : [null]).map((l) => T.get(x, l)).filter((v) => v != null);
+      return kept.length > 0 && !kept.some((v) => VE.review.normText(v) === VE.review.normText(x.textContent));
+    }
+    function txOwn(el) {   // el's own words may be a draft: it sits in a copy, or it is or sits in a previewed element
+      if (txSent && el.closest('[data-ccm-d]')) return true;
+      if (TXP.size) for (let a = el; a && a !== D.body; a = a.parentElement) if (txDraftWords(a)) return true;
+      return false;
+    }
+    function txDirty(el) {   // the words under el too: it holds a copy or a previewed element
+      return txOwn(el) || (txSent && !!el.querySelector('[data-ccm-d]')) || (TXP.size > 0 && [...el.querySelectorAll('*')].some(txDraftWords));
+    }
+    const txVal = (el, l) => E.tx?.[txId(el)]?.v[l] ?? A.text.get(el, l) ?? '';   // the draft, else what the host holds
+    const txLang = (l) => (A.text.langs ? l : null);   // without langs() the entry's language is the text "null"
+    function txCut(id, l) {   // one language of an entry and its original; an emptied entry and bag go too
+      delete E.orig['tx|' + id + '|' + l];
+      const v = E.tx?.[id]?.v; if (!v) return;
+      delete v[l];
+      if (!Object.keys(v).length) delete E.tx[id];
+      if (!Object.keys(E.tx).length) delete E.tx;
+    }
+    function setSite(el, l, value) {
+      const v = VE.review.normText(value), id = txId(el), o = 'tx|' + id + '|' + l;
+      const was = E.orig[o] ?? VE.review.normText(A.text.get(el, l));
+      if (v === was) txCut(id, l);
+      else {
+        E.orig[o] = was;
+        (E.tx || (E.tx = {}))[id] = { s: keyOf(el), v: { ...E.tx[id]?.v, [l]: v } };
+      }
+      applyAll(); commit();
+    }
+    function txSync() {   // the preview follows E.tx: only what differs is sent. TXP changes first: preview may re-render and refill
+      const want = new Map(); TXM.clear();
+      for (const id in E.tx) {
+        const { s, v } = E.tx[id], el = txEl(id, s);
+        if (!el) { TXM.add(id); continue; }
+        for (const l in v) want.set(id + '|' + l, { id, l, s, el, v: v[l] });
+      }
+      const T = A.text; if (!T?.preview) return;
+      const send = (p, v) => { txSent = true; T.preview(p.el, v, txLang(p.l)); };
+      for (const [k, p] of TXP) {
+        if (want.has(k)) continue;
+        TXP.delete(k);
+        send({ ...p, el: p.el.isConnected ? p.el : txEl(p.id, p.s) || p.el }, null);
+      }
+      for (const [k, w] of want) { const was = TXP.get(k); TXP.set(k, w); if (was?.v !== w.v) send(w, w.v); }
+    }
+    function rvSite() {   // what the host holds for each draft site text; no element: left out, so diff falls back to orig
+      const out = {};
+      if (!A.text) return out;
+      for (const id in E.tx) {
+        const el = txEl(id, E.tx[id].s); if (!el) continue;
+        out[id] = {};
+        for (const l in E.tx[id].v) out[id][l] = VE.review.normText(A.text.get(el, txLang(l)) ?? '');
+      }
+      return out;
+    }
+    function txSettle() {   // what the host already holds leaves the draft, with no undo step of its own
+      const site = rvSite(), done = [];
+      for (const id in E.tx) for (const l in E.tx[id].v) if (site[id] && VE.review.normText(E.tx[id].v[l]) === site[id][l]) done.push(JSON.stringify(['site-text', 'b', id, l, '']));   // the rid of its diff row
+      if (!done.length) return 0;
+      setE(VE.review.drop(E, done)); applyAll(); if (hi >= 0) hist[hi] = snap(); keep();
+      return done.length;
+    }
+    function txSet(rows) {   // the marked site texts, ahead of the publish that makes them durable
+      for (const r of rows) {
+        const el = txEl(r.id, r.sel); if (!el) continue;
+        try { A.text.set(el, VE.review.normText(r.to), txLang(r.lang)); } catch (e) { /* unconfirmed: the entry stays in the draft */ }
+      }
+    }
+    function txUnheld(rows) {   // how many of the sent texts are still in the draft without the host holding them
+      const site = rvSite();
+      return rows.filter((r) => E.tx?.[r.id]?.v[r.lang] !== undefined && site[r.id]?.[r.lang] !== VE.review.normText(r.to)).length;
+    }
+    function txHeld(rows) {   // how many of the sent texts the host holds now, whether or not the draft still has them
+      return rows.filter((r) => { const el = A.text && txEl(r.id, r.sel); return !!el && VE.review.normText(A.text.get(el, txLang(r.lang)) ?? '') === VE.review.normText(r.to); }).length;
+    }
+    function txUses() {   // table key → how many elements of the page show it
+      const out = new Map();
+      for (const x of D.body.querySelectorAll('*')) { const k = !x.closest(OWN) && A.text.key(x); if (k) out.set(k, (out.get(k) || 0) + 1); }
+      return out;
+    }
 
     // ---------- readable change list ----------
     const summary = (e) => VE.review.summary(e, MQ);
@@ -670,13 +945,13 @@
     let STL = new Map(), stlSig = '', renders = 0;
     const lang = () => (A.lang ? A.lang() : H.lang || null);
     const sigOf = (el) => el.localName + (cls(el).length ? '.' + cls(el).slice(0, 3).join('.') : '');
-    const fpOf = (el) => ({ s: sigOf(el), x: snip(el), l: lang() });
+    const fpOf = (el) => ({ s: sigOf(el), x: pubSnip(el), l: lang() });
     const fpLab = (t) => { const m = /^(?:todos iguais: )?([\w-]+)((?:\.[^\s.]+)*) · ([\s\S]*)$/.exec(t || ''); return m ? { s: m[1] + m[2], x: m[3], l: A.legacyLang || null } : null; };
     const nt = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 16);
     function fpDiff(f, el, k) {   // '' while it still is the edited element; else what it is now
       const [t0, ...c0] = f.s.split('.'), c1 = cls(el);
       if (t0 !== el.localName || (c0.length ? !c1.includes(c0[0]) : c1.length)) return sigOf(el) + (snip(el) ? ' · ' + snip(el).slice(0, 30) : '');
-      if (!c0.length && f.l && f.l === lang() && !E.txt[k]) { const a = nt(f.x), b = nt(snip(el)); if (a && b && !a.startsWith(b) && !b.startsWith(a)) return sigOf(el) + ' · ' + snip(el).slice(0, 30); }   // no classes: the text tells
+      if (!c0.length && f.l && f.l === lang() && !E.txt[k]) { const a = nt(f.x), b = nt(snip(el)); if (a && b && !a.startsWith(b) && !b.startsWith(a) && !txDirty(el)) return sigOf(el) + ' · ' + snip(el).slice(0, 30); }   // no classes: the text tells
       return '';
     }
     const keysOf = VE.review.keysOf;
@@ -693,8 +968,9 @@
       }
       for (const sc of SCS) for (const k in E.ord[sc]) { const el = !STL.has(k) && R.find(k); if (el && kidsOf(el).length !== E.ord[sc][k].n) STL.set(k, { k: 'count', n: kidsOf(el).length, o: E.ord[sc][k].n }); }
       for (const sc of SCS) for (const k in E.pat[sc]) if (!patEls(k).length) STL.set('pat|' + k, { k: 'missing' });
+      for (const id of TXM) STL.set('tx|' + id, { k: 'missing' });
     }
-    const stOf = (c) => (c.kind === 'css-todos-iguais' ? STL.get('pat|' + c.sel) : c.kind === 'style-def' ? null : STL.get(c.sel) || (c.kind === 'move' && STL.get(c.target)) || null);
+    const stOf = (c) => (c.kind === 'site-text' ? STL.get('tx|' + c.id) : c.kind === 'css-todos-iguais' ? STL.get('pat|' + c.sel) : c.kind === 'style-def' ? null : STL.get(c.sel) || (c.kind === 'move' && STL.get(c.target)) || null);
     function stampNew() {   // a key edited in this session gets its fingerprint; a key gone from the state is forgotten
       const ks = keysOf(E);
       for (const k of ks) if (!E.fp[k] && !LEG.has(k)) { const el = R.find(k); if (el) E.fp[k] = fpOf(el); }
@@ -745,15 +1021,20 @@
     const rv = { load: 'loading', pub: undefined, flag: null, next: null, sent: null, found: false, gone: null, clash: new Set(), con: null, unknown: false };   // pub: undefined = not read, null = never published
     const cp = (x) => VE.norm(JSON.parse(JSON.stringify(x)));
     const rvForm = VE.review.form, rvKey = UK + '.draftBase', rvBaseKey = UK + '.base', rvSentKey = UK + '.sent', rvSeenKey = UK + '.seen';
-    let rvPend = null, rvRun = null, rvUnsaved = false, lastKept = '', bootSnap = '', rvMemo = null;
+    let rvPend = null, rvRun = null, rvUnsaved = false, lastKept = '', bootSnap = '', rvMemo = null, rvTxWarn = false;
     const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
     const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* memory only */ } };
     const lsDel = (k) => { try { localStorage.removeItem(k); } catch (e) { /* memory only */ } };
     function rvRead() {   // what the visitors see: null stays null, the rest is a normalized copy; gives up after 10 s
       return new Promise((res, rej) => {
         const t = setTimeout(() => rej(new Error('published timeout')), 10000);
-        Promise.resolve().then(() => A.store.published()).then((x) => { clearTimeout(t); res(x == null ? null : cp(x)); }, (e) => { clearTimeout(t); rej(e); });
+        Promise.resolve().then(() => A.store.published()).then((x) => { clearTimeout(t); res(x == null ? null : rvBare(cp(x))); }, (e) => { clearTimeout(t); rej(e); });
       });
+    }
+    function rvBare(p) {   // a published state with draft site texts is a host error: they never count
+      if (!p.tx) return p;
+      delete p.tx; for (const o in p.orig) if (o.startsWith('tx|')) delete p.orig[o];
+      rvTxWarn = true; return p;
     }
     function rvApply({ state, txt }, { keep = true } = {}) {   // the restore path: texts first, then the state; legacy() before commit() so no old key is stamped
       txt.forEach(R.restoreTxt);
@@ -764,8 +1045,8 @@
     }
     function rvRows() {   // memoized by the snapshot and the identity of pub: E is mutated in place
       if (rv.pub === undefined) return [];
-      const k = snap();
-      if (!rvMemo || rvMemo.k !== k || rvMemo.p !== rv.pub) rvMemo = { k, p: rv.pub, r: VE.review.diff(rv.pub, E) };
+      const site = rvSite(), k = snap() + JSON.stringify(site);   // the host's texts change what differs too
+      if (!rvMemo || rvMemo.k !== k || rvMemo.p !== rv.pub) rvMemo = { k, p: rv.pub, site, r: VE.review.diff(rv.pub, E, site) };
       return rvMemo.r;
     }
     function rvGrp() {   // the rows grouped under their parent (a copy, a new style); memoized beside the rows
@@ -796,11 +1077,11 @@
       rvPaint();
     });
     function rvSplit() {   // what publishing now would send; memoized beside the rows, redone when a mark changes
-      if (rv.pub === undefined) return { state: null, rows: [], lost: [], leaked: [], k: 0, m: 0 };
+      if (rv.pub === undefined) return { state: null, rows: [], lost: [], leaked: [], k: 0, m: 0, texts: [] };
       rvGrp();
       if (rvMemo.at !== rvOffGen) {
-        const tops = rvTops(), m = tops.length; rvMemo.at = rvOffGen;
-        rvMemo.s = tops.some((x) => rvOff.has(x)) ? VE.review.split(rv.pub, E, rvOff) : { state: E, rows: rvMemo.r, lost: [], leaked: [], k: m, m };
+        const tops = rvTops(), m = tops.length; rvMemo.at = rvOffGen;   // E itself goes as it is only without tx: split strips it
+        rvMemo.s = E.tx || tops.some((x) => rvOff.has(x)) ? VE.review.split(rv.pub, E, rvOff, rvMemo.site) : { state: E, rows: rvMemo.r, lost: [], leaked: [], k: m, m, texts: [] };
       }
       return rvMemo.s;
     }
@@ -830,27 +1111,33 @@
       const n = rvGrp().length, strip = $('#edx-draft'), nt = $('#edx-draft-n');
       const title = rv.load === 'loading' ? 'Comparando…' : rv.load === 'fail' ? 'Rascunho · não comparado'
         : rv.pub === null && n ? `Nada ${XO ? 'embutido' : 'publicado'} ainda · ${rvN(n)} no rascunho` : n ? `Rascunho · ${rvN(n)} ${XO ? 'só neste navegador' : 'sem publicar'}` : XO ? 'Em dia com a página · sem rascunho' : 'Publicado · sem rascunho';
-      const note = [rv.flag === 'tabs' ? 'As edições desta aba não estão sendo guardadas.' : n && !rvUnsaved ? 'Rascunho salvo neste navegador.' : '', A.text ? 'Textos do site publicam na hora.' : ''].filter(Boolean).join(' ');
+      const note = [rv.flag === 'tabs' ? 'As edições desta aba não estão sendo guardadas.' : n && !rvUnsaved ? 'Rascunho salvo neste navegador.' : '', A.text ? 'Textos do site entram no rascunho.' : ''].filter(Boolean).join(' ');
+      if (rvTxWarn) { rvTxWarn = false; status('O publicado trouxe textos em rascunho (tx): ignorados.'); }   // here: the read may end before the pane exists
       if (t.textContent !== title) t.textContent = title;
       if (nt.textContent !== note) nt.textContent = note;
       strip.classList.toggle('is-clean', rv.load === 'ok' && !n);
       rvView();
     }
-    function rvAdopt(keep) {   // E becomes a copy of the published state
-      rvApply({ state: rv.pub === null ? VE.newState() : cp(rv.pub), txt: Object.keys(E.txt) }, { keep });
+    // site texts wait in the draft only, so they are no style change of it: what a published state is compared with
+    const rvStyles = (e) => { const s = cp(e); delete s.tx; for (const o in s.orig) if (o.startsWith('tx|')) delete s.orig[o]; return s; };
+    const rvSameStyles = () => !rvRows().some((r) => r.kind !== 'site-text');
+    function rvAdopt(keep) {   // E becomes a copy of the published state; the drafted site texts come along
+      const to = rv.pub === null ? VE.newState() : cp(rv.pub);
+      if (E.tx) { const mine = cp(E); to.tx = mine.tx; for (const o in mine.orig) if (o.startsWith('tx|')) to.orig[o] = mine.orig[o]; }
+      rvApply({ state: to, txt: Object.keys(E.txt) }, { keep: keep || !!to.tx });   // with texts the draft is stored: it must not keep the old styles
       if (on) resetHist();
     }
     function rvBoot() {   // both the draft and the published state are in
       if (rv.load !== 'ok' || rv.found === null) return;   // a failed draft read is not "no draft": E stays what the page shows
-      const pair = rvTake(rv.con); rvJoin(); rvPrune(); rvCon(pair);
+      const pair = rvTake(rv.con); rvJoin(); rvPrune(); rvCon(pair); txSettle();
     }
     function rvJoin() {
-      const edited = snap() !== bootSnap, mark = () => { if (rv.flag !== 'tabs') rvBase(); };   // a conflict keeps draftBase as it is
+      const mine = rvForm(rvStyles(E)), edited = mine !== rvForm(rvStyles(JSON.parse(bootSnap))), mark = () => { if (rv.flag !== 'tabs') rvBase(); };   // a conflict keeps draftBase as it is
       if (!rv.found) { mark(); if (!edited) rvAdopt(false); return; }
-      if (!rvRows().length) { mark(); return; }
+      if (rvSameStyles()) { mark(); return; }
       const base = lsGet(rvKey);
       if (VE.hsh(rvForm(rv.pub)) === base) { mark(); return; }   // a draft from before the stored state gets it here
-      if (!edited && VE.hsh(rvForm(E)) === base) { rvAdopt(true); mark(); } else if (!rvGone(rv.pub)) rv.flag = 'moved';
+      if (!edited && VE.hsh(mine) === base) { rvAdopt(true); mark(); } else if (!rvGone(rv.pub)) rv.flag = 'moved';
     }
 
     // ---------- export-only: the page comes back built from an export, named by store.consumed() ----------
@@ -868,7 +1155,7 @@
     }
     function rvCon(pair) {   // a build this browser did not export may already hold the draft's changes
       const c = rv.con; if (!XO || c == null || rv.load !== 'ok' || rv.found === null) return;
-      if (pair || !rvRows().length) lsSet(rvSeenKey, c);
+      if (pair || rvSameStyles()) lsSet(rvSeenKey, c);
       else if (c !== lsGet(rvSeenKey) && (!rv.flag || rv.flag === 'moved')) { rv.flag = 'moved'; rv.unknown = true; }
     }
     function rvSettle() { rv.unknown = false; if (XO && rv.con != null) lsSet(rvSeenKey, rv.con); }   // the owner dealt with this build
@@ -917,15 +1204,18 @@
     let rvOut = null;   // what the exported text was made from; the field goes when any of it changes
     function rvSetPub(p) { rv.pub = p; rvGen++; }
     const rvBlocked = () => rv.load !== 'ok' || rv.found === null || rvBusy || !!(rv.sent && rv.sent.k === 'busy') || rv.flag === 'tabs' || rv.flag === 'moved' || rv.flag === 'gone';
-    function rvStale() { staleCheck(); return rvSplit().rows.filter((r) => r.op !== 'remove' && stOf(r)).length; }   // flagged rows among the ones going live
+    function rvStale() { staleCheck(); const s = rvSplit(); return [...s.rows, ...s.texts].filter((r) => r.op !== 'remove' && stOf(r)).length; }   // flagged rows among the ones going live
     const rvAt = (b) => { const g = rvGrp()[+b.dataset.i], j = +b.dataset.j; return g && (j < 0 ? g.row : g.children[j]); };
     function rvShow(v) {
-      cancelDel(false); if (!v) rv.ask = rvOut = null; rvOn = v; $('#edx-body').hidden = v; $('#edx-review').hidden = !v; $('#edx-rv-acts').hidden = !v;
+      if (v && !txLeave()) return;   // before the rows are read: the open field is part of the draft
+      cancelDel(false); if (!v) rv.ask = rvOut = null; rvOn = v; bodyShow();
       $('#edx-rv-t').textContent = v ? 'Voltar a editar' : 'Revisar'; $('#edx-rv-t').setAttribute('aria-expanded', String(v));
-      rvSig = ''; rvView();
+      rvSig = ''; if (v && !rvBusy) txSettle();   // not while a publish is on its way: it settles when it ends
+      rvView(); tabRefresh();
     }
     const RVG = [['add', 'Novas', 'NOVA', 'is-add'], ['change', 'Mudadas', 'MUDOU', 'is-chg'], ['remove', 'Saem do publicado', 'SAI DO PUBLICADO', 'is-del']];
     function rvLab(r) {
+      if (r.kind === 'site-text') return 'Texto do site · ' + (r.key || r.sel) + (A.text?.langs ? ' · ' + r.lang.toUpperCase() : '');
       if (r.kind === 'style-name') return 'estilo';   // whatOf names it
       if (r.kind === 'style-def') { const y = E.sty[r.sel] || (rv.pub && rv.pub.sty[r.sel]); return 'estilo ' + (y ? y.n : r.sel); }
       return r.kind === 'rule-order' ? 'Ordem das regras' : E.lab[r.sel] || (rv.pub && rv.pub.lab[r.sel]) || r.sel;
@@ -944,9 +1234,11 @@
       }
       return `“${rvName(g ? g.row : r)}” depende de uma mudança desmarcada. Marque o que ele usa ou desmarque-o.`;
     }
-    const rvNoGo = (over) => { const s = rvSplit(); return !!rvWhy(s) || (over && s.k < s.m); };   // overwriting would send old values for the unmarked
-    function rvRow(g, i, j) {   // j = -1: the parent row (the one with the button); else the index of a child
+    const rvHeld = () => rvGrp().some((g) => g.row.kind !== 'rule-order' && g.row.kind !== 'site-text' && rvOff.has(g.row.rid));   // unmarked, with a value in the published state
+    const rvNoGo = (over) => !!rvWhy(rvSplit()) || (over && rvHeld());   // overwriting would send old values for the unmarked
+    function rvRow(g, i, j, uses) {   // j = -1: the parent row (the one with the button); else the index of a child
       const r = j < 0 ? g.row : g.children[j], t = stOf(r), why = whyOf(r), [, , tag, cl] = RVG.find((x) => x[0] === r.op);
+      const used = r.kind === 'site-text' && uses?.get(r.key);
       const act = j >= 0 ? `<span class="edx-note">${r.kind === 'move-home' ? 'volta ao bloco de origem' : g.row.kind === 'copy' ? 'segue a cópia' : 'segue o estilo'}</span>`
         : `<button type="button" class="edx-b" data-x="rvback" data-i="${i}" data-j="-1"${rvBlocked() ? ' disabled' : ''} title="Tira esta mudança do rascunho">${rv.pub === null ? 'Tirar do rascunho' : 'Voltar ao publicado'}${g.children.length ? ` (+${g.children.length})` : ''}</button>`;
       const keep = t && t.k === 'changed' ? `<button type="button" class="edx-b" data-x="rvkeep" data-i="${i}" data-j="${j}" title="Este elemento é o certo: atualiza a referência">Manter (atualizar)</button>` : '';
@@ -954,7 +1246,7 @@
       const box = mk ? `<input type="checkbox" data-x="rvmark" data-i="${i}" aria-label="Publicar: ${hx(rvName(r))}"${rvOff.has(r.rid) ? '' : ' checked'}${rvBusy ? ' disabled' : ''}>` : '';
       const ord = r.kind === 'rule-order' ? '<span class="edx-note rv-ord">vai junto quando tudo está marcado</span>' : '';
       const dup = j < 0 && rv.clash.has(r.rid) ? '<span class="edx-note rv-ord">saiu do publicado; publicar pode duplicar o que já está no fonte</span>' : '';
-      return `<li class="edx-rvl${mk ? ' has-mk' : ''}${t ? ' is-stale' : ''}${j >= 0 ? ' is-child' : ''}">${box}<button type="button" class="ch-t rv-t" data-x="rvsel" data-i="${i}" data-j="${j}" title="${hx(r.sel)}"><b><span class="edx-tag ${cl}">${tag}</span>${hx(rvLab(r))}</b><br>${r.scope !== 'b' ? `[${SCN[r.scope]}] ` : ''}${whatOf(r)}</button>${act}${ord}${dup}${why ? `<div class="ch-w"><p>⚠ ${hx(why)}</p>${keep ? `<span>${keep}</span>` : ''}</div>` : ''}</li>`;
+      return `<li class="edx-rvl${mk ? ' has-mk' : ''}${t ? ' is-stale' : ''}${j >= 0 ? ' is-child' : ''}">${box}<button type="button" class="ch-t rv-t" data-x="rvsel" data-i="${i}" data-j="${j}" title="${hx(r.sel)}"><b><span class="edx-tag ${cl}">${tag}</span>${hx(rvLab(r))}</b><br>${r.scope !== 'b' ? `[${SCN[r.scope]}] ` : ''}${whatOf(r)}${used ? ` · usado em ${used}` : ''}</button>${act}${ord}${dup}${why ? `<div class="ch-w"><p>⚠ ${hx(why)}</p>${keep ? `<span>${keep}</span>` : ''}</div>` : ''}</li>`;
     }
     function rvView() {
       if (!rvOn || !REV) return;
@@ -962,10 +1254,11 @@
       const sig = [rvMemo && rvMemo.k, stlSig, rv.load, rvGen, rv.pub === null, rvBlocked(), rvBusy, rvOffGen].join('#');
       if (sig === rvSig) return; rvSig = sig;
       const ok = rv.load === 'ok', g = ok ? rvGrp() : [];
+      const uses = A.text?.key && g.some((x) => x.row.kind === 'site-text') ? txUses() : null;
       let h = '';
       for (const [op, nm] of RVG) {
         const ix = g.map((x, i) => i).filter((i) => g[i].row.op === op); if (!ix.length) continue;
-        h += `<p class="edx-grp" role="heading" aria-level="3">${nm} · ${ix.length}</p><ul class="edx-rvu">${ix.map((i) => rvRow(g[i], i, -1) + g[i].children.map((c, j) => rvRow(g[i], i, j)).join('')).join('')}</ul>`;
+        h += `<p class="edx-grp" role="heading" aria-level="3">${nm} · ${ix.length}</p><ul class="edx-rvu">${ix.map((i) => rvRow(g[i], i, -1, uses) + g[i].children.map((c, j) => rvRow(g[i], i, j)).join('')).join('')}</ul>`;
       }
       const dk = new Set(ok ? rvRows().map(rowId) : []), old = ok ? summary(E).filter((c) => stOf(c) && !dk.has(rowId(c))) : [];   // published, flagged, not in the draft diff
       if (old.length) h += `<p class="edx-grp" role="heading" aria-level="3">Já publicadas, a confirmar · ${old.length}</p><ul class="edx-rvu">${old.map((c) => `<li class="edx-rvl is-stale"><span><b>${hx(c.label || c.sel)}</b><br>${c.scope !== 'b' ? `[${SCN[c.scope]}] ` : ''}${whatOf(c)}</span><span class="edx-note">não bloqueia</span><div class="ch-w"><p>⚠ ${hx(whyOf(c))} Resolva em Alterações.</p></div></li>`).join('')}</ul>`;
@@ -978,19 +1271,27 @@
     // approve, discard, conflicts: the buttons, the one message and the confirmation box follow the state (rv, rvBusy), never the other way
     const rvTime = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
     function rvMsg() {
-      const n = rvGrp().length, s = rv.sent, sp = rvSplit(), part = sp.k < sp.m, trim = rv.flag === 'moved' && rvTrimmed(rv.next ?? rv.pub);
-      const noOver = part || trim, tickAll = part && !trim ? ' Para publicar por cima, marque tudo.' : '';
+      const n = rvGrp().length, s = rv.sent, sp = rvSplit(), held = rvHeld(), trim = rv.flag === 'moved' && rvTrimmed(rv.next ?? rv.pub);
+      const noOver = held || trim, tickAll = held && !trim ? ' Para publicar por cima, marque tudo.' : '';
+      const unsent = s && s.tx ? ` ${s.tx} textos do site não confirmados.` : '';
+      const live = s && s.live ? ` ${s.live} textos do site já estão no ar.` : '';   // what a failed publish left behind
+      const kept = n ? ' O rascunho continua neste navegador.' : '';   // held texts leave the draft, which may end up empty
       const m = (cl, role, tx, bt = []) => { if (rvBusy) bt = []; return `<div class="edx-msg ${cl}"${role ? ` role="${role}"` : ''}>${tx}${bt.length ? `<div class="edx-row">${bt.map(([x, t]) => `<button type="button" class="edx-b" data-x="${x}">${t}</button>`).join('')}</div>` : ''}</div>`; };   // no buttons while publishing
       if (rv.load === 'fail') return m('is-err', 'alert', 'Não foi possível ler a versão publicada, então não há o que comparar. As edições continuam no rascunho.', [['rvretry', 'Tentar de novo']]);
       if (rv.flag === 'tabs' || rv.found === null) return m('is-err', 'alert', `O rascunho mudou em outra aba. Recarregue antes de ${XO ? 'exportar' : 'publicar'}.`, [['rvreload', 'Recarregar rascunho']]);   // an unreadable draft blocks the same way
       if (rv.flag === 'gone') return m('is-warn', 'alert', rv.gone.n === 1 ? '1 item saiu do publicado (foi para o fonte?).' : `${rv.gone.n} itens saíram do publicado (foram para o fonte?).`, [['rvgonedrop', 'Tirar do rascunho'], ['rvgonekeep', 'Manter']]);
-      if (s && s.k === 'fail' && s.over && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.' + tickAll, [...(noOver ? [] : [['rvretry', 'Tentar de novo']]), ['rvsee', 'Ver a diferença atual']]);   // a failed overwrite, not the conflict again
+      if (s && s.k === 'fail' && s.over && (n || s.live)) return m('is-err', 'alert', 'Não foi possível publicar.' + kept + tickAll + live + unsent, [...(noOver || !n ? [] : [['rvretry', 'Tentar de novo']]), ['rvsee', 'Ver a diferença atual']]);   // a failed overwrite, not the conflict again
       if (rv.flag === 'moved' && XO) return m('is-warn', 'alert', rv.unknown ? 'Esta página foi refeita a partir de uma exportação que este navegador não reconhece. Confira se estas mudanças já estão na página antes de exportar.' : 'O publicado mudou desde o seu rascunho (outra versão da página). Veja a diferença antes de exportar.', [['rvsee', 'Ver a diferença atual']]);
       if (rv.flag === 'moved') return m('is-warn', 'alert', 'O publicado mudou desde o seu rascunho (outro aparelho ou release). Publicar agora sobrescreve essas mudanças.' + tickAll, [['rvsee', 'Ver a diferença atual'], ...(noOver ? [] : [['rvover', 'Publicar por cima']])]);
-      if (s && s.k === 'fail' && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.', rvWhy(sp) ? [] : [['rvretry', 'Tentar de novo']]);
+      if (s && s.k === 'fail' && (n || s.live)) return m('is-err', 'alert', 'Não foi possível publicar.' + kept + live + unsent, !n || rvWhy(sp) ? [] : [['rvretry', 'Tentar de novo']]);
+      if (s && s.k === 'ok' && s.tx && !s.live && !s.rows.length) return m('is-warn', 'alert', `Nada foi publicado:${unsent}`);   // the state did not change and no text landed
       const sent = s && s.k === 'ok' && VE.review.listed(s.rows) ? [['rvexpsent', 'Exportar o que foi publicado']] : [];
-      if (s && s.k === 'ok' && s.part && n) return m('is-ok', 'status', `Publicado às ${s.at}: ${rvN(s.n)}. ${n === 1 ? '1 segue' : `${n} seguem`} no rascunho.`, sent);
-      if (s && s.k === 'ok') return m('is-ok', 'status', `Publicado às ${s.at}. ` + (!n ? 'Os visitantes já veem esta versão.' : n === 1 ? 'A mudança abaixo é nova desde então e ainda não está no ar.' : `As ${n} mudanças abaixo são novas desde então e ainda não estão no ar.`), sent);
+      if (s && s.k === 'ok' && s.part && n) return m('is-ok', 'status', `Publicado às ${s.at}: ${rvN(s.n)}. ${n === 1 ? '1 segue' : `${n} seguem`} no rascunho.` + unsent, sent);
+      if (s && s.k === 'ok') {
+        const fresh = Math.max(0, n - s.tx);   // rows the unconfirmed texts do not explain
+        const tail = fresh === 1 ? ' A mudança abaixo é nova desde então e ainda não está no ar.' : fresh ? ` As ${fresh} mudanças abaixo são novas desde então e ainda não estão no ar.` : s.tx ? '' : ' Os visitantes já veem esta versão.';
+        return m('is-ok', 'status', `Publicado às ${s.at}.` + tail + unsent, sent);
+      }
       const flagged = XO && n ? rvStale() : 0;   // export-only: no publish button or confirmation carries this count
       if (flagged) return m('is-warn', '', `⚠ ${flagged} a confirmar entre as marcadas. Resolva antes de exportar.`);
       if (rv.found && rv.pub !== null && n) return m('is-warn', '', XO ? 'Há edições só neste navegador. Exporte e entregue ao Claude Code para os visitantes verem.' : 'Há edições neste navegador que ainda não foram publicadas. Os visitantes não as veem.');   // a never-published page gets the "first publication" message instead
@@ -1007,7 +1308,8 @@
       set('#edx-rv-pub', rvBusy ? 'Publicando…' : sp.k < sp.m ? `Publicar ${sp.k} de ${sp.m}${sp.k && q ? ` (${q} a confirmar)` : ''}` : q ? `Publicar com ${q} a confirmar` : 'Aprovar e publicar');
       pub.disabled = !n || rvBlocked() || !!no; pub.hidden = XO;
       set('#edx-rv-exp', `Exportar ${sp.k === 1 ? '1 marcada' : `${sp.k} marcadas`}`);
-      $('#edx-rv-exp').disabled = rvBlocked() || !!no || (XO ? !sp.rows.length : !sp.k || !VE.review.listed(sp.rows));   // export-only: state carries what the list cannot
+      $('#edx-rv-exp').disabled = rvBlocked() || !!no || (XO ? !(sp.rows.length + sp.texts.length) : !sp.k || !VE.review.listed([...sp.rows, ...sp.texts]));   // export-only: state carries what the list cannot
+      $('#edx-rv-tx').disabled = rvBlocked();
       if (rvOut && (rvBlocked() || rvOut.k !== rvMemo.k || rvOut.g !== rvGen || rvOut.o !== rvOffGen)) rvOut = null;
       $('#edx-rv-out').hidden = !rvOut;
       set('#edx-rv-why', no); $('#edx-rv-why').hidden = !no;
@@ -1032,13 +1334,16 @@
         let d; try { d = await A.store.load(); } catch (e) { rv.found = null; return false; }
         if (rv.flag === 'tabs' || rvForm(d) !== lastKept) { rv.flag = 'tabs'; return false; }
       } finally { rvBusy = false; rvPaint(); }   // released before the field fills: rvActs drops a list made while busy
-      return on && rvOn && !rvBlocked() && !rvWhy(rvSplit()) && rvSplit().rows.length > 0;   // the draft may have changed during the reads
+      return on && rvOn && !rvBlocked() && !rvWhy(rvSplit()) && rvSplit().rows.length + rvSplit().texts.length > 0;   // the draft may have changed during the reads
     }
     async function rvExport(sent) {   // the marked changes, or what the last publish changed; the list is built only on the click
       if (XO && !(await rvFresh())) return;   // no await outside export-only: the list is there as the click returns
       const sp = rvSplit(), s = rv.sent;
-      const o = sent ? VE.review.list(s.prev, s.next, s.rows, MQ) : VE.review.list(rv.pub, sp.state, sp.rows, MQ);
+      const o = sent ? VE.review.list(s.prev, s.next, s.rows, MQ) : VE.review.list(rv.pub, sp.state, [...sp.rows, ...sp.texts], MQ);
       if (XO) rvRemember(o, sp.state);
+      rvShowOut(o);
+    }
+    function rvShowOut(o) {   // fills the output field, which stays while what it was made from does
       rvOut = { k: rvMemo.k, g: rvGen, o: rvOffGen };
       const t = $('#edx-rv-io'); t.value = JSON.stringify(o, null, 2); $('#edx-rv-out').hidden = false; t.focus(); t.select(); t.scrollTop = 0;
       status('Exportado: copie o texto.');
@@ -1073,18 +1378,26 @@
         let d; try { d = await A.store.load(); } catch (e) { rv.found = null; return; }   // the draft cannot be checked: blocked until reloaded
         if (rv.flag === 'tabs' || rvForm(d) !== lastKept) { rv.flag = 'tabs'; return; }
         let cur; try { cur = await rvRead(); } catch (e) { rv.load = 'fail'; return; }
+        if (VE.review.diff(cur, rv.pub).length && rvSameStyles()) {   // published anew, and the draft has no style to lay over it: adopted, the texts come along
+          rvSetPub(cur); rv.flag = null; rv.next = null; rvBase(); rvAdopt(true); await rvDrain();
+          if (rv.flag === 'tabs') return;
+        }
         if (over ? rvTrimmed(cur) : VE.review.diff(cur, rv.pub).length) { rv.flag = 'moved'; rv.next = cur ?? (rvTrimmed(null) ? VE.newState() : null); return; }   // a removed layer reads as empty
         if (rvNoGo(over)) return;   // the draft may have changed during the reads
         if (!confirmed && rvStale() > 0) { rvAsk({ over }); return; }
         const sp = rvSplit(), j = JSON.stringify(sp.state), part = sp.k < sp.m; rv.sent = { k: 'busy' }; rvPaint();
         const n = VE.review.group(sp.rows, rv.pub, sp.state).filter((g) => g.row.kind !== 'rule-order').length;   // counted from what goes live, not from the marks
+        txSet(sp.texts);
         let ok = false;
         try { await A.store.publish(JSON.parse(j)); ok = true; }
-        catch (e) { try { ok = !VE.review.diff(await rvRead(), cp(JSON.parse(j))).length; } catch (e2) { /* unknown: counts as failed */ } }   // it may have arrived before the error
-        if (!ok) { rv.sent = { k: 'fail', over }; return; }
+        catch (e) {   // it may have arrived before the error; a state equal to what was live cannot tell, so the texts do
+          try { const got = await rvRead(), want = cp(JSON.parse(j)); ok = !VE.review.diff(got, want).length && (VE.review.diff(cur, want).length > 0 || !txUnheld(sp.texts)); } catch (e2) { /* unknown: counts as failed */ }
+        }
+        if (!ok) { txSettle(); rv.sent = { k: 'fail', over, tx: txUnheld(sp.texts), live: txHeld(sp.texts) }; return; }
         const next = cp(JSON.parse(j));
-        rvSetPub(next); if (rv.flag !== 'tabs') { rv.flag = null; rvBase(); } rv.next = null; rv.found = rvRows().length > 0; rvPrune();   // found: what stayed behind is still a draft
-        rv.sent = { k: 'ok', at: rvTime(), n, part, prev: cur, next, rows: VE.review.diff(cur, next) };   // prev: what was live, which an overwrite makes differ from the old rv.pub
+        rvSetPub(next); if (rv.flag !== 'tabs') { rv.flag = null; rvBase(); } rv.next = null; txSettle(); rv.found = rvRows().length > 0; rvPrune();   // found: what stayed behind is still a draft
+        const held = txHeld(sp.texts);   // a text the host does not hold did not go live
+        rv.sent = { k: 'ok', at: rvTime(), n: n + held, part, prev: cur, next, rows: VE.review.diff(cur, next), tx: txUnheld(sp.texts), live: held };   // prev: what was live, which an overwrite makes differ from the old rv.pub
       } finally { rvBusy = false; rvPaint(); }
     }
     async function rvDiscard() {   // after the confirmation; Ctrl+Z brings the draft back while the editor stays open
@@ -1407,7 +1720,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function setTxt(el, a, v) {
       const k = keyOf(el); if (!k) return;
       const o = E.txt[k] || (E.txt[k] = {}), okey = 'txt|' + k + '|' + a;
-      if (!(okey in E.orig)) E.orig[okey] = a === 't' ? origText(el) : el.getAttribute(a) || '';
+      if (!(okey in E.orig) && !(a === 't' && txOwn(el))) E.orig[okey] = a === 't' ? origText(el) : el.getAttribute(a) || '';   // a draft's words are no original
       E.lab[k] = E.lab[k] || labOf(el);
       if (v === E.orig[okey]) { delete o[a]; R.restoreTxt(k); } else o[a] = v;
       if (!Object.keys(o).length) delete E.txt[k];
@@ -1417,6 +1730,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function askDel() {
       if (rvOn) return;   // the removal confirmation lives in the hidden editing body
       const list = els(refF()); if (!list.length) return;
+      if (UI.tab !== 'ed' && !tabSet('ed')) return;
       const s = $('[data-sec="el"]'); if (s) s.open = true;
       $('#edx-cf-t').textContent = `Remover ${list.length} ${list.length === 1 ? 'elemento' : 'elementos'} (${SCN[scope]})? ${labOf(list[0])}. Dá para desfazer (Ctrl+Z ou Desfazer).`;
       $('#edx-cf').hidden = false; $('#edx-cf-ok').focus();
@@ -1434,6 +1748,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function clearSel() {
       const f = refF(), first = els(f)[0], par = first && first.parentElement;
       if (par) delete E.ord[scope][keyOf(par)];
+      if (E.tx) for (const el of els(f)) { const id = txId(el); for (const l in E.tx?.[id]?.v) txCut(id, l); }   // their drafted site texts too
       sel.forEach((k) => { delete E.els[scope][k]; delete E.del[scope][k]; delete E.mov[scope][k]; delete E.use[k]; if (E.dup[scope][k]) unDup(scope, k); if (E.txt[k]) { R.restoreTxt(k); delete E.txt[k]; } });
       if (eff() === 'all' && first) delete E.pat[scope][patKey(first)];
       applyAll(); commit(); status(`Edições dos selecionados limpas (${SCN[scope]}; textos e estilos em todos).`);
@@ -1753,6 +2068,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     }
     function pickModel(i) {
       const m = MDL[i]; if (!m) return;
+      if (UI.tab !== 'ed' && !tabSet('ed')) return;
       const list = (m.vis.length ? m.vis : m.all).slice(0, 200);
       modelSel = m.q; many = 'all'; sel = [...new Set(list.map(keyOf).filter(Boolean))];
       fill(); placeAll(); status(`${m.n}: ${m.all.length} ${m.all.length === 1 ? 'elemento' : 'elementos'}. Tipografia, cores e caixa valem para todos (${SCN[scope]}).`);
@@ -2028,6 +2344,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     let SYL = [], syDel = '', sySig = '';
     function styNew() {
       const el = els(refF())[0]; if (!el) { status('Selecione o elemento de onde vem o estilo.'); return; }
+      if (UI.tab !== 'ed' && !tabSet('ed')) return;
       const k = keyOf(el), n = Object.keys(E.sty).reduce((m, id) => Math.max(m, +id.slice(1) || 0), 0) + 1, id = 's' + n, st = { n: `Estilo ${n}`, b: {}, d: {}, m: {} };
       let own = false;
       for (const sc of SCS) { const o = E.els[sc][k]; if (o) for (const p in o) if (!POSP.test(p)) { st[sc][p] = o[p]; own = true; } }
@@ -2164,6 +2481,416 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         e.preventDefault(); e.stopPropagation();
       });
     }
+
+    // ---------- "Textos": the page's texts as a pruned tree; read on open and after the page renders, never watched ----------
+    const TXK = [['btn', 'BOT', 'Botões'], ['link', 'LNK', 'Links'], ['chip', 'CHIP', 'Chips'], ['label', 'RÓT', 'Rótulos'], ['head', 'TÍT', 'Títulos'], ['text', 'TXT', 'Texto corrido'], ['sym', 'SÍM', 'Símbolos'], ['attr', 'ATR', 'Ocultos']];
+    const TXKN = Object.fromEntries(TXK.map(([k, s]) => [k, s])), ATTRN = { 'aria-label': 'ARIA', title: 'TITLE', alt: 'ALT', placeholder: 'PH' };
+    const TAB_WIN = 600;   // more rows than this: only the ones in view are drawn
+    const kindsOn = () => { try { const v = JSON.parse(localStorage.getItem(UK + '.tx')); if (Array.isArray(v)) return v; } catch (e) { /* the default */ } return ['btn', 'link', 'chip', 'label', 'head']; };
+    const TAB = { x: null, seen: 0, rows: [], end: '', on: new Set(kindsOn()), q: '', miss: false, lang: null, langsKey: '', closed: new Set(), pv: 0, raf: 0, ed: null, stale: [], alert: '' };
+    const tabOn = () => on && UI.tab === 'tx' && !rvOn;
+    function tabLangs() {   // the two the inspector uses; page = the page's own, list = the one the tab shows
+      const L = A.text?.langs ? A.text.langs().slice(0, 2) : [null], p = String(lang() || '');
+      const page = L.find((l) => l === p) ?? L.find((l) => l && p.startsWith(l)) ?? L[0];
+      return { L, page, other: L.find((l) => l !== page), list: L.includes(TAB.lang) ? TAB.lang : page };
+    }
+    const tabVal = (n, l) => (n.src === 'site' ? txVal(n.el, l) : n.attr === 't' ? textOf(n.el) : n.el.getAttribute(n.attr) || '');
+    const tabMissing = (n, l) => n.src === 'site' && (A.text.get(n.el, l) ?? '') === '';
+    function tabDot(n) {   // an edit that is still only in the draft
+      if (n.src === 'site') return !!E.tx?.[txId(n.el)];
+      const v = E.txt[n.sel]?.[n.attr];
+      return v !== undefined && v !== rv.pub?.txt?.[n.sel]?.[n.attr];
+    }
+    function txExtract() {   // the tab and the capture read the page the same way; seen = elements walked
+      const T = A.text || null, st = stList();
+      let seen = 0, veIds = 0;
+      const x = VE.texts.extract({ parts: st, outer: ltOuter(), label: (i) => (PN.label ? PN.label(i) : nameOf(st[i])),
+        skip: (el) => { const out = el.matches(OWN) || inWhole(el); if (!out) { seen++; if (el.hasAttribute('data-ve-id')) veIds++; } return out; },
+        keyOf, text: T, langs: T?.langs ? T.langs() : [null], lang: lang(), notree: NOTREE });
+      return { x, seen, veIds };
+    }
+    function tabRead() {
+      const t0 = performance.now(), r = txExtract();
+      TAB.x = r.x; TAB.seen = r.seen;
+      performance.measure('ve:tx-extract', { start: t0, end: performance.now() });
+    }
+    const tabLabel = (part) => (part < 0 ? 'Fora das etapas' : TAB.x.parts[part].label);
+    function tabRows(g) {   // the visible rows with their offsets; only drawn rows read values, unless searching
+      const rows = [], q = TAB.q.toLowerCase(), nodes = TAB.x.nodes, e = TAB.ed, at = e ? tabFind(e) : -1, eh = e ? e.box.offsetHeight || 220 : 0;
+      if (at >= 0) e.el = nodes[at].el;
+      let y = 0, part = null, path = null, head = null, group = null;
+      const put = (r) => { r.y = y; y += r.h; rows.push(r); return r; };
+      const hit = (n) => [n.tag, n.key || '', ...(n.src === 'site' ? g.L.map((l) => tabVal(n, l)) : [tabVal(n)])].join('\n').toLowerCase().includes(q);
+      let hid = 0;
+      nodes.forEach((n, i) => {
+        const open = i === at, row = (h, d) => put({ t: 'n', n: i, ed: open, h: open ? eh : h, d });   // the open field's row shows whatever the search, the filters and the folds say
+        if (!open) {
+          if (TAB.miss && !tabMissing(n, g.other)) return;
+          if (q && !hit(n)) return;
+          if (!TAB.on.has(n.kind)) { hid++; return; }
+        }
+        if (q) { row(38, 0); return; }   // search results are flat, each with its place
+        if (n.part !== part) { part = n.part; path = null; group = null; head = put({ t: 's', part, key: 'p' + part, h: 26, c: 0 }); }
+        head.c++;
+        if (!open && TAB.closed.has(head.key)) return;
+        if (n.path !== path) { path = n.path; group = path ? put({ t: 'p', part, path, key: part + '|' + path, h: 24, c: 0 }) : null; }
+        if (group) { group.c++; if (!open && TAB.closed.has(group.key)) return; }
+        row(24, group ? 2 : 1);
+      });
+      if (e) {
+        if (at < 0) {   // its text left the page: the field stays where it was, with what was typed
+          rows.splice(Math.min(e.at, rows.length), 0, { t: 'n', n: -1, ed: true, h: eh, d: 0 });
+          y = 0; for (const r of rows) { r.y = y; y += r.h; }
+        }
+        e.at = rows.findIndex((r) => r.ed);
+      }
+      TAB.rows = rows;
+      TAB.end = tabEnd(rows.length, hid);
+    }
+    function tabEnd(shownRows, hid) {   // what follows the rows: why the list is empty, or what the type filters hide
+      const nodes = TAB.x.nodes, btn = (x, label) => `<span><button type="button" class="edx-b" data-x="${x}">${label}</button></span>`, all = btn('txall', 'Mostrar todos os tipos');
+      const many = (n, one, more) => n + ' ' + (n === 1 ? one : more);
+      if (shownRows) return TAB.q && hid ? `<div class="edx-txe"><p>+ ${many(hid, 'achado escondido', 'achados escondidos')} pelo filtro de tipo.</p>${all}</div>` : '';
+      if (!TAB.q && !TAB.miss && nodes.every((n) => n.empty)) {
+        const bare = nodes.length, parts = TAB.x.parts.length;
+        return `<div class="edx-txe"><b>Nenhum texto nesta página.</b><p>A varredura passou por ${many(parts, 'etapa', 'etapas')} e ${many(TAB.seen, 'elemento', 'elementos')}.</p>${bare ? `<p class="is-warn">${many(bare, 'botão ou link', 'botões ou links')} sem texto nem aria-label.</p>${btn('txhid', 'Mostrar em Ocultos')}` : ''}</div>`;
+      }
+      const off = nodes.filter((n) => !TAB.on.has(n.kind)).length;
+      return `<div class="edx-txe"><b>Nada com a busca e os filtros atuais.</b><p>${many(off, 'texto escondido', 'textos escondidos')} pelos filtros de tipo.</p>${off ? all : ''}</div>`;
+    }
+    const tabMark = (v) => hx(v).replace(/\s*\n\s*/g, ' ').replace(/==([^=\s](?:[^=]*[^=\s])?)==/g, '<mark>$1</mark>');
+    function tabRow(r, i, g, first) {
+      if (r.ed) return '<div data-ed></div>';
+      const at = `data-r="${i}" data-id="${hx(r.t === 'n' ? tabId(TAB.x.nodes[r.n]) : r.key)}" tabindex="${first ? 0 : -1}"`;
+      if (r.t !== 'n') {
+        const open = !TAB.closed.has(r.key), stage = r.t === 's';
+        return `<div class="lt-r ${stage ? 'lt-st' : 'edx-txp'}" role="treeitem" aria-level="${stage ? 1 : 2}" aria-expanded="${open}" ${at} data-tg="${i}" style="--d:${stage ? 0 : 1}"><span class="lt-c">${open ? '▾' : '▸'}</span><span class="lt-l">L${stage ? 0 : r.path.split(' › ').length}</span><b>${hx(stage ? tabLabel(r.part) : r.path)}</b><small>${stage && r.part >= 0 ? hx(TAB.x.parts[r.part].sel) : ''}</small><em>${r.c}</em></div>`;
+      }
+      const n = TAB.x.nodes[r.n], v = tabVal(n, g.list), site = n.src === 'site', place = n.path ? n.path + ' › ' + n.tag : n.tag;
+      const miss = n.empty ? 'sem nome acessível' : site && g.list ? 'sem ' + String(g.list).toUpperCase() : '(vazio)';
+      const off = n.el.checkVisibility && !n.el.checkVisibility();
+      return `<div class="lt-r edx-txr${TAB.q ? ' is-q' : ''}${sel.includes(n.sel) ? ' is-sel' : ''}${off ? ' is-off' : ''}" role="treeitem" ${at} data-tn="${r.n}" style="--d:${r.d}" title="${hx((n.part < 0 ? '' : TAB.x.parts[n.part].sel + ' › ') + place + (n.key ? ' · chave ' + n.key : ''))}">` +
+        `<span class="edx-txk${n.kind === 'attr' ? ' is-attr' : ''}">${n.kind === 'attr' ? ATTRN[n.attr] : TXKN[n.kind]}</span><span class="edx-txv${v ? '' : ' is-miss'}">${v ? tabMark(v) : hx(miss)}</span>` +
+        `<span class="edx-txm">${!site && g.list !== g.page ? '<i>1 valor</i>' : ''}${n.uses > 1 ? `<em title="Usado em ${n.uses} lugares">×${n.uses}</em>` : ''}<span class="edx-txs${site ? ' is-site' : ''}">${n.src}</span>${tabDot(n) ? '<i class="lt-e" title="No rascunho"></i>' : ''}</span>` +
+        (TAB.q ? `<small class="edx-txc">${hx(tabLabel(n.part) + ' · ' + place)}</small>` : '') + '</div>';
+    }
+    function tabPaint() {
+      const box = $('#edx-txl'), rows = TAB.rows, g = tabLangs(), had = box.contains(D.activeElement), held = had ? D.activeElement.dataset.id : null;
+      let a = 0, b = rows.length;
+      if (rows.length > TAB_WIN) {
+        const from = box.scrollTop - 200, to = box.scrollTop + (box.clientHeight || 600) + 200;
+        let lo = 0, hi2 = rows.length - 1;
+        while (lo < hi2) { const m = (lo + hi2) >> 1; if (rows[m].y + rows[m].h > from) hi2 = m; else lo = m + 1; }
+        a = lo; for (b = a; b < rows.length && rows[b].y < to; b++);
+      }
+      const gap = (px) => (px > 0 ? `<div style="height:${px}px"></div>` : '');
+      let h = '', before = null, y = 0;
+      if (a) {   // the stage row of the first one stays on top, ahead of the gap
+        let s = a; while (s > 0 && rows[s].t !== 's') s--;
+        if (s < a && rows[s].t === 's') { h = tabRow(rows[s], s, g); y = rows[s].h; }
+      }
+      const draw = [], k = TAB.ed ? TAB.ed.at : -1, first = rows[a]?.ed ? a + 1 : a;
+      if (k >= 0 && k < a) draw.push(k);   // the open field is drawn even out of the window: removing it would drop its focus
+      for (let i = a; i < b; i++) draw.push(i);
+      if (k >= b) draw.push(k);
+      for (const i of draw) {
+        const r = rows[i];
+        h += gap(r.y - y); y = r.y + r.h;
+        if (r.ed) { before = h; h = ''; } else h += tabRow(r, i, g, i === first);
+      }
+      const last = rows[rows.length - 1];
+      if (last) h += gap(last.y + last.h - y);
+      tabPut(box, before, h + TAB.end);
+      // a row redrawn out of the window leaves its focus on the list: outside the panel the arrows would nudge the selection
+      if (had && !box.contains(D.activeElement)) ((held != null && [...box.children].find((x) => x.dataset.id === held)) || box).focus({ preventScroll: true });
+    }
+    function tabPut(box, before, after) {   // the open field's node never leaves the list: a redraw writes around it, so it keeps focus, caret and native undo
+      if (before == null) { box.innerHTML = after; return; }
+      const ed = TAB.ed.box;
+      if (ed.parentNode !== box) { box.innerHTML = ''; box.appendChild(ed); }
+      while (ed.previousSibling) ed.previousSibling.remove();
+      while (ed.nextSibling) ed.nextSibling.remove();
+      ed.insertAdjacentHTML('beforebegin', before); ed.insertAdjacentHTML('afterend', after);
+    }
+    function tabBar(g) {
+      const nodes = TAB.x.nodes, n = {};
+      for (const x of nodes) n[x.kind] = (n[x.kind] || 0) + 1;
+      $$('#edx [data-x="txf"]').forEach((b) => { b.setAttribute('aria-pressed', String(TAB.on.has(b.dataset.v))); b.firstElementChild.textContent = n[b.dataset.v] || 0; });
+      $('#edx-txt-c').textContent = nodes.filter((x) => TAB.on.has(x.kind)).length;
+      $('#edx-txlr').hidden = g.L.length < 2;
+      if (g.L.length > 1) {
+        const k = g.L.join();
+        if (k !== TAB.langsKey) { TAB.langsKey = k; $('#edx-txls').innerHTML = g.L.map((l) => `<button type="button" data-x="txl" data-v="${hx(l)}">${hx(String(l).toUpperCase())}</button>`).join(''); }
+        $$('#edx-txls button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === g.list)));
+        $('#edx-txpg').textContent = 'página em ' + String(g.page).toUpperCase();
+        const m = $('#edx-txm'); m.textContent = 'Sem tradução ' + nodes.filter((x) => tabMissing(x, g.other)).length; m.setAttribute('aria-pressed', String(TAB.miss));
+      }
+      if (!TAB.pv && E.tx && A.text && !A.text.preview) TAB.pv = 1;   // once per session: until the tab is left
+      $('#edx-txpv').hidden = TAB.pv !== 1;
+    }
+    function tabDraw() {
+      if (!tabOn() || !TAB.x) return;
+      const t0 = performance.now(), g = tabLangs();
+      tabBar(g); tabAlert(g); tabRows(g); tabPaint();
+      void $('#edx-txl').scrollHeight;   // the measure includes the layout
+      performance.measure('ve:tx-draw', { start: t0, end: performance.now() });
+    }
+    function tabRefresh() { if (tabOn()) { tabRead(); tabDraw(); } }
+    function tabSoon() { if (tabOn() && !TAB.raf) TAB.raf = requestAnimationFrame(() => { TAB.raf = 0; tabRefresh(); }); }
+    function tabSelMark() { for (const r of $$('#edx-txl [data-tn]')) r.classList.toggle('is-sel', sel.includes(TAB.x.nodes[+r.dataset.tn]?.sel)); }
+    function bodyShow() {   // which body the panel shows: the review over the chosen tab
+      const tx = UI.tab === 'tx';
+      $('#edx-review').hidden = $('#edx-rv-acts').hidden = !rvOn; $('#edx-body').hidden = rvOn || tx; $('#edx-texts').hidden = rvOn || !tx;
+      pane.classList.toggle('is-tx', tx);
+      $$('#edx [data-x="tab"]').forEach((b) => b.setAttribute('aria-selected', String((b.dataset.v === 'tx') === tx)));
+      if (TAB.pv === 1 && !tabOn()) TAB.pv = 2;
+    }
+    function tabSet(v) {   // false = the open field could not be written: the tab stays
+      if (v !== 'tx' && !txLeave()) return false;
+      cancelDel(false);
+      UI.tab = v; uiSave();
+      if (rvOn) rvShow(false); else { bodyShow(); tabRefresh(); }
+      return true;
+    }
+    function tabKinds(set) {
+      TAB.on = set;
+      try { localStorage.setItem(UK + '.tx', JSON.stringify(TXK.map(([k]) => k).filter((k) => set.has(k)))); } catch (e) { /* memory only */ }
+      tabDraw();
+    }
+    function tabKind(k) { const s = new Set(TAB.on); if (!s.delete(k)) s.add(k); tabKinds(s); }
+    function tabCollapse() { if (!TAB.x) return; TAB.x.nodes.forEach((n) => TAB.closed.add('p' + n.part)); $('#edx-txl').scrollTop = 0; tabDraw(); }
+    function tabGo(n) {
+      if (!n) return;
+      if (!n.el.isConnected) { tabSoon(); return; }
+      const s = stList()[n.part];
+      if (s && PN.go && n.part !== stCur() && !hiddenPart(s)) PN.go(n.part);   // a hidden part: reveal goes there and waits
+      select(n.el, false, true); reveal(n.el);
+      status(`Selecionado: ${n.tag} · ${tabLabel(n.part)}${n.path ? ' › ' + n.path : ''}`);
+    }
+    function tabClick(r) {
+      if (r.dataset.tg == null) { tabGo(TAB.x?.nodes[+r.dataset.tn]); return; }
+      const k = TAB.rows[+r.dataset.tg].key;
+      if (!TAB.closed.delete(k)) TAB.closed.add(k);
+      tabDraw();
+    }
+    function tabFocus(i) {   // a row by its index, drawn first when it is outside the window
+      const box = $('#edx-txl'), w = TAB.rows[i]; if (!w) return;
+      if (!$(`[data-r="${i}"]`, box)) { box.scrollTop = w.y - box.clientHeight / 2; tabPaint(); }
+      const r = $(`[data-r="${i}"]`, box); if (r) { r.focus({ preventScroll: true }); r.scrollIntoView({ block: 'nearest' }); }
+    }
+    function tabInit(box) {
+      box.addEventListener('click', (e) => { const r = e.target.closest('.lt-r'); if (r) { r.focus({ preventScroll: true }); tabClick(r); } });
+      box.addEventListener('dblclick', (e) => { const r = e.target.closest('.lt-r[data-tn]'); if (r) txOpen(TAB.x.nodes[+r.dataset.tn]); });
+      box.addEventListener('scroll', () => { if (TAB.rows.length > TAB_WIN) tabPaint(); }, { passive: true });
+      box.addEventListener('keydown', (e) => {
+        const r = e.target.closest('.lt-r'); if (!r) return; const i = +r.dataset.r, k = e.key;
+        if (k === 'ArrowDown') tabFocus(i + 1); else if (k === 'ArrowUp') tabFocus(i - 1); else if (k === 'Home') tabFocus(0); else if (k === 'End') tabFocus(TAB.rows.length - 1);
+        else if ((k === 'Enter' || k === 'F2') && r.dataset.tn != null) txOpen(TAB.x.nodes[+r.dataset.tn]);
+        else if (k === 'Enter' || k === ' ') tabClick(r); else if (k === 'Escape') $('#edx-txq').focus(); else return;
+        e.preventDefault(); e.stopPropagation();
+      });
+    }
+
+    // ---------- "Textos": the field opened in a row, and "A confirmar" ----------
+    const tabId = (n) => JSON.stringify([n.id, n.attr]);
+    function tabFind(e) {   // the node an open field stands for: its element while the page keeps it, else the (id, attr) pair
+      const ns = TAB.x.nodes, same = (n) => n.attr === e.attr && n.src === e.src && (e.src !== 'site' || n.key === e.key);
+      let i = ns.findIndex((n) => n.el === e.el && same(n));
+      // a positional id passes to the neighbour of a removed element: the replacement must also hold the values the field opened with
+      if (i < 0 && !e.el.isConnected) i = ns.findIndex((n) => n.id === e.id && same(n) && e.f.every((f) => tabVal(n, f.lang) === f.was));
+      return i;
+    }
+    function txBuild(n) {
+      const g = tabLangs(), site = n.src === 'site';
+      // txMode says 'lines' for any element holding only text: a textarea (Enter breaks the line) only where there is a break
+      const lines = !site && n.attr === 't' && txMode(n.el) === 'lines' && textOf(n.el).includes('\n');
+      const langs = site ? [g.page, ...g.L.filter((l) => l !== g.page)] : [null];
+      const uses = n.uses === 1 ? '1 lugar' : n.uses + ' lugares';
+      const note = site
+        ? `<p class="edx-aff"><span>${hx((n.key ? `Texto do site · ${n.key} · usado em ${uses}.` : 'Texto do site.') + (REV ? ' Vai ao rascunho; publica em Revisar.' : ''))}</span>${n.key && n.uses > 1 ? `<button type="button" class="edx-b" data-x="txsee">Ver os ${n.uses}</button>` : ''}</p>`
+        : `<p>Texto livre: vale só para este elemento${g.L.length > 1 ? ', nos dois idiomas' : ''}. ${REV ? 'Vai ao rascunho; ' : ''}Ctrl+Z desfaz.</p>`;
+      const field = (l, i) => {
+        const tag = site ? (l ? String(l).toUpperCase() : '') : 'deste elemento';
+        return `<label for="edx-tv${i}">${n.attr === 't' ? 'Texto' : n.attr}${tag ? ` <span class="edx-lang">${hx(tag)}</span>` : ''}${site && l ? (l === g.page ? ' (na tela)' : ' (outro idioma)') : ''}</label>` +
+          (lines ? `<textarea id="edx-tv${i}" rows="3" spellcheck="false"></textarea>` : `<input type="text" id="edx-tv${i}" spellcheck="false" autocomplete="off">`) +
+          (site ? `<div class="edx-row edx-mk" hidden><button type="button" class="edx-b" data-x="txmk" data-v="${i}">Destacar trecho</button></div>` : '');
+      };
+      const box = D.createElement('div'); box.className = 'edx-txed';
+      box.innerHTML = `<div class="edx-txed-h"><span class="edx-txk${n.kind === 'attr' ? ' is-attr' : ''}">${n.kind === 'attr' ? ATTRN[n.attr] : TXKN[n.kind]}</span><b>${hx(n.tag)}</b><small>${hx([tabLabel(n.part), n.path].filter(Boolean).join(' › ') + (n.key ? ' · ' + n.key : ''))}</small></div>` +
+        note + `<div class="edx-f">${langs.map(field).join('')}</div>` +
+        `<div class="edx-row"><button type="button" class="edx-b edx-b--go" data-x="txok">Gravar</button><button type="button" class="edx-b" data-x="txno">Cancelar</button></div>` +
+        `<p class="edx-txhint">${lines ? 'Ctrl+Enter' : 'Enter'} grava · Tab próximo · Shift+Tab anterior · Esc cancela</p>`;
+      const f = [...box.querySelectorAll('input, textarea')].map((i, k) => {
+        const lang = langs[k], was = tabVal(n, lang);
+        i.value = lines ? was : was.replace(/\s*\n\s*/g, ' ');   // an input would drop a break and glue the words
+        return { i, lang, was, v0: i.value };
+      });
+      // typing keys stay in the field: none reaches the list's rows, the panel or the page
+      box.addEventListener('keydown', (e) => {
+        const t = e.target; if (!t.matches('input, textarea')) return;
+        e.stopPropagation();
+        if (e.key === 'Tab') {
+          const d = e.shiftKey ? -1 : 1, to = f[f.findIndex((x) => x.i === t) + d];
+          if (to) { to.i.focus(); to.i.select(); } else txStep(d);   // the row is left only past its last (or first) field
+        }
+        else if (e.key === 'Escape') txClose();
+        else if (e.key === 'Enter' && (t.tagName === 'INPUT' || e.ctrlKey || e.metaKey)) txOk();
+        else return;
+        e.preventDefault();
+      });
+      box.addEventListener('input', txMarkSync);
+      return { id: n.id, attr: n.attr, el: n.el, src: n.src, key: n.key, box, f, focus: (f.find((x) => x.lang === g.list) || f[0]).i, at: 0 };
+    }
+    function txOpen(n) {   // double click, Enter or F2 on a row; a field already open is written first
+      if (!n) return;
+      const cur = TAB.ed;
+      if (cur && cur.el === n.el && cur.attr === n.attr) { cur.focus.focus(); return; }
+      if (cur && !txSave()) return;
+      if (!n.el.isConnected) {   // the page rendered it anew, since the last read or on that write
+        const { id, attr } = n; tabRead();
+        n = TAB.x.nodes.find((x) => x.id === id && x.attr === attr);
+        if (!n) { TAB.ed = null; tabDraw(); return; }
+      }
+      tabGo(n);
+      const e = TAB.ed = txBuild(n);
+      tabDraw(); if (TAB.rows.length > TAB_WIN) tabDraw();   // the second pass knows the block's real height
+      e.box.scrollIntoView({ block: 'nearest' }); e.focus.focus({ preventScroll: true }); e.focus.select();
+      txMarkSync();
+    }
+    function txNode() {   // the open field's node as the page holds it now
+      if (!TAB.ed.el.isConnected) { tabRead(); tabDraw(); }
+      return TAB.x.nodes[tabFind(TAB.ed)];
+    }
+    function txSave() {   // writes only the fields the owner changed; false = the text left the page, the rest not written
+      const e = TAB.ed, changed = e.f.filter((f) => f.i.value !== f.v0);
+      if (!changed.length) return true;
+      lastCommit = 0;   // each saved row is its own undo step, however fast they come
+      for (const f of changed) {
+        const n = txNode();   // per field: a write may render the page anew, and a detached element has no key
+        if (!n) { status('O texto saiu da página: nada foi gravado. Copie o valor e cancele (Esc).'); return false; }
+        const v = f.i.value; f.v0 = v; f.was = e.src === 'site' ? VE.review.normText(v) : v;
+        if (e.src !== 'site') setTxt(n.el, e.attr, v); else if (REV) setSite(n.el, f.lang, v); else A.text.set(n.el, v, f.lang);
+      }
+      if (e.src === 'site' && !REV) { fill(); tabSoon(); }   // no applyAll on this path
+      return true;
+    }
+    function txClose() {   // the field goes, the focus returns to its row
+      const e = TAB.ed; if (!e) return;
+      TAB.ed = null; tabDraw();
+      const i = tabFind(e), at = TAB.rows.findIndex((r) => r.t === 'n' && r.n === i), to = at >= 0 ? at : Math.min(e.at, TAB.rows.length - 1);
+      if (TAB.rows[to]) tabFocus(to); else $('#edx-txl').focus();
+    }
+    function txOk() { if (TAB.ed && txSave()) txClose(); }
+    function txLeave() {   // the panel goes elsewhere: the open field is written as Enter would; false = its text left the page, so it stays
+      if (!TAB.ed) return true;
+      if (!txSave()) { TAB.ed.focus.focus({ preventScroll: true }); return false; }
+      TAB.ed = null; return true;
+    }
+    function txStep(d) {   // Tab / Shift+Tab: write, then open the next visible row that way
+      const rows = TAB.rows; let j = TAB.ed.at + d;
+      while (rows[j] && rows[j].t !== 'n') j += d;
+      const next = rows[j] && TAB.x.nodes[rows[j].n];
+      if (!txSave()) return;
+      if (next) txOpen(next); else txClose();
+    }
+    function txMarkSync() {   // "Destacar trecho" follows its field, as the inspector's buttons do
+      const e = TAB.ed; if (!e) return;
+      const can = e.src === 'site' && !!A.text.marks && A.text.marks(e.el);
+      e.box.querySelectorAll('.edx-mk').forEach((row, k) => {
+        row.hidden = !can; if (!can) return;
+        const i = e.f[k].i, r = VE.mark(i.value, i.selectionStart, i.selectionEnd), bt = row.firstElementChild, label = r && r.op === 'remove' ? 'Tirar destaque' : 'Destacar trecho';
+        bt.disabled = !r; if (bt.textContent !== label) bt.textContent = label;
+      });
+    }
+    function txMark(k) {
+      const i = TAB.ed?.f[k].i, r = i && VE.mark(i.value, i.selectionStart, i.selectionEnd); if (!r) return;
+      i.focus(); i.select();
+      if (D.execCommand('insertText', false, r.value)) i.setSelectionRange(r.start, r.end);   // keeps the field's Ctrl+Z
+      txMarkSync();
+    }
+    function txSee() {   // outlines every element that shows the open field's key
+      if (TAB.ed) flash(TAB.x.nodes.filter((n) => n.key === TAB.ed.key).map((n) => n.el));
+    }
+    function tabAlert(g) {   // "A confirmar": text edits whose target left or changed stay on top until the owner acts
+      staleCheck();
+      const list = [];
+      for (const k of STL.keys()) {
+        if (k.startsWith('tx|')) { const id = k.slice(3); if (E.tx?.[id]) list.push({ c: { kind: 'site-text', scope: 'b', id, sel: E.tx[id].s } }); continue; }
+        const at = k.startsWith('pat|') ? [] : TAB.x.nodes.filter((n) => n.sel === k);
+        if (E.txt[k] || at.length) list.push({ c: { kind: 'text', scope: 'b', sel: k }, n: at.find((n) => E.txt[k]?.[n.attr] !== undefined) || at[0] });
+      }
+      TAB.stale = list.map((x) => x.c);
+      const item = ({ c, n }, i) => {
+        const site = c.kind === 'site-text', a = n ? n.attr : site ? 't' : Object.keys(E.txt[c.sel])[0], t = stOf(c);
+        const v = site ? E.tx[c.id].v[g.list] ?? Object.values(E.tx[c.id].v)[0] : n ? tabVal(n, g.list) : E.txt[c.sel][a];
+        const kind = n && n.kind !== 'attr' ? TXKN[n.kind] : a === 't' ? 'TXT' : ATTRN[a], bound = site || n?.src === 'site';
+        return `<div class="edx-txg-i" data-edx-entry="${hx(site ? 'tx|' + c.id : c.sel)}"><button type="button" class="edx-txw" data-x="txsel" data-i="${i}" title="${hx(c.sel)}"><span class="edx-txk">${kind}</span><span class="edx-txv${t.k === 'missing' ? ' is-gone' : ''}">${tabMark(v)}</span><span class="edx-txs${bound ? ' is-site' : ''}">${bound ? 'site' : 'livre'}</span></button>` +
+          `<div class="ch-w"><p>⚠ ${hx(whyOf(c))}</p><span>${t.k === 'changed' ? `<button type="button" class="edx-b" data-x="txkeep" data-i="${i}" title="Este elemento é o certo: atualiza a referência">Manter (atualizar)</button>` : ''}<button type="button" class="edx-b" data-x="stale" data-i="${i}">Ver em Alterações</button></span></div></div>`;
+      };
+      const html = list.length ? `<div class="edx-txg-h"><b>A confirmar · ${list.length}</b><small>o alvo mudou ou sumiu</small></div>` + list.map(item).join('') : '';
+      if (html === TAB.alert) return;   // unchanged: the same buttons stay, with the focus on them
+      TAB.alert = html;
+      const box = $('#edx-txg'), a = D.activeElement, held = box.contains(a) ? [a.closest('.edx-txg-i').dataset.edxEntry, a.dataset.x] : null;
+      box.hidden = !list.length; box.innerHTML = html;
+      if (!held) return;
+      // back on the same entry, never on the one that took its place; on the list otherwise, so the arrows never nudge the selection
+      const same = [...box.querySelectorAll('.edx-txg-i')].find((x) => x.dataset.edxEntry === held[0]);
+      (same?.querySelector(`[data-x="${held[1]}"]`) || $('#edx-txl')).focus({ preventScroll: true });
+    }
+
+    // ---------- "ve-texts/1": the page's texts as visitors see them, against a previous capture (docs/text-capture.md) ----------
+    function txtPage(el, a) {   // the page's own value: the runtime remembers it once an edit covers it
+      if (a === 't') return origText(el);
+      const mem = R.ORIG.get(el);
+      return (mem && a in mem ? mem[a] : el.getAttribute(a)) || '';
+    }
+    const txtOrig = (n) => E.orig['txt|' + n.sel + '|' + n.attr];
+    // words cloned from a preview are nobody's: empty rather than a draft site text
+    const freeNow = (pub, n) => pub?.txt?.[n.sel]?.[n.attr] ?? txtOrig(n) ?? (n.attr === 't' && txOwn(n.el) ? '' : txtPage(n.el, n.attr));
+    function draftOf(pub, n, now) {   // the values the draft holds that differ from now; null = none
+      const out = {};
+      if (n.src === 'site') {
+        const v = E.tx?.[txId(n.el)]?.v;
+        for (const l in v) { const k = A.text.langs ? l : '*'; if (v[l] !== now[k]) out[k] = v[l]; }
+      } else {   // a published edit the draft took back: the draft holds the page's own value
+        const v = E.txt[n.sel]?.[n.attr] ?? (pub?.txt?.[n.sel]?.[n.attr] === undefined ? undefined : txtOrig(n) ?? txtPage(n.el, n.attr));
+        if (v !== undefined && v !== now['*']) out['*'] = v;
+      }
+      return Object.keys(out).length ? out : null;
+    }
+    function freeDirty(pub) {   // → whether an element's snippet shows free words that are not the published ones
+      const own = new Set(), deep = [];
+      for (const k of new Set([...Object.keys(E.txt), ...Object.keys(pub?.txt || {})])) {
+        const off = ['t', 'aria-label', 'alt'].filter((a) => E.txt[k]?.[a] !== pub?.txt?.[k]?.[a]), el = off.length && R.find(k);
+        if (!el) continue;
+        own.add(el); if (off.includes('t')) deep.push(el);   // its words are also its ancestors'
+      }
+      return (el) => own.has(el) || deep.some((x) => el.contains(x));
+    }
+    function textsReport(parts, seen, veIds, unnamed, nodes) {
+      const live = nodes.filter((n) => n.st !== 'stale'), positional = live.filter((n) => n.stable === false).length, count = {};
+      for (const n of live) count[n.kind] = (count[n.kind] || 0) + 1;
+      const code = (s) => '`' + String(s).replace(/[`\r\n]+/g, ' ') + '`';   // page data: it stays inside its code span
+      const list = (title, st) => { const l = nodes.filter((n) => n.st === st); return [`${title}: ${l.length}`, ...l.map((n) => `- ${code(n.id)} (${n.attr})`), '']; };
+      return ['# Captura de textos', '', `- Página: ${location.href}`, `- Etapas: ${parts.length}`, `- Elementos: ${seen}`, `- Elementos com data-ve-id: ${veIds}`,
+        `- Nós só com keyOf (posição): ${positional}`, `- Ids estáveis: ${live.length - positional} de ${live.length}`, `- Botões ou links sem nome acessível: ${unnamed}`,
+        '', '## Por tipo', '', ...TXK.filter(([k]) => count[k]).map(([k, , name]) => `- ${name}: ${count[k]}`),
+        '', '## Desde a captura anterior', '', ...list('Mudaram desde a captura anterior', 'edited'), ...list('Sumiram (stale)', 'stale')].join('\n');
+    }
+    function textsFile(prev, withDraft) {
+      if (REV && rv.load !== 'ok') throw new Error('não foi possível ler a versão publicada');
+      const pub = REV ? rv.pub : E, langs = A.text?.langs ? A.text.langs() : null, { x, seen, veIds } = txExtract(), dirty = freeDirty(pub);
+      const nodes = x.nodes.map(({ el, empty, ...n }) => {
+        const at = { ...n, el };
+        const now = n.src === 'site' ? Object.fromEntries((langs || [null]).map((l) => [l ?? '*', VE.review.normText(A.text.get(el, l) ?? '')])) : { '*': freeNow(pub, at) };
+        const draft = withDraft && draftOf(pub, at, now);
+        return { ...n, now, ...(draft && { draft }), fp: { s: sigOf(el), l: lang(), x: dirty(el) ? '' : pubSnip(el) } };
+      });
+      const merged = VE.texts.merge(prev, nodes);
+      const file = { format: 've-texts/1', page: location.href, capturedAt: new Date().toISOString(), langs: langs || [], pageLang: lang(), source: { table: null, stateBase: VE.hsh(rvForm(pub)) }, parts: x.parts, nodes: merged };
+      return { file, report: textsReport(x.parts, seen, veIds, x.nodes.filter((n) => n.empty).length, merged) };
+    }
+    const capture = ({ prev } = {}) => booted.then(() => textsFile(prev, false));
 
     // ---------- exploded view: the part's elements as planes, one level of nesting per step in depth (Layers) ----------
     const X3 = { on: false, iso: null, rx: -12, ry: 28, z: 1, gap: 30, lv: -1, list: [], sig: '', maxD: 0, dr: null, k: 1 };
@@ -2444,6 +3171,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
             <button type="button" class="edx-i" data-x="x3" id="edx-3d-b" aria-pressed="false" title="Camadas em 3D (${keyHint('x3Open')})" aria-label="Camadas em 3D">${IC.x3}</button><button type="button" class="edx-i" data-x="dock" id="edx-dock"></button>
             <button type="button" class="edx-b" data-x="close">Fechar</button></span></div>
           <button type="button" class="edx-stale" id="edx-stale" data-x="stale" hidden title="Edições cujo elemento sumiu ou mudou: confirme em Alterações"></button>
+          <div class="edx-row edx-tabs"><span class="edx-seg" role="tablist" aria-label="Modo do painel"><button type="button" role="tab" data-x="tab" data-v="ed">Edição</button><button type="button" role="tab" data-x="tab" data-v="tx">Textos <small id="edx-txt-c"></small></button></span></div>
           <div class="edx-row" role="group" aria-label="Vale para"><span class="edx-k">Vale para</span><span class="edx-seg">${SCS.map((s) => `<button type="button" data-x="sc" data-v="${s}" title="${s === 'b' ? 'Todas as larguras' : MQ[s]}">${SCN[s]}</button>`).join('')}</span></div>
           <div class="edx-row" role="group" aria-label="Aplicar a"><span class="edx-k">Aplicar a</span><span class="edx-seg"><button type="button" data-x="one" id="edx-one">Selecionados</button><button type="button" data-x="all" id="edx-all">Todos iguais</button><button type="button" data-x="ask" id="edx-ask" title="Na primeira edição de cada seleção, pergunta: só este ou todos iguais">Perguntar</button></span></div>
           <p class="edx-aff" id="edx-aff" hidden></p>
@@ -2452,6 +3180,17 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         </header>
         <div class="edx-draft" id="edx-draft"${REV ? '' : ' hidden'}><span class="edx-draft-t"><span id="edx-draft-s"></span><small id="edx-draft-n"></small></span><button type="button" class="edx-b" id="edx-rv-t" data-x="rv" aria-expanded="false" aria-controls="edx-review">Revisar</button></div>
         <div class="edx-body" id="edx-review" hidden><div id="edx-rv-msg"></div><div id="edx-rv-out" hidden><p class="edx-note">Copie e entregue ao Claude Code:</p><textarea id="edx-rv-io" rows="8" readonly spellcheck="false" aria-label="Lista das mudanças"></textarea></div><div class="edx-rv-bar" id="edx-rv-bar" hidden><label class="edx-ck"><input type="checkbox" id="edx-rv-all" data-x="rvall"> Marcar todas</label><span class="edx-note" id="edx-rv-k"></span></div><p class="edx-note" id="edx-rv-empty" hidden>Nada a publicar. O rascunho é igual ao que os visitantes veem.</p><div id="edx-rv-list"></div></div>
+        <div class="edx-body" id="edx-texts" hidden>
+          <div class="edx-txbar">
+            <div class="edx-q">${IC.find}<input type="search" id="edx-txq" placeholder="Buscar texto, chave ou elemento" aria-label="Buscar nos textos" spellcheck="false" autocomplete="off"><button type="button" class="edx-b" data-x="txcol" title="Recolher a árvore">Recolher</button></div>
+            <div class="edx-txf" role="group" aria-label="Tipos">${TXK.map(([k, , name]) => `<button type="button" data-x="txf" data-v="${k}">${name} <i></i></button>`).join('')}</div>
+            <div class="edx-row" id="edx-txlr" hidden><span class="edx-k">Idioma</span><span class="edx-seg" role="group" aria-label="Idioma da lista" id="edx-txls"></span><span class="edx-note" id="edx-txpg"></span><button type="button" class="edx-b" data-x="txm" id="edx-txm"></button></div>
+            <p class="edx-txleg">${A.text ? `<span class="edx-txs is-site">site</span> tabela do host, muda em todos os usos${REV ? ': rascunho, Ctrl+Z e Revisar' : ''} · ` : ''}<span class="edx-txs">livre</span> só este elemento: ${REV ? 'rascunho e Ctrl+Z' : 'Ctrl+Z desfaz'}</p>
+            <p class="edx-note" id="edx-txpv" hidden>Prévia na página indisponível neste host.</p>
+          </div>
+          <div class="edx-txg" id="edx-txg" hidden></div>
+          <div class="edx-txl" id="edx-txl" tabindex="-1" role="tree" aria-label="Textos da página por etapa"></div>
+        </div>
         <div class="edx-body" id="edx-body">
         ${SEC('ly', 'Camadas <small id="edx-ly-n"></small>', true, `<div class="edx-in"><div class="edx-q">${IC.find}<input type="search" id="edx-q" placeholder="Buscar elemento ou texto  ( ${keyHint('search')} )" aria-label="Buscar nas camadas" spellcheck="false" autocomplete="off"><button type="button" class="edx-b" data-x="lycol" title="Recolher a árvore">Recolher</button></div>
           <div class="edx-tree" id="edx-tree" role="tree" aria-label="Camadas da página por etapa"></div></div>`)}
@@ -2468,6 +3207,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
             <label for="edx-ta-aria-label">Nome acessível (aria-label)</label><input type="text" id="edx-ta-aria-label" data-ta="aria-label">
             <label for="edx-ta-title">Dica (title)</label><input type="text" id="edx-ta-title" data-ta="title">
             <label for="edx-ta-alt">Texto alternativo (alt)</label><input type="text" id="edx-ta-alt" data-ta="alt">
+            <label for="edx-ta-placeholder">Texto de exemplo (placeholder)</label><input type="text" id="edx-ta-placeholder" data-ta="placeholder">
             <p class="edx-note" id="edx-tx-n"></p></div>`)}
           ${SUB('bm', 'Caixa', true, `<div class="edx-f">${bmHtml()}
             <div class="bm-st" role="group" aria-label="Ajustar o valor escolhido"><span id="edx-bm-k"></span><button type="button" class="edx-b" data-x="bm" data-d="-10">−10</button><button type="button" class="edx-b" data-x="bm" data-d="-1">−1</button><input type="text" id="edx-bm-n" inputmode="decimal" spellcheck="false" aria-labelledby="edx-bm-k"><button type="button" class="edx-b" data-x="bm" data-d="1">+1</button><button type="button" class="edx-b" data-x="bm" data-d="10">+10</button></div>
@@ -2507,22 +3247,23 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         <div class="edx-acts" id="edx-rv-acts" hidden>
           <div class="edx-cf" id="edx-rv-cf" role="alertdialog" aria-labelledby="edx-rv-cf-t" hidden><p id="edx-rv-cf-t"></p><p id="edx-rv-cf-d"></p><div class="edx-row"><button type="button" class="edx-b" data-x="rvno" id="edx-rv-cf-no">Cancelar</button><button type="button" class="edx-b" data-x="rvyes" id="edx-rv-cf-ok"></button></div></div>
           <p class="edx-note" id="edx-rv-why" role="status" hidden></p>
-          <div class="edx-rv-go"><button type="button" class="edx-b edx-b--go" data-x="rvpub" id="edx-rv-pub">Aprovar e publicar</button><button type="button" class="edx-b${XO ? ' edx-b--go' : ''}" data-x="rvexp" id="edx-rv-exp"></button></div><button type="button" class="edx-b edx-b--no" data-x="rvdrop" id="edx-rv-drop">Descartar rascunho</button>
+          <div class="edx-rv-go"><button type="button" class="edx-b edx-b--go" data-x="rvpub" id="edx-rv-pub">Aprovar e publicar</button><button type="button" class="edx-b${XO ? ' edx-b--go' : ''}" data-x="rvexp" id="edx-rv-exp"></button></div><button type="button" class="edx-b" data-x="rvtx" id="edx-rv-tx">Exportar textos</button><button type="button" class="edx-b edx-b--no" data-x="rvdrop" id="edx-rv-drop">Descartar rascunho</button>
         </div>
         <footer class="edx-foot"><p id="edx-st" role="status" aria-live="polite"></p></footer>`;
       pane.addEventListener('change', onField);
       pane.addEventListener('input', (e) => { const t = e.target;
         if (t.id === 'edx-q') { LT.q = t.value.trim(); ltFill(els(refF())[0]); return; }
+        if (t.id === 'edx-txq') { TAB.q = t.value.trim(); $('#edx-txl').scrollTop = 0; tabDraw(); return; }
         if (t.dataset.ps) { setProp(t.dataset.ps, t.value, true); const i = $('#edx-p-' + t.dataset.ps); if (i) i.value = UNITLESS.includes(t.dataset.ps) ? t.value : t.value + 'px'; return; }
         if (t.dataset.tx && String(e.inputType).startsWith('history') && txStray(t)) return;
         if (t.type === 'color' || t.dataset.tx || t.dataset.ta) { onField(e); if (t.dataset.tx) mkSync(); } });
-      pane.addEventListener('mousedown', (e) => { if (e.target.closest('[data-x="mark"]')) e.preventDefault(); });   // the field keeps focus and selection
-      D.addEventListener('selectionchange', () => { const a = D.activeElement; if (on && a && (a.id === 'edx-t0' || a.id === 'edx-t1')) mkSync(); });
+      pane.addEventListener('mousedown', (e) => { if (e.target.closest('[data-x="mark"], [data-x="txmk"]')) e.preventDefault(); });   // the field keeps focus and selection
+      D.addEventListener('selectionchange', () => { const a = D.activeElement; if (!on || !a) return; if (a.id === 'edx-t0' || a.id === 'edx-t1') mkSync(); else if (TAB.ed && TAB.ed.box.contains(a)) txMarkSync(); });
       pane.addEventListener('click', onBtn);
       pane.addEventListener('keydown', onKey);
       pane.addEventListener('toggle', (e) => { const d = e.target; if (d.dataset && d.dataset.sec) { UI.sec[d.dataset.sec] = d.open; uiSave(); if (d.open && /^(ly|sty|ch|md)$/.test(d.dataset.sec)) { LT.sig = sySig = chSig = ''; fill(); } } else if (d.classList && d.classList.contains('sy')) { const x = SYL[+d.dataset.i]; if (x) { const k = x.t === 's' ? 's:' + x.id : `p:${x.sc}:${x.k}`; if (d.open) SYO.add(k); else SYO.delete(k); } } }, true);
       pane.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });   // the panel scrolls itself: the page's stage wheel stays out
-      scrubInit(); gripInit($('.edx-grip', pane)); ltInit($('#edx-tree'));
+      scrubInit(); gripInit($('.edx-grip', pane)); ltInit($('#edx-tree')); tabInit($('#edx-txl'));
       bmInit($('#edx-bm'));
       $('#edx-snap').checked = snapOn;
     }
@@ -2556,12 +3297,12 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     const TXH = [];   // per text field: the element and language it shows (k) and the values it has held for them (v)
     function txStray(t) {   // the browser's undo outlives a refill of the field and would splice an old text into the new one: a step to a value never held here is dropped
       const i = +t.dataset.tx, b = TXB[i]; if (!b || TXH[i].v.has(t.value)) return false;
-      t.value = b.bind ? A.text.get(b.bind, b.lang) || '' : textOf(b.el); return true;
+      t.value = b.bind ? txVal(b.bind, b.lang) : textOf(b.el); return true;
     }
     function onField(e) {
       const t = e.target;
       if (t.closest('#edx-sy')) { syField(t); return; }
-      if (t.dataset.tx) { const b = TXB[+t.dataset.tx]; if (!b) return; TXH[+t.dataset.tx].v.add(t.value); if (b.bind) A.text.set(b.bind, t.value, b.lang); else setTxt(b.el, 't', b.lines ? t.value : t.value.replace(/\s*\n\s*/g, ' ')); }
+      if (t.dataset.tx) { const b = TXB[+t.dataset.tx]; if (!b) return; TXH[+t.dataset.tx].v.add(t.value); if (!b.bind) setTxt(b.el, 't', b.lines ? t.value : t.value.replace(/\s*\n\s*/g, ' ')); else if (REV) setSite(b.bind, b.lang, t.value); else A.text.set(b.bind, t.value, b.lang); }
       else if (t.dataset.ta) { const el = els(refF())[0]; if (el) setTxt(el, t.dataset.ta, t.value); }
       else if (t.dataset.ps) setProp(t.dataset.ps, t.value);
       else if (t.dataset.p) setProp(t.dataset.p, t.value);
@@ -2572,6 +3313,12 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     }
     function onKey(e) {   // in the panel: ↑ ↓ step a number field (Shift = 10) at once; the search's own keys
       const t = e.target;
+      if (t.id === 'edx-txq') {
+        if (e.key === 'Enter') { e.preventDefault(); const r = $('#edx-txl [data-tn]'); if (r) r.click(); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); tabFocus(0); }
+        else if (e.key === 'Escape' && t.value) { e.preventDefault(); e.stopPropagation(); t.value = ''; TAB.q = ''; tabDraw(); }
+        return;
+      }
       if (t.id === 'edx-q') {
         if (e.key === 'Enter') { e.preventDefault(); const r = $('#edx-tree .lt-r:not([data-lt])'); if (r) r.click(); }
         else if (e.key === 'ArrowDown') { e.preventDefault(); const r = $('#edx-tree .lt-r'); if (r) r.focus(); }
@@ -2618,18 +3365,29 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       else if (x === 'edsy') { SYO.add('s:' + b.dataset.id); sySig = ''; const s = $('#edx [data-sec="sty"]'); if (s) s.open = true; styFill(); const d = $(`#edx-sy [data-sy-n][data-id="${b.dataset.id}"]`); if (d) { d.scrollIntoView({ block: 'center' }); d.focus(); } }
       else if (x === 'chsel') goTo(CH[+b.dataset.i]);
       else if (x === 'rv') rvShow(!rvOn);
+      else if (x === 'tab') tabSet(v);
+      else if (x === 'txf') tabKind(v);
+      else if (x === 'txall') tabKinds(new Set(TXK.map(([k]) => k)));
+      else if (x === 'txhid') tabKinds(new Set([...TAB.on, 'attr']));
+      else if (x === 'txcol') tabCollapse();
+      else if (x === 'txl') { TAB.lang = v; tabDraw(); }
+      else if (x === 'txm') { TAB.miss = !TAB.miss; if (TAB.miss) TAB.lang = tabLangs().other; tabDraw(); }
+      else if (x === 'txok') txOk(); else if (x === 'txno') txClose(); else if (x === 'txsee') txSee(); else if (x === 'txmk') txMark(+v);
+      else if (x === 'txsel') goTo(TAB.stale[+b.dataset.i]);
+      else if (x === 'txkeep') staleKeep(TAB.stale[+b.dataset.i]);
       else if (x === 'rvsel') goTo(rvAt(b));
       else if (x === 'rvkeep') staleKeep(rvAt(b));
       else if (x === 'rvback') rvBack(b);
       else if (x === 'rvmark' || x === 'rvall') rvMark(b);
       else if (x === 'rvpub') rvApprove(); else if (x === 'rvover') rvApprove({ over: true });
       else if (x === 'rvexp' || x === 'rvexpsent') rvExport(x === 'rvexpsent');
+      else if (x === 'rvtx') rvShowOut(textsFile(null, true).file);
       else if (x === 'rvdrop') rvAsk({ drop: true }); else if (x === 'rvyes') rvYes(); else if (x === 'rvno') rvNo();
       else if (x === 'rvsee') rvSee(); else if (x === 'rvreload') rvReload(); else if (x === 'rvretry') rvRetry();
       else if (x === 'rvgonedrop' || x === 'rvgonekeep') rvChoose(x === 'rvgonedrop');
       else if (x === 'chdel' || x === 'chdrop') unChange(CH[+b.dataset.i]);
       else if (x === 'chkeep') staleKeep(CH[+b.dataset.i]);
-      else if (x === 'stale') { const d = $('#edx [data-sec="ch"]'); d.open = true; chSig = ''; fill(); const r = $('#edx-ch .is-stale'); if (r) r.scrollIntoView({ block: 'center' }); }
+      else if (x === 'stale') { if (!tabSet('ed')) return; const d = $('#edx [data-sec="ch"]'); d.open = true; chSig = ''; fill(); const r = $('#edx-ch .is-stale'); if (r) r.scrollIntoView({ block: 'center' }); }
       else if (x === 'affsel' || x === 'afffl') { const el = els(refF())[0], ul = el ? patEls(patKey(el)) : []; if (x === 'afffl') flash(ul); else { sel = [...new Set(ul.map(keyOf).filter(Boolean))]; fill(); placeAll(); status(`${sel.length} selecionados.`); } }
       else if (x === 'md') pickModel(+b.dataset.i);
       else if (x === 'exp') { const t = $('#edx-io'); t.value = JSON.stringify({ format: 'bm-site-edits/1', exportedAt: new Date().toISOString(), media: { b: 'all widths', d: MQ.d, m: MQ.m }, css: cssFor(E), changes: summary(E), state: E }, null, 2); t.select(); status('Exportado: copie o texto.'); }
@@ -2649,6 +3407,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       else if (c.kind === 'copy') unDup(c.scope, c.sel);
       else if (c.kind === 'style') { const u = (E.use[c.sel] || []).filter((id) => id !== c.id); if (u.length) E.use[c.sel] = u; else delete E.use[c.sel]; }
       else if (c.kind === 'style-def') { const s = E.sty[c.sel]; if (s) delete s[c.scope][c.prop]; }
+      else if (c.kind === 'site-text') txCut(c.id, c.lang);
       else { const bag = (c.kind === 'css' ? E.els : E.pat)[c.scope], o = bag[c.sel]; if (o) { delete o[c.prop]; if (!Object.keys(o).length) delete bag[c.sel]; } }
       applyAll(); commit(); status('Alteração desfeita.');
     }
@@ -2665,12 +3424,13 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     }
     function whyOf(c) {   // why a row is flagged, or null
       const t = stOf(c); if (!t) return null;
-      return t.k === 'missing' ? (c.kind === 'move' && STL.get(c.target) && !STL.get(c.sel) ? 'O bloco de destino não existe mais na página.' : 'Não encontrado na página.') : t.k === 'count' ? `O bloco agora tem ${t.n} itens; a ordem foi feita com ${t.o}.` : `Mudou: era ${t.was}; agora ${t.now}.`;
+      return t.k === 'missing' ? (c.kind === 'site-text' ? 'Texto do site não encontrado na página.' : c.kind === 'move' && STL.get(c.target) && !STL.get(c.sel) ? 'O bloco de destino não existe mais na página.' : 'Não encontrado na página.') : t.k === 'count' ? `O bloco agora tem ${t.n} itens; a ordem foi feita com ${t.o}.` : `Mudou: era ${t.was}; agora ${t.now}.`;
     }
     function goTo(c) {   // select what the row edits and bring it into view
       if (!c || c.kind === 'rule-order') return;
       cancelDel(false);
-      if (c.kind === 'style-def' || c.kind === 'style-name') { sel = styUsers(c.sel).filter((k) => find(F, k)); } else if (c.kind !== 'css-todos-iguais') { sel = [c.sel]; if (c.scope !== 'b') scope = c.scope; }
+      if (c.kind === 'site-text') { const el = txEl(c.id, c.sel); if (!el) return; sel = [keyOf(el)]; }   // its selector may show another key by now
+      else if (c.kind === 'style-def' || c.kind === 'style-name') { sel = styUsers(c.sel).filter((k) => find(F, k)); } else if (c.kind !== 'css-todos-iguais') { sel = [c.sel]; if (c.scope !== 'b') scope = c.scope; }
       fill(); placeAll(); const el = els(refF())[0]; if (el) reveal(el);
     }
     let chSig = '';
@@ -2692,7 +3452,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function fill() {
       if (!$('#edx-el')) return;
       const f = refF(), list = els(f), el = list[0];
-      rvPaint(); chFill(); btns(); mdFill(el); ltFill(el); styFill(el);
+      rvPaint(); chFill(); btns(); mdFill(el); ltFill(el); styFill(el); if (tabOn() && TAB.x) tabSelMark();
       $('#edx-el').hidden = !el;
       $$('#edx [data-x="sc"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === scope)));
       $$('#edx [data-x="pf"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === UI.pf)));
@@ -2753,7 +3513,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         const k = keyOf(el) + '|' + b.lang, moved = !TXH[i] || TXH[i].k !== k, put = ta !== ac || moved;   // a focused field is refilled too when it now writes elsewhere
         if (b.bind) {
           lb.innerHTML = 'Texto' + (b.lang ? ` <span class="edx-lang">${hx(String(b.lang).toUpperCase())}</span>${i ? ' (outro idioma)' : ' (na tela)'}` : '');
-          ta.disabled = false; ta.rows = 2; if (put) { ta.value = T.get(el, b.lang) || ''; ta.placeholder = ''; }
+          ta.disabled = false; ta.rows = 2; if (put) { ta.value = txVal(el, b.lang); ta.placeholder = ''; }
         } else {
           lb.innerHTML = 'Texto <span class="edx-lang">deste elemento</span>';
           ta.disabled = !b.ok; ta.rows = b.lines && textOf(b.el).includes('\n') ? 4 : 2;
@@ -2762,8 +3522,8 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         if (moved) TXH[i] = { k, v: new Set() };
         TXH[i].v.add(ta.value);
       });
-      ['aria-label', 'title', 'alt'].forEach((a) => { const i = $('#edx-ta-' + a); if (i !== ac) i.value = el.getAttribute(a) || ''; });
-      $('#edx-tx-n').textContent = bound ? (T.note || 'Texto do site: muda em todo lugar onde aparece.') + (T.marks && T.marks(el) ? ' Destaque: selecione um trecho sem o sinal = e sem cortar outro destaque.' : '') : 'O texto muda no desktop e no celular.' + (TXB[0].lines ? ' Quebra de linha = <br>.' : '');
+      ['aria-label', 'title', 'alt', 'placeholder'].forEach((a) => { const i = $('#edx-ta-' + a); if (i !== ac) i.value = el.getAttribute(a) || ''; });
+      $('#edx-tx-n').textContent = bound ? (T.note || (REV ? 'Texto do site: muda em todo lugar onde aparece. Vai ao rascunho; publica em Revisar.' : 'Texto do site: muda em todo lugar onde aparece.')) + (T.marks && T.marks(el) ? ' Destaque: selecione um trecho sem o sinal = e sem cortar outro destaque.' : '') : 'O texto muda no desktop e no celular.' + (TXB[0].lines ? ' Quebra de linha = <br>.' : '');
       mkSync();
     }
     function mkSync() {   // the two mark buttons follow their field: shown only where the host renders the mark
@@ -2795,7 +3555,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     let tick = 0;
     function toggle(v) {
       v = v == null ? !on : !!v;
-      if (!v) { setOn(false); return Promise.resolve(false); }
+      if (!v) { if (on && !txLeave()) return Promise.resolve(true); setOn(false); return Promise.resolve(false); }
       return Promise.all([A.canEdit ? A.canEdit() : true, ready]).then(([ok]) => { if (ok === true) setOn(true); return on; }, () => on);
     }
     function setOn(v) {
@@ -2803,7 +3563,8 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       if (on && !pane.firstChild) { D.body.appendChild(pane); build(); }
       overlay(); pane.hidden = !on; H.classList.toggle('is-edx', on); H.classList.toggle('ccm-on', on); uiApply();
       if (!on) { sel = []; drag = null; clip = cb = null; cmClose(); F.hov = null; cancelDel(false); rv.ask = rvOut = null; H.classList.remove('ccm-dd'); if (X3.on) x3Open(false); }
-      place(F); if (on) { resetHist(); LT.sig = sySig = chSig = ''; F.tbH = ''; fill(); }
+      place(F); if (on) { resetHist(); LT.sig = sySig = chSig = ''; F.tbH = ''; fill(); bodyShow(); tabRefresh(); }
+      else if (TAB.pv === 1) TAB.pv = 2;
       clearInterval(tick); if (on) tick = setInterval(placeAll, 160);   // stages, frames and scrolling move things under the outlines
       if (A.onToggle) A.onToggle(on);
       if (A.onState) A.onState();
@@ -2818,7 +3579,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       x3Close: () => x3Open(false),
       x3Turn: ([rx, ry]) => { X3.rx = Math.max(-88, Math.min(88, X3.rx + rx)); X3.ry += ry; x3Cam(); },
       x3Open: () => x3Open(),
-      search: () => { const sec = $('[data-sec="ly"]'); if (sec) sec.open = true; const q = $('#edx-q'); if (q) { q.focus(); q.select(); } },
+      search: () => { if (tabOn()) { const t = $('#edx-txq'); t.focus(); t.select(); return; } const sec = $('[data-sec="ly"]'); if (sec) sec.open = true; const q = $('#edx-q'); if (q) { q.focus(); q.select(); } },
       child: () => selRel('kid'), parent: () => selRel('par'), next: () => selRel('next'), prev: () => selRel('prev'),
       dup: () => dupEls(els(refF())), cut: () => cut(), copy: () => copy(), paste: () => paste(null),
       orderUp: () => moveTo('up'), orderDown: () => moveTo('down'), orderHome: () => moveTo('home'), orderEnd: () => moveTo('end'),
@@ -2829,7 +3590,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function keyCtx(t) {
       const own = !!(t.closest && t.closest(OWN));
       return { asking: askQ.length > 0, typing: typing(t), menu: cmIsOpen(), drag: !!drag, x3: X3.on, inOwn: own,
-        noNudge: own && !!t.closest('#edx-tree, .xb-v, .edx-grip, #edx-3d'), sel: sel.length > 0, clip: !!(clip || cb),
+        noNudge: own && !!t.closest('#edx-tree, #edx-txl, #edx-txg, .xb-v, .edx-grip, #edx-3d'), sel: sel.length > 0, clip: !!(clip || cb),
         rvAsk: !!rv.ask, confirm: cfOpen() };
     }
     window.addEventListener('keydown', (e) => {
@@ -2838,23 +3599,25 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       stop(e); RUN[b.id](b.arg, e);
     }, true);
     addEventListener('resize', () => { if (on) placeAll(); });
-    if (A.onRender) A.onRender(() => { renders++; if (on) { placeAll(); fill(); } });   // the host re-rendered: values and texts follow
+    if (A.onRender) A.onRender(() => { renders++; txSync(); if (on) { placeAll(); fill(); tabSoon(); } });   // the host re-rendered: previews (also on a late element), values and texts follow
 
     // ---------- boot: the state to edit comes from the host's store (the runtime already shows it) ----------
+    const bootE = () => (REV ? rvBare(R.e) : noTx(R.e));   // no draft to take: the page's state is the published one, so its tx is a host error
     ready = Promise.resolve(A.store && A.store.load ? A.store.load() : R.e).then((s) => {
-      if (s && s !== R.e) { R.restoreAllTxt(); setE(REV ? cp(s) : VE.norm(s)); R.applyAll(); } else E = R.e;
-      legacy();
+      if (s && s !== R.e) { R.restoreAllTxt(); setE(REV ? cp(s) : VE.norm(s)); R.applyAll(); } else E = s ? noTx(R.e) : bootE();
+      legacy(); txSync();
       if (REV) { lastKept = rvForm(s); rv.found = s != null; bootSnap = snap(); }
       if (on) resetHist();
-    }, () => { E = R.e; legacy(); if (REV) { rv.found = null; lastKept = rvForm(null); bootSnap = snap(); } });
+    }, () => { E = bootE(); legacy(); txSync(); if (REV) { rv.found = null; lastKept = rvForm(null); bootSnap = snap(); } });
+    let booted = ready;   // with review: once the published state is in too
     if (REV) {
       const pubRead = rvRead().then((p) => { rvSetPub(p); rv.load = 'ok'; }, () => { rv.load = 'fail'; });
       const conRead = XO && A.store.consumed ? Promise.resolve().then(() => A.store.consumed()).then((c) => { rv.con = c; }, () => {}) : null;   // an error counts as null
-      Promise.all([ready, pubRead, conRead]).then(() => { rvBoot(); rvPaint(); if (on) fill(); });
+      booted = Promise.all([ready, pubRead, conRead]).then(() => { rvBoot(); rvPaint(); if (on) fill(); });
     }
-    return {
-      toggle, on: () => on, count: () => summary(E).length, json: () => JSON.stringify(E), css: () => cssFor(E),
+    return (VE.ed = {
+      toggle, on: () => on, count: () => summary(E).length, json: () => JSON.stringify(E), css: () => cssFor(E), capture,
       refresh() { if (on) { placeAll(); fill(); } }, select(el) { if (on && el) { select(el, false); reveal(el); } }
-    };
+    });
   };
 })(typeof window !== 'undefined' ? window : globalThis);

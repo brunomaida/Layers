@@ -67,12 +67,19 @@ function check({ state, from, config }) {   // the shapes of what was read; retu
   return given;
 }
 
+function durable(state) {   // a page is what visitors get: draft site texts (tx and their originals) are never embedded
+  if (!state?.tx) return state;
+  const { tx, ...out } = state;
+  if (out.orig) out.orig = Object.fromEntries(Object.entries(out.orig).filter(([k]) => !k.startsWith('tx|')));
+  return out;
+}
+
 export function inject(html, o) {
   const given = check(o), { page, block: mine } = split(html);
   const block = mine ?? split(o.prior ?? '').block;   // what is embedded now: the input's block, else the existing output's
   const kept = block === null ? {} : data(block, 've-config') ?? {};
-  const embedded = () => (block === null ? null : data(block, 've-state'));
-  const state = given ?? embedded();
+  const embedded = () => (block === null ? null : durable(data(block, 've-state')));
+  const state = durable(given) ?? embedded();
 
   const base = o.from?.base ?? o.state?.base;
   if (base != null && !o.force) {
