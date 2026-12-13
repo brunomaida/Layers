@@ -18,6 +18,7 @@ function run(args, { review, norm }) {
     const [, path, flag, value] = args, media = /^d=(.+?),\s*m=(.+)$/.exec(value || '');   // a query may hold commas
     if (args.length !== 4 || flag !== '--media' || !media) throw new Error(USAGE);
     const pub = norm(readState(path));   // diff() needs every bag
+    delete pub.tx;   // draft only: a published state that carries it is a host error, and there is nothing to apply from it
     return { out: review.list(null, pub, review.diff(null, pub), { d: media[1], m: media[2] }), kept: [] };
   }
   if (args.length !== 2) throw new Error(USAGE);

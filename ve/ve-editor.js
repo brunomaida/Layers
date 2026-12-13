@@ -60,17 +60,21 @@
  * A plain HTML page gets all of this from tools/ve-inject.mjs (adapters/generic.js, export-only): guide in docs/embutir.md.
  *
  * VE.review (pure, no DOM; defined before the editor mounts, so Vitest can load it):
- *   diff(pub, draft) → rows {op: add|change|remove, kind, scope, sel, ...}; pub null = empty state; lab, orig and the like never count
+ *   diff(pub, draft, site) → rows {op: add|change|remove, kind, scope, sel, ...}; pub null = empty state; lab, orig and the like never count
  *     (fp does, as a "ref" row; a published fp without x matches by signature and language)
- *   group(rows, pub, draft) → [{ row, children }]: rows under a created or removed copy or style follow their parent
+ *     site, optional = { id: { lang: text } }: what the host holds, normalized. One "site-text" row {id, key, lang, from, to} per language
+ *     of draft.tx that differs from it (from = site, else the draft's orig); pub.tx never counts
+ *   normText(value) → the form a site text is compared in: runs of spaces as one, trimmed; null = ''
+ *   group(rows, pub, draft) → [{ row, children }]: rows under a created or removed copy or style follow their parent; a site text never does
  *   revert(pub, draft, rows) → { state, txt }: the draft with those rows back at the published value (deep copies; the DOM is untouched)
  *   nextId(draft, pub, key) → the next copy id of key: 1 + the biggest in the draft and in pub, so an id never comes back
  *   form(state) → JSON.stringify(VE.norm(state)): the one comparison form (queue, hash)
  *   summary(state, mq) → the readable change list (labels and display only, never compared)
  *   keysOf(state) → Set of every element key the state edits
- *   split(pub, draft, off) → { state, rows, lost, leaked, k, m }: what publishing only the marked groups sends; off = rids of the
- *     unmarked parent rows; rows = diff(pub, state); k of m groups marked; the rule order goes only when k = m
- *     lost = marked rows that would not go, leaked = unmarked rows that would: with either one the editor refuses to publish
+ *   split(pub, draft, off, site) → { state, rows, lost, leaked, k, m, texts }: what publishing only the marked groups sends; off = rids
+ *     of the unmarked parent rows; state never has tx; rows = diff(pub, state); texts = the marked "site-text" rows, for text.set
+ *     k of m groups marked; the rule order goes only when every group but the site texts is marked
+ *     lost = marked rows that would not go, leaked = unmarked rows that would (site texts aside): with either one the editor refuses to publish
  *     with a text unmarked, what is not already public goes without page snippets (fp.x, lab, an order's rotulo, a copy's txt orig)
  *   list(pub, next, rows, mq) → { format: 've-changes/1', exportedAt, media, changes, styles }: the export of rows with the raw
  *     values of next; pub = the published state from before; ref, rule-order and move-home rows have nothing to apply and stay out
@@ -119,6 +123,16 @@
     const fpTx = (f) => (f ? f.s + (f.x ? ' · ' + String(f.x).slice(0, 30) : '') : '');
     const usedIds = (e) => { const s = new Set(); for (const k in e.use) e.use[k].forEach((id) => s.add(id)); return s; };
     const counted = (e, u, id) => has(e.sty, id) && (u.has(id) || SCS.some((sc) => Object.keys(e.sty[id][sc] || {}).length > 0));
+    const eidOf = (kind, scope, sel, prop, id = '') => JSON.stringify([kind, scope, sel, prop, id]);
+    const normText = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();   // the one form a site text is compared in
+    const tableKey = (id) => (id[0] === '@' ? null : id);   // a tx entry id: the host's table key, or '@' + the element key
+    function cutTx(D, id, lang) {   // one language of a draft site text and its original; an emptied entry and bag go too
+      delete D.orig['tx|' + id + '|' + lang];
+      const v = D.tx?.[id]?.v; if (!v) return;
+      delete v[lang];
+      if (!Object.keys(v).length) delete D.tx[id];
+      if (!Object.keys(D.tx).length) delete D.tx;
+    }
 
     // ---- the readable change list: labels and display only, never compared ----
     function summary(e, mq) {
@@ -133,6 +147,7 @@
       }
       for (const k in e.txt) for (const a in e.txt[k]) out.push({ kind: 'text', scope: 'b', media: '', sel: k, label: e.lab[k] || '', prop: a === 't' ? 'text' : a, from: e.orig['txt|' + k + '|' + a] ?? '', to: e.txt[k][a] });
       for (const k in e.use) e.use[k].forEach((id) => out.push({ kind: 'style', scope: 'b', media: '', sel: k, label: e.lab[k] || '', prop: 'estilo', from: '', to: (e.sty[id] || {}).n || id, id }));
+      for (const id in e.tx) for (const lang in e.tx[id].v) out.push({ kind: 'site-text', scope: 'b', media: '', sel: e.tx[id].s, id, lang, label: 'Texto do site · ' + (tableKey(id) || e.tx[id].s) + ' · ' + lang.toUpperCase(), prop: 'text', from: e.orig['tx|' + id + '|' + lang] ?? '', to: e.tx[id].v[lang] });
       return out;
     }
     function keysOf(e) {   // every element key the state edits
@@ -161,7 +176,7 @@
       }
       return false;
     }
-    function diff(pub, draft) {
+    function diff(pub, draft, site) {
       const P = pub || VE.newState(), D = draft || VE.newState(), out = [];
       const add = (kind, op, scope, sel, prop, from, to, x) => out.push({ rid: JSON.stringify([kind, scope, sel, prop, (x && x.id) || '']), kind, op, scope, sel, prop, ...x, from, to });
       for (const sc of SCS) {
@@ -176,6 +191,10 @@
         each(P.sty, D.sty, () => false, (id) => each(get(get(P.sty, id), sc), get(get(D.sty, id), sc), eq, (p, a, b, op) => add('style-def', op, sc, id, p, a ?? '', b ?? '')));
       }
       each(P.txt, D.txt, () => false, (k) => each(get(P.txt, k), get(D.txt, k), eq, (a, x, y, op) => add('text', op, 'b', k, a === 't' ? 'text' : a, x ?? D.orig['txt|' + k + '|' + a] ?? P.orig['txt|' + k + '|' + a] ?? '', y ?? '')));
+      for (const id in D.tx) for (const lang in D.tx[id].v) {   // draft site texts against what the host holds (site); P.tx never counts
+        const to = D.tx[id].v[lang], from = site?.[id]?.[lang] ?? D.orig['tx|' + id + '|' + lang] ?? '';
+        if (normText(to) !== normText(from)) out.push({ rid: eidOf('site-text', 'b', id, lang), kind: 'site-text', op: 'change', scope: 'b', sel: D.tx[id].s, prop: 'text', id, key: tableKey(id), lang, from, to });
+      }
       each(P.use, D.use, () => false, (k) => {
         const pa = P.use[k] || [], da = D.use[k] || [];
         for (const id of new Set([...da, ...pa])) if (pa.includes(id) !== da.includes(id)) add('style', da.includes(id) ? 'add' : 'remove', 'b', k, 'estilo', pa.includes(id) ? nm(P, id) : '', da.includes(id) ? nm(D, id) : '', { id });
@@ -210,7 +229,7 @@
         const root = parent.get(c) || c, [gone, made] = copyIds(P, D, c), homes = new Set();
         for (const id of [...gone, ...made]) {
           const u = under(VE.cpKey(c.sel, id)), into = movesInto(P, D, u);
-          for (const r of rows) if (r !== c && !parent.has(r) && (u(r.sel) || (r.kind === 'move' && into.has(r.scope + r.sel)))) give(root, r);
+          for (const r of rows) if (r !== c && !parent.has(r) && r.kind !== 'site-text' && (u(r.sel) || (r.kind === 'move' && into.has(r.scope + r.sel)))) give(root, r);   // a site text is no edit of the copy
           if (!gone.includes(id)) continue;
           for (const sc of SCS) for (const k in D.mov[sc]) {
             const m = D.mov[sc][k];
@@ -283,6 +302,7 @@
             } else if (styleOf(r.sel)) D.sty[r.sel].n = P.sty[r.sel].n;
             break;
           case 'ref': sync(['fp', r.sel]); sync(['lab', r.sel]); break;
+          case 'site-text': cutTx(D, r.id, r.lang); break;   // the published value is the host's: nothing to copy back
           case 'rule-order': ordered = true; break;
           default: break;   // move-home: the copy comes back with its own row
         }
@@ -325,15 +345,19 @@
     // ---- split: what publishing only the marked groups sends; off = rids of the unmarked parent rows ----
     const withKids = (groups) => groups.flatMap((g) => [g.row, ...g.children]);
     const without = (a, b) => { const s = new Set(b.map((r) => r.rid)); return a.filter((r) => !s.has(r.rid)); };
-    function split(pub, draft, off) {
-      const no = new Set(off), all = diff(pub, draft), order = all.filter((r) => r.kind === 'rule-order');
+    function split(pub, draft, off, site) {
+      const no = new Set(off), all = diff(pub, draft, site), order = all.filter((r) => r.kind === 'rule-order');
       const groups = group(all, pub, draft).filter((g) => g.row.kind !== 'rule-order');
       const on = groups.filter((g) => !no.has(g.row.rid)), m = groups.length, k = on.length;
-      const left = [...withKids(groups.filter((g) => no.has(g.row.rid))), ...order];
+      const orderGoes = groups.every((g) => g.row.kind === 'site-text' || !no.has(g.row.rid));   // a site text holds no rule
+      const left = [...withKids(groups.filter((g) => no.has(g.row.rid))), ...(orderGoes ? [] : order)];
       let state = k < m ? revert(pub, draft, left).state : VE.norm(cl(draft || VE.newState()));   // norm alone shares the bags
       if (left.some((r) => r.kind === 'text')) state = mute(pub, state);
-      const rows = diff(pub, state), marked = [...withKids(on).filter((r) => r.kind !== 'move-home'), ...(k === m ? order : [])];
-      return { state, rows, lost: without(marked, rows), leaked: without(rows, marked), k, m };
+      delete state.tx;   // a site text reaches the host by text.set, never inside the published state
+      for (const o in state.orig) if (o.startsWith('tx|')) delete state.orig[o];
+      const texts = on.filter((g) => g.row.kind === 'site-text').map((g) => g.row);
+      const rows = diff(pub, state), marked = [...withKids(on).filter((r) => r.kind !== 'move-home' && r.kind !== 'site-text'), ...(orderGoes ? order : [])];
+      return { state, rows, lost: without(marked, rows), leaked: without(rows, marked), k, m, texts };
     }
 
     // ---- list: the ve-changes/1 export of rows, with the raw values of next (the state that has them) ----
@@ -351,6 +375,7 @@
         case 'style': return true;
         case 'style-def': return N.sty[r.sel][r.scope][r.prop];
         case 'style-name': return N.sty[r.sel].n;
+        case 'site-text': return r.to;   // N has no tx: the row carries the value
         default: return undefined;
       }
     };
@@ -359,9 +384,10 @@
       for (const sc of SCS) media[sc] = mq[sc] || '';
       const item = (r) => {
         const { rid, kind, op, scope, sel, prop, from, to } = r, ofStyle = kind === 'style-def' || kind === 'style-name';
-        const label = ofStyle ? 'estilo ' + ((N.sty[sel] || P.sty[sel] || {}).n || sel) : N.lab[sel] || P.lab[sel] || sel;
+        const label = kind === 'site-text' ? 'texto do site · ' + (r.key || sel) : ofStyle ? 'estilo ' + ((N.sty[sel] || P.sty[sel] || {}).n || sel) : N.lab[sel] || P.lab[sel] || sel;
         const out = { rid, kind, op, scope, media: media[scope], sel, label, prop, from, to };
         if (op !== 'remove') out.val = rawOf(N, r);
+        if (kind === 'site-text') Object.assign(out, { key: r.key, lang: r.lang });
         if (kind === 'move') Object.assign(out, { target: r.target, index: (get(N.mov[scope], sel) || get(P.mov[scope], sel)).i });
         if (kind === 'copy') {
           const [gone, made] = copyIds(P, N, r), ref = (id) => ({ id, cpKey: VE.cpKey(sel, id) });
@@ -379,7 +405,6 @@
     }
 
     // ---- entries: the leaves of a state; an eid is the rid of diff, except that a copy has one per id ----
-    const eidOf = (kind, scope, sel, prop, id = '') => JSON.stringify([kind, scope, sel, prop, id]);
     function entries(state) {
       const E = VE.norm(state), out = new Map(), put = (v, ...a) => out.set(eidOf(...a), v);
       for (const sc of SCS) {
@@ -392,6 +417,7 @@
       }
       for (const k in E.txt) for (const a in E.txt[k]) put(E.txt[k][a], 'text', 'b', k, a === 't' ? 'text' : a);
       for (const k in E.use) for (const id of E.use[k]) put(true, 'style', 'b', k, 'estilo', id);
+      for (const id in E.tx) for (const lang in E.tx[id].v) put(E.tx[id].v[lang], 'site-text', 'b', id, lang);
       return out;
     }
     const insideCopy = (E, sel, id) => {   // the test for a key of the copy or of a copy made inside it (its key has another hash)
@@ -447,6 +473,7 @@
             break;
           }
           case 'style-def': if (D.sty[k] && has(D.sty[k][sc], prop)) { delete D.sty[k][sc][prop]; touched.add(k); } break;
+          case 'site-text': cutTx(D, k, prop); break;   // here the eid holds the entry id and the language
           default: break;
         }
       }
@@ -459,7 +486,7 @@
     function trim(state, applied) {
       const E = VE.norm(state), all = entries(E), want = [];
       for (const c of applied.changes) {
-        if (c.op === 'remove' || c.kind === 'style-name') continue;
+        if (c.op === 'remove' || c.kind === 'style-name' || c.kind === 'site-text') continue;   // a site text is never in a published layer
         if (c.kind === 'copy') for (const { id } of c.added) want.push([eidOf('copy', c.scope, c.sel, 'cópias', id), true]);
         else want.push([c.rid, c.kind === 'style' ? true : c.val]);
       }
@@ -505,7 +532,7 @@
       const PS = VE.norm(pub), named = Object.keys(PS.sty).every((id) => has(BS.sty, id) && BS.sty[id].n === PS.sty[id].n);   // a name is no entry
       return { gone: [...out], clash, onlyLost: named && [...P].every(([x, v]) => B.has(x) && alike(B.get(x), v)) };
     }
-    return { summary, keysOf, form, diff, group, revert, nextId, split, list, listed, entries, drop, trim, rebase };
+    return { summary, keysOf, form, normText, diff, group, revert, nextId, split, list, listed, entries, drop, trim, rebase };
   })();
 
   // ---------- VE.keys: which action a keydown means. Pure: ordered table, first match wins ----------

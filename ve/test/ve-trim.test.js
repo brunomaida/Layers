@@ -79,4 +79,15 @@ describe('ve-trim.mjs', () => {
     expect(VE.review.form(out)).toBe(VE.review.form(input));
     expect(VE.css(out)).toBe(VE.css(VE.norm(input)));
   });
+  it('Trim_SiteTextRows_IgnoredNotKept', () => {
+    const row = { rid: JSON.stringify(['site-text', 'b', 'cta.talk', 'pt', '']), kind: 'site-text', op: 'change', scope: 'b', sel: '#a', prop: 'text', key: 'cta.talk', lang: 'pt', val: 'Vamos conversar?' };
+    const { state, kept } = VE.review.trim(published(), { changes: [row] });
+    expect(kept).toEqual([]);
+    expect(VE.review.form(state)).toBe(VE.review.form(published()));
+  });
+  it('List_PublishedState_NoSiteText', () => {
+    const out = listOf(file('withtx.json', { ...published(), tx: { 'cta.talk': { s: '#a', v: { pt: 'Vamos conversar?' } } } }));
+    expect(out.changes.length).toBeGreaterThan(0);
+    expect(out.changes.filter((c) => c.kind === 'site-text')).toEqual([]);
+  });
 });
