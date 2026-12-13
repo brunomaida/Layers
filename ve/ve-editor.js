@@ -2784,16 +2784,18 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         const site = c.kind === 'site-text', a = n ? n.attr : site ? 't' : Object.keys(E.txt[c.sel])[0], t = stOf(c);
         const v = site ? E.tx[c.id].v[g.list] ?? Object.values(E.tx[c.id].v)[0] : n ? tabVal(n, g.list) : E.txt[c.sel][a];
         const kind = n && n.kind !== 'attr' ? TXKN[n.kind] : a === 't' ? 'TXT' : ATTRN[a], bound = site || n?.src === 'site';
-        return `<div class="edx-txg-i"><button type="button" class="edx-txw" data-x="txsel" data-i="${i}" title="${hx(c.sel)}"><span class="edx-txk">${kind}</span><span class="edx-txv${t.k === 'missing' ? ' is-gone' : ''}">${tabMark(v)}</span><span class="edx-txs${bound ? ' is-site' : ''}">${bound ? 'site' : 'livre'}</span></button>` +
+        return `<div class="edx-txg-i" data-edx-entry="${hx(site ? 'tx|' + c.id : c.sel)}"><button type="button" class="edx-txw" data-x="txsel" data-i="${i}" title="${hx(c.sel)}"><span class="edx-txk">${kind}</span><span class="edx-txv${t.k === 'missing' ? ' is-gone' : ''}">${tabMark(v)}</span><span class="edx-txs${bound ? ' is-site' : ''}">${bound ? 'site' : 'livre'}</span></button>` +
           `<div class="ch-w"><p>⚠ ${hx(whyOf(c))}</p><span>${t.k === 'changed' ? `<button type="button" class="edx-b" data-x="txkeep" data-i="${i}" title="Este elemento é o certo: atualiza a referência">Manter (atualizar)</button>` : ''}<button type="button" class="edx-b" data-x="stale" data-i="${i}">Ver em Alterações</button></span></div></div>`;
       };
       const html = list.length ? `<div class="edx-txg-h"><b>A confirmar · ${list.length}</b><small>o alvo mudou ou sumiu</small></div>` + list.map(item).join('') : '';
       if (html === TAB.alert) return;   // unchanged: the same buttons stay, with the focus on them
       TAB.alert = html;
-      const box = $('#edx-txg'), at = box.contains(D.activeElement) ? D.activeElement.dataset : null, held = at && `[data-x="${at.x}"][data-i="${at.i}"]`;
+      const box = $('#edx-txg'), a = D.activeElement, held = box.contains(a) ? [a.closest('.edx-txg-i').dataset.edxEntry, a.dataset.x] : null;
       box.hidden = !list.length; box.innerHTML = html;
-      // a focus that falls to the body would let the arrows nudge the selection
-      if (held) (box.querySelector(held) || $('#edx-txl')).focus({ preventScroll: true });
+      if (!held) return;
+      // back on the same entry, never on the one that took its place; on the list otherwise, so the arrows never nudge the selection
+      const same = [...box.querySelectorAll('.edx-txg-i')].find((x) => x.dataset.edxEntry === held[0]);
+      (same?.querySelector(`[data-x="${held[1]}"]`) || $('#edx-txl')).focus({ preventScroll: true });
     }
 
     // ---------- exploded view: the part's elements as planes, one level of nesting per step in depth (Layers) ----------

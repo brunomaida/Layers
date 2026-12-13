@@ -1374,3 +1374,39 @@ test('confirm_FocusInGroup_SurvivesRedrawAndArrowsStay', async ({ page }) => {
   await expect(page.locator(LIST)).toBeFocused();
   await unmoved();
 });
+
+// two chips edited, then their class changes under them: two entries to confirm
+async function twoStale(page) {
+  await openTexts(page);
+  for (const [from, to] of [['Rápido', 'Veloz'], ['Seguro', 'Firme']]) {
+    await edit(rowOf(page, from));
+    await field(page).fill(to);
+    await page.keyboard.press('Enter');
+  }
+  await page.evaluate(() => [...document.querySelectorAll('.chips li')].slice(0, 2).forEach((li) => { li.className = 'novo'; }));
+  await rerender(page);
+  await expect(page.locator(GROUP)).toContainText('A confirmar · 2');
+}
+const entryOf = (page, text) => page.locator(GROUP + ' .edx-txg-i').filter({ has: page.locator('.edx-txv', { hasText: text }) });
+
+test('confirm_KeepOneOfTwo_FocusNotOnTheOther', async ({ page }) => {
+  await twoStale(page);
+  await entryOf(page, 'Veloz').locator('[data-x="txkeep"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator(GROUP)).toContainText('A confirmar · 1');
+  await expect(entryOf(page, 'Firme').locator('[data-x="txkeep"]')).not.toBeFocused();
+  await expect(page.locator(LIST)).toBeFocused();
+  await page.keyboard.press('Enter');   // a second Enter confirms nothing
+  await frame(page);
+  await expect(page.locator(GROUP)).toContainText('A confirmar · 1');
+});
+
+test('confirm_EntryMovesUp_FocusFollowsIt', async ({ page }) => {
+  await twoStale(page);
+  const see = entryOf(page, 'Firme').locator('[data-x="stale"]');
+  await see.focus();
+  await page.evaluate(() => { document.querySelector('.chips li').className = ''; });   // the first one is no longer stale
+  await rerender(page);
+  await expect(page.locator(GROUP)).toContainText('A confirmar · 1');
+  await expect(see).toBeFocused();
+});
