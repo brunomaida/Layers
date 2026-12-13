@@ -15,10 +15,16 @@
  *     tokens: () => ['--accent'],          // colour tokens tried first when a picked colour equals a theme value
  *     text: { get: (el, lang) => string | null, set: (el, value, lang) => {}, langs: () => ['pt', 'en'], note: '', marks: (el) => boolean,
  *             key: (el) => string | null, preview: (el, value | null, lang) => {} },
- *                                          // optional: texts bound to a translation table (get null = not bound; get = the durable value)
- *                                          // With review, edits stay in the draft (state.tx): set waits for the approval.
- *                                          // key, optional: the table key (one draft entry per key). preview, optional: shows a
- *                                          // draft value on the owner's page without writing it (null removes it); get never sees it
+ *                                          // optional: texts bound to a translation table (get null = not bound)
+ *                                          // get: the durable value only, never a preview or a pending write
+ *                                          // set: without review on each edit; with review only on "Aprovar e publicar", before
+ *                                          // publish, once per language of each marked entry, value normalized (VE.review.normText:
+ *                                          // runs of spaces as one, trimmed), the form the host stores. Export-only never calls it
+ *                                          // key, optional: the table key or null (one draft entry per key, "used in N", stable ids);
+ *                                          // without it ids come from keyOf and each element has its own entry
+ *                                          // preview, optional: shows a draft value on the owner's page without writing it (null
+ *                                          // removes it); get never sees it and host re-renders keep it. Without it the page
+ *                                          // shows the published value and the Textos tab says so
  *                                          // marks, optional: true = the page renders ==phrase== in this bound text ("Destacar trecho").
  *                                          // The click also calls marks and get on ancestors: both must accept any element (false / null
  *                                          // where there is no text); an inner and an outer element reporting the same text are one text
@@ -53,6 +59,8 @@
  *   publish(s)  resolves only once the state and the texts passed to text.set before it are live (durable); rejects only after withdrawing a pending send
  * Visitors must never be given the draft (the page applies the draft for the owner, the published state for everyone else).
  * publish(s) may receive a partial state: the published one plus the changes marked in "Revisar". The stored draft stays whole.
+ * Site texts wait in the draft (state.tx) and never reach a published state. Once publish resolves or rejects, the editor re-reads
+ * text.get: what the host now holds leaves the draft, the rest stays there as unconfirmed.
  * Export-only (publish: false): the page cannot publish. "Aprovar e publicar" is gone and "Exportar" is the main action; its list also has
  * state (the published one plus the marked changes) and base (VE.hsh(VE.review.form(published))). "Importar do texto" refuses a list.
  *   consumed()  the exportedAt of the list the page was built from; null = none (a rejection counts as null)

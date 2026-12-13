@@ -10,6 +10,8 @@
  *
  * State v4 (ve-state.schema.json): { v, els, pat, del, ord, mov, dup: { b|d|m: { key: ... } }, txt, orig, lab, sty, use, fp };
  * v2 and v3 files read as they are. Keys: tag:nth-child paths anchored at the nearest [data-ve-id] or unique id.
+ * A draft may also hold tx: { id: { s: selector, v: { lang: text } } }, site texts waiting for approval (only the editor writes and
+ * previews them; apply and css ignore them; never in a published state).
  *
  * Plug / release (build.py): python3 build.py               runtime + adapter inline, editor as ve/ files (EDITOR = True)
  *                            python3 build.py --no-editor   runtime only: the page renders style.json, no editor

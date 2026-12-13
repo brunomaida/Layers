@@ -2,7 +2,9 @@
      published edits (style.json) for every viewer; the editor (ve/ve-editor.js + .css) loads for the owner on demand, through
      the one VE.mount() below. Plug or unplug it with EDITOR in build.py; build.py --release bakes the edits into the page.
      Draft and publish (store below): written from the contract, NOT verified against the host's edit.js, which is not in this repo.
-     A publish() resolves only after a queue cycle that read the style (styleNow) has finished; a cycle that did not read it settles nothing. ---- */
+     A publish() resolves only after a queue cycle that read the style (styleNow) has finished; a cycle that did not read it settles nothing.
+     Site texts, an UNVERIFIED premise this adapter has to keep (text.set goes through EDITS + save() into edit.js's queue): publish()
+     resolves only once the texts set in the same cycle are durable too, and copyFor(l), which get reads, leaves pending EDITS out. ---- */
   /*@VE*/
   var stylePub = null;   // the published style.json (the text of VE.norm of it); edit.js's queue publishes styleNow() with the other files: the owner's approved state while a publish() is pending, null otherwise
   let styleOut = null, styleTaken = false, styleWait = [], veLoaded = Promise.resolve();   // styleTaken: the running queue cycle read styleOut
@@ -25,6 +27,12 @@
   if (VE_EDITOR) {
     let veEd = null, veP = null, veCopyT = 0;
     const veKey = (el) => { const n = el.closest('[data-e], [data-t]'); return n ? n.getAttribute('data-e') || n.getAttribute('data-t') : null; };
+    const PREV = new Map();   // 'lang.key' -> a draft text on the owner's page; outside copyFor(), so get never sees it
+    const veShow = () => {   // plain text: ==phrase== shows as typed
+      if (!PREV.size) return;
+      document.body.querySelectorAll('[data-e], [data-t]').forEach((n) => { const v = PREV.get(LANG + '.' + veKey(n)); if (v !== undefined && n.textContent !== v) n.textContent = v; });
+    };
+    veRender.push(veShow);   // every render writes the table's text back
     const VE_ADAPTER = {
       root: '#page', pages: '#page > .st', scopes: VE_SC, own: '#tw, .set', uiKey: 'site.style',
       pageNav: { current: () => si, go: (i) => go(i), label: (i) => (T.nav && T.nav[STAGES[i]]) || STAGES[i], inner: '.st-in' },
@@ -50,9 +58,15 @@
           mark(k); save(1500);
           clearTimeout(veCopyT); veCopyT = setTimeout(() => { T = copyFor(LANG); render(); }, 250);
         },
+        key: veKey,
+        preview: (el, v, l) => {   // no mark, no save: the draft waits for the approval
+          const p = veKey(el); if (!p) return;
+          if (v !== null) { PREV.set(l + '.' + p, v); veShow(); }
+          else if (PREV.delete(l + '.' + p) && l === LANG) { T = copyFor(LANG); render(); }   // the page writes its own text back
+        },
         marks: (el) => /^(exp\.stops\.[^.]+\.res\.\d+|prod\.steps\.\d+\.d)$/.test(veKey(el) || ''),   // the only copy texts the page renders ==phrase== in
         langs: () => [LANG, LANG === 'pt' ? 'en' : 'pt'],
-        note: 'Texto do site: muda em todo lugar onde aparece, no desktop e no celular, e fica no copy.json (o mesmo da edição de textos).'
+        note: 'Texto do site: muda em todo lugar onde aparece, vai ao rascunho e publica em Revisar (copy.json).'
       },
       store: {   // the draft stays in this browser; only publish() sends it, through edit.js's save queue, as style.json
         load: () => veLoaded.then(() => veJ(localStorage.getItem('site.style') || 'null')),   // the draft, re-read on every call; null = none
