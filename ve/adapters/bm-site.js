@@ -21,10 +21,14 @@
     VE.apply(local ? veJ(local) : null, { scopes: VE_SC });   // the owner's unsent edits at once; everyone else gets style.json
     veLoaded = fetch('style.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((o) => {
       stylePub = JSON.stringify(VE.norm(o));
-      const d = local && veJ(local), lo = d && JSON.stringify(VE.norm(d));   // a corrupt local copy reads as none
-      if (!lo) VE.apply(o);
-      else if (lo === stylePub) store('site.style', '');   // equal to the published: no draft; otherwise the draft stays local until the owner approves it
-    });
+      const d = local && veJ(local);   // a corrupt local copy reads as none
+      if (!d) { VE.apply(o); return; }
+      const mine = VE.norm(JSON.parse(local)), tx = mine.tx;   // a copy: the drafted site texts are no style change, so both sides compare without them
+      delete mine.tx; for (const k in mine.orig) if (k.startsWith('tx|')) delete mine.orig[k];
+      const lo = JSON.stringify(mine);
+      if (lo === stylePub) { if (tx) VE.apply(o); else store('site.style', ''); }   // equal to the published: no draft unless it holds texts
+      else if (tx && VE.hsh(lo) === localStorage.getItem('site.style.draftBase')) VE.apply(o);   // no style change since an older published state: the new one shows, the editor adopts it
+    });                                                                                        // otherwise the draft stays local until the owner approves it
   }
   const veRender = [];
   render = VE.around(render, () => veRender.forEach((f) => f()));   // the page renders on its own structure, the edits laid again after

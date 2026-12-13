@@ -105,15 +105,17 @@ const entry = (s, pt) => ({ s, v: { pt } });
 const txDraft = (tx, extra = {}) => ({ v: 4, els: { b: {} }, tx, ...extra });   // "Importar do texto" wants els
 const DRAFT_TALK = () => txDraft({ 'cta.talk': entry(BTN, NEW) }, { orig: { 'tx|cta.talk|pt': OLD } });
 
-// a draft comes with the hash of the published state it started from, or the editor reads it as "published moved"
-async function seed(page, { pub = null, draft = null, copy = null, query = '?owner' } = {}) {
+// a draft comes with the hash of the published state it started from, or the editor reads it as "published moved";
+// base = an older published state the draft came from, stored as the editor keeps it
+async function seed(page, { pub = null, draft = null, copy = null, base = null, query = '?owner' } = {}) {
   await page.goto('/fixtures/texts.html' + query);
-  await page.evaluate(([p, d, c]) => {
+  await page.evaluate(([p, d, c, b]) => {
     localStorage.clear();
     if (p) localStorage.setItem('ve.texts.pub', JSON.stringify(p));
-    if (d) { localStorage.setItem('ve.texts.draft', JSON.stringify(d)); localStorage.setItem('ve.texts.draftBase', window.VE.hsh(window.VE.review.form(p))); }
+    if (d) { localStorage.setItem('ve.texts.draft', JSON.stringify(d)); localStorage.setItem('ve.texts.draftBase', window.VE.hsh(window.VE.review.form(b || p))); }
+    if (b) localStorage.setItem('ve.texts.base', window.VE.review.form(b));
     if (c) localStorage.setItem('ve.texts.copy', JSON.stringify(c));
-  }, [pub, draft, copy]);
+  }, [pub, draft, copy, base]);
   await page.reload();
 }
 async function openEditor(page) {
@@ -689,10 +691,11 @@ test('approve_OnlyTextsHeldRereadFails_SaysTheyAreLive', async ({ page }) => {
 test('overwrite_OnlyTextsHeldRereadFails_SaysTheyAreLive', async ({ page }) => {
   const css = { els: { b: { '#hero': { color: RED } } } };
   await seed(page, { pub: { v: 4, ...css }, draft: txDraft({ 'cta.talk': entry(BTN, NEW) }, css) });
-  await page.evaluate(() => localStorage.setItem('ve.texts.draftBase', 'other'));
   await grabStore(page);
   await openEditor(page);
-  await review(page);
+  await page.evaluate(([k, st]) => localStorage.setItem(k, JSON.stringify(st)), [PUB, { v: 4, els: { b: { ...css.els.b, '#list > p': { color: RED } } } }]);   // published anew mid-session
+  await approve(page);
+  await expect(msg(page)).toContainText('O publicado mudou');
   await failPublishAndReread(page);
   await page.click('#edx-rv-msg [data-x="rvover"]');
   await expect(msg(page)).toContainText(LIVE);
@@ -1577,3 +1580,190 @@ test('tool_ReportUnwritable_Exit2OutputAsBefore', () => inTmp((dir, out, json) =
   expect(tool(FIXTURE, '-o', json).status).toBe(2);
   expect(readFileSync(json, 'utf8')).toBe('anterior');
 }));
+
+// ---------- a draft holding only site texts is no style change of its own ----------
+const H1 = '#hero h1';
+const layer = (color) => ({ v: 4, els: { b: color ? { [H1]: { color } } : {} } });
+const textsOver = (state) => ({ ...state, tx: { 'cta.talk': entry(BTN, NEW) }, orig: { 'tx|cta.talk|pt': OLD } });
+const BLUE = 'rgb(0, 0, 255)';
+const hashStored = (page, k) => page.evaluate((x) => window.VE.hsh(window.VE.review.form(JSON.parse(localStorage.getItem(x)))), k);
+const adopted = async (page, color) => {
+  await expect.poll(async () => (await stored(page, DRAFT)).els.b[H1]?.color ?? '').toBe(color);
+  const d = await stored(page, DRAFT);
+  expect(d.tx['cta.talk'].v).toEqual({ pt: NEW });
+  expect(d.orig['tx|cta.talk|pt']).toBe(OLD);
+  await review(page);
+  await expect(msg(page)).not.toContainText('O publicado mudou');
+  await expect(msg(page)).not.toContainText('do publicado');
+  await expect(rows(page)).toHaveCount(1);
+  await shows(page, NEW);
+  expect(await page.evaluate(() => localStorage.getItem('ve.texts.draftBase'))).toBe(await hashStored(page, PUB));
+  expect((await calls(page)).publish).toBe(0);
+};
+
+for (const [name, now] of [['Changed', BLUE], ['Removed', '']]) {
+  test(`boot_TextOnlyDraftPublished${name}_AdoptsAndKeepsTexts`, async ({ page }) => {
+    await open(page, { pub: layer(now), base: layer(RED), draft: textsOver(layer(RED)) });
+    await adopted(page, now);
+  });
+}
+
+test('boot_TextTypedWhilePublishedLoads_AdoptsAndKeepsTexts', async ({ page }) => {
+  await seed(page, { pub: layer(RED) });
+  await page.evaluate(([k, next]) => {
+    localStorage.setItem(k, JSON.stringify(next));   // published anew after the page was laid with the old state
+    const mount = window.VE.mount;
+    window.VE.mount = (a) => {
+      const read = a.store.published;
+      a.store.published = () => new Promise((res) => { window.veRelease = () => res(read()); });
+      return mount(a);
+    };
+  }, [PUB, layer(BLUE)]);
+  await openEditor(page);
+  await typeText(page, BTN, NEW);
+  await page.evaluate(() => window.veRelease());
+  await adopted(page, BLUE);
+});
+
+test('exportOnly_TextOnlyDraftUnknownBuild_NotFlagged', async ({ page }) => {
+  await seed(page, { query: '?owner&xo', pub: layer(RED), draft: textsOver(layer(RED)) });
+  await page.evaluate(() => localStorage.setItem('ve.texts.consumed', '2026-12-01T00:00:00.000Z'));   // a build this browser did not export
+  await page.reload();
+  await openEditor(page);
+  await review(page);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(msg(page)).not.toContainText('não reconhece');
+  await expect(page.locator('#edx-rv-exp')).toBeEnabled();
+});
+
+// ---------- the bm adapter: the part that lays the page before the editor loads, run with stub host globals ----------
+const BM = fileURLToPath(new URL('../adapters/bm-site.js', import.meta.url));
+async function bmBoot(page, { published, local, base = null }) {
+  await page.route('**/fixtures/style.json', (route) => route.fulfill({ json: published }));
+  await page.goto('/fixtures/plain.html');
+  await page.addScriptTag({ url: '/ve-runtime.js' });
+  await page.evaluate(([l, b]) => {
+    localStorage.clear();
+    localStorage.setItem('site.style', JSON.stringify(l));
+    if (b) localStorage.setItem('site.style.draftBase', window.VE.hsh(JSON.stringify(window.VE.norm(b))));
+    Object.assign(window, { VE_STATE: null, VE_SC: { b: null }, VE_EDITOR: '', render: () => {}, store: (k, v) => localStorage.setItem(k, v) });
+  }, [local, base]);
+  await page.addScriptTag({ path: BM });
+  return page.evaluate(async () => { await veLoaded; return { state: window.VE.state(), local: JSON.parse(localStorage.getItem('site.style') || 'null') }; });
+}
+const talk = (color) => ({ ...layer(color), tx: { 'cta.talk': entry(BTN, NEW) }, orig: { 'tx|cta.talk|pt': OLD } });
+
+test('bm_TextOnlyDraftEqualToPublished_LaysPublishedKeepsDraft', async ({ page }) => {
+  const r = await bmBoot(page, { published: layer(RED), local: talk(RED) });
+  expect(r.state.tx).toBeUndefined();
+  expect(r.state.els.b[H1].color).toBe(RED);
+  expect(r.local.tx['cta.talk'].v.pt).toBe(NEW);
+});
+
+test('bm_TextOnlyDraftOlderBase_LaysNewPublishedKeepsDraft', async ({ page }) => {
+  const r = await bmBoot(page, { published: layer(BLUE), local: talk(RED), base: layer(RED) });
+  expect(r.state.els.b[H1].color).toBe(BLUE);
+  expect(r.local.tx['cta.talk'].v.pt).toBe(NEW);
+  expect(r.local.els.b[H1].color).toBe(RED);   // the draft is the editor's to adopt
+});
+
+test('bm_OwnStyleDraftOlderBase_KeepsOwnStyles', async ({ page }) => {
+  const r = await bmBoot(page, { published: layer(BLUE), local: talk('rgb(0, 128, 0)'), base: layer(RED) });
+  expect(r.state.els.b[H1].color).toBe('rgb(0, 128, 0)');
+});
+
+// ---------- leaving an open field: Revisar, the Edição tab and closing write it as Enter does ----------
+const EXITS = {
+  Review: { leave: (page) => review(page), back: async (page) => { await review(page); } },
+  EditTab: { leave: (page) => tabBtn(page, 'ed').click(), back: (page) => tabBtn(page, 'tx').click() },
+  Close: { leave: (page) => page.click('#edx [data-x="close"]'), back: (page) => openEditor(page) },
+};
+const gone = async (page, name) => {
+  if (name === 'Review') await expect(page.locator('#edx-review')).toBeVisible();
+  else if (name === 'EditTab') await expect(page.locator('#edx-body')).toBeVisible();
+  else await expect(page.locator('#edx')).toBeHidden();
+};
+
+for (const [name, x] of Object.entries(EXITS)) {
+  test(`exit_${name}_OpenFieldSaved`, async ({ page }) => {
+    await openTexts(page);
+    await edit(rowOf(page, OLD).first());
+    await field(page).first().fill(NEW);
+    await x.leave(page);
+    await gone(page, name);
+    await expect.poll(async () => (await draftTx(page))?.['cta.talk']?.v).toEqual({ pt: NEW });
+    await shows(page, NEW);
+    await x.back(page);
+    await expect(page.locator(ED)).toHaveCount(0);
+  });
+
+  test(`exit_${name}_UnchangedField_WritesNothing`, async ({ page }) => {
+    await openTexts(page);
+    await edit(rowOf(page, OLD).first());
+    await x.leave(page);
+    await gone(page, name);
+    await x.back(page);
+    await expect(page.locator(ED)).toHaveCount(0);
+    expect((await calls(page)).preview).toEqual([]);
+    expect(await count(page)).toBe(0);
+    expect(await stored(page, DRAFT)).toBeNull();
+  });
+
+  test(`exit_${name}_TargetGone_FieldAndMessageStay`, async ({ page }) => {
+    await openTexts(page);
+    await edit(rowOf(page, 'Seguro'));
+    await field(page).fill('Digitado');
+    await page.evaluate(() => document.querySelector('.chips li:nth-child(2)').remove());
+    await rerender(page);
+    await x.leave(page);
+    await expect(field(page)).toBeVisible();
+    await expect(field(page)).toHaveValue('Digitado');
+    await expect(field(page)).toBeFocused();
+    await expect(page.locator('#edx-st')).toContainText('nada foi gravado');
+    expect(await count(page)).toBe(0);
+    await field(page).press('Escape');   // cancelled: the way out is open again
+    await x.leave(page);
+    await gone(page, name);
+  });
+}
+
+// ---------- late renders, hosts without langs, "Limpar edições" ----------
+test('render_LateElement_PreviewedAndNotFlagged', async ({ page }) => {
+  await open(page, { copy: table({ 'late.key': 'Antes' }), draft: txDraft({ 'late.key': entry('#list > p:nth-child(4)', 'Depois') }, { orig: { 'tx|late.key|pt': 'Antes' } }) });
+  await expect(page.locator('#edx-stale')).toHaveText('⚠ 1 a confirmar');
+  await page.evaluate(() => { document.querySelector('#list').insertAdjacentHTML('beforeend', '<p data-k="late.key"></p>'); window.veRender(); });
+  await expect(page.locator('#list [data-k="late.key"]')).toHaveText('Depois');
+  await expect(page.locator('#edx-stale')).toBeHidden();
+  await review(page);
+  await expect(page.locator('#edx-rv-pub')).toHaveText('Aprovar e publicar');
+});
+
+test('summary_HostWithoutLangs_LabelHasNoLanguage', async ({ page }) => {
+  await seed(page);
+  await page.evaluate(() => { delete window.veText.langs; });
+  await openEditor(page);
+  await typeText(page, BTN, NEW);
+  await page.evaluate(() => { for (const s of ['ch', 'io']) document.querySelector(`#edx [data-sec="${s}"]`).open = true; });
+  await expect(page.locator('#edx-ch li b')).toHaveText('Texto do site · cta.talk');
+  await page.click('#edx [data-x="exp"]');
+  expect(JSON.parse(await page.locator('#edx-io').inputValue()).changes.map((c) => c.label)).toEqual(['Texto do site · cta.talk']);
+});
+
+test('clear_Selection_DropsItsSiteTextsUndoable', async ({ page }) => {
+  await open(page);
+  await typeText(page, '#hero h1', 'Olá');
+  await typeText(page, BTN, NEW);
+  await page.evaluate(() => { document.querySelector('#edx [data-sec="el"]').open = true; });
+  await page.click('#edx [data-x="clr"]');
+  await shows(page, OLD);
+  await expect(page.locator('#hero h1')).toHaveText('Olá');   // not selected: its text stays
+  let d = await stored(page, DRAFT);
+  expect(Object.keys(d.tx)).toEqual(['hero.title']);
+  expect(Object.keys(d.orig)).toEqual(['tx|hero.title|pt']);
+  await blur(page);
+  await page.keyboard.press('Control+z');
+  await shows(page, NEW);
+  d = await stored(page, DRAFT);
+  expect(d.tx['cta.talk'].v).toEqual({ pt: NEW });
+  expect(d.orig['tx|cta.talk|pt']).toBe(OLD);
+});
