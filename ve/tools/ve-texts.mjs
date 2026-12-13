@@ -1,7 +1,7 @@
 // Captures a page's texts as ve-texts/1 through the editor mounted in it: the JSON and text-report.md beside it.
 //   node ve/tools/ve-texts.mjs <url> [--open "#ve-open"] [--prev ve-texts.json] -o ve-texts.json
 // Exit: 0 both files written, 2 nothing written (the reason on stderr). Guide: ../docs/text-capture.md
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium } from '@playwright/test';
@@ -38,12 +38,18 @@ async function capture({ url, open, prev }) {
   } finally { await browser.close(); }
 }
 
+function writeBoth(out, json, report) {   // a failed report write leaves -o as it was
+  const before = existsSync(out) ? readFileSync(out) : null;
+  writeFileSync(out, json);
+  try { writeFileSync(join(dirname(out), 'text-report.md'), report); }
+  catch (e) { if (before === null) rmSync(out); else writeFileSync(out, before); throw e; }
+}
+
 try {
   const args = readArgs(process.argv.slice(2));
   const { file, report } = await capture(args);
   if (!file.parts.length) throw new Error('a página não tem etapas');
-  writeFileSync(args.out, JSON.stringify(file, null, 2) + '\n');
-  writeFileSync(join(dirname(args.out), 'text-report.md'), report + '\n');
+  writeBoth(args.out, JSON.stringify(file, null, 2) + '\n', report + '\n');
 } catch (e) {
   process.stderr.write(`ve-texts: ${e.message.split('\n')[0]}\n`);
   process.exitCode = 2;

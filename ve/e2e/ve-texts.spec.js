@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -1566,4 +1566,14 @@ test('tool_EditorBlocked_Exit2NothingWritten', () => inTmp((dir, out, json) => {
   const page = join(dir, 'csp.html');
   writeFileSync(page, html.replace('<meta charset="utf-8">', () => `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="script-src ${hashes.join(' ')}">`));
   refused(tool(pathToFileURL(page).href + '#ve-edit', '-o', json), out, 'Editor bloqueado pela página');
+}));
+
+test('tool_ReportUnwritable_Exit2OutputAsBefore', () => inTmp((dir, out, json) => {
+  mkdirSync(join(out, 'text-report.md'));   // the second write fails
+  const first = tool(FIXTURE, '-o', json);
+  expect(first.status).toBe(2);
+  expect(readdirSync(out)).toEqual(['text-report.md']);
+  writeFileSync(json, 'anterior');
+  expect(tool(FIXTURE, '-o', json).status).toBe(2);
+  expect(readFileSync(json, 'utf8')).toBe('anterior');
 }));
