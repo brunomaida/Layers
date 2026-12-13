@@ -3234,6 +3234,44 @@
         "start_synthetic": false,
         "end_synthetic": false,
         "version": "Unreleased"
+      },
+      {
+        "id": "S11.1a",
+        "type": "spec",
+        "name": "As-built da spec do painel Textos",
+        "start": "2026-12-12",
+        "end": "2026-12-14",
+        "status": "done",
+        "statusLabel": "Completed",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 100,
+        "docs": [
+          {
+            "name": "2026-12-12-s11-1-ve-text-panel-design.md)",
+            "type": "spec",
+            "path": "/[](superpowers/specs/2026-12-12-s11-1-ve-text-panel-design.md)",
+            "title": "2026-12-12-s11-1-ve-text-panel-design.md)"
+          },
+          {
+            "name": "docs-261213-0-s11-1a-ve-as-built.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/docs-261213-0-s11-1a-ve-as-built.md)",
+            "title": "docs-261213-0-s11-1a-ve-as-built.md)"
+          },
+          {
+            "name": "2026-12-13-s11-1a-ve-as-built.md",
+            "type": "report",
+            "path": "/docs/superpowers/reports/2026-12-13-s11-1a-ve-as-built.md",
+            "title": "Implementation Report — s11-1a-ve-as-built"
+          }
+        ],
+        "reason": "↳ Desvios, itens não verificados e adiados da S11.1 gravados na spec",
+        "is_branch": true,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
       }
     ]
   },
