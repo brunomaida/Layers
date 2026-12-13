@@ -1308,3 +1308,69 @@ test('confirm_SiteTextWithoutElement_Listed', async ({ page }) => {
   await page.click(GROUP + ' [data-x="stale"]');
   await expect(page.locator('#edx-ch li.is-stale')).toContainText('Texto do site não encontrado na página.');
 });
+
+// an own text with a source wrap: the input cannot hold the break, so it takes a space in its place
+test('inline_WrappedOwnText_WordsStayApart', async ({ page }) => {
+  await openTexts(page);
+  await page.evaluate(() => document.getElementById('list').insertAdjacentHTML('beforeend', '<p id="wr">Long txet\ncontinues <b>aqui</b></p>'));
+  await rerender(page);
+  await filter(page, 'text').click();
+  await edit(rowOf(page, 'Long txet'));
+  await expect(field(page)).toHaveValue('Long txet continues');
+  await field(page).press('Enter');   // untouched: nothing written
+  expect(await count(page)).toBe(0);
+  await edit(rowOf(page, 'Long txet'));
+  await field(page).fill((await field(page).inputValue()).replace('txet', 'text'));
+  await field(page).press('Enter');
+  expect(Object.values((await stored(page, DRAFT)).txt)).toEqual([{ t: 'Long text continues' }]);
+});
+
+test('inline_SiteBlock_TabReachesBothLanguagesThenLeaves', async ({ page }) => {
+  await openTexts(page);
+  await edit(rowOf(page, 'Bem-vindo'));
+  await field(page).first().fill('Olá');
+  await page.keyboard.press('Tab');
+  await expect(field(page).nth(1)).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(field(page).first()).toBeFocused();
+  expect(await draftTx(page)).toBeUndefined();   // moving between the fields writes nothing
+  await page.keyboard.press('Tab');
+  await field(page).nth(1).fill('Hi');
+  await page.keyboard.press('Tab');   // from the last field: the next row
+  await expect(field(page).first()).toHaveValue(OLD);
+  await expect(field(page).first()).toBeFocused();
+  expect((await draftTx(page))['hero.title'].v).toEqual({ pt: 'Olá', en: 'Hi' });
+  await page.keyboard.press('Shift+Tab');   // from the first field: the previous row
+  await expect(field(page).first()).toHaveValue('Olá');
+});
+
+test('confirm_FocusInGroup_SurvivesRedrawAndArrowsStay', async ({ page }) => {
+  await openTexts(page);
+  await edit(rowOf(page, 'Rápido'));
+  await field(page).fill('Veloz');
+  await page.keyboard.press('Enter');   // the li stays selected: an arrow outside the panel's lists would nudge it
+  const li = page.locator('.chips li').first();
+  const unmoved = async () => {
+    await page.keyboard.press('ArrowRight');
+    await expect(li).toHaveCSS('translate', 'none');
+    expect(await count(page)).toBe(1);
+  };
+  await li.evaluate((el) => { el.className = 'novo'; });
+  await rerender(page);
+  const keep = page.locator(GROUP + ' [data-x="txkeep"]'), see = page.locator(GROUP + ' [data-x="stale"]');
+  await see.focus();
+  await unmoved();
+  await see.evaluate((b) => { b.dataset.probe = '1'; });
+  await rerender(page);   // nothing changed: the same button
+  await expect(see).toBeFocused();
+  await expect(see).toHaveAttribute('data-probe', '1');
+  await li.evaluate((el) => { el.className = 'outro'; });
+  await rerender(page);   // the reason changed: the group is written again, the focus back on the same button
+  await expect(page.locator(GROUP)).toContainText('agora li.outro');
+  await expect(see).toBeFocused();
+  await unmoved();
+  await keep.click();
+  await expect(page.locator(GROUP)).toBeHidden();
+  await expect(page.locator(LIST)).toBeFocused();
+  await unmoved();
+});

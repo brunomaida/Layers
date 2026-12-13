@@ -2458,7 +2458,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     const TXKN = Object.fromEntries(TXK.map(([k, s]) => [k, s])), ATTRN = { 'aria-label': 'ARIA', title: 'TITLE', alt: 'ALT', placeholder: 'PH' };
     const TAB_WIN = 600;   // more rows than this: only the ones in view are drawn
     const kindsOn = () => { try { const v = JSON.parse(localStorage.getItem(UK + '.tx')); if (Array.isArray(v)) return v; } catch (e) { /* the default */ } return ['btn', 'link', 'chip', 'label', 'head']; };
-    const TAB = { x: null, seen: 0, rows: [], end: '', on: new Set(kindsOn()), q: '', miss: false, lang: null, langsKey: '', closed: new Set(), pv: 0, raf: 0, ed: null, stale: [] };
+    const TAB = { x: null, seen: 0, rows: [], end: '', on: new Set(kindsOn()), q: '', miss: false, lang: null, langsKey: '', closed: new Set(), pv: 0, raf: 0, ed: null, stale: [], alert: '' };
     const tabOn = () => on && UI.tab === 'tx' && !rvOn;
     function tabLangs() {   // the two the inspector uses; page = the page's own, list = the one the tab shows
       const L = A.text?.langs ? A.text.langs().slice(0, 2) : [null], p = String(lang() || '');
@@ -2687,14 +2687,17 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         `<p class="edx-txhint">${lines ? 'Ctrl+Enter' : 'Enter'} grava · Tab próximo · Shift+Tab anterior · Esc cancela</p>`;
       const f = [...box.querySelectorAll('input, textarea')].map((i, k) => {
         const lang = langs[k], was = tabVal(n, lang);
-        i.value = was;
-        return { i, lang, was, v0: i.value };   // v0 as the field holds it: an input drops line breaks
+        i.value = lines ? was : was.replace(/\s*\n\s*/g, ' ');   // an input would drop a break and glue the words
+        return { i, lang, was, v0: i.value };
       });
       // typing keys stay in the field: none reaches the list's rows, the panel or the page
       box.addEventListener('keydown', (e) => {
         const t = e.target; if (!t.matches('input, textarea')) return;
         e.stopPropagation();
-        if (e.key === 'Tab') txStep(e.shiftKey ? -1 : 1);
+        if (e.key === 'Tab') {
+          const d = e.shiftKey ? -1 : 1, to = f[f.findIndex((x) => x.i === t) + d];
+          if (to) { to.i.focus(); to.i.select(); } else txStep(d);   // the row is left only past its last (or first) field
+        }
         else if (e.key === 'Escape') txClose();
         else if (e.key === 'Enter' && (t.tagName === 'INPUT' || e.ctrlKey || e.metaKey)) txOk();
         else return;
@@ -2777,15 +2780,20 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         if (E.txt[k] || at.length) list.push({ c: { kind: 'text', scope: 'b', sel: k }, n: at.find((n) => E.txt[k]?.[n.attr] !== undefined) || at[0] });
       }
       TAB.stale = list.map((x) => x.c);
-      const box = $('#edx-txg'), item = ({ c, n }, i) => {
+      const item = ({ c, n }, i) => {
         const site = c.kind === 'site-text', a = n ? n.attr : site ? 't' : Object.keys(E.txt[c.sel])[0], t = stOf(c);
         const v = site ? E.tx[c.id].v[g.list] ?? Object.values(E.tx[c.id].v)[0] : n ? tabVal(n, g.list) : E.txt[c.sel][a];
         const kind = n && n.kind !== 'attr' ? TXKN[n.kind] : a === 't' ? 'TXT' : ATTRN[a], bound = site || n?.src === 'site';
         return `<div class="edx-txg-i"><button type="button" class="edx-txw" data-x="txsel" data-i="${i}" title="${hx(c.sel)}"><span class="edx-txk">${kind}</span><span class="edx-txv${t.k === 'missing' ? ' is-gone' : ''}">${tabMark(v)}</span><span class="edx-txs${bound ? ' is-site' : ''}">${bound ? 'site' : 'livre'}</span></button>` +
-          `<div class="ch-w"><p>⚠ ${hx(whyOf(c))}</p><span>${t.k === 'changed' ? `<button type="button" class="edx-b" data-x="txkeep" data-i="${i}" title="Este elemento é o certo: atualiza a referência">Manter (atualizar)</button>` : ''}<button type="button" class="edx-b" data-x="stale">Ver em Alterações</button></span></div></div>`;
+          `<div class="ch-w"><p>⚠ ${hx(whyOf(c))}</p><span>${t.k === 'changed' ? `<button type="button" class="edx-b" data-x="txkeep" data-i="${i}" title="Este elemento é o certo: atualiza a referência">Manter (atualizar)</button>` : ''}<button type="button" class="edx-b" data-x="stale" data-i="${i}">Ver em Alterações</button></span></div></div>`;
       };
-      box.hidden = !list.length;
-      box.innerHTML = list.length ? `<div class="edx-txg-h"><b>A confirmar · ${list.length}</b><small>o alvo mudou ou sumiu</small></div>` + list.map(item).join('') : '';
+      const html = list.length ? `<div class="edx-txg-h"><b>A confirmar · ${list.length}</b><small>o alvo mudou ou sumiu</small></div>` + list.map(item).join('') : '';
+      if (html === TAB.alert) return;   // unchanged: the same buttons stay, with the focus on them
+      TAB.alert = html;
+      const box = $('#edx-txg'), at = box.contains(D.activeElement) ? D.activeElement.dataset : null, held = at && `[data-x="${at.x}"][data-i="${at.i}"]`;
+      box.hidden = !list.length; box.innerHTML = html;
+      // a focus that falls to the body would let the arrows nudge the selection
+      if (held) (box.querySelector(held) || $('#edx-txl')).focus({ preventScroll: true });
     }
 
     // ---------- exploded view: the part's elements as planes, one level of nesting per step in depth (Layers) ----------
@@ -3485,7 +3493,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function keyCtx(t) {
       const own = !!(t.closest && t.closest(OWN));
       return { asking: askQ.length > 0, typing: typing(t), menu: cmIsOpen(), drag: !!drag, x3: X3.on, inOwn: own,
-        noNudge: own && !!t.closest('#edx-tree, #edx-txl, .xb-v, .edx-grip, #edx-3d'), sel: sel.length > 0, clip: !!(clip || cb),
+        noNudge: own && !!t.closest('#edx-tree, #edx-txl, #edx-txg, .xb-v, .edx-grip, #edx-3d'), sel: sel.length > 0, clip: !!(clip || cb),
         rvAsk: !!rv.ask, confirm: cfOpen() };
     }
     window.addEventListener('keydown', (e) => {
