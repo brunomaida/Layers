@@ -504,18 +504,49 @@ test('approve_SetNotStored_StaysWithMessage', async ({ page }) => {
   await open(page, { query: '?owner&setdrop' });
   await typeText(page, BTN, NEW);
   await approve(page);
-  await expect(msg(page)).toContainText(UNSENT);
-  await expect(msg(page)).not.toContainText('Os visitantes já veem');
+  await expect(msg(page)).toContainText('Nada foi publicado: ' + UNSENT);
+  await expect(msg(page).locator('.edx-msg')).toHaveClass(/is-warn/);
+  await expect(msg(page)).not.toContainText('Publicado às');
   await expect(rows(page)).toHaveCount(1);
   expect((await draftTx(page))['cta.talk'].v).toEqual({ pt: NEW });
   noTx(await stored(page, PUB));
   await shows(page, NEW);
 });
 
+test('approve_SetNotStoredWithCss_CountsOnlyWhatWentLive', async ({ page }) => {
+  await open(page, { query: '?owner&setdrop' });
+  await typeText(page, BTN, NEW);
+  await nudge(page, '#list > p');
+  await nudge(page, '#hero h1');
+  await review(page);
+  await rows(page).filter({ hasNotText: 'Texto do site' }).first().locator('input[type="checkbox"]').uncheck();
+  await page.click('#edx-rv-pub');
+  await expect(msg(page)).toContainText(': 1 mudança. 2 seguem no rascunho. ' + UNSENT);
+});
+
+test('approve_OneTextHeldOneDropped_StillPublished', async ({ page }) => {
+  await open(page);
+  await select(page, BTN);
+  await page.locator('#edx-t0').fill(NEW);
+  await page.locator('#edx-t1').fill(EN);
+  await blur(page);
+  await settle(page);
+  await page.evaluate(() => { const set = window.veText.set; window.veText.set = (el, v, l) => { if (l !== 'en') set(el, v, l); }; });
+  await approve(page);
+  await expect(msg(page)).toContainText('Publicado às');
+  await expect(msg(page)).toContainText(UNSENT);
+  await expect(msg(page)).not.toContainText('Nada foi publicado');
+});
+
 test('approve_TxTargetMissing_NoSetEntryStays', async ({ page }) => {
   await open(page, { draft: txDraft({ 'gone.key': entry('#hero > p:nth-child(9)', 'Sumiu') }) });
-  await approve(page);
-  await expect(msg(page)).toContainText(UNSENT);
+  await review(page);
+  await expect(page.locator('#edx-rv-pub')).toHaveText('Publicar com 1 a confirmar');
+  await page.click('#edx-rv-pub');
+  await expect(page.locator('#edx-rv-cf-t')).toHaveText('Publicar com 1 a confirmar?');
+  expect((await calls(page)).publish).toBe(0);   // nothing goes before the answer
+  await page.click('#edx-rv-cf-ok');
+  await expect(msg(page)).toContainText('Nada foi publicado: ' + UNSENT);
   expect((await calls(page)).set).toEqual([]);
   expect((await calls(page)).publish).toBe(1);
   expect((await draftTx(page))['gone.key'].v).toEqual({ pt: 'Sumiu' });
@@ -529,6 +560,7 @@ test('approve_PublishRejectsTextsUnconfirmed_Fails', async ({ page }) => {
   await approve(page);
   await expect(msg(page)).toContainText('Não foi possível publicar.');
   await expect(msg(page)).toContainText(UNSENT);
+  await expect(msg(page)).not.toContainText('já estão no ar');
   await expect(page.locator('#edx-rv-msg [data-x="rvretry"]')).toBeVisible();
   expect((await draftTx(page))['cta.talk'].v).toEqual({ pt: NEW });
 });
@@ -540,6 +572,7 @@ test('approve_PublishRejects_HeldTextsLeaveCssStays', async ({ page }) => {
   await failPublish(page);
   await approve(page);
   await expect(msg(page)).toContainText('Não foi possível publicar.');
+  await expect(msg(page)).toContainText('1 textos do site já estão no ar.');
   await expect(msg(page)).not.toContainText('não confirmados');
   await expect.poll(() => draftTx(page)).toBeUndefined();   // set stored it: the host holds the text
   await expect(rows(page)).toHaveCount(1);

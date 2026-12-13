@@ -844,6 +844,9 @@
       const site = rvSite();
       return rows.filter((r) => E.tx?.[r.id]?.v[r.lang] !== undefined && site[r.id]?.[r.lang] !== VE.review.normText(r.to)).length;
     }
+    function txHeld(rows) {   // how many of the sent texts the host holds now, whether or not the draft still has them
+      return rows.filter((r) => { const el = A.text && txEl(r.id, r.sel); return !!el && VE.review.normText(A.text.get(el, txLang(r.lang)) ?? '') === VE.review.normText(r.to); }).length;
+    }
     function txUses() {   // table key → how many elements of the page show it
       const out = new Map();
       for (const x of D.body.querySelectorAll('*')) { const k = !x.closest(OWN) && A.text.key(x); if (k) out.set(k, (out.get(k) || 0) + 1); }
@@ -1113,7 +1116,7 @@
     let rvOut = null;   // what the exported text was made from; the field goes when any of it changes
     function rvSetPub(p) { rv.pub = p; rvGen++; }
     const rvBlocked = () => rv.load !== 'ok' || rv.found === null || rvBusy || !!(rv.sent && rv.sent.k === 'busy') || rv.flag === 'tabs' || rv.flag === 'moved' || rv.flag === 'gone';
-    function rvStale() { staleCheck(); return rvSplit().rows.filter((r) => r.op !== 'remove' && stOf(r)).length; }   // flagged rows among the ones going live
+    function rvStale() { staleCheck(); const s = rvSplit(); return [...s.rows, ...s.texts].filter((r) => r.op !== 'remove' && stOf(r)).length; }   // flagged rows among the ones going live
     const rvAt = (b) => { const g = rvGrp()[+b.dataset.i], j = +b.dataset.j; return g && (j < 0 ? g.row : g.children[j]); };
     function rvShow(v) {
       cancelDel(false); if (!v) rv.ask = rvOut = null; rvOn = v; $('#edx-body').hidden = v; $('#edx-review').hidden = !v; $('#edx-rv-acts').hidden = !v;
@@ -1182,14 +1185,16 @@
       const n = rvGrp().length, s = rv.sent, sp = rvSplit(), held = rvHeld(), trim = rv.flag === 'moved' && rvTrimmed(rv.next ?? rv.pub);
       const noOver = held || trim, tickAll = held && !trim ? ' Para publicar por cima, marque tudo.' : '';
       const unsent = s && s.tx ? ` ${s.tx} textos do site não confirmados.` : '';
+      const live = s && s.live ? ` ${s.live} textos do site já estão no ar.` : '';   // what a failed publish left behind
       const m = (cl, role, tx, bt = []) => { if (rvBusy) bt = []; return `<div class="edx-msg ${cl}"${role ? ` role="${role}"` : ''}>${tx}${bt.length ? `<div class="edx-row">${bt.map(([x, t]) => `<button type="button" class="edx-b" data-x="${x}">${t}</button>`).join('')}</div>` : ''}</div>`; };   // no buttons while publishing
       if (rv.load === 'fail') return m('is-err', 'alert', 'Não foi possível ler a versão publicada, então não há o que comparar. As edições continuam no rascunho.', [['rvretry', 'Tentar de novo']]);
       if (rv.flag === 'tabs' || rv.found === null) return m('is-err', 'alert', `O rascunho mudou em outra aba. Recarregue antes de ${XO ? 'exportar' : 'publicar'}.`, [['rvreload', 'Recarregar rascunho']]);   // an unreadable draft blocks the same way
       if (rv.flag === 'gone') return m('is-warn', 'alert', rv.gone.n === 1 ? '1 item saiu do publicado (foi para o fonte?).' : `${rv.gone.n} itens saíram do publicado (foram para o fonte?).`, [['rvgonedrop', 'Tirar do rascunho'], ['rvgonekeep', 'Manter']]);
-      if (s && s.k === 'fail' && s.over && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.' + tickAll + unsent, [...(noOver ? [] : [['rvretry', 'Tentar de novo']]), ['rvsee', 'Ver a diferença atual']]);   // a failed overwrite, not the conflict again
+      if (s && s.k === 'fail' && s.over && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.' + tickAll + live + unsent, [...(noOver ? [] : [['rvretry', 'Tentar de novo']]), ['rvsee', 'Ver a diferença atual']]);   // a failed overwrite, not the conflict again
       if (rv.flag === 'moved' && XO) return m('is-warn', 'alert', rv.unknown ? 'Esta página foi refeita a partir de uma exportação que este navegador não reconhece. Confira se estas mudanças já estão na página antes de exportar.' : 'O publicado mudou desde o seu rascunho (outra versão da página). Veja a diferença antes de exportar.', [['rvsee', 'Ver a diferença atual']]);
       if (rv.flag === 'moved') return m('is-warn', 'alert', 'O publicado mudou desde o seu rascunho (outro aparelho ou release). Publicar agora sobrescreve essas mudanças.' + tickAll, [['rvsee', 'Ver a diferença atual'], ...(noOver ? [] : [['rvover', 'Publicar por cima']])]);
-      if (s && s.k === 'fail' && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.' + unsent, rvWhy(sp) ? [] : [['rvretry', 'Tentar de novo']]);
+      if (s && s.k === 'fail' && n) return m('is-err', 'alert', 'Não foi possível publicar. O rascunho continua neste navegador.' + live + unsent, rvWhy(sp) ? [] : [['rvretry', 'Tentar de novo']]);
+      if (s && s.k === 'ok' && s.tx && !s.live && !s.rows.length) return m('is-warn', 'alert', `Nada foi publicado:${unsent}`);   // the state did not change and no text landed
       const sent = s && s.k === 'ok' && VE.review.listed(s.rows) ? [['rvexpsent', 'Exportar o que foi publicado']] : [];
       if (s && s.k === 'ok' && s.part && n) return m('is-ok', 'status', `Publicado às ${s.at}: ${rvN(s.n)}. ${n === 1 ? '1 segue' : `${n} seguem`} no rascunho.` + unsent, sent);
       if (s && s.k === 'ok') {
@@ -1283,17 +1288,18 @@
         if (rvNoGo(over)) return;   // the draft may have changed during the reads
         if (!confirmed && rvStale() > 0) { rvAsk({ over }); return; }
         const sp = rvSplit(), j = JSON.stringify(sp.state), part = sp.k < sp.m; rv.sent = { k: 'busy' }; rvPaint();
-        const n = VE.review.group(sp.rows, rv.pub, sp.state).filter((g) => g.row.kind !== 'rule-order').length + sp.texts.length;   // counted from what goes live, not from the marks
+        const n = VE.review.group(sp.rows, rv.pub, sp.state).filter((g) => g.row.kind !== 'rule-order').length;   // counted from what goes live, not from the marks
         txSet(sp.texts);
         let ok = false;
         try { await A.store.publish(JSON.parse(j)); ok = true; }
         catch (e) {   // it may have arrived before the error; a state equal to what was live cannot tell, so the texts do
           try { const got = await rvRead(), want = cp(JSON.parse(j)); ok = !VE.review.diff(got, want).length && (VE.review.diff(cur, want).length > 0 || !txUnheld(sp.texts)); } catch (e2) { /* unknown: counts as failed */ }
         }
-        if (!ok) { txSettle(); rv.sent = { k: 'fail', over, tx: txUnheld(sp.texts) }; return; }
+        if (!ok) { txSettle(); rv.sent = { k: 'fail', over, tx: txUnheld(sp.texts), live: txHeld(sp.texts) }; return; }
         const next = cp(JSON.parse(j));
         rvSetPub(next); if (rv.flag !== 'tabs') { rv.flag = null; rvBase(); } rv.next = null; txSettle(); rv.found = rvRows().length > 0; rvPrune();   // found: what stayed behind is still a draft
-        rv.sent = { k: 'ok', at: rvTime(), n, part, prev: cur, next, rows: VE.review.diff(cur, next), tx: txUnheld(sp.texts) };   // prev: what was live, which an overwrite makes differ from the old rv.pub
+        const held = txHeld(sp.texts);   // a text the host does not hold did not go live
+        rv.sent = { k: 'ok', at: rvTime(), n: n + held, part, prev: cur, next, rows: VE.review.diff(cur, next), tx: txUnheld(sp.texts), live: held };   // prev: what was live, which an overwrite makes differ from the old rv.pub
       } finally { rvBusy = false; rvPaint(); }
     }
     async function rvDiscard() {   // after the confirmation; Ctrl+Z brings the draft back while the editor stays open
