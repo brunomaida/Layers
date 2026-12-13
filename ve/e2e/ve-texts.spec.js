@@ -658,3 +658,37 @@ test('overwrite_CssUnmarked_StillBlocked', async ({ page }) => {
   await expect(msg(page)).toContainText('Para publicar por cima, marque tudo.');
   await expect(page.locator('#edx-rv-msg [data-x="rvover"]')).toHaveCount(0);
 });
+
+// publish rejects and the reread after it fails too; the store is taken at mount, the fixture keeps it private
+const grabStore = (page) => page.evaluate(() => { const mount = window.VE.mount; window.VE.mount = (a) => { window.veStore = a.store; return mount(a); }; });
+const failPublishAndReread = (page) => page.evaluate(() => {
+  window.veStore.publish = () => { window.veStore.published = () => Promise.reject(new Error('net')); return Promise.reject(new Error('net')); };
+});
+const LIVE = 'Não foi possível publicar. 1 textos do site já estão no ar.';
+const retry = (page) => page.locator('#edx-rv-msg [data-x="rvretry"]');
+
+test('approve_OnlyTextsHeldRereadFails_SaysTheyAreLive', async ({ page }) => {
+  await seed(page);
+  await grabStore(page);
+  await openEditor(page);
+  await typeText(page, BTN, NEW);
+  await failPublishAndReread(page);
+  await approve(page);
+  await expect(msg(page)).toContainText(LIVE);
+  await expect(retry(page)).toHaveCount(0);   // nothing left in the draft to send
+  await expect.poll(() => draftTx(page)).toBeUndefined();
+});
+
+test('overwrite_OnlyTextsHeldRereadFails_SaysTheyAreLive', async ({ page }) => {
+  const css = { els: { b: { '#hero': { color: RED } } } };
+  await seed(page, { pub: { v: 4, ...css }, draft: txDraft({ 'cta.talk': entry(BTN, NEW) }, css) });
+  await page.evaluate(() => localStorage.setItem('ve.texts.draftBase', 'other'));
+  await grabStore(page);
+  await openEditor(page);
+  await review(page);
+  await failPublishAndReread(page);
+  await page.click('#edx-rv-msg [data-x="rvover"]');
+  await expect(msg(page)).toContainText(LIVE);
+  await expect(retry(page)).toHaveCount(0);
+  await expect(page.locator('#edx-rv-msg [data-x="rvsee"]')).toBeVisible();
+});
