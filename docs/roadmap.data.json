@@ -3253,6 +3253,12 @@
             "type": "spec",
             "path": "/[](superpowers/specs/2026-12-12-s11-1-ve-text-panel-design.md)",
             "title": "2026-12-12-s11-1-ve-text-panel-design.md)"
+          },
+          {
+            "name": "docs-261213-0-s11-1a-ve-as-built.md",
+            "type": "report",
+            "path": "/changelog.d/docs-261213-0-s11-1a-ve-as-built.md",
+            "title": "Changed"
           }
         ],
         "reason": "↳ Desvios, itens não verificados e adiados da S11.1 gravados na spec",
