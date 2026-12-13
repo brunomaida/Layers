@@ -10,6 +10,8 @@ adr: none
 ### Changed
 - `ve/`: com revisão, o texto do site vai ao rascunho (`tx`) e publica em "Revisar"; `text.set` só na aprovação. (#107)
 - `ve/`: cabeçalhos de seção do painel mais altos e legíveis. (#107)
+- `ve/`: rascunho só com textos adota o publicado novo; "Limpar edições" tira também os textos da seleção. (#107)
+- `ve/`: com campo aberto de alvo sumido, sair pede Esc; `toggle(false)` devolve `true`. (#107)
 - `ve-inject.mjs`: a página injetada nunca leva `tx`, o rascunho dos textos do site. (#107)
 
 ### Perf
