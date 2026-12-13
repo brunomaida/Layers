@@ -690,12 +690,16 @@ test('approve_OnlyTextsHeldRereadFails_SaysTheyAreLive', async ({ page }) => {
 
 test('overwrite_OnlyTextsHeldRereadFails_SaysTheyAreLive', async ({ page }) => {
   const css = { els: { b: { '#hero': { color: RED } } } };
-  await seed(page, { pub: { v: 4, ...css }, draft: txDraft({ 'cta.talk': entry(BTN, NEW) }, css) });
+  await seed(page, { pub: { v: 4, ...css }, draft: txDraft({ 'cta.talk': entry(BTN, NEW) }, { els: { b: { ...css.els.b, '#list > p': { color: RED } } } }) });
+  await page.evaluate(() => localStorage.setItem('ve.texts.draftBase', 'other'));
   await grabStore(page);
   await openEditor(page);
-  await page.evaluate(([k, st]) => localStorage.setItem(k, JSON.stringify(st)), [PUB, { v: 4, els: { b: { ...css.els.b, '#list > p': { color: RED } } } }]);   // published anew mid-session
-  await approve(page);
+  await review(page);
   await expect(msg(page)).toContainText('O publicado mudou');
+  await review(page);   // the draft's own style edit is removed: only the text is left
+  await page.evaluate(() => { document.querySelector('#edx [data-sec="ch"]').open = true; });
+  await page.locator('#edx-ch li').filter({ has: page.locator('[title="#list > p"]') }).locator('[data-x="chdel"]').click();
+  await review(page);
   await failPublishAndReread(page);
   await page.click('#edx-rv-msg [data-x="rvover"]');
   await expect(msg(page)).toContainText(LIVE);
@@ -1766,4 +1770,36 @@ test('clear_Selection_DropsItsSiteTextsUndoable', async ({ page }) => {
   d = await stored(page, DRAFT);
   expect(d.tx['cta.talk'].v).toEqual({ pt: NEW });
   expect(d.orig['tx|cta.talk|pt']).toBe(OLD);
+});
+
+// ---------- published anew while the editor is open: a text-only draft has no style of its own to lay over it ----------
+test('approve_TextOnlyDraftPublishedMidSession_AdoptsAndPublishes', async ({ page }) => {
+  await open(page, { pub: layer(RED), draft: textsOver(layer(RED)) });
+  await page.evaluate(([k, st]) => localStorage.setItem(k, JSON.stringify(st)), [PUB, layer(BLUE)]);
+  await approve(page);
+  await expect(msg(page)).toContainText('Publicado às');
+  await expect(msg(page)).not.toContainText('O publicado mudou');
+  const pub = await stored(page, PUB);
+  expect(pub.els.b[H1]).toEqual({ color: BLUE });
+  noTx(pub);
+  const c = await calls(page);
+  expect([c.publish, c.set]).toEqual([1, [['cta.talk', 'pt', NEW]]]);
+  await expect.poll(() => draftTx(page)).toBeUndefined();
+  expect((await stored(page, DRAFT)).els.b[H1]).toEqual({ color: BLUE });
+});
+
+test('clear_HostWithoutText_ClearsWithoutError', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await seed(page);
+  await page.evaluate(() => { const mount = window.VE.mount; window.VE.mount = (a) => { delete a.text; return mount(a); }; });
+  await openEditor(page);
+  const key = await page.evaluate((s) => window.VE.rt.keyOf(document.querySelector(s)), H1);   // "Limpar" drops edits by element key
+  await importState(page, textsOver({ v: 4, els: { b: { [key]: { color: RED } } } }));
+  await select(page, H1);
+  await page.evaluate(() => { document.querySelector('#edx [data-sec="el"]').open = true; });
+  await page.click('#edx [data-x="clr"]');
+  await settle(page);
+  expect(errors).toEqual([]);
+  expect((await stored(page, DRAFT)).els.b[key]).toBeUndefined();
 });

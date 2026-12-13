@@ -845,7 +845,7 @@
     // ---------- draft site texts (E.tx, only with review): text.set waits for the approval; the owner's page previews them ----------
     const TXP = new Map(), TXM = new Set();   // TXP: id|lang -> the preview on the page; TXM: ids of entries with no element
     let txSent = false;   // a preview was on the page: a copy may have cloned its words, and keeps them after it goes
-    const txId = (el) => A.text.key?.(el) ?? '@' + keyOf(el);   // the host's table key, else the element
+    const txId = (el) => A.text?.key?.(el) ?? '@' + keyOf(el);   // the host's table key, else the element
     function txEl(id, s) {   // an element showing the entry: the one at s while it still has that key, else the first with the key
       const byKey = id[0] !== '@' && !!A.text?.key, at = R.find(s);
       if (!byKey) return at;
@@ -1378,6 +1378,10 @@
         let d; try { d = await A.store.load(); } catch (e) { rv.found = null; return; }   // the draft cannot be checked: blocked until reloaded
         if (rv.flag === 'tabs' || rvForm(d) !== lastKept) { rv.flag = 'tabs'; return; }
         let cur; try { cur = await rvRead(); } catch (e) { rv.load = 'fail'; return; }
+        if (VE.review.diff(cur, rv.pub).length && rvSameStyles()) {   // published anew, and the draft has no style to lay over it: adopted, the texts come along
+          rvSetPub(cur); rv.flag = null; rv.next = null; rvBase(); rvAdopt(true); await rvDrain();
+          if (rv.flag === 'tabs') return;
+        }
         if (over ? rvTrimmed(cur) : VE.review.diff(cur, rv.pub).length) { rv.flag = 'moved'; rv.next = cur ?? (rvTrimmed(null) ? VE.newState() : null); return; }   // a removed layer reads as empty
         if (rvNoGo(over)) return;   // the draft may have changed during the reads
         if (!confirmed && rvStale() > 0) { rvAsk({ over }); return; }
