@@ -137,6 +137,27 @@
 .edx-txe b { color: var(--ink); }
 .edx-txe p { margin: 0; }
 .edx-txe .is-warn { color: var(--warn); font-style: italic; }
+.edx-txed { display: grid; gap: 6px; padding: 8px 10px 10px; background: var(--panel); box-shadow: inset 2px 0 var(--cyan); font: 12px/1.45 "Space Grotesk", system-ui, sans-serif; color: var(--ink2); }
+.edx-txed p { margin: 0; }
+.edx-txed .edx-f { padding: 0; gap: 4px; }
+.edx-txed-h { display: flex; align-items: center; gap: 6px; }
+.edx-txed-h b { flex: none; font: 600 11px var(--mono); color: var(--ink); }
+.edx-txed-h small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10.5px var(--mono); }
+#edx .edx-txed .edx-b, #edx .edx-txg .edx-b { min-height: 22px; padding: 0 8px; font-size: 11px; }
+#edx .edx-txed .edx-b:disabled { opacity: .45; }
+#edx .edx-txed .edx-b--go { color: #06201d; }
+.edx-txhint { font-size: 11px; }
+.edx-txg { flex: none; max-height: 40%; overflow: auto; overscroll-behavior: contain; border-bottom: 2px solid var(--warn); background: var(--bg); font: 11.5px/1.2 var(--mono); }
+.edx-txg[hidden] { display: none; }
+.edx-txg-h { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; background: #3a2412; color: #ffd7a8; border-bottom: 1px solid var(--line); font: 12px "Space Grotesk", system-ui, sans-serif; }
+.edx-txg-h b { font-weight: 600; }
+.edx-txg-h small { font-size: 11px; }
+.edx-txg-i { background: color-mix(in srgb, var(--warn) 9%, var(--bg)); box-shadow: inset 2px 0 var(--warn); }
+#edx .edx-txw { display: flex; align-items: center; gap: 5px; width: 100%; height: 24px; padding: 0 6px 0 16px; border: 0; background: none; text-align: left; white-space: nowrap; }
+.edx-txv.is-gone { text-decoration: line-through; color: var(--ink2); }
+.edx-txg .ch-w { display: grid; gap: 4px; padding: 2px 8px 6px 57px; color: var(--warn); font: 11px/1.35 "Space Grotesk", system-ui, sans-serif; }
+.edx-txg .ch-w p { margin: 0; overflow-wrap: anywhere; }
+.edx-txg .ch-w span { display: flex; flex-wrap: wrap; gap: 4px; }
 
 /* the element: its edits as chips, its properties (only the defined ones, or all) */
 .edx-chips { display: flex; flex-wrap: wrap; gap: 4px; }

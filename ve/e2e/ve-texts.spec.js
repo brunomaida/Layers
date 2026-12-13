@@ -852,8 +852,11 @@ test('tab_RowKeys_DoNotReachThePage', async ({ page }) => {
   await page.keyboard.press('ArrowDown');   // the next row, not a nudge of the selection
   await expect(rowOf(page, 'Seguro')).toBeFocused();
   expect(await count(page)).toBe(0);
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');   // selects and opens the field
+  await page.keyboard.press('Escape');   // the focus is back on the row
   await expect(rowOf(page, 'Seguro')).toHaveClass(/is-sel/);
+  await expect(rowOf(page, 'Seguro')).toBeFocused();
+  expect(await count(page)).toBe(0);
   await page.keyboard.press('/');
   await expect(page.locator('#edx-txq')).toBeFocused();
   await blur(page);
@@ -1017,4 +1020,291 @@ test('extract_Sel_EqualsTheRuntimeKey', async ({ page }) => {
   });
   expect(out.total).toBeGreaterThan(10);
   expect(out.wrong).toEqual([]);
+});
+
+// ---------- editing in the row, and "A confirmar" ----------
+const ED = '#edx-texts .edx-txed', FIELD = ED + ' :is(input, textarea)', AFF = ED + ' .edx-aff', GROUP = '#edx-txg';
+const field = (page) => page.locator(FIELD);
+const openTexts = async (page, opts) => { await open(page, opts); await openTab(page); };
+const rerender = async (page) => { await page.evaluate(() => window.veRender()); await frame(page); };
+const focusRow = async (page, text) => { await rowOf(page, text).focus(); };
+const edit = async (row) => { await row.dblclick(); };
+
+test('inline_Keyboard_EnterTabShiftTabEscF2', async ({ page }) => {
+  await openTexts(page);
+  await focusRow(page, 'Rápido');
+  await page.keyboard.press('F2');
+  await expect(field(page)).toHaveValue('Rápido');
+  await expect(field(page)).toBeFocused();
+  await field(page).fill('Veloz');
+  await page.keyboard.press('Tab');   // writes and opens the next row
+  await expect(field(page)).toHaveValue('Seguro');
+  await expect(field(page)).toBeFocused();
+  await expect(page.locator('.chips li').first()).toHaveText('Veloz');
+  expect(await count(page)).toBe(1);
+  await page.keyboard.press('Shift+Tab');
+  await expect(field(page)).toHaveValue('Veloz');
+  await field(page).fill('Nada');
+  await page.keyboard.press('Escape');   // nothing written, the focus back on the row
+  await expect(page.locator(ED)).toHaveCount(0);
+  await expect(rowOf(page, 'Veloz')).toBeFocused();
+  await expect(page.locator('.chips li').first()).toHaveText('Veloz');
+  await page.keyboard.press('Enter');
+  await field(page).fill('Ligeiro');
+  await page.keyboard.press('Enter');
+  await expect(page.locator(ED)).toHaveCount(0);
+  await expect(rowOf(page, 'Ligeiro')).toBeFocused();
+  await expect(page.locator('.chips li').first()).toHaveText('Ligeiro');
+  expect(await count(page)).toBe(1);
+  await page.keyboard.press('Control+z');   // each saved row is its own step, however fast
+  await expect(page.locator('.chips li').first()).toHaveText('Veloz');
+});
+
+test('inline_FreeAndPlaceholder_RowsAndUndo', async ({ page }) => {
+  await openTexts(page);
+  await filter(page, 'attr').click();
+  await edit(rowOf(page, 'Rápido'));
+  await field(page).fill('Veloz');
+  await page.keyboard.press('Enter');
+  await edit(rowOf(page, 'voce@empresa.com'));
+  await expect(page.locator(ED)).toContainText('Texto livre: vale só para este elemento, nos dois idiomas. Vai ao rascunho; Ctrl+Z desfaz.');
+  await field(page).fill('seu@email');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#em')).toHaveAttribute('placeholder', 'seu@email');
+  expect(await count(page)).toBe(2);
+  await expect(page.locator('#edx-draft-s')).toContainText('2 mudanças');
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('#em')).toHaveAttribute('placeholder', 'voce@empresa.com');
+  expect(await count(page)).toBe(1);
+  await page.keyboard.press('Control+y');
+  expect(await count(page)).toBe(2);
+  await review(page);
+  await expect(rows(page)).toHaveCount(2);
+  const d = await stored(page, DRAFT);
+  expect(Object.values(d.txt)).toEqual(expect.arrayContaining([{ t: 'Veloz' }, { placeholder: 'seu@email' }]));
+});
+
+test('inline_SiteText_DraftWithAffNote', async ({ page }) => {
+  await openTexts(page);
+  await edit(rowOf(page, OLD).nth(1));   // the button; the same key is in the nav and in the footer
+  await expect(page.locator(AFF)).toContainText('Texto do site · cta.talk · usado em 3 lugares. Vai ao rascunho; publica em Revisar.');
+  await expect(field(page)).toHaveCount(2);
+  await expect(page.locator(ED + ' label')).toHaveText(['Texto PT (na tela)', 'Texto EN (outro idioma)']);
+  await expect(field(page).first()).toBeFocused();
+  await expect(field(page).nth(1)).toHaveValue('Let’s talk?');
+  await page.click(ED + ' [data-x="txsee"]');
+  await expect(page.locator('#ccm-ov .ccm-f')).toHaveCount(3);
+  await field(page).first().fill(NEW);
+  await field(page).first().press('Enter');
+  await shows(page, NEW);
+  expect((await calls(page)).set).toEqual([]);
+  expect(await draftTx(page)).toEqual({ 'cta.talk': { s: expect.any(String), v: { pt: NEW } } });   // only the changed language
+  await review(page);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page)).toContainText('Texto do site · cta.talk');
+});
+
+test('inline_SecondLanguageList_FocusOnItsField', async ({ page }) => {
+  await openTexts(page);
+  await page.click('#edx [data-x="txl"][data-v="en"]');
+  await focusRow(page, 'Welcome');
+  await page.keyboard.press('Enter');
+  await expect(page.locator(ED + ' label').first()).toContainText('PT');   // the page's language stays first
+  await expect(field(page).nth(1)).toBeFocused();
+  await field(page).nth(1).fill('Hello');
+  await page.keyboard.press('Enter');
+  expect((await draftTx(page))['hero.title'].v).toEqual({ en: 'Hello' });
+});
+
+// a host whose preview builds the nodes anew: the second language must not be written on the detached element
+test('inline_PreviewReplacesNodes_BothLanguagesOneEntry', async ({ page }) => {
+  await openTexts(page, { query: '?owner&nokey' });
+  await page.evaluate(() => {
+    const show = window.veText.preview;
+    window.veText.preview = (el, v, l) => { show(el, v, l); document.querySelectorAll('[data-k]').forEach((x) => x.replaceWith(x.cloneNode(true))); };
+  });
+  await edit(rowOf(page, 'Bem-vindo'));
+  await field(page).first().fill('Olá');
+  await field(page).nth(1).fill('Hi');
+  await field(page).nth(1).press('Enter');
+  await expect(page.locator(ED)).toHaveCount(0);
+  const tx = await draftTx(page);
+  expect(Object.keys(tx)).toEqual(['@#hero > header:nth-child(1) > h1:nth-child(1)']);
+  expect(Object.values(tx)[0]).toEqual({ s: '#hero > header:nth-child(1) > h1:nth-child(1)', v: { pt: 'Olá', en: 'Hi' } });
+});
+
+test('inline_HostRendersWhileOpen_FieldKeepsValue', async ({ page }) => {
+  await openTexts(page);
+  await edit(rowOf(page, 'Seguro'));
+  await field(page).fill('Digitado');
+  await field(page).evaluate((i) => { i.dataset.probe = '1'; i.setSelectionRange(2, 2); });
+  await rerender(page);
+  await expect(field(page)).toHaveValue('Digitado');
+  await expect(field(page)).toHaveAttribute('data-probe', '1');   // the same node: focus, caret and native undo stay
+  await expect(field(page)).toBeFocused();
+  expect(await field(page).evaluate((i) => i.selectionStart)).toBe(2);
+  await page.evaluate(() => document.querySelector('.chips').prepend(Object.assign(document.createElement('li'), { textContent: 'Antes' })));
+  await rerender(page);
+  await expect(rowOf(page, 'Antes')).toHaveCount(1);
+  await expect(field(page)).toHaveValue('Digitado');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.chips li')).toHaveText(['Antes', 'Rápido', 'Digitado', 'Simples']);
+});
+
+test('inline_TargetGoneWhileOpen_NothingWritten', async ({ page }) => {
+  await openTexts(page);
+  await edit(rowOf(page, 'Seguro'));
+  await field(page).fill('Digitado');
+  await page.evaluate(() => document.querySelector('.chips li:nth-child(2)').remove());   // the neighbour takes its positional id
+  await rerender(page);
+  await expect(field(page)).toHaveValue('Digitado');
+  await field(page).press('Enter');
+  await expect(page.locator('#edx-st')).toContainText('nada foi gravado');
+  await expect(field(page)).toHaveValue('Digitado');
+  expect(await count(page)).toBe(0);
+  await expect(page.locator('.chips li')).toHaveText(['Rápido', 'Simples']);
+  await field(page).press('Escape');
+  await expect(page.locator(ED)).toHaveCount(0);
+});
+
+test('inline_LinesText_CtrlEnterWrites', async ({ page }) => {
+  await openTexts(page);
+  await page.evaluate(() => document.getElementById('list').insertAdjacentHTML('beforeend', '<p id="ln">um<br>dois</p>'));
+  await rerender(page);
+  await filter(page, 'text').click();
+  await edit(rowOf(page, 'um dois'));
+  await expect(page.locator(ED + ' textarea')).toHaveValue('um\ndois');
+  await expect(page.locator(ED)).toContainText('Ctrl+Enter grava');
+  await field(page).press('End');
+  await field(page).press('Enter');   // a new line, not a save
+  await field(page).pressSequentially('três');
+  await expect(page.locator(ED)).toHaveCount(1);
+  expect(await count(page)).toBe(0);
+  await field(page).press('Control+Enter');
+  await expect(page.locator(ED)).toHaveCount(0);
+  expect(Object.values((await stored(page, DRAFT)).txt)[0].t.split('\n')).toHaveLength(3);
+});
+
+test('inline_Buttons_SaveAndCancel', async ({ page }) => {
+  await openTexts(page);
+  await edit(rowOf(page, 'Rápido'));
+  await field(page).fill('Nada');
+  await page.click(ED + ' [data-x="txno"]');
+  await expect(page.locator(ED)).toHaveCount(0);
+  expect(await count(page)).toBe(0);
+  await edit(rowOf(page, 'Rápido'));
+  await field(page).fill('Veloz');
+  await page.click(ED + ' [data-x="txok"]');
+  await expect(rowOf(page, 'Veloz')).toBeFocused();
+  expect(await count(page)).toBe(1);
+});
+
+test('inline_AnotherRowOpened_FirstIsSaved', async ({ page }) => {
+  await openTexts(page);
+  await edit(rowOf(page, 'Rápido'));
+  await field(page).fill('Veloz');
+  await edit(rowOf(page, 'Simples'));
+  await expect(field(page)).toHaveValue('Simples');
+  await expect(page.locator('.chips li').first()).toHaveText('Veloz');
+});
+
+test('inline_NoReview_OnlyChangedLanguageSet', async ({ page }) => {
+  await openTexts(page, { query: '?owner&norev' });
+  await edit(rowOf(page, OLD).nth(1));
+  await expect(page.locator(AFF)).toContainText('Texto do site · cta.talk · usado em 3 lugares.');
+  await expect(page.locator(AFF)).not.toContainText('rascunho');
+  await field(page).first().press('Enter');   // unchanged: without review a set would publish
+  expect((await calls(page)).set).toEqual([]);
+  await edit(rowOf(page, OLD).nth(1));
+  await field(page).first().fill(NEW);
+  await field(page).first().press('Enter');
+  expect((await calls(page)).set).toEqual([['cta.talk', 'pt', NEW]]);
+  await expect(rowOf(page, NEW)).toHaveCount(3);
+});
+
+test('inline_NoKey_NoteWithoutKeyOrCount', async ({ page }) => {
+  await openTexts(page, { query: '?owner&nokey' });
+  await edit(rowOf(page, 'Bem-vindo'));
+  await expect(page.locator(AFF)).toHaveText('Texto do site. Vai ao rascunho; publica em Revisar.');
+});
+
+test('inline_Marks_WrapsTheSelection', async ({ page }) => {
+  await openTexts(page);
+  await page.evaluate(() => { window.veText.marks = () => true; });
+  await edit(rowOf(page, 'Bem-vindo'));
+  const bt = page.locator(ED + ' [data-x="txmk"]').first();
+  await field(page).first().evaluate((i) => i.setSelectionRange(0, 0));   // the field opens with its text selected
+  await expect(bt).toBeDisabled();
+  await field(page).first().evaluate((i) => i.setSelectionRange(0, 3));
+  await expect(bt).toBeEnabled();
+  await bt.click();
+  await expect(field(page).first()).toHaveValue('==Bem==-vindo');
+  await expect(bt).toHaveText('Tirar destaque');
+  await page.keyboard.press('Enter');
+  expect((await draftTx(page))['hero.title'].v.pt).toBe('==Bem==-vindo');
+});
+
+test('inline_WindowScrolledAway_FieldStaysAndTabOpensTheNext', async ({ page }) => {
+  await openTexts(page);
+  await grow(page, 300);
+  await rerender(page);
+  await edit(rowOf(page, 'Botão 0'));
+  await field(page).fill('Primeiro');
+  await field(page).evaluate((i) => { i.dataset.probe = '1'; });
+  await page.evaluate(() => { const l = document.getElementById('edx-txl'); l.scrollTop = l.scrollHeight; });
+  await expect(rowOf(page, 'Botão 299')).toBeInViewport();
+  await expect(field(page)).toHaveValue('Primeiro');
+  await expect(field(page)).toHaveAttribute('data-probe', '1');
+  await expect(field(page)).toBeFocused();
+  await field(page).press('Tab');
+  await expect(field(page)).toHaveValue('Link 1');
+  await expect(field(page)).toBeFocused();
+  await expect(field(page)).toBeInViewport();
+  for (let i = 0; i < 40; i++) await page.keyboard.press('Tab');   // past the first window
+  await expect(field(page)).toHaveValue('Link 21');
+  await expect(field(page)).toBeFocused();
+  await expect(field(page)).toBeInViewport();
+});
+
+test('confirm_RemovedTarget_ListedAndKept', async ({ page }) => {
+  await openTexts(page);
+  await filter(page, 'text').click();
+  await edit(rowOf(page, 'Um texto com'));
+  await field(page).fill('Outro texto');
+  await page.keyboard.press('Enter');
+  await expect(page.locator(GROUP)).toBeHidden();
+  await page.evaluate(() => document.querySelector('#list > p').remove());
+  await rerender(page);
+  await expect(page.locator(GROUP)).toContainText('A confirmar · 1');
+  await expect(page.locator(GROUP)).toContainText('Outro texto');
+  await expect(page.locator(GROUP)).toContainText('Não encontrado na página.');
+  await expect(page.locator(GROUP + ' [data-x="txkeep"]')).toHaveCount(0);
+  expect(Object.values((await stored(page, DRAFT)).txt)).toEqual([{ t: 'Outro texto' }]);
+  await page.click(GROUP + ' [data-x="stale"]');
+  await expect(page.locator('#edx-ch li.is-stale')).toHaveCount(1);
+  await expect(page.locator('#edx-texts')).toBeHidden();
+});
+
+test('confirm_ChangedTarget_KeepUpdates', async ({ page }) => {
+  await openTexts(page);
+  await edit(rowOf(page, 'Rápido'));
+  await field(page).fill('Veloz');
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => { document.querySelector('.chips li').className = 'novo'; });
+  await rerender(page);
+  await expect(page.locator(GROUP)).toContainText('A confirmar · 1');
+  await expect(page.locator(GROUP)).toContainText('Mudou: era li');
+  await page.click(GROUP + ' [data-x="txkeep"]');
+  await expect(page.locator(GROUP)).toBeHidden();
+  expect(await count(page)).toBe(1);
+});
+
+test('confirm_SiteTextWithoutElement_Listed', async ({ page }) => {
+  await openTexts(page, { draft: txDraft({ 'gone.key': entry('#hero > p:nth-child(9)', 'Sumiu') }) });
+  await expect(page.locator(GROUP)).toContainText('A confirmar · 1');
+  await expect(page.locator(GROUP)).toContainText('Sumiu');
+  await expect(page.locator(GROUP)).toContainText('Texto do site não encontrado na página.');
+  await expect(page.locator(GROUP + ' .edx-txs')).toHaveText('site');
+  await page.click(GROUP + ' [data-x="stale"]');
+  await expect(page.locator('#edx-ch li.is-stale')).toContainText('Texto do site não encontrado na página.');
 });
