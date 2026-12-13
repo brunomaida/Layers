@@ -385,3 +385,243 @@ test('copy_DraftRevertedAfterwards_NoDraftWordsAnywhere', async ({ page }) => {
   await nudge(page, CTAS);
   expect(JSON.stringify(await stored(page, DRAFT))).not.toContain(SECRET);
 });
+
+// ---------- site texts: review, publish and export ----------
+const TABLE = 've.texts.copy';   // the host's translation table: what text.get reads
+const table = (over = {}) => ({ pt: { 'hero.title': 'Bem-vindo', 'cta.talk': OLD, 'cta.go': 'Começar', ...over }, en: { 'hero.title': 'Welcome', 'cta.talk': 'Let’s talk?', 'cta.go': '' } });
+const EN = 'Shall we talk?';
+const RED = 'rgb(255, 0, 0)';
+const rid = (...a) => JSON.stringify(a);
+const TALK = rid('site-text', 'b', 'cta.talk', 'pt', '');
+const UNSENT = '1 textos do site não confirmados.';
+const rows = (page) => page.locator('#edx-rv-list .edx-rvl');
+const msg = (page) => page.locator('#edx-rv-msg');
+const review = (page) => page.click('#edx-rv-t');
+const approve = async (page) => { await review(page); await page.click('#edx-rv-pub'); };
+const noTx = (st) => {
+  expect(st.tx).toBeUndefined();
+  expect(Object.keys(st.orig || {}).filter((k) => k.startsWith('tx|'))).toEqual([]);
+};
+const draftTx = async (page) => (await stored(page, DRAFT))?.tx;
+const failPublish = (page) => page.evaluate((k) => {   // the fixture's publish writes the published state: that write throws
+  const set = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (key, v) { if (key === k) throw new Error('net'); return set.call(this, key, v); };
+}, PUB);
+
+test('review_SiteText_ListedWithFromTo', async ({ page }) => {
+  await open(page, { draft: DRAFT_TALK(), copy: table({ 'cta.talk': 'Falar agora?' }) });
+  await review(page);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page)).toContainText('Texto do site · cta.talk · PT');
+  await expect(rows(page)).toContainText('Falar agora? → ' + NEW);   // from what the host holds now, not from orig
+  await expect(rows(page)).toContainText('usado em 3');
+  await expect(page.getByRole('checkbox', { name: 'Publicar: Texto do site · cta.talk · PT', exact: true })).toBeChecked();
+});
+
+test('review_SiteTextRowClick_SelectsAnElementWithTheKey', async ({ page }) => {
+  await open(page, { draft: txDraft({ 'cta.talk': entry('#hero h1', NEW) }) });
+  await review(page);
+  await page.click('#edx-rv-list [data-x="rvsel"]');
+  await expect(page.locator('#edx-t0')).toHaveValue(NEW);
+});
+
+test('approve_SiteText_SetThenPublishNoTx', async ({ page }) => {
+  await open(page);
+  await select(page, BTN);
+  await page.locator('#edx-t0').fill(NEW);
+  await page.locator('#edx-t1').fill(EN);
+  await blur(page);
+  await settle(page);
+  await page.evaluate(() => { const set = window.veText.set; window.atSet = []; window.veText.set = (el, v, l) => { window.atSet.push(window.veCalls.publish); set(el, v, l); }; });
+  await approve(page);
+  await expect(msg(page)).toContainText('Os visitantes já veem esta versão.');
+  expect((await calls(page)).set).toEqual([['cta.talk', 'pt', NEW], ['cta.talk', 'en', EN]]);
+  expect(await page.evaluate(() => window.atSet)).toEqual([0, 0]);   // both before publish
+  noTx(await stored(page, PUB));
+  expect((await stored(page, TABLE)).pt['cta.talk']).toBe(NEW);
+  expect((await stored(page, TABLE)).en['cta.talk']).toBe(EN);
+  await expect.poll(() => draftTx(page)).toBeUndefined();
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.locator('#edx-draft-s')).toHaveText('Publicado · sem rascunho');
+  await expect(page.locator('#edx-draft')).toHaveClass(/is-clean/);
+  await expect(msg(page)).not.toContainText('não confirmados');
+  await shows(page, NEW);
+});
+
+test('approve_AllMarkedWithCss_PublishedHasNoTx', async ({ page }) => {
+  await open(page);
+  await typeText(page, BTN, NEW);
+  await nudge(page, '#list > p');
+  await approve(page);
+  await expect(msg(page)).toContainText('Publicado às');
+  const pub = await stored(page, PUB);
+  expect(Object.keys(pub.els.b)).toHaveLength(1);
+  noTx(pub);
+  expect((await calls(page)).set).toEqual([['cta.talk', 'pt', NEW]]);
+});
+
+test('approve_OnlySiteTexts_PublishCalledOnce', async ({ page }) => {
+  await open(page);
+  await typeText(page, BTN, NEW);
+  await approve(page);
+  await expect(msg(page)).toContainText('Publicado às');
+  expect((await calls(page)).publish).toBe(1);
+  expect((await calls(page)).set).toHaveLength(1);
+  noTx(await stored(page, PUB));
+});
+
+test('approve_CssUnmarked_SetsTextPublishesNoCss', async ({ page }) => {
+  await open(page);
+  await typeText(page, BTN, NEW);
+  await nudge(page, '#list > p');
+  await review(page);
+  await rows(page).filter({ hasNotText: 'Texto do site' }).locator('input[type="checkbox"]').uncheck();
+  await page.click('#edx-rv-pub');
+  await expect(msg(page)).toContainText('1 segue no rascunho.');
+  await expect(msg(page)).not.toContainText('não confirmados');
+  expect((await calls(page)).set).toEqual([['cta.talk', 'pt', NEW]]);
+  const pub = await stored(page, PUB);
+  expect(pub.els.b).toEqual({});
+  noTx(pub);
+  await expect.poll(() => draftTx(page)).toBeUndefined();
+});
+
+test('approve_SiteTextUnmarked_NoSetStaysInDraft', async ({ page }) => {
+  await open(page);
+  await typeText(page, BTN, NEW);
+  await nudge(page, '#list > p');
+  await review(page);
+  await rows(page).filter({ hasText: 'Texto do site' }).locator('input[type="checkbox"]').uncheck();
+  await page.click('#edx-rv-pub');
+  await expect(msg(page)).toContainText('1 segue no rascunho.');
+  await expect(msg(page)).not.toContainText('não confirmados');   // unmarked, not unconfirmed
+  expect((await calls(page)).set).toEqual([]);
+  noTx(await stored(page, PUB));
+  expect((await draftTx(page))['cta.talk'].v).toEqual({ pt: NEW });
+});
+
+test('approve_SetNotStored_StaysWithMessage', async ({ page }) => {
+  await open(page, { query: '?owner&setdrop' });
+  await typeText(page, BTN, NEW);
+  await approve(page);
+  await expect(msg(page)).toContainText(UNSENT);
+  await expect(msg(page)).not.toContainText('Os visitantes já veem');
+  await expect(rows(page)).toHaveCount(1);
+  expect((await draftTx(page))['cta.talk'].v).toEqual({ pt: NEW });
+  noTx(await stored(page, PUB));
+  await shows(page, NEW);
+});
+
+test('approve_TxTargetMissing_NoSetEntryStays', async ({ page }) => {
+  await open(page, { draft: txDraft({ 'gone.key': entry('#hero > p:nth-child(9)', 'Sumiu') }) });
+  await approve(page);
+  await expect(msg(page)).toContainText(UNSENT);
+  expect((await calls(page)).set).toEqual([]);
+  expect((await calls(page)).publish).toBe(1);
+  expect((await draftTx(page))['gone.key'].v).toEqual({ pt: 'Sumiu' });
+  noTx(await stored(page, PUB));
+});
+
+test('approve_PublishRejectsTextsUnconfirmed_Fails', async ({ page }) => {
+  await open(page, { query: '?owner&setdrop' });
+  await typeText(page, BTN, NEW);
+  await failPublish(page);
+  await approve(page);
+  await expect(msg(page)).toContainText('Não foi possível publicar.');
+  await expect(msg(page)).toContainText(UNSENT);
+  await expect(page.locator('#edx-rv-msg [data-x="rvretry"]')).toBeVisible();
+  expect((await draftTx(page))['cta.talk'].v).toEqual({ pt: NEW });
+});
+
+test('approve_PublishRejects_HeldTextsLeaveCssStays', async ({ page }) => {
+  await open(page);
+  await typeText(page, BTN, NEW);
+  await nudge(page, '#list > p');
+  await failPublish(page);
+  await approve(page);
+  await expect(msg(page)).toContainText('Não foi possível publicar.');
+  await expect(msg(page)).not.toContainText('não confirmados');
+  await expect.poll(() => draftTx(page)).toBeUndefined();   // set stored it: the host holds the text
+  await expect(rows(page)).toHaveCount(1);
+});
+
+test('approve_HostWithoutLangs_SetWithNullLang', async ({ page }) => {
+  await seed(page);
+  await page.evaluate(() => { const T = window.veText, set = T.set; delete T.langs; window.atSet = []; T.set = (el, v, l) => { window.atSet.push(l); set(el, v, l ?? window.veLang); }; });
+  await openEditor(page);
+  await typeText(page, BTN, NEW);
+  await review(page);
+  await expect(page.getByRole('checkbox', { name: 'Publicar: Texto do site · cta.talk', exact: true })).toBeChecked();
+  await page.click('#edx-rv-pub');
+  await expect(msg(page)).toContainText('Os visitantes já veem esta versão.');
+  expect(await page.evaluate(() => window.atSet)).toEqual([null]);
+  await expect.poll(() => draftTx(page)).toBeUndefined();
+});
+
+test('review_SourceAlreadyEqual_EntryPrunedNoUndoStep', async ({ page }) => {
+  await open(page);
+  await typeText(page, BTN, NEW);
+  await page.evaluate(([k, t]) => { localStorage.setItem(k, JSON.stringify(t)); window.veRender(); }, [TABLE, table({ 'cta.talk': NEW })]);
+  await review(page);
+  await expect(page.locator('#edx-rv-empty')).toBeVisible();
+  await expect.poll(() => draftTx(page)).toBeUndefined();
+  noTx(await stored(page, DRAFT));
+  await review(page);
+  await blur(page);
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('#edx-undo')).toBeDisabled();   // the prune was no step of its own
+  await review(page);
+  await expect(rows(page)).toHaveCount(0);
+});
+
+test('boot_SourceAlreadyEqual_EntryPruned', async ({ page }) => {
+  await open(page, { draft: DRAFT_TALK(), copy: table({ 'cta.talk': NEW }) });
+  await expect.poll(() => draftTx(page)).toBeUndefined();
+  noTx(await stored(page, DRAFT));
+  await expect(page.locator('#edx-draft-s')).toHaveText('Publicado · sem rascunho');
+});
+
+test('exportOnly_SiteText_InListNoSet', async ({ page }) => {
+  await open(page, { query: '?owner&xo' });
+  await typeText(page, BTN, NEW);
+  await review(page);
+  await expect(page.locator('#edx-rv-exp')).toBeEnabled();
+  await page.click('#edx-rv-exp');
+  await expect(page.locator('#edx-rv-io')).toBeVisible();
+  const list = JSON.parse(await page.locator('#edx-rv-io').inputValue());
+  expect(list.changes.map((c) => [c.kind, c.key, c.lang, c.val])).toEqual([['site-text', 'cta.talk', 'pt', NEW]]);
+  noTx(list.state);
+  const sent = await stored(page, 've.texts.sent');
+  expect(sent).toHaveLength(1);
+  noTx(sent[0].state);
+  noTx(await stored(page, 've.texts.base'));
+  expect((await calls(page)).set).toEqual([]);
+});
+
+// a draft whose base is not the published state: "O publicado mudou", with the overwrite button when it is allowed
+async function openMoved(page, off) {
+  const pub = { v: 4, els: { b: { '#hero': { color: RED } } } };
+  await seed(page, { pub, draft: txDraft({ 'cta.talk': entry(BTN, NEW) }, { els: { b: { '#hero': { color: RED }, '#list > p': { color: RED } } } }) });
+  await page.evaluate((x) => { localStorage.setItem('ve.texts.draftBase', 'other'); localStorage.setItem('ve.texts.off', JSON.stringify([x])); }, off);
+  await openEditor(page);
+  await review(page);
+  await expect(msg(page)).toContainText('O publicado mudou');
+}
+
+test('overwrite_OnlySiteTextUnmarked_Allowed', async ({ page }) => {
+  await openMoved(page, TALK);
+  await expect(msg(page)).not.toContainText('marque tudo');
+  await page.click('#edx-rv-msg [data-x="rvover"]');
+  await expect(msg(page)).toContainText('Publicado às');
+  const pub = await stored(page, PUB);
+  expect(pub.els.b['#list > p']).toEqual({ color: RED });
+  noTx(pub);
+  expect((await calls(page)).set).toEqual([]);
+  expect((await draftTx(page))['cta.talk'].v).toEqual({ pt: NEW });
+});
+
+test('overwrite_CssUnmarked_StillBlocked', async ({ page }) => {
+  await openMoved(page, rid('css', 'b', '#list > p', 'color', ''));
+  await expect(msg(page)).toContainText('Para publicar por cima, marque tudo.');
+  await expect(page.locator('#edx-rv-msg [data-x="rvover"]')).toHaveCount(0);
+});
