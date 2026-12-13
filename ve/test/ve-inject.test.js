@@ -69,6 +69,20 @@ describe('ve-inject.mjs', () => {
     const state = { v: 4, txt: { '#f > input:nth-child(1)': { placeholder: 'voce@empresa.com' } } };
     expect(extractState(put(PAGE, { state }))).toEqual(state);
   });
+  it('Inject_StateWithTx_EmbedsWithoutTx', () => {
+    const draft = { ...st('red'), orig: { 'tx|cta.talk|pt': 'Vamos falar?', 'txt|#t|t': 'Olá' }, tx: { 'cta.talk': { s: '#t', v: { pt: 'Rascunho' } } } };
+    const clean = { ...st('red'), orig: { 'txt|#t|t': 'Olá' } };
+    const before = structuredClone(draft);
+    const embedded = (html) => JSON.parse(tag(html, '<script type="application/json" id="ve-state">'));
+    for (const given of [draft, { format: 'bm-site-edits/1', css: '', changes: [], state: draft }])
+      expect(embedded(put(PAGE, { state: given }))).toEqual(clean);
+    expect(draft).toEqual(before);   // the caller's object is not touched
+    const legacy = put(PAGE, { state: st('red') }).replace(/(id="ve-state">)[^<]*/, (_, open) => open + JSON.stringify(draft));   // a block that still holds tx
+    expect(embedded(legacy)).toEqual(draft);
+    expect(embedded(put(legacy))).toEqual(clean);                   // inherited from the input
+    expect(embedded(put(PAGE, { prior: legacy }))).toEqual(clean);   // inherited from the output
+    expect(embedded(put(legacy, { state: listOf(clean, st('green')) }))).toEqual(st('green'));   // its tx does not age an export
+  });
   it('inject_StateRawOrEnveloped_Accepted', () => {
     for (const given of [st('red'), listOf(null, st('red')), { format: 'bm-site-edits/1', css: '', changes: [], state: st('red') }, { v: 2, els: {} }, { v: 3 }])
       expect(extractState(put(PAGE, { state: given }))).toEqual(given.state ?? given);
