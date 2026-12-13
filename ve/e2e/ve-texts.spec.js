@@ -712,7 +712,8 @@ test('tab_Open_DefaultFiltersAndOnlyBranchesWithText', async ({ page }) => {
   for (const k of DEF_ON) await expect(filter(page, k)).toHaveAttribute('aria-pressed', 'true');
   for (const k of DEF_OFF) await expect(filter(page, k)).toHaveAttribute('aria-pressed', 'false');
   await expect(filter(page, 'attr')).toHaveText('Ocultos 4');
-  await expect(filter(page, 'link')).toHaveText('Links 3');
+  await expect(filter(page, 'link')).toHaveText('Links 2');
+  await expect(filter(page, 'btn')).toHaveText('Botões 3');
   await expect(page.locator(PATH + ' b')).toHaveText(['header.hero', 'header.hero › nav', 'header.hero › div.ctas', 'ul.chips', 'form#f', 'footer#foot']);
   await expect(page.locator(STAGE + ' b')).toHaveText(['section#hero', 'section#list', 'section#form', 'Fora das etapas']);
   await expect(page.locator(LEAF + ' .edx-txv')).toHaveText(['Bem-vindo', 'Vamos falar?', 'Vamos falar?', 'Começar', 'Rápido', 'Seguro', 'Simples', 'E-mail', '✉', 'Vamos falar?']);
@@ -922,6 +923,19 @@ test('extract_InnerSiteAndFields_OneNodePerText', async ({ page }) => {
   expect(out.skipped).toBe(false);
 });
 
+test('extract_ButtonClassedElement_IsBtnForItAndItsChildren', async ({ page }) => {
+  await open(page);
+  const out = await page.evaluate(() => {
+    document.getElementById('list').insertAdjacentHTML('beforeend',
+      '<div id="cls"><a class="btn" href="#x">Direto</a><a class="btn" href="#x"><span>Filho</span></a><a class="button" href="#x">Outro</a><a class="btnx" href="#x">Link</a></div>');
+    const x = window.VE.texts.extract({ parts: [document.getElementById('list')], outer: [document.querySelector('#cls a span')], label: String,
+      skip: () => false, keyOf: window.VE.rt.keyOf, text: null, langs: [null], lang: null, notree: /^(script|style)$/ });
+    const byText = (t) => x.nodes.filter((n) => n.el.textContent === t && n.el.closest('#cls')).map((n) => n.kind);
+    return ['Direto', 'Filho', 'Outro', 'Link'].map(byText);
+  });
+  expect(out).toEqual([['btn'], ['btn', 'btn'], ['btn'], ['link']]);   // the second 'Filho' is the outer root, which inherits from above
+});
+
 // ---------- performance budgets (spec): medians over 20 renders ----------
 const grow = (page, n) => page.evaluate((count) => {
   const box = document.getElementById('list'), make = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
@@ -948,7 +962,6 @@ test('perf_SyntheticPage_WithinBudget', async ({ page }) => {
   await filter(page, 'attr').click();
   await grow(page, 300);
   const [extract, draw] = await medians(page);
-  console.log(`ve:tx-extract median ${extract.toFixed(2)} ms, ve:tx-draw median ${draw.toFixed(2)} ms (1500 elements, ${await shownCount(page)} texts)`);
   expect(await shownCount(page)).toBeGreaterThan(600);
   expect(await rowsInDom(page)).toBeLessThan(await shownCount(page));
   expect(extract).toBeLessThanOrEqual(8);
@@ -960,7 +973,6 @@ test('perf_FourHundredRows_DrawWithinBudget', async ({ page }) => {
   await openTab(page);
   await grow(page, 127);   // 3 rows each (the li's path row, the link, the button) over the fixture's 20
   const [extract, draw] = await medians(page);
-  console.log(`ve:tx-extract median ${extract.toFixed(2)} ms, ve:tx-draw median ${draw.toFixed(2)} ms (635 elements, ${await shownCount(page)} texts, ${await rowsInDom(page)} rows, all drawn)`);
   expect(await rowsInDom(page)).toBe(401);
   expect(draw).toBeLessThanOrEqual(16);
 });

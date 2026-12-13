@@ -671,7 +671,7 @@
     const ATTRS = ['aria-label', 'title', 'alt', 'placeholder'], CHIP = /^(chip|tag|pill|badge)$/;
     const nearOf = (el) => {
       const t = el.localName, role = el.getAttribute('role');
-      if (t === 'button' || role === 'button') return 'btn';
+      if (t === 'button' || role === 'button' || el.classList.contains('btn') || el.classList.contains('button')) return 'btn';
       if (t === 'a' && el.hasAttribute('href')) return 'link';
       if (t === 'label' || t === 'legend' || t === 'dt') return 'label';
       return /^h[1-6]$/.test(t) || role === 'heading' ? 'head' : null;
