@@ -1,4 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { inject } from '../tools/ve-inject.mjs';
 
 const head = (page, id) => page.locator(`#edx [data-sec="${id}"] > summary`);
 
@@ -1410,3 +1417,153 @@ test('confirm_EntryMovesUp_FocusFollowsIt', async ({ page }) => {
   await expect(page.locator(GROUP)).toContainText('A confirmar · 1');
   await expect(see).toBeFocused();
 });
+
+// ---------- ve-texts/1: ed.capture, "Exportar textos" and tools/ve-texts.mjs ----------
+const P = '#list > p:nth-child(2)', SEND = '#f > button:nth-child(3)', IMG = '#f > img:nth-child(5)';
+const FREE_PUB = 'Publicado aqui', FREE_DRAFT = 'Rascunho livre', PH_DRAFT = 'novo@empresa.com';
+const published = () => ({ v: 4, txt: { [P]: { t: FREE_PUB }, [SEND]: { 'aria-label': 'Mandar' }, [IMG]: { alt: 'Marca' } },
+  orig: { [`txt|${P}|t`]: 'Um texto com', [`txt|${SEND}|aria-label`]: 'Enviar', [`txt|${IMG}|alt`]: 'Logo' } });
+// over published(): a site text, a changed free text, a new placeholder without its orig, and the alt taken back
+const drafted = () => ({ v: 4, els: { b: {} }, tx: { 'cta.talk': entry(BTN, NEW) }, txt: { [P]: { t: FREE_DRAFT }, [SEND]: { 'aria-label': 'Mandar' }, '#em': { placeholder: PH_DRAFT } },
+  orig: { 'tx|cta.talk|pt': OLD, [`txt|${P}|t`]: 'Um texto com', [`txt|${SEND}|aria-label`]: 'Enviar', [`txt|${IMG}|alt`]: 'Logo' } });
+const capture = (page, opts) => page.evaluate((o) => window.VE.ed.capture(o), opts);
+const nodeAt = (file, sel, attr = 't') => file.nodes.find((n) => n.sel === sel && n.attr === attr);
+const byKey = (file, key) => file.nodes.filter((n) => n.key === key);
+const byKind = (nodes) => nodes.reduce((m, n) => ({ ...m, [n.kind]: (m[n.kind] || 0) + 1 }), {});
+const hashOf = (page, state) => page.evaluate((s) => window.VE.hsh(window.VE.review.form(s)), state);
+
+test('capture_InPage_SameCountsAsTab', async ({ page }) => {
+  await openTexts(page);
+  for (const k of DEF_OFF) await filter(page, k).click();
+  const tab = {};
+  for (const k of [...DEF_ON, ...DEF_OFF]) { const n = Number(await filter(page, k).locator('> :first-child').textContent()); if (n) tab[k] = n; }
+  const { file, report } = await capture(page);
+  expect(byKind(file.nodes)).toEqual(tab);
+  expect(file).toMatchObject({ format: 've-texts/1', page: page.url(), langs: ['pt', 'en'], pageLang: 'pt', source: { table: null, stateBase: await hashOf(page, null) } });
+  expect(new Date(file.capturedAt).toISOString()).toBe(file.capturedAt);
+  expect(file.parts.map((p) => [p.i, p.sel])).toEqual([[0, '#hero'], [1, '#list'], [2, '#form']]);
+  expect(file.nodes.filter((n) => 'el' in n || 'empty' in n)).toEqual([]);
+  expect(file.nodes.filter((n) => ('stable' in n) !== !n.key)).toEqual([]);
+  expect(byKey(file, 'cta.talk').map((n) => [n.id, n.uses])).toEqual([['t:cta.talk#1', 3], ['t:cta.talk#2', 3], ['t:cta.talk#3', 3]]);
+  expect(byKey(file, 'cta.talk')[1]).toMatchObject({ src: 'site', now: { pt: OLD, en: 'Let’s talk?' }, base: { pt: OLD }, fp: { s: 'a.btn', l: 'pt', x: OLD }, st: '' });
+  expect(nodeAt(file, '#em', 'placeholder')).toMatchObject({ src: 'livre', stable: false, now: { '*': 'voce@empresa.com' }, base: { '*': 'voce@empresa.com' } });
+  const stable = file.nodes.filter((n) => n.stable !== false).length;
+  expect(report).toContain(`Ids estáveis: ${stable} de ${file.nodes.length}`);
+  expect(report).toContain('Botões ou links sem nome acessível: 1');
+});
+
+test('capture_WithPrev_EditedAndStale', async ({ page }) => {
+  await open(page);
+  const prev = (await capture(page)).file;
+  byKey(prev, 'cta.go')[0].base = { pt: 'Antes', en: '' };
+  prev.nodes.push({ id: '#gone', sel: '#gone', attr: 't', kind: 'text', base: { '*': 'Sumiu' }, now: { '*': 'Sumiu' }, fp: { s: 'h6', l: 'pt', x: 'Sumiu' }, st: '' });
+  const { file, report } = await capture(page, { prev });
+  expect(file.nodes.filter((n) => n.st === 'stale').map((n) => n.id)).toEqual(['#gone']);
+  expect(file.nodes.filter((n) => n.st === 'edited').map((n) => [n.id, n.base.pt, n.now.pt])).toEqual([['t:cta.go#1', 'Antes', 'Começar']]);
+  expect(report).toMatch(/Mudaram desde a captura anterior: 1\n- `t:cta\.go#1`/);
+  expect(report).toMatch(/Sumiram \(stale\): 1\n- `#gone`/);
+});
+
+test('capture_WithDrafts_NowPublishedNoDraftWords', async ({ page }) => {
+  await open(page, { pub: published(), draft: drafted() });
+  await shows(page, NEW);
+  await expect(page.locator(P)).toContainText(FREE_DRAFT);
+  const { file, report } = await capture(page);
+  expect(byKey(file, 'cta.talk').map((n) => [n.now.pt, n.base.pt])).toEqual([[OLD, OLD], [OLD, OLD], [OLD, OLD]]);
+  expect(nodeAt(file, P).now).toEqual({ '*': FREE_PUB });
+  expect(nodeAt(file, '#em', 'placeholder').now).toEqual({ '*': 'voce@empresa.com' });
+  expect(nodeAt(file, SEND, 'aria-label').now).toEqual({ '*': 'Mandar' });
+  expect(nodeAt(file, IMG, 'alt').now).toEqual({ '*': 'Marca' });
+  for (const word of [NEW, FREE_DRAFT, PH_DRAFT]) expect(JSON.stringify(file) + report).not.toContain(word);
+  expect(file.nodes.filter((n) => 'draft' in n)).toEqual([]);
+  expect(file.source.stateBase).toBe(await hashOf(page, published()));
+});
+
+test('exportTexts_HasDraft', async ({ page }) => {
+  await open(page, { pub: published(), draft: drafted() });
+  await review(page);
+  await page.click('#edx-rv-tx');
+  await expect(page.locator('#edx-rv-io')).toBeVisible();
+  const file = JSON.parse(await page.locator('#edx-rv-io').inputValue());
+  expect(file.format).toBe('ve-texts/1');
+  expect(byKey(file, 'cta.talk').map((n) => [n.now.pt, n.draft])).toEqual([[OLD, { pt: NEW }], [OLD, { pt: NEW }], [OLD, { pt: NEW }]]);
+  expect(nodeAt(file, P).draft).toEqual({ '*': FREE_DRAFT });
+  expect(nodeAt(file, '#em', 'placeholder').draft).toEqual({ '*': PH_DRAFT });
+  expect(nodeAt(file, IMG, 'alt').draft).toEqual({ '*': 'Logo' });   // back to the page's own: published still says Marca
+  expect(file.nodes.filter((n) => 'draft' in n)).toHaveLength(6);   // the published aria-label the draft keeps is not one
+  const rest = JSON.stringify(file.nodes.map(({ draft, ...n }) => n));
+  for (const word of [NEW, FREE_DRAFT, PH_DRAFT]) expect(rest).not.toContain(word);
+});
+
+test('capture_PanelClosed_SameNodes', async ({ page }) => {
+  await open(page);
+  const opened = (await capture(page)).file.nodes;
+  await page.evaluate(() => window.veTexts.toggle(false));
+  await expect(page.locator('#edx')).toBeHidden();
+  expect((await capture(page)).file.nodes).toEqual(opened);
+});
+
+test('capture_NoReview_NowIsSavedState', async ({ page }) => {
+  await seed(page, { query: '?owner&norev' });
+  await page.evaluate(([k, sel]) => localStorage.setItem(k, JSON.stringify({ v: 4, txt: { [sel]: { t: 'Salvo' } } })), [DRAFT, P]);
+  await page.reload();
+  await openEditor(page);
+  const { file } = await capture(page);
+  expect(nodeAt(file, P).now).toEqual({ '*': 'Salvo' });
+  expect(file.source.stateBase).toBe(await page.evaluate(() => window.VE.hsh(window.VE.review.form(JSON.parse(window.veTexts.json())))));
+});
+
+test('capture_PublishedUnreadable_Rejects', async ({ page }) => {
+  await seed(page);
+  await page.evaluate(() => { const mount = window.VE.mount; window.VE.mount = (a) => { a.store.published = () => Promise.reject(new Error('x')); return mount(a); }; });
+  await openEditor(page);
+  await expect(capture(page)).rejects.toThrow('não foi possível ler a versão publicada');
+});
+
+const TOOL = fileURLToPath(new URL('../tools/ve-texts.mjs', import.meta.url));
+const FIXTURE = 'http://127.0.0.1:5181/fixtures/texts.html?owner';
+const tool = (...args) => spawnSync(process.execPath, [TOOL, ...args], { encoding: 'utf8', timeout: 50_000 });
+function inTmp(run) {   // in/ takes what the test writes, out/ only what the tool writes
+  const dir = mkdtempSync(join(tmpdir(), 've-texts-')), out = mkdtempSync(join(tmpdir(), 've-texts-out-'));
+  try { run(dir, out, join(out, 've-texts.json')); } finally { for (const d of [dir, out]) rmSync(d, { recursive: true, force: true }); }
+}
+const refused = (r, out, reason) => { expect(r.stderr).toContain(reason); expect(r.status).toBe(2); expect(readdirSync(out)).toEqual([]); };
+
+test('tool_FixtureUrl_WritesBothFiles', () => inTmp((dir, out, json) => {
+  const first = tool(FIXTURE, '-o', json);
+  expect([first.status, first.stderr]).toEqual([0, '']);
+  expect(readdirSync(out).sort()).toEqual(['text-report.md', 've-texts.json']);
+  const file = JSON.parse(readFileSync(json, 'utf8'));
+  expect(file.format).toBe('ve-texts/1');
+  expect(byKey(file, 'cta.talk')).toHaveLength(3);
+  expect(readFileSync(join(out, 'text-report.md'), 'utf8')).toContain('Ids estáveis:');
+  const again = tool(FIXTURE, '--prev', json, '-o', json);
+  expect([again.status, again.stderr]).toEqual([0, '']);
+  expect(JSON.parse(readFileSync(json, 'utf8')).nodes.filter((n) => n.st)).toEqual([]);
+}));
+
+test('tool_PrevWrongFormat_Exit2NothingWritten', () => inTmp((dir, out, json) => {
+  const prev = join(dir, 'prev.json');
+  for (const bad of [{ format: 've-changes/1', changes: [] }, { format: 've-texts/1', nodes: [{ id: '#a' }] }, null]) {
+    writeFileSync(prev, JSON.stringify(bad));
+    refused(tool(FIXTURE, '--prev', prev, '-o', json), out, 'prev não é ve-texts/1');
+  }
+  refused(tool('-o', json), out, 'uso: ve-texts.mjs');
+  refused(tool(FIXTURE), out, 'uso: ve-texts.mjs');
+}));
+
+test('tool_NoParts_Exit2NothingWritten', () => inTmp((dir, out, json) => {
+  const src = (p) => `<script src="${new URL(p, import.meta.url).href}"></script>`, page = join(dir, 'empty.html');
+  writeFileSync(page, `<!DOCTYPE html><meta charset="utf-8"><main id="page"></main><button type="button" id="ve-open">Editar</button>${src('../ve-runtime.js')}${src('../ve-editor.js')}
+<script>document.getElementById('ve-open').onclick = () => VE.mount({ root: '#page', pages: '#page > section' }).toggle(true);</script>`);
+  refused(tool(pathToFileURL(page).href, '-o', json), out, 'a página não tem etapas');
+}));
+
+test('tool_EditorBlocked_Exit2NothingWritten', () => inTmp((dir, out, json) => {
+  const html = inject(readFileSync(new URL('../fixtures/plain.html', import.meta.url), 'utf8'), { name: 'plain', state: { v: 4 } }).html;
+  const hashes = [...html.slice(html.indexOf('<!-- ve:begin -->')).matchAll(/^<script>([\s\S]*?)<\/script>$/gm)]
+    .map((m) => `'sha256-${createHash('sha256').update(m[1].replace(/\r\n?/g, '\n'), 'utf8').digest('base64')}'`);
+  const page = join(dir, 'csp.html');
+  writeFileSync(page, html.replace('<meta charset="utf-8">', () => `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="script-src ${hashes.join(' ')}">`));
+  refused(tool(pathToFileURL(page).href + '#ve-edit', '-o', json), out, 'Editor bloqueado pela página');
+}));

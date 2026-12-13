@@ -32,6 +32,10 @@
  *     whole: '.demo', structures: '.timeline', snap: 'section, header, footer', fonts: [...], uiKey: 've' });   // optional
  *
  *   ed.toggle(on?) → Promise · ed.on() · ed.count() · ed.json() · ed.css() · ed.refresh() · ed.select(el)
+ *   ed.capture({ prev }) → Promise<{ file, report }>: the page's texts as "ve-texts/1" and a Markdown report, panel open or
+ *     closed, without changing anything. prev = an earlier file (marks "edited" and "stale"). now = the published values;
+ *     drafts go only in "Exportar textos" (in "Revisar"). Rejects when the published version cannot be read
+ *   VE.ed: the object the last VE.mount returned, for the console and tools/ve-texts.mjs (guide in docs/text-capture.md)
  *
  * Right-click lists the layers under the pointer (L0 its part … Ln); Shift + right-click opens the position controls. Edits whose
  * element is gone or changed are flagged ("N a confirmar") from each key's fingerprint (fp), never dropped on their own.
@@ -114,8 +118,9 @@
  *   ids(nodes) → copies of the nodes { veId, key, sel }, in document order, with id and uses: id = veId, else 't:key#n'
  *     (n = occurrence of the key, from 1), else sel with stable: false; uses = nodes with the same key, null without key
  *   merge(prev, nodes) → the nodes { id, attr, now: { lang: text }, fp } with base and st, matched to prev (a ve-texts/1
- *     or null) by id, then by fp (s, l and x), always with the same attr: base = prev's, else now; st 'edited' when a
- *     language of now differs from base, else ''. Unmatched prev nodes follow as st 'stale'. Another prev format throws
+ *     or null) by id, then by fp (s, l and a non-empty x), always with the same attr: base = prev's, else now; a draft the
+ *     node lacks stays from prev; st 'edited' when a language of now differs from base, else ''. Unmatched prev nodes
+ *     follow as st 'stale'. Another prev format, or a prev node without a string id and an object base, throws
  *   extract(ctx) → { parts: [{ i, label, sel }], nodes, tree }: the page's texts, read from the DOM (needs VE.rt at call time)
  *     ctx = { parts, outer: Element[], label(i), skip(el) → leave el and its subtree out, keyOf, text: A.text | null,
  *     langs: string[] ([null] without langs()), lang: the page's now, notree: RegExp over tag names }
@@ -651,9 +656,10 @@
     }
     // the texts of one element share its veId or selector, so attr is part of both matches
     const byId = (p, n) => p.id === n.id && p.attr === n.attr;
-    const byFp = (p, n) => !!p.fp && !!n.fp && p.attr === n.attr && p.fp.s === n.fp.s && p.fp.l === n.fp.l && p.fp.x === n.fp.x;
+    const byFp = (p, n) => !!p.fp && !!n.fp && !!n.fp.x && p.attr === n.attr && p.fp.s === n.fp.s && p.fp.l === n.fp.l && p.fp.x === n.fp.x;   // an empty x says nothing
+    const isNode = (p) => typeof p?.id === 'string' && !!p.base && typeof p.base === 'object' && !Array.isArray(p.base);
     function merge(prev, nodes) {
-      if (prev != null && (prev.format !== 've-texts/1' || !Array.isArray(prev.nodes))) throw new Error('prev não é ve-texts/1');
+      if (prev != null && (prev.format !== 've-texts/1' || !Array.isArray(prev.nodes) || !prev.nodes.every(isNode))) throw new Error('prev não é ve-texts/1');
       const left = new Set(prev?.nodes), pair = new Map();
       for (const same of [byId, byFp]) {   // every id match before any fp match
         for (const n of nodes) {
@@ -662,8 +668,8 @@
         }
       }
       const out = nodes.map((n) => {
-        const base = pair.has(n) ? pair.get(n).base : { ...n.now };
-        return { ...n, base, st: Object.keys(n.now).some((l) => n.now[l] !== base[l]) ? 'edited' : '' };
+        const was = pair.get(n), base = was ? was.base : { ...n.now };
+        return { ...n, ...(was?.draft && !n.draft && { draft: was.draft }), base, st: Object.keys(n.now).some((l) => n.now[l] !== base[l]) ? 'edited' : '' };
       });
       for (const p of left) out.push({ ...p, st: 'stale' });
       return out;
@@ -1289,6 +1295,7 @@
       pub.disabled = !n || rvBlocked() || !!no; pub.hidden = XO;
       set('#edx-rv-exp', `Exportar ${sp.k === 1 ? '1 marcada' : `${sp.k} marcadas`}`);
       $('#edx-rv-exp').disabled = rvBlocked() || !!no || (XO ? !(sp.rows.length + sp.texts.length) : !sp.k || !VE.review.listed([...sp.rows, ...sp.texts]));   // export-only: state carries what the list cannot
+      $('#edx-rv-tx').disabled = rvBlocked();
       if (rvOut && (rvBlocked() || rvOut.k !== rvMemo.k || rvOut.g !== rvGen || rvOut.o !== rvOffGen)) rvOut = null;
       $('#edx-rv-out').hidden = !rvOut;
       set('#edx-rv-why', no); $('#edx-rv-why').hidden = !no;
@@ -1320,6 +1327,9 @@
       const sp = rvSplit(), s = rv.sent;
       const o = sent ? VE.review.list(s.prev, s.next, s.rows, MQ) : VE.review.list(rv.pub, sp.state, [...sp.rows, ...sp.texts], MQ);
       if (XO) rvRemember(o, sp.state);
+      rvShowOut(o);
+    }
+    function rvShowOut(o) {   // fills the output field, which stays while what it was made from does
       rvOut = { k: rvMemo.k, g: rvGen, o: rvOffGen };
       const t = $('#edx-rv-io'); t.value = JSON.stringify(o, null, 2); $('#edx-rv-out').hidden = false; t.focus(); t.select(); t.scrollTop = 0;
       status('Exportado: copie o texto.');
@@ -2472,13 +2482,17 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       const v = E.txt[n.sel]?.[n.attr];
       return v !== undefined && v !== rv.pub?.txt?.[n.sel]?.[n.attr];
     }
-    function tabRead() {
-      const t0 = performance.now(), T = A.text || null, st = stList();
-      let seen = 0;
-      TAB.x = VE.texts.extract({ parts: st, outer: ltOuter(), label: (i) => (PN.label ? PN.label(i) : nameOf(st[i])),
-        skip: (el) => { const out = el.matches(OWN) || inWhole(el); if (!out) seen++; return out; },
+    function txExtract() {   // the tab and the capture read the page the same way; seen = elements walked
+      const T = A.text || null, st = stList();
+      let seen = 0, veIds = 0;
+      const x = VE.texts.extract({ parts: st, outer: ltOuter(), label: (i) => (PN.label ? PN.label(i) : nameOf(st[i])),
+        skip: (el) => { const out = el.matches(OWN) || inWhole(el); if (!out) { seen++; if (el.hasAttribute('data-ve-id')) veIds++; } return out; },
         keyOf, text: T, langs: T?.langs ? T.langs() : [null], lang: lang(), notree: NOTREE });
-      TAB.seen = seen;
+      return { x, seen, veIds };
+    }
+    function tabRead() {
+      const t0 = performance.now(), r = txExtract();
+      TAB.x = r.x; TAB.seen = r.seen;
       performance.measure('ve:tx-extract', { start: t0, end: performance.now() });
     }
     const tabLabel = (part) => (part < 0 ? 'Fora das etapas' : TAB.x.parts[part].label);
@@ -2797,6 +2811,60 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       const same = [...box.querySelectorAll('.edx-txg-i')].find((x) => x.dataset.edxEntry === held[0]);
       (same?.querySelector(`[data-x="${held[1]}"]`) || $('#edx-txl')).focus({ preventScroll: true });
     }
+
+    // ---------- "ve-texts/1": the page's texts as visitors see them, against a previous capture (docs/text-capture.md) ----------
+    function txtPage(el, a) {   // the page's own value: the runtime remembers it once an edit covers it
+      if (a === 't') return origText(el);
+      const mem = R.ORIG.get(el);
+      return (mem && a in mem ? mem[a] : el.getAttribute(a)) || '';
+    }
+    const txtOrig = (n) => E.orig['txt|' + n.sel + '|' + n.attr];
+    // words cloned from a preview are nobody's: empty rather than a draft site text
+    const freeNow = (pub, n) => pub?.txt?.[n.sel]?.[n.attr] ?? txtOrig(n) ?? (n.attr === 't' && txOwn(n.el) ? '' : txtPage(n.el, n.attr));
+    function draftOf(pub, n, now) {   // the values the draft holds that differ from now; null = none
+      const out = {};
+      if (n.src === 'site') {
+        const v = E.tx?.[txId(n.el)]?.v;
+        for (const l in v) { const k = A.text.langs ? l : '*'; if (v[l] !== now[k]) out[k] = v[l]; }
+      } else {   // a published edit the draft took back: the draft holds the page's own value
+        const v = E.txt[n.sel]?.[n.attr] ?? (pub?.txt?.[n.sel]?.[n.attr] === undefined ? undefined : txtOrig(n) ?? txtPage(n.el, n.attr));
+        if (v !== undefined && v !== now['*']) out['*'] = v;
+      }
+      return Object.keys(out).length ? out : null;
+    }
+    function freeDirty(pub) {   // → whether an element's snippet shows free words that are not the published ones
+      const own = new Set(), deep = [];
+      for (const k of new Set([...Object.keys(E.txt), ...Object.keys(pub?.txt || {})])) {
+        const off = ['t', 'aria-label', 'alt'].filter((a) => E.txt[k]?.[a] !== pub?.txt?.[k]?.[a]), el = off.length && R.find(k);
+        if (!el) continue;
+        own.add(el); if (off.includes('t')) deep.push(el);   // its words are also its ancestors'
+      }
+      return (el) => own.has(el) || deep.some((x) => el.contains(x));
+    }
+    function textsReport(parts, seen, veIds, unnamed, nodes) {
+      const live = nodes.filter((n) => n.st !== 'stale'), positional = live.filter((n) => n.stable === false).length, count = {};
+      for (const n of live) count[n.kind] = (count[n.kind] || 0) + 1;
+      const code = (s) => '`' + String(s).replace(/[`\r\n]+/g, ' ') + '`';   // page data: it stays inside its code span
+      const list = (title, st) => { const l = nodes.filter((n) => n.st === st); return [`${title}: ${l.length}`, ...l.map((n) => `- ${code(n.id)} (${n.attr})`), '']; };
+      return ['# Captura de textos', '', `- Página: ${location.href}`, `- Etapas: ${parts.length}`, `- Elementos: ${seen}`, `- Elementos com data-ve-id: ${veIds}`,
+        `- Nós só com keyOf (posição): ${positional}`, `- Ids estáveis: ${live.length - positional} de ${live.length}`, `- Botões ou links sem nome acessível: ${unnamed}`,
+        '', '## Por tipo', '', ...TXK.filter(([k]) => count[k]).map(([k, , name]) => `- ${name}: ${count[k]}`),
+        '', '## Desde a captura anterior', '', ...list('Mudaram desde a captura anterior', 'edited'), ...list('Sumiram (stale)', 'stale')].join('\n');
+    }
+    function textsFile(prev, withDraft) {
+      if (REV && rv.load !== 'ok') throw new Error('não foi possível ler a versão publicada');
+      const pub = REV ? rv.pub : E, langs = A.text?.langs ? A.text.langs() : null, { x, seen, veIds } = txExtract(), dirty = freeDirty(pub);
+      const nodes = x.nodes.map(({ el, empty, ...n }) => {
+        const at = { ...n, el };
+        const now = n.src === 'site' ? Object.fromEntries((langs || [null]).map((l) => [l ?? '*', VE.review.normText(A.text.get(el, l) ?? '')])) : { '*': freeNow(pub, at) };
+        const draft = withDraft && draftOf(pub, at, now);
+        return { ...n, now, ...(draft && { draft }), fp: { s: sigOf(el), l: lang(), x: dirty(el) ? '' : pubSnip(el) } };
+      });
+      const merged = VE.texts.merge(prev, nodes);
+      const file = { format: 've-texts/1', page: location.href, capturedAt: new Date().toISOString(), langs: langs || [], pageLang: lang(), source: { table: null, stateBase: VE.hsh(rvForm(pub)) }, parts: x.parts, nodes: merged };
+      return { file, report: textsReport(x.parts, seen, veIds, x.nodes.filter((n) => n.empty).length, merged) };
+    }
+    const capture = ({ prev } = {}) => booted.then(() => textsFile(prev, false));
 
     // ---------- exploded view: the part's elements as planes, one level of nesting per step in depth (Layers) ----------
     const X3 = { on: false, iso: null, rx: -12, ry: 28, z: 1, gap: 30, lv: -1, list: [], sig: '', maxD: 0, dr: null, k: 1 };
@@ -3153,7 +3221,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         <div class="edx-acts" id="edx-rv-acts" hidden>
           <div class="edx-cf" id="edx-rv-cf" role="alertdialog" aria-labelledby="edx-rv-cf-t" hidden><p id="edx-rv-cf-t"></p><p id="edx-rv-cf-d"></p><div class="edx-row"><button type="button" class="edx-b" data-x="rvno" id="edx-rv-cf-no">Cancelar</button><button type="button" class="edx-b" data-x="rvyes" id="edx-rv-cf-ok"></button></div></div>
           <p class="edx-note" id="edx-rv-why" role="status" hidden></p>
-          <div class="edx-rv-go"><button type="button" class="edx-b edx-b--go" data-x="rvpub" id="edx-rv-pub">Aprovar e publicar</button><button type="button" class="edx-b${XO ? ' edx-b--go' : ''}" data-x="rvexp" id="edx-rv-exp"></button></div><button type="button" class="edx-b edx-b--no" data-x="rvdrop" id="edx-rv-drop">Descartar rascunho</button>
+          <div class="edx-rv-go"><button type="button" class="edx-b edx-b--go" data-x="rvpub" id="edx-rv-pub">Aprovar e publicar</button><button type="button" class="edx-b${XO ? ' edx-b--go' : ''}" data-x="rvexp" id="edx-rv-exp"></button></div><button type="button" class="edx-b" data-x="rvtx" id="edx-rv-tx">Exportar textos</button><button type="button" class="edx-b edx-b--no" data-x="rvdrop" id="edx-rv-drop">Descartar rascunho</button>
         </div>
         <footer class="edx-foot"><p id="edx-st" role="status" aria-live="polite"></p></footer>`;
       pane.addEventListener('change', onField);
@@ -3287,6 +3355,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       else if (x === 'rvmark' || x === 'rvall') rvMark(b);
       else if (x === 'rvpub') rvApprove(); else if (x === 'rvover') rvApprove({ over: true });
       else if (x === 'rvexp' || x === 'rvexpsent') rvExport(x === 'rvexpsent');
+      else if (x === 'rvtx') rvShowOut(textsFile(null, true).file);
       else if (x === 'rvdrop') rvAsk({ drop: true }); else if (x === 'rvyes') rvYes(); else if (x === 'rvno') rvNo();
       else if (x === 'rvsee') rvSee(); else if (x === 'rvreload') rvReload(); else if (x === 'rvretry') rvRetry();
       else if (x === 'rvgonedrop' || x === 'rvgonekeep') rvChoose(x === 'rvgonedrop');
@@ -3514,14 +3583,15 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       if (REV) { lastKept = rvForm(s); rv.found = s != null; bootSnap = snap(); }
       if (on) resetHist();
     }, () => { E = bootE(); legacy(); txSync(); if (REV) { rv.found = null; lastKept = rvForm(null); bootSnap = snap(); } });
+    let booted = ready;   // with review: once the published state is in too
     if (REV) {
       const pubRead = rvRead().then((p) => { rvSetPub(p); rv.load = 'ok'; }, () => { rv.load = 'fail'; });
       const conRead = XO && A.store.consumed ? Promise.resolve().then(() => A.store.consumed()).then((c) => { rv.con = c; }, () => {}) : null;   // an error counts as null
-      Promise.all([ready, pubRead, conRead]).then(() => { rvBoot(); rvPaint(); if (on) fill(); });
+      booted = Promise.all([ready, pubRead, conRead]).then(() => { rvBoot(); rvPaint(); if (on) fill(); });
     }
-    return {
-      toggle, on: () => on, count: () => summary(E).length, json: () => JSON.stringify(E), css: () => cssFor(E),
+    return (VE.ed = {
+      toggle, on: () => on, count: () => summary(E).length, json: () => JSON.stringify(E), css: () => cssFor(E), capture,
       refresh() { if (on) { placeAll(); fill(); } }, select(el) { if (on && el) { select(el, false); reveal(el); } }
-    };
+    });
   };
 })(typeof window !== 'undefined' ? window : globalThis);

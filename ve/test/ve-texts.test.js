@@ -99,6 +99,24 @@ describe('VE.texts.merge', () => {
   });
 });
 
+describe('VE.texts.merge hardening', () => {
+  it('Merge_EmptyFpX_NotPairedByFp', () => {
+    const fp = { s: 'input', l: 'pt', x: '' };
+    const out = T.merge(file([node({ id: '#old', base: { pt: 'A0' }, fp })]), [node({ id: '#new', fp })]);
+    expect(out.map((n) => [n.id, n.base.pt, n.st])).toEqual([['#new', 'Um', ''], ['#old', 'A0', 'stale']]);
+  });
+  it('Merge_PrevDraft_KeptWhenNewHasNone', () => {
+    const prev = file([node({ base: { pt: 'Um' }, draft: { pt: 'Meu' } })]);
+    expect(T.merge(prev, [node()])[0].draft).toEqual({ pt: 'Meu' });
+    expect(T.merge(prev, [node({ draft: { pt: 'Outro' } })])[0].draft).toEqual({ pt: 'Outro' });
+    expect('draft' in T.merge(file([node({ base: { pt: 'Um' } })]), [node()])[0]).toBe(false);
+  });
+  it('Merge_MalformedPrevNode_Throws', () => {
+    const bad = [null, { base: {} }, { id: 7, base: {} }, { id: '#a' }, { id: '#a', base: null }, { id: '#a', base: 'x' }, { id: '#a', base: [] }];
+    for (const p of bad) expect(() => T.merge(file([p]), [node()])).toThrow('prev não é ve-texts/1');
+  });
+});
+
 describe('VE.texts.norm', () => {
   it('Norm_Spaces_MatchesHostSet', () => {
     expect(T.norm(' a \n  b ')).toBe('a b');
