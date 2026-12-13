@@ -100,6 +100,19 @@
  *     null: nothing selected but spaces; outside a mark (its == count as inside): a selection with = in it, cutting a mark or
  *     containing one; a removal that would form another mark from stray = signs
  *
+ * VE.texts (pure, no DOM; defined before the editor mounts, so Vitest can load it):
+ *   norm = VE.review.normText
+ *   kindOf({ attr, near, value, inList, chipCls }) → 'btn'|'link'|'chip'|'label'|'head'|'text'|'sym'|'attr'
+ *     attr other than 't' = 'attr'; then near ('btn'|'link'|'label'|'head'|null, read by the caller from the element or an
+ *     ancestor); then 'chip' for chipCls, or inList with up to 32 characters; 'sym' = only arrows, digits, / and spaces
+ *   fold(tree) → tree | null; tree = { name, own?, kids: [tree | { leaf: true, ... }] }: a node without own text and with a
+ *     single non-leaf child joins it ('a › b'); a branch without a leaf goes; the input is not changed
+ *   ids(nodes) → copies of the nodes { veId, key, sel }, in document order, with id and uses: id = veId, else 't:key#n'
+ *     (n = occurrence of the key, from 1), else sel with stable: false; uses = nodes with the same key, null without key
+ *   merge(prev, nodes) → the nodes { id, attr, now: { lang: text }, fp } with base and st, matched to prev (a ve-texts/1
+ *     or null) by id, then by fp (s, l and x), always with the same attr: base = prev's, else now; st 'edited' when a
+ *     language of now differs from base, else ''. Unmatched prev nodes follow as st 'stale'. Another prev format throws
+ *
  * Plug, unplug and release: see ve-runtime.js and build.py.
  */
 (function (g) {
@@ -600,6 +613,54 @@
     const next = value.slice(0, start) + '==' + value.slice(start, end) + '==' + value.slice(end), now = marks(next);   // valid only if the page would render exactly one mark more, over the selection
     return now.length === was.length + 1 && now.some((x) => x.index === start && x.index + x[0].length === end + 4) ? { op: 'add', value: next, start: start + 2, end: end + 2 } : null;
   };
+
+  // ---------- VE.texts: kind, tree, ids and previous capture of the page's texts, pure (no DOM) ----------
+  VE.texts = (() => {
+    const norm = VE.review.normText, SYM = /^[←→↑↓↗↘↙↖›‹»«\d\/\s]+$/;
+    function kindOf({ attr, near, value, inList, chipCls }) {
+      if (attr !== 't') return 'attr';
+      if (near) return near;
+      if (chipCls || (inList && value.length <= 32)) return 'chip';
+      return SYM.test(value) ? 'sym' : 'text';
+    }
+    function fold(t) {
+      const kids = t.kids.map((k) => (k.leaf ? k : fold(k))).filter(Boolean);
+      if (!kids.length) return null;
+      if (!t.own && kids.length === 1 && !kids[0].leaf) return { ...kids[0], name: t.name + ' › ' + kids[0].name };
+      return { ...t, kids };
+    }
+    function ids(nodes) {
+      const uses = new Map(), seen = new Map();
+      for (const n of nodes) if (n.key) uses.set(n.key, (uses.get(n.key) || 0) + 1);
+      return nodes.map((n) => {
+        const nth = n.key ? (seen.get(n.key) || 0) + 1 : 0;   // a veId node takes an occurrence too: adding one renumbers nothing
+        if (nth) seen.set(n.key, nth);
+        const out = { ...n, id: n.veId || (nth ? 't:' + n.key + '#' + nth : n.sel), uses: nth ? uses.get(n.key) : null };
+        if (!n.veId && !nth) out.stable = false;
+        return out;
+      });
+    }
+    // the texts of one element share its veId or selector, so attr is part of both matches
+    const byId = (p, n) => p.id === n.id && p.attr === n.attr;
+    const byFp = (p, n) => !!p.fp && !!n.fp && p.attr === n.attr && p.fp.s === n.fp.s && p.fp.l === n.fp.l && p.fp.x === n.fp.x;
+    function merge(prev, nodes) {
+      if (prev != null && (prev.format !== 've-texts/1' || !Array.isArray(prev.nodes))) throw new Error('prev não é ve-texts/1');
+      const left = new Set(prev?.nodes), pair = new Map();
+      for (const same of [byId, byFp]) {   // every id match before any fp match
+        for (const n of nodes) {
+          if (pair.has(n)) continue;
+          for (const p of left) if (same(p, n)) { pair.set(n, p); left.delete(p); break; }
+        }
+      }
+      const out = nodes.map((n) => {
+        const base = pair.has(n) ? pair.get(n).base : { ...n.now };
+        return { ...n, base, st: Object.keys(n.now).some((l) => n.now[l] !== base[l]) ? 'edited' : '' };
+      });
+      for (const p of left) out.push({ ...p, st: 'stale' });
+      return out;
+    }
+    return { norm, kindOf, fold, ids, merge };
+  })();
 
   if (!VE.rt) return;
   VE.mount = function (A) {
