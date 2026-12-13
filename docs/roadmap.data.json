@@ -3195,12 +3195,12 @@
     "name": "Textos e identificação no editor ve",
     "start": "2026-12-12",
     "end": "2026-12-14",
-    "status": "wip",
-    "statusLabel": "In Progress",
+    "status": "done",
+    "statusLabel": "Completed",
     "tags": [
       "scaffold"
     ],
-    "progress": 80,
+    "progress": 100,
     "docs": [],
     "children": [
       {
@@ -3241,12 +3241,12 @@
         "name": "As-built da spec do painel Textos",
         "start": "2026-12-12",
         "end": "2026-12-14",
-        "status": "wip",
-        "statusLabel": "In Progress",
+        "status": "done",
+        "statusLabel": "Completed",
         "tags": [
           "scaffold"
         ],
-        "progress": 60,
+        "progress": 100,
         "docs": [
           {
             "name": "2026-12-12-s11-1-ve-text-panel-design.md)",
@@ -3255,10 +3255,16 @@
             "title": "2026-12-12-s11-1-ve-text-panel-design.md)"
           },
           {
-            "name": "docs-261213-0-s11-1a-ve-as-built.md",
+            "name": "docs-261213-0-s11-1a-ve-as-built.md)",
             "type": "report",
-            "path": "/changelog.d/docs-261213-0-s11-1a-ve-as-built.md",
-            "title": "Changed"
+            "path": "/[](../changelog.d/docs-261213-0-s11-1a-ve-as-built.md)",
+            "title": "docs-261213-0-s11-1a-ve-as-built.md)"
+          },
+          {
+            "name": "2026-12-13-s11-1a-ve-as-built.md",
+            "type": "report",
+            "path": "/docs/superpowers/reports/2026-12-13-s11-1a-ve-as-built.md",
+            "title": "Implementation Report — s11-1a-ve-as-built"
           }
         ],
         "reason": "↳ Desvios, itens não verificados e adiados da S11.1 gravados na spec",
