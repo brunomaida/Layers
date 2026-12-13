@@ -10,12 +10,10 @@ adr: none
 ### Changed
 - `ve/`: com revisão, o texto do site vai ao rascunho (`tx`) e publica em "Revisar"; `text.set` só na aprovação. (#107)
 - `ve/`: cabeçalhos de seção do painel mais altos e legíveis. (#107)
-
-### Fixed
-- `ve-inject.mjs`: a página injetada não leva o rascunho dos textos do site (`tx`). (#107)
-  Root-cause: #107 · Regression-test: ve/test/ve-inject.test.js::Inject_StateWithTx_EmbedsWithoutTx
+- `ve-inject.mjs`: a página injetada nunca leva `tx`, o rascunho dos textos do site. (#107)
 
 ### Perf
 - measured — 1.500 elementos: `ve:tx-extract` mediana 5,2 a 5,4 ms (orçamento estimado 8 ms).
-- measured — 1.500 elementos: `ve:tx-draw` mediana 1,5 a 1,6 ms (orçamento estimado 16 ms).
-- `txSync` custa O(entradas de `tx`) enquanto o seletor de cada uma resolve; chave ausente ou movida custa uma varredura da raiz.
+- measured — 1.500 elementos, 614 textos: `ve:tx-draw` mediana 1,5 a 1,6 ms, só a janela visível.
+- measured — 401 linhas, todas desenhadas: `ve:tx-draw` mediana 9,1 a 9,4 ms (orçamento estimado 16 ms).
+- estimated — `txSync` custa O(entradas de `tx`) enquanto o seletor de cada uma resolve; chave ausente ou movida custa uma varredura da raiz.

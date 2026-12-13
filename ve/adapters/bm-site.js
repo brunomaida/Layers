@@ -3,8 +3,12 @@
      the one VE.mount() below. Plug or unplug it with EDITOR in build.py; build.py --release bakes the edits into the page.
      Draft and publish (store below): written from the contract, NOT verified against the host's edit.js, which is not in this repo.
      A publish() resolves only after a queue cycle that read the style (styleNow) has finished; a cycle that did not read it settles nothing.
-     Site texts, an UNVERIFIED premise this adapter has to keep (text.set goes through EDITS + save() into edit.js's queue): publish()
-     resolves only once the texts set in the same cycle are durable too, and copyFor(l), which get reads, leaves pending EDITS out. ---- */
+     Site texts go through text.set: EDITS + save() into edit.js's queue. Two UNVERIFIED premises, to check in edit.js before use:
+     1. publish() resolves only once the texts set in the same cycle are durable, and get never returns a pending one. LIKELY FALSE:
+        set writes EDITS and renders copyFor(LANG) 250 ms later, before save(1500), so copyFor (what get reads) likely includes pending
+        EDITS. get would return a write that is not durable, and a failed publish would prune it from the draft and lose it.
+     2. The preview stays on the page after the editor closes. If editMode seeds EDITS from the DOM, an inline edit there would
+        publish draft words without approval. ---- */
   /*@VE*/
   var stylePub = null;   // the published style.json (the text of VE.norm of it); edit.js's queue publishes styleNow() with the other files: the owner's approved state while a publish() is pending, null otherwise
   let styleOut = null, styleTaken = false, styleWait = [], veLoaded = Promise.resolve();   // styleTaken: the running queue cycle read styleOut
