@@ -13,8 +13,12 @@
  *     own: '#my-toolbar',                  // the host's own UI: never selectable
  *     models: [['Title', 'h2'], ...],      // the page's text styles: right-click menu, toolbar, the Modelos list
  *     tokens: () => ['--accent'],          // colour tokens tried first when a picked colour equals a theme value
- *     text: { get: (el, lang) => string | null, set: (el, value, lang) => {}, langs: () => ['pt', 'en'], note: '', marks: (el) => boolean },
- *                                          // optional: texts bound to a translation table (get null = not bound)
+ *     text: { get: (el, lang) => string | null, set: (el, value, lang) => {}, langs: () => ['pt', 'en'], note: '', marks: (el) => boolean,
+ *             key: (el) => string | null, preview: (el, value | null, lang) => {} },
+ *                                          // optional: texts bound to a translation table (get null = not bound; get = the durable value)
+ *                                          // With review, edits stay in the draft (state.tx): set waits for the approval.
+ *                                          // key, optional: the table key (one draft entry per key). preview, optional: shows a
+ *                                          // draft value on the owner's page without writing it (null removes it); get never sees it
  *                                          // marks, optional: true = the page renders ==phrase== in this bound text ("Destacar trecho").
  *                                          // The click also calls marks and get on ancestors: both must accept any element (false / null
  *                                          // where there is no text); an inner and an outer element reporting the same text are one text
@@ -683,7 +687,12 @@
     const { keyOf, kidsOf, cls, isSvg, tagOf, isCp, cpKey, cpSrc, nextCounted, txMode, textOf, origText } = R;
     const find = (f, k) => R.find(k);
     let E = R.e;
-    const setE = (x) => { E = x; R.set(x); };
+    const noTx = (e) => {   // without review the state never holds draft site texts: store.save publishes it
+      if (REV) return e;
+      delete e.tx; for (const o in e.orig) if (o.startsWith('tx|')) delete e.orig[o];
+      return e;
+    };
+    const setE = (x) => { E = noTx(x); R.set(E); };
     const sheetUI = () => matchMedia('(max-width: 900px)').matches;   // the panel as a bottom sheet
 
     let on = false, sel = [], scope = 'b', many = 'one', addMode = false, drag = null, ready = null;
@@ -705,7 +714,8 @@
     let modelSel = null;   // a text model chosen in the panel: "Todos iguais" then means every element of that model
     const patKey = (el) => modelSel || patOf(el);
     const snip = (el) => (el.getAttribute('aria-label') || el.textContent || el.getAttribute('alt') || '').trim().replace(/\s+/g, ' ').slice(0, 40);
-    const labOf = (el) => { const c = cls(el).slice(0, 3); return el.localName + (c.length ? '.' + c.join('.') : '') + ' · ' + snip(el); };
+    const pubSnip = (el) => (txShown(el) ? '' : snip(el));   // what fp.x and lab may carry: never a previewed site text
+    const labOf = (el) => { const c = cls(el).slice(0, 3); return el.localName + (c.length ? '.' + c.join('.') : '') + ' · ' + pubSnip(el); };
     const els = (f) => (f ? sel.map((k) => find(f, k)).filter(Boolean) : []);
     const refF = () => (els(F).length ? F : null);
     const cs = (f, el) => getComputedStyle(el);
@@ -746,8 +756,57 @@
 
     // ---------- apply: the runtime's one stylesheet, structure and texts; the editor's view after ----------
     const cssFor = (e) => VE.css(e, MQ);
-    function applyAll() { R.applyAll(); if (on) { placeAll(); fill(); } }
+    function applyAll() { R.applyAll(); txSync(); if (on) { placeAll(); fill(); } }
     R.hooks.push(() => { if (on) placeAll(); });   // the page rendered parts again (language, a stage, a drawer)
+
+    // ---------- draft site texts (E.tx, only with review): text.set waits for the approval; the owner's page previews them ----------
+    const TXP = new Map(), TXM = new Set();   // TXP: id|lang -> the preview on the page; TXM: ids of entries with no element
+    const txId = (el) => A.text.key?.(el) ?? '@' + keyOf(el);   // the host's table key, else the element
+    function txEl(id, s) {   // an element showing the entry: the one at s while it still has that key, else the first with the key
+      const byKey = id[0] !== '@' && !!A.text?.key, at = R.find(s);
+      if (!byKey) return at;
+      if (at && A.text.key(at) === id) return at;
+      return [...ROOT().querySelectorAll('*')].find((x) => !x.closest(OWN) && A.text.key(x) === id) || null;
+    }
+    function txShown(el) {   // el is, holds or sits in an element showing a preview
+      if (!TXP.size) return false;
+      const shown = [...TXP.values()], ids = new Set(shown.map((p) => p.id)), l = shown[0].l;
+      return shown.some((p) => p.el.contains(el)) || [el, ...el.querySelectorAll('*')].some((x) => A.text.get(x, l) != null && ids.has(txId(x)));
+    }
+    const txVal = (el, l) => E.tx?.[txId(el)]?.v[l] ?? A.text.get(el, l) ?? '';   // the draft, else what the host holds
+    function txCut(id, l) {   // one language of an entry and its original; an emptied entry and bag go too
+      delete E.orig['tx|' + id + '|' + l];
+      const v = E.tx?.[id]?.v; if (!v) return;
+      delete v[l];
+      if (!Object.keys(v).length) delete E.tx[id];
+      if (!Object.keys(E.tx).length) delete E.tx;
+    }
+    function setSite(el, l, value) {
+      const v = VE.review.normText(value), id = txId(el), o = 'tx|' + id + '|' + l;
+      const was = E.orig[o] ?? VE.review.normText(A.text.get(el, l));
+      if (v === was) txCut(id, l);
+      else {
+        E.orig[o] = was;
+        (E.tx || (E.tx = {}))[id] = { s: keyOf(el), v: { ...E.tx[id]?.v, [l]: v } };
+      }
+      applyAll(); commit();
+    }
+    function txSync() {   // the preview follows E.tx: only what differs is sent. TXP changes first: preview may re-render and refill
+      const want = new Map(); TXM.clear();
+      for (const id in E.tx) {
+        const { s, v } = E.tx[id], el = txEl(id, s);
+        if (!el) { TXM.add(id); continue; }
+        for (const l in v) want.set(id + '|' + l, { id, l, s, el, v: v[l] });
+      }
+      const T = A.text; if (!T?.preview) return;
+      const send = (p, v) => T.preview(p.el, v, T.langs ? p.l : null);   // without langs() the entry's language is the text "null"
+      for (const [k, p] of TXP) {
+        if (want.has(k)) continue;
+        TXP.delete(k);
+        send({ ...p, el: p.el.isConnected ? p.el : txEl(p.id, p.s) || p.el }, null);
+      }
+      for (const [k, w] of want) { const was = TXP.get(k); TXP.set(k, w); if (was?.v !== w.v) send(w, w.v); }
+    }
 
     // ---------- readable change list ----------
     const summary = (e) => VE.review.summary(e, MQ);
@@ -758,13 +817,13 @@
     let STL = new Map(), stlSig = '', renders = 0;
     const lang = () => (A.lang ? A.lang() : H.lang || null);
     const sigOf = (el) => el.localName + (cls(el).length ? '.' + cls(el).slice(0, 3).join('.') : '');
-    const fpOf = (el) => ({ s: sigOf(el), x: snip(el), l: lang() });
+    const fpOf = (el) => ({ s: sigOf(el), x: pubSnip(el), l: lang() });
     const fpLab = (t) => { const m = /^(?:todos iguais: )?([\w-]+)((?:\.[^\s.]+)*) · ([\s\S]*)$/.exec(t || ''); return m ? { s: m[1] + m[2], x: m[3], l: A.legacyLang || null } : null; };
     const nt = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 16);
     function fpDiff(f, el, k) {   // '' while it still is the edited element; else what it is now
       const [t0, ...c0] = f.s.split('.'), c1 = cls(el);
       if (t0 !== el.localName || (c0.length ? !c1.includes(c0[0]) : c1.length)) return sigOf(el) + (snip(el) ? ' · ' + snip(el).slice(0, 30) : '');
-      if (!c0.length && f.l && f.l === lang() && !E.txt[k]) { const a = nt(f.x), b = nt(snip(el)); if (a && b && !a.startsWith(b) && !b.startsWith(a)) return sigOf(el) + ' · ' + snip(el).slice(0, 30); }   // no classes: the text tells
+      if (!c0.length && f.l && f.l === lang() && !E.txt[k] && !txShown(el)) { const a = nt(f.x), b = nt(snip(el)); if (a && b && !a.startsWith(b) && !b.startsWith(a)) return sigOf(el) + ' · ' + snip(el).slice(0, 30); }   // no classes: the text tells
       return '';
     }
     const keysOf = VE.review.keysOf;
@@ -781,8 +840,9 @@
       }
       for (const sc of SCS) for (const k in E.ord[sc]) { const el = !STL.has(k) && R.find(k); if (el && kidsOf(el).length !== E.ord[sc][k].n) STL.set(k, { k: 'count', n: kidsOf(el).length, o: E.ord[sc][k].n }); }
       for (const sc of SCS) for (const k in E.pat[sc]) if (!patEls(k).length) STL.set('pat|' + k, { k: 'missing' });
+      for (const id of TXM) STL.set('tx|' + id, { k: 'missing' });
     }
-    const stOf = (c) => (c.kind === 'css-todos-iguais' ? STL.get('pat|' + c.sel) : c.kind === 'style-def' ? null : STL.get(c.sel) || (c.kind === 'move' && STL.get(c.target)) || null);
+    const stOf = (c) => (c.kind === 'site-text' ? STL.get('tx|' + c.id) : c.kind === 'css-todos-iguais' ? STL.get('pat|' + c.sel) : c.kind === 'style-def' ? null : STL.get(c.sel) || (c.kind === 'move' && STL.get(c.target)) || null);
     function stampNew() {   // a key edited in this session gets its fingerprint; a key gone from the state is forgotten
       const ks = keysOf(E);
       for (const k of ks) if (!E.fp[k] && !LEG.has(k)) { const el = R.find(k); if (el) E.fp[k] = fpOf(el); }
@@ -833,15 +893,20 @@
     const rv = { load: 'loading', pub: undefined, flag: null, next: null, sent: null, found: false, gone: null, clash: new Set(), con: null, unknown: false };   // pub: undefined = not read, null = never published
     const cp = (x) => VE.norm(JSON.parse(JSON.stringify(x)));
     const rvForm = VE.review.form, rvKey = UK + '.draftBase', rvBaseKey = UK + '.base', rvSentKey = UK + '.sent', rvSeenKey = UK + '.seen';
-    let rvPend = null, rvRun = null, rvUnsaved = false, lastKept = '', bootSnap = '', rvMemo = null;
+    let rvPend = null, rvRun = null, rvUnsaved = false, lastKept = '', bootSnap = '', rvMemo = null, rvTxWarn = false;
     const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
     const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* memory only */ } };
     const lsDel = (k) => { try { localStorage.removeItem(k); } catch (e) { /* memory only */ } };
     function rvRead() {   // what the visitors see: null stays null, the rest is a normalized copy; gives up after 10 s
       return new Promise((res, rej) => {
         const t = setTimeout(() => rej(new Error('published timeout')), 10000);
-        Promise.resolve().then(() => A.store.published()).then((x) => { clearTimeout(t); res(x == null ? null : cp(x)); }, (e) => { clearTimeout(t); rej(e); });
+        Promise.resolve().then(() => A.store.published()).then((x) => { clearTimeout(t); res(x == null ? null : rvBare(cp(x))); }, (e) => { clearTimeout(t); rej(e); });
       });
+    }
+    function rvBare(p) {   // a published state with draft site texts is a host error: they never count
+      if (!p.tx) return p;
+      delete p.tx; for (const o in p.orig) if (o.startsWith('tx|')) delete p.orig[o];
+      rvTxWarn = true; return p;
     }
     function rvApply({ state, txt }, { keep = true } = {}) {   // the restore path: texts first, then the state; legacy() before commit() so no old key is stamped
       txt.forEach(R.restoreTxt);
@@ -918,7 +983,8 @@
       const n = rvGrp().length, strip = $('#edx-draft'), nt = $('#edx-draft-n');
       const title = rv.load === 'loading' ? 'Comparando…' : rv.load === 'fail' ? 'Rascunho · não comparado'
         : rv.pub === null && n ? `Nada ${XO ? 'embutido' : 'publicado'} ainda · ${rvN(n)} no rascunho` : n ? `Rascunho · ${rvN(n)} ${XO ? 'só neste navegador' : 'sem publicar'}` : XO ? 'Em dia com a página · sem rascunho' : 'Publicado · sem rascunho';
-      const note = [rv.flag === 'tabs' ? 'As edições desta aba não estão sendo guardadas.' : n && !rvUnsaved ? 'Rascunho salvo neste navegador.' : '', A.text ? 'Textos do site publicam na hora.' : ''].filter(Boolean).join(' ');
+      const note = [rv.flag === 'tabs' ? 'As edições desta aba não estão sendo guardadas.' : n && !rvUnsaved ? 'Rascunho salvo neste navegador.' : '', A.text ? 'Textos do site entram no rascunho.' : ''].filter(Boolean).join(' ');
+      if (rvTxWarn) { rvTxWarn = false; status('O publicado trouxe textos em rascunho (tx): ignorados.'); }   // here: the read may end before the pane exists
       if (t.textContent !== title) t.textContent = title;
       if (nt.textContent !== note) nt.textContent = note;
       strip.classList.toggle('is-clean', rv.load === 'ok' && !n);
@@ -2645,12 +2711,12 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     const TXH = [];   // per text field: the element and language it shows (k) and the values it has held for them (v)
     function txStray(t) {   // the browser's undo outlives a refill of the field and would splice an old text into the new one: a step to a value never held here is dropped
       const i = +t.dataset.tx, b = TXB[i]; if (!b || TXH[i].v.has(t.value)) return false;
-      t.value = b.bind ? A.text.get(b.bind, b.lang) || '' : textOf(b.el); return true;
+      t.value = b.bind ? txVal(b.bind, b.lang) : textOf(b.el); return true;
     }
     function onField(e) {
       const t = e.target;
       if (t.closest('#edx-sy')) { syField(t); return; }
-      if (t.dataset.tx) { const b = TXB[+t.dataset.tx]; if (!b) return; TXH[+t.dataset.tx].v.add(t.value); if (b.bind) A.text.set(b.bind, t.value, b.lang); else setTxt(b.el, 't', b.lines ? t.value : t.value.replace(/\s*\n\s*/g, ' ')); }
+      if (t.dataset.tx) { const b = TXB[+t.dataset.tx]; if (!b) return; TXH[+t.dataset.tx].v.add(t.value); if (!b.bind) setTxt(b.el, 't', b.lines ? t.value : t.value.replace(/\s*\n\s*/g, ' ')); else if (REV) setSite(b.bind, b.lang, t.value); else A.text.set(b.bind, t.value, b.lang); }
       else if (t.dataset.ta) { const el = els(refF())[0]; if (el) setTxt(el, t.dataset.ta, t.value); }
       else if (t.dataset.ps) setProp(t.dataset.ps, t.value);
       else if (t.dataset.p) setProp(t.dataset.p, t.value);
@@ -2738,6 +2804,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       else if (c.kind === 'copy') unDup(c.scope, c.sel);
       else if (c.kind === 'style') { const u = (E.use[c.sel] || []).filter((id) => id !== c.id); if (u.length) E.use[c.sel] = u; else delete E.use[c.sel]; }
       else if (c.kind === 'style-def') { const s = E.sty[c.sel]; if (s) delete s[c.scope][c.prop]; }
+      else if (c.kind === 'site-text') txCut(c.id, c.lang);
       else { const bag = (c.kind === 'css' ? E.els : E.pat)[c.scope], o = bag[c.sel]; if (o) { delete o[c.prop]; if (!Object.keys(o).length) delete bag[c.sel]; } }
       applyAll(); commit(); status('Alteração desfeita.');
     }
@@ -2754,7 +2821,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     }
     function whyOf(c) {   // why a row is flagged, or null
       const t = stOf(c); if (!t) return null;
-      return t.k === 'missing' ? (c.kind === 'move' && STL.get(c.target) && !STL.get(c.sel) ? 'O bloco de destino não existe mais na página.' : 'Não encontrado na página.') : t.k === 'count' ? `O bloco agora tem ${t.n} itens; a ordem foi feita com ${t.o}.` : `Mudou: era ${t.was}; agora ${t.now}.`;
+      return t.k === 'missing' ? (c.kind === 'site-text' ? 'Texto do site não encontrado na página.' : c.kind === 'move' && STL.get(c.target) && !STL.get(c.sel) ? 'O bloco de destino não existe mais na página.' : 'Não encontrado na página.') : t.k === 'count' ? `O bloco agora tem ${t.n} itens; a ordem foi feita com ${t.o}.` : `Mudou: era ${t.was}; agora ${t.now}.`;
     }
     function goTo(c) {   // select what the row edits and bring it into view
       if (!c || c.kind === 'rule-order') return;
@@ -2842,7 +2909,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         const k = keyOf(el) + '|' + b.lang, moved = !TXH[i] || TXH[i].k !== k, put = ta !== ac || moved;   // a focused field is refilled too when it now writes elsewhere
         if (b.bind) {
           lb.innerHTML = 'Texto' + (b.lang ? ` <span class="edx-lang">${hx(String(b.lang).toUpperCase())}</span>${i ? ' (outro idioma)' : ' (na tela)'}` : '');
-          ta.disabled = false; ta.rows = 2; if (put) { ta.value = T.get(el, b.lang) || ''; ta.placeholder = ''; }
+          ta.disabled = false; ta.rows = 2; if (put) { ta.value = txVal(el, b.lang); ta.placeholder = ''; }
         } else {
           lb.innerHTML = 'Texto <span class="edx-lang">deste elemento</span>';
           ta.disabled = !b.ok; ta.rows = b.lines && textOf(b.el).includes('\n') ? 4 : 2;
@@ -2852,7 +2919,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         TXH[i].v.add(ta.value);
       });
       ['aria-label', 'title', 'alt', 'placeholder'].forEach((a) => { const i = $('#edx-ta-' + a); if (i !== ac) i.value = el.getAttribute(a) || ''; });
-      $('#edx-tx-n').textContent = bound ? (T.note || 'Texto do site: muda em todo lugar onde aparece.') + (T.marks && T.marks(el) ? ' Destaque: selecione um trecho sem o sinal = e sem cortar outro destaque.' : '') : 'O texto muda no desktop e no celular.' + (TXB[0].lines ? ' Quebra de linha = <br>.' : '');
+      $('#edx-tx-n').textContent = bound ? (T.note || (REV ? 'Texto do site: muda em todo lugar onde aparece. Vai ao rascunho; publica em Revisar.' : 'Texto do site: muda em todo lugar onde aparece.')) + (T.marks && T.marks(el) ? ' Destaque: selecione um trecho sem o sinal = e sem cortar outro destaque.' : '') : 'O texto muda no desktop e no celular.' + (TXB[0].lines ? ' Quebra de linha = <br>.' : '');
       mkSync();
     }
     function mkSync() {   // the two mark buttons follow their field: shown only where the host renders the mark
@@ -2931,11 +2998,11 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
 
     // ---------- boot: the state to edit comes from the host's store (the runtime already shows it) ----------
     ready = Promise.resolve(A.store && A.store.load ? A.store.load() : R.e).then((s) => {
-      if (s && s !== R.e) { R.restoreAllTxt(); setE(REV ? cp(s) : VE.norm(s)); R.applyAll(); } else E = R.e;
-      legacy();
+      if (s && s !== R.e) { R.restoreAllTxt(); setE(REV ? cp(s) : VE.norm(s)); R.applyAll(); } else E = noTx(R.e);
+      legacy(); txSync();
       if (REV) { lastKept = rvForm(s); rv.found = s != null; bootSnap = snap(); }
       if (on) resetHist();
-    }, () => { E = R.e; legacy(); if (REV) { rv.found = null; lastKept = rvForm(null); bootSnap = snap(); } });
+    }, () => { E = noTx(R.e); legacy(); txSync(); if (REV) { rv.found = null; lastKept = rvForm(null); bootSnap = snap(); } });
     if (REV) {
       const pubRead = rvRead().then((p) => { rvSetPub(p); rv.load = 'ok'; }, () => { rv.load = 'fail'; });
       const conRead = XO && A.store.consumed ? Promise.resolve().then(() => A.store.consumed()).then((c) => { rv.con = c; }, () => {}) : null;   // an error counts as null

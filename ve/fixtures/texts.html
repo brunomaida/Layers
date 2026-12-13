@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>VE · textos</title>
+<link rel="stylesheet" href="../ve-editor.css">
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
+  #page > section, #foot { padding: 8px 24px; }
+  .ctas > * { display: inline-block; margin-right: 8px; }
+  .ic { width: 28px; height: 28px; }
+</style>
+</head>
+<body>
+<main id="page">
+  <section id="hero">
+    <header class="hero">
+      <h1 data-k="hero.title"></h1>
+      <nav><a href="#form" data-k="cta.talk"></a></nav>
+      <div class="ctas"><a class="btn" href="#form" data-k="cta.talk"></a><button type="button" data-k="cta.go"></button></div>
+    </header>
+  </section>
+  <section id="list">
+    <ul class="chips"><li>Rápido</li><li>Seguro</li><li>Simples</li></ul>
+    <p>Um texto com <b>destaque</b> no meio.</p>
+    <span>→ 1/3</span>
+  </section>
+  <section id="form">
+    <form id="f">
+      <label for="em">E-mail</label>
+      <input id="em" type="text" placeholder="voce@empresa.com">
+      <button type="button" aria-label="Enviar">✉</button>
+      <button type="button" class="ic"></button>
+      <img alt="Logo" width="40" height="40" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
+    </form>
+  </section>
+</main>
+<footer id="foot"><a href="#hero" data-k="cta.talk"></a></footer>
+<button type="button" id="ve-open">Editar</button>
+<script src="../ve-runtime.js"></script>   <!-- in <body>: the runtime observes document.body when it loads -->
+<script src="../ve-editor.js"></script>
+<script src="texts-adapter.js"></script>
+</body>
+</html>
