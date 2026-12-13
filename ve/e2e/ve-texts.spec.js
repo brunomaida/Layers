@@ -692,3 +692,317 @@ test('overwrite_OnlyTextsHeldRereadFails_SaysTheyAreLive', async ({ page }) => {
   await expect(retry(page)).toHaveCount(0);
   await expect(page.locator('#edx-rv-msg [data-x="rvsee"]')).toBeVisible();
 });
+
+// ---------- the "Textos" tab: extraction, pruned tree, filters and language ----------
+const LIST = '#edx-txl', LEAF = LIST + ' .lt-r[data-tn]', STAGE = LIST + ' .lt-st', PATH = LIST + ' .edx-txp';
+const DEF_ON = ['btn', 'link', 'chip', 'label', 'head'], DEF_OFF = ['text', 'sym', 'attr'];
+const tabBtn = (page, v) => page.locator(`#edx [data-x="tab"][data-v="${v}"]`);
+const filter = (page, k) => page.locator(`#edx [data-x="txf"][data-v="${k}"]`);
+const openTab = async (page) => { await tabBtn(page, 'tx').click(); await expect(page.locator('#edx-texts')).toBeVisible(); };
+const rowOf = (page, text) => page.locator(LEAF).filter({ hasText: text });
+const frame = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))));
+
+test('tab_Open_DefaultFiltersAndOnlyBranchesWithText', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('#edx-texts')).toBeHidden();
+  await openTab(page);
+  await expect(page.locator('#edx-body')).toBeHidden();
+  await expect(tabBtn(page, 'tx')).toHaveAttribute('aria-selected', 'true');
+  await expect(tabBtn(page, 'ed')).toHaveAttribute('aria-selected', 'false');
+  for (const k of DEF_ON) await expect(filter(page, k)).toHaveAttribute('aria-pressed', 'true');
+  for (const k of DEF_OFF) await expect(filter(page, k)).toHaveAttribute('aria-pressed', 'false');
+  await expect(filter(page, 'attr')).toHaveText('Ocultos 4');
+  await expect(filter(page, 'link')).toHaveText('Links 3');
+  await expect(page.locator(PATH + ' b')).toHaveText(['header.hero', 'header.hero › nav', 'header.hero › div.ctas', 'ul.chips', 'form#f', 'footer#foot']);
+  await expect(page.locator(STAGE + ' b')).toHaveText(['section#hero', 'section#list', 'section#form', 'Fora das etapas']);
+  await expect(page.locator(LEAF + ' .edx-txv')).toHaveText(['Bem-vindo', 'Vamos falar?', 'Vamos falar?', 'Começar', 'Rápido', 'Seguro', 'Simples', 'E-mail', '✉', 'Vamos falar?']);
+  await expect(rowOf(page, 'Rápido').locator('.edx-txk')).toHaveText('CHIP');
+  await expect(rowOf(page, 'Vamos falar?').first().locator('em')).toHaveText('×3');
+  await expect(rowOf(page, 'Vamos falar?').first().locator('.edx-txs')).toHaveText('site');
+  await expect(rowOf(page, 'Rápido').locator('.edx-txs')).toHaveText('livre');
+  await expect(page.locator('#edx-txt-c')).toHaveText('10');
+});
+
+test('tab_Choice_SurvivesReload', async ({ page }) => {
+  await open(page);
+  await openTab(page);
+  await filter(page, 'text').click();
+  await filter(page, 'chip').click();
+  expect(await stored(page, 've.texts.tx')).toEqual(['btn', 'link', 'label', 'head', 'text']);
+  expect((await stored(page, 've.texts.ui')).tab).toBe('tx');
+  await page.reload();
+  await openEditor(page);
+  await expect(page.locator('#edx-texts')).toBeVisible();
+  await expect(filter(page, 'text')).toHaveAttribute('aria-pressed', 'true');
+  await expect(filter(page, 'chip')).toHaveAttribute('aria-pressed', 'false');
+  await expect(rowOf(page, 'destaque')).toHaveCount(1);
+  await tabBtn(page, 'ed').click();
+  await page.reload();
+  await openEditor(page);
+  await expect(page.locator('#edx-body')).toBeVisible();
+  await expect(page.locator('#edx-texts')).toBeHidden();
+});
+
+test('tab_SearchFilterAndEn_ShowsNoEn', async ({ page }) => {
+  await open(page);
+  await openTab(page);
+  await page.locator('#edx-txq').fill('falar');
+  await expect(page.locator(LEAF)).toHaveCount(3);
+  await expect(page.locator(LEAF + ' small').first()).toHaveText('section#hero · header.hero › nav › a');
+  await page.locator('#edx-txq').fill('cta.go');   // by key
+  await expect(page.locator(LEAF + ' .edx-txv')).toHaveText(['Começar']);
+  await page.locator('#edx-txq').fill('ul.chips');   // the path is not searched: tag, value and key are
+  await expect(page.locator(LEAF)).toHaveCount(0);
+  await page.locator('#edx-txq').fill('');
+  await filter(page, 'attr').click();
+  await expect(page.locator(LEAF + ' .edx-txk.is-attr')).toHaveText(['PH', 'ARIA', 'ARIA', 'ALT']);
+  await expect(rowOf(page, 'voce@empresa.com')).toHaveCount(1);
+  await expect(rowOf(page, 'Enviar')).toHaveCount(1);
+  await expect(rowOf(page, 'sem nome acessível')).toHaveCount(1);
+  await expect(page.locator('#edx-txt-c')).toHaveText('14');
+  await page.locator('#edx [data-x="txl"][data-v="en"]').click();
+  await expect(rowOf(page, 'sem EN')).toHaveCount(1);
+  await expect(rowOf(page, 'sem EN')).toHaveAttribute('title', /cta\.go/);
+  await expect(page.locator('#edx-txm')).toHaveText('Sem tradução 1');
+  await expect(rowOf(page, 'Rápido')).toContainText('1 valor');
+  await page.locator('#edx-txm').click();
+  await expect(page.locator(LEAF)).toHaveCount(1);
+  await expect(page.locator('#edx-txm')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('tab_ClickRow_SelectsAndScrolls', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => { document.getElementById('list').style.height = '1600px'; });
+  await openTab(page);
+  const link = page.locator(FOOT), row = rowOf(page, 'Vamos falar?').nth(2);
+  await expect(link).not.toBeInViewport();
+  await row.click();
+  await expect(link).toBeInViewport();
+  await expect(row).toHaveClass(/is-sel/);
+  await expect(page.locator('#edx-st')).toHaveText('Selecionado: a · Fora das etapas › footer#foot');
+  await tabBtn(page, 'ed').click();
+  await expect(page.locator('#edx-who')).toContainText('Selecionado: a · Vamos falar?');
+});
+
+test('tab_NoKeyNoPreview_NoUsesAndNotice', async ({ page }) => {
+  await open(page, { query: '?owner&nokey&noprev' });
+  await openTab(page);
+  await expect(page.locator(LEAF)).toHaveCount(10);
+  await expect(page.locator(LEAF + ' em')).toHaveCount(0);
+  const note = page.locator('#edx-txpv');
+  await expect(note).toBeHidden();
+  await tabBtn(page, 'ed').click();
+  await typeText(page, BTN, NEW);
+  await openTab(page);
+  await expect(note).toHaveText('Prévia na página indisponível neste host.');
+  await expect(rowOf(page, NEW)).toHaveCount(1);
+  await expect(rowOf(page, NEW).locator('.lt-e')).toHaveCount(1);
+  await tabBtn(page, 'ed').click();
+  await openTab(page);
+  await expect(note).toBeHidden();   // once per session
+});
+
+test('tab_ReviewOpen_HidesTab', async ({ page }) => {
+  await open(page);
+  await openTab(page);
+  await page.click('#edx-rv-t');
+  await expect(page.locator('#edx-review')).toBeVisible();
+  await expect(page.locator('#edx-texts')).toBeHidden();
+  await expect(page.locator('#edx-body')).toBeHidden();
+  await page.click('#edx-rv-t');
+  await expect(page.locator('#edx-texts')).toBeVisible();
+  await page.click('#edx-rv-t');
+  await tabBtn(page, 'ed').click();   // a tab leaves the review
+  await expect(page.locator('#edx-review')).toBeHidden();
+  await expect(page.locator('#edx-body')).toBeVisible();
+});
+
+test('tab_UndoAndRender_RowsFollow', async ({ page }) => {
+  await open(page);
+  await typeText(page, BTN, NEW);
+  await openTab(page);
+  await expect(rowOf(page, NEW)).toHaveCount(3);
+  await blur(page);
+  await page.keyboard.press('Control+z');
+  await expect(rowOf(page, NEW)).toHaveCount(0);
+  await page.evaluate(() => { document.querySelector('.chips').appendChild(document.createElement('li')).textContent = 'Novo'; window.veRender(); });
+  await expect(rowOf(page, 'Novo')).toHaveCount(1);
+});
+
+test('tab_StageCollapseAndRecolher_HideRows', async ({ page }) => {
+  await open(page);
+  await openTab(page);
+  const list = page.locator(STAGE).nth(1);
+  await list.click();
+  await expect(list).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator(LEAF)).toHaveCount(7);
+  await list.click();
+  await expect(page.locator(LEAF)).toHaveCount(10);
+  await page.click('#edx [data-x="txcol"]');
+  await expect(page.locator(LEAF)).toHaveCount(0);
+  await expect(page.locator(STAGE)).toHaveCount(4);
+});
+
+test('tab_RowKeys_DoNotReachThePage', async ({ page }) => {
+  await open(page);
+  await openTab(page);
+  await rowOf(page, 'Rápido').click();
+  await expect(rowOf(page, 'Rápido')).toBeFocused();
+  await page.keyboard.press('ArrowDown');   // the next row, not a nudge of the selection
+  await expect(rowOf(page, 'Seguro')).toBeFocused();
+  expect(await count(page)).toBe(0);
+  await page.keyboard.press('Enter');
+  await expect(rowOf(page, 'Seguro')).toHaveClass(/is-sel/);
+  await page.keyboard.press('/');
+  await expect(page.locator('#edx-txq')).toBeFocused();
+  await blur(page);
+  await page.keyboard.press('Delete');   // the confirmation lives in the editing body
+  await expect(page.locator('#edx-cf')).toBeVisible();
+});
+
+test('tab_NoTexts_SaysWhatWasSweptAndOffersHidden', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    document.getElementById('page').innerHTML = '<section id="a"><button type="button" class="ic"></button><button type="button" class="ic"></button></section>';
+    document.getElementById('foot').remove();
+  });
+  await openTab(page);
+  const list = page.locator(LIST);
+  await expect(list).toContainText('Nenhum texto nesta página.');
+  await expect(list).toContainText('A varredura passou por 1 etapa e 3 elementos.');
+  await expect(list).toContainText('2 botões ou links sem texto nem aria-label.');
+  await page.click('#edx [data-x="txhid"]');
+  await expect(page.locator(LEAF)).toHaveCount(2);
+  await expect(filter(page, 'attr')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('tab_AllFiltersOff_OffersEveryKind', async ({ page }) => {
+  await open(page);
+  await openTab(page);
+  for (const k of DEF_ON) await filter(page, k).click();
+  await expect(page.locator(LIST)).toContainText('Nada com a busca e os filtros atuais.');
+  await expect(page.locator(LIST)).toContainText('17 textos escondidos pelos filtros de tipo.');
+  await page.click('#edx [data-x="txall"]');
+  await expect(page.locator(LEAF)).toHaveCount(17);
+});
+
+// VE.texts.extract on its own, with a context of the test's: the capture reuses it without the tab
+test('extract_InnerSiteAndFields_OneNodePerText', async ({ page }) => {
+  await page.goto('/fixtures/texts.html');
+  const out = await page.evaluate(() => {
+    const form = document.getElementById('form');
+    form.insertAdjacentHTML('beforeend', '<a href="#" data-k="cta.talk"><span data-k="cta.talk">Vamos falar?</span></a>' +
+      '<textarea placeholder="Mensagem">digitado</textarea><select><option>Um</option></select><svg aria-label="Marca" width="8" height="8"><text>x</text></svg>' +
+      '<div data-ve-id="caixa"><p>Dentro</p></div><div class="skip"><p>fora</p></div>');
+    const ctx = { parts: [...document.querySelectorAll('#page > section')], outer: [document.getElementById('foot')], label: (i) => 'P' + i,
+      skip: (el) => el.matches('.skip'), keyOf: window.VE.rt.keyOf, text: window.veText, langs: ['pt', 'en'], lang: 'pt', notree: /^(script|style|br)$/ };
+    const x = window.VE.texts.extract(ctx);
+    const leaves = (t, path, acc) => { for (const k of t.kids) if (k.leaf) acc.push([k.n, path]); else leaves(k, path ? path + ' › ' + k.name : k.name, acc); return acc; };
+    return {
+      parts: x.parts, badSel: x.nodes.filter((n) => n.sel !== window.VE.rt.keyOf(n.el)).map((n) => n.sel),
+      badPath: x.tree.flatMap((t) => (t ? leaves(t, '', []) : [])).filter(([n, path]) => x.nodes[n].path !== path),
+      leafCount: x.tree.flatMap((t) => (t ? leaves(t, '', []) : [])).length, total: x.nodes.length,
+      span: x.nodes.filter((n) => n.el.matches('a > span[data-k]')).length,
+      link: x.nodes.filter((n) => n.el.matches('#form > a')).map((n) => [n.attr, n.kind, n.src, n.key, n.uses]),
+      fields: x.nodes.filter((n) => n.el.matches('textarea, select, option')).map((n) => n.attr),
+      svg: x.nodes.filter((n) => n.el.closest('svg')).map((n) => n.attr),
+      boxed: x.nodes.filter((n) => n.el.textContent === 'Dentro').map((n) => [n.sel, n.id, n.part, n.path]),
+      skipped: x.nodes.some((n) => n.el.textContent === 'fora'),
+    };
+  });
+  expect(out.parts).toEqual([{ i: 0, label: 'P0', sel: '#hero' }, { i: 1, label: 'P1', sel: '#list' }, { i: 2, label: 'P2', sel: '#form' }]);
+  expect(out.badSel).toEqual([]);
+  expect(out.badPath).toEqual([]);
+  expect(out.leafCount).toBe(out.total);
+  expect(out.span).toBe(0);
+  expect(out.link).toEqual([['t', 'link', 'site', 'cta.talk', 4]]);
+  expect(out.fields).toEqual(['placeholder', 't']);   // a textarea's own text is its value; an option's text is a label
+  expect(out.svg).toEqual(['aria-label']);
+  expect(out.boxed).toEqual([['[data-ve-id="caixa"] > p:nth-child(1)', '[data-ve-id="caixa"] > p:nth-child(1)', 2, 'div']]);
+  expect(out.skipped).toBe(false);
+});
+
+// ---------- performance budgets (spec): medians over 20 renders ----------
+const grow = (page, n) => page.evaluate((count) => {
+  const box = document.getElementById('list'), make = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+  for (let i = 0; i < count; i++) {
+    const li = document.createElement('li'), a = make('a', 'Link ' + i); a.href = '#hero'; li.appendChild(a);
+    box.append(li, make('button', 'Botão ' + i), make('span', 'Marca ' + i), make('p', 'Parágrafo ' + i));
+  }
+}, n);
+async function medians(page) {
+  const runs = await page.evaluate(async () => {
+    performance.clearMeasures();
+    for (let i = 0; i < 20; i++) { window.veRender(); await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); }
+    return ['ve:tx-extract', 've:tx-draw'].map((n) => performance.getEntriesByName(n).map((e) => e.duration));
+  });
+  for (const r of runs) expect(r).toHaveLength(20);
+  return runs.map((r) => r.sort((a, b) => a - b)).map((r) => (r[9] + r[10]) / 2);
+}
+const rowsInDom = (page) => page.locator(LIST + ' .lt-r').count();
+const shownCount = async (page) => Number(await page.locator('#edx-txt-c').textContent());
+
+test('perf_SyntheticPage_WithinBudget', async ({ page }) => {
+  await open(page);
+  await openTab(page);
+  await filter(page, 'attr').click();
+  await grow(page, 300);
+  const [extract, draw] = await medians(page);
+  console.log(`ve:tx-extract median ${extract.toFixed(2)} ms, ve:tx-draw median ${draw.toFixed(2)} ms (1500 elements, ${await shownCount(page)} texts)`);
+  expect(await shownCount(page)).toBeGreaterThan(600);
+  expect(await rowsInDom(page)).toBeLessThan(await shownCount(page));
+  expect(extract).toBeLessThanOrEqual(8);
+  expect(draw).toBeLessThanOrEqual(16);
+});
+
+test('perf_FourHundredRows_DrawWithinBudget', async ({ page }) => {
+  await open(page);
+  await openTab(page);
+  await grow(page, 127);   // 3 rows each (the li's path row, the link, the button) over the fixture's 20
+  const [extract, draw] = await medians(page);
+  console.log(`ve:tx-extract median ${extract.toFixed(2)} ms, ve:tx-draw median ${draw.toFixed(2)} ms (635 elements, ${await shownCount(page)} texts, ${await rowsInDom(page)} rows, all drawn)`);
+  expect(await rowsInDom(page)).toBe(401);
+  expect(draw).toBeLessThanOrEqual(16);
+});
+
+test('window_ScrollToEnd_DrawsLastRows', async ({ page }) => {
+  await open(page);
+  await openTab(page);
+  await grow(page, 300);
+  await page.evaluate(() => window.veRender());
+  await frame(page);
+  await expect(rowOf(page, 'Botão 299')).toHaveCount(0);
+  await page.evaluate(() => { const l = document.getElementById('edx-txl'); l.scrollTop = l.scrollHeight; });
+  await expect(rowOf(page, 'Botão 299')).toBeInViewport();
+  await expect(page.locator(STAGE + ' b').last()).toHaveText('Fora das etapas');
+  await page.evaluate(() => { document.getElementById('edx-txl').scrollTop = 4000; });
+  await expect(page.locator(STAGE + ' b').first()).toHaveText('section#list');   // its stage row stays on top
+  await expect(page.locator(STAGE).first()).toBeInViewport();
+});
+
+test('window_FocusedRowScrolledOut_ArrowsStayInTheList', async ({ page }) => {
+  await open(page);
+  await openTab(page);
+  await grow(page, 300);
+  await page.evaluate(() => window.veRender());
+  await frame(page);
+  await rowOf(page, 'Bem-vindo').click();
+  await page.evaluate(() => { const l = document.getElementById('edx-txl'); l.scrollTop = l.scrollHeight; });
+  await expect(rowOf(page, 'Bem-vindo')).toHaveCount(0);
+  await page.keyboard.press('ArrowUp');   // never a nudge of the selected element
+  expect(await count(page)).toBe(0);
+});
+
+test('extract_Sel_EqualsTheRuntimeKey', async ({ page }) => {
+  await open(page);
+  const out = await page.evaluate(() => {
+    const R = window.VE.rt;
+    document.getElementById('list').insertAdjacentHTML('afterbegin',
+      '<div data-ccm-x="">editor</div><div><p>um</p><p id="twice">dois</p><p id="twice">três</p><span data-ve-id="v1">quatro <b>cinco</b></span></div>');
+    const x = window.VE.texts.extract({ parts: ['hero', 'list', 'form'].map((id) => document.getElementById(id)), outer: [document.getElementById('foot')],
+      label: String, skip: (el) => el.hasAttribute('data-ccm-x'), keyOf: R.keyOf, text: null, langs: [null], lang: null, notree: /^(script|style)$/ });
+    return { total: x.nodes.length, wrong: x.nodes.filter((n) => n.sel !== R.keyOf(n.el)).map((n) => n.sel + ' <> ' + R.keyOf(n.el)) };
+  });
+  expect(out.total).toBeGreaterThan(10);
+  expect(out.wrong).toEqual([]);
+});

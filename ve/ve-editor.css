@@ -108,6 +108,36 @@
 .lt-v.is-hid { color: var(--warn); }
 .lt-more { padding-left: calc(18px + var(--d, 0) * 12px); }
 
+/* "Textos": the page's texts as a pruned tree, on the layers' rows. Row heights are the ones the windowed list assumes */
+#edx .edx-tabs button[aria-selected=true] { background: var(--cyan); color: #06201d; font-weight: 600; }
+.edx-tabs small { font: 10px var(--mono); margin-left: 3px; }
+#edx.is-tx .edx-top > :not(.edx-hd, .edx-stale, .edx-tabs) { display: none; }
+#edx-texts { display: flex; flex-direction: column; overflow: auto; padding: 0; }
+#edx-texts[hidden] { display: none; }
+.edx-txbar { flex: none; display: grid; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.edx-txf { display: flex; flex-wrap: wrap; gap: 4px; }
+#edx .edx-txf button { border: 1px solid var(--line2); background: none; color: var(--muted); border-radius: 12px; padding: 1px 8px; font-size: 11px; }
+#edx .edx-txf button[aria-pressed=true] { border-color: color-mix(in srgb, var(--cyan) 55%, var(--line2)); background: color-mix(in srgb, var(--cyan) 10%, var(--bg)); color: var(--ink); }
+.edx-txf i { font: normal 10px var(--mono); margin-left: 2px; }
+#edx-txlr[hidden] { display: none; }
+.edx-txleg { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.edx-txl { flex: 1 1 auto; min-height: 160px; overflow: auto; overscroll-behavior: contain; scroll-padding-top: 26px; background: var(--bg); font: 11.5px/1.2 var(--mono); }
+.edx-txk { flex: none; width: 36px; font: 600 9.5px/16px var(--mono); text-align: center; border-radius: 4px; background: var(--band2); color: var(--ink2); }
+.edx-txk.is-attr { background: none; border: 1px dashed var(--line2); color: var(--muted); }
+.edx-txv { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; font: 12px "Space Grotesk", system-ui, sans-serif; color: var(--ink); }
+.edx-txv mark { background: color-mix(in srgb, var(--gold) 22%, transparent); color: var(--gold); border-radius: 2px; padding: 0 1px; }
+.edx-txv.is-miss { color: var(--warn); font-style: italic; }
+.edx-txm { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.edx-txm i { font: normal 10px var(--mono); color: var(--muted); }
+.edx-txs { font: 600 9.5px/15px var(--mono); padding: 0 4px; border: 1px solid var(--line2); border-radius: 4px; color: var(--muted); }
+.edx-txs.is-site { border-color: color-mix(in srgb, var(--gold) 60%, transparent); color: var(--gold); }
+.lt-r.is-q { flex-wrap: wrap; align-content: center; row-gap: 1px; height: 38px; }
+.lt-r small.edx-txc { flex: 1 0 100%; padding-left: 41px; font: 10.5px var(--mono); }
+.edx-txe { display: grid; gap: 8px; padding: 14px 12px; font: 12px/1.45 "Space Grotesk", system-ui, sans-serif; color: var(--ink2); }
+.edx-txe b { color: var(--ink); }
+.edx-txe p { margin: 0; }
+.edx-txe .is-warn { color: var(--warn); font-style: italic; }
+
 /* the element: its edits as chips, its properties (only the defined ones, or all) */
 .edx-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .ed-c { display: inline-flex; align-items: stretch; max-width: 100%; border: 1px solid color-mix(in srgb, var(--cyan) 55%, var(--line2)); border-radius: 12px; overflow: hidden; background: color-mix(in srgb, var(--cyan) 10%, var(--bg)); }
