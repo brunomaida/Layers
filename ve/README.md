@@ -23,7 +23,7 @@ Origem: o editor do site bm (artefato "Bruno Maida", v1), em 05/12/2026. Compara
 | `fixtures/host.html` | Página host dos testes e2e. |
 | `fixtures/stale.html`, `fixtures/stale-adapter.js` | Página host dos testes da checagem de edições velhas (`e2e/ve-stale.spec.js`). |
 | `fixtures/mark.html`, `fixtures/mark-adapter.js` | Página host dos testes do destaque de trecho (`e2e/ve-mark.spec.js`). |
-| `fixtures/texts.html`, `fixtures/texts-adapter.js` | Página host dos testes dos textos do site, da aba "Textos" e da captura (`e2e/ve-texts.spec.js`). |
+| `fixtures/texts.html`, `fixtures/texts-adapter.js` | Página host dos testes dos textos do site, da lista de textos e da captura (`e2e/ve-texts.spec.js`). |
 | `fixtures/bm-style.v3.json` | Estado publicado do site bm: fixture de compatibilidade (v3) e baseline do CSS. |
 | `fixtures/plain.html` | Página comum, sem VE: entrada dos testes de injeção (`e2e/ve-inject.spec.js`). |
 | `test/`, `e2e/` | Vitest e Playwright do subprojeto, fora dos gates da raiz. |
@@ -133,6 +133,45 @@ O que o dono mudou depois fica no rascunho, desmarcado, com a nota "saiu do publ
 
 O `generic.js` lê o publicado do bloco da própria página e guarda o rascunho em `ve.<chave>.draft`. O `example.js` guarda o publicado em `ve.example` e o rascunho em `ve.example.draft`. O `bm-site.js` guarda o rascunho em `site.style`, lê `style.json` como publicado e publica pela fila de gravação do `edit.js`.
 
+## Painel
+
+**Topo em ícones**, em 3 linhas (4 quando a linha "Afeta" aparece):
+
+1. Título, desfazer, refazer, 3D, lado do painel e fechar.
+2. "Vale para", "Aplicar a" (com a contagem) e a seleção (somar, iguais, limpar).
+3. Caminho do elemento (o que não cabe é cortado no começo, com "…") e o selo "⚠ N" das edições a confirmar.
+
+O texto de cada ícone está em `title` e `aria-label`. Abaixo dos 340 px padrão, a segunda linha pode quebrar em duas.
+
+**Camadas e "Só textos"**
+
+A chave "Só textos N", no título da seção Camadas, troca a árvore de camadas pela lista de textos. `N` é o total dos tipos ligados. A seleção é a mesma nas duas listas e cada uma tem a própria busca. Desligar a chave grava o campo aberto, como Enter.
+
+A lista mostra os rótulos e textos da página (do site e livres, inclusive `aria-label`, `title`, `alt` e `placeholder`) numa árvore por etapa, com busca, filtro por tipo ("Tipos 5/8 ▾") e, com 2 ou mais idiomas, "Sem tradução" e PT | EN.
+
+**Editar um texto**
+
+- O lápis aparece na linha sob o mouse, em foco ou selecionada. Duplo clique, Enter ou F2 também abrem o editor.
+- A linha continua com o valor gravado até o ✓. Abaixo há um campo para cada idioma que o host declara em `text.langs()`, o idioma da página primeiro. Texto livre tem um campo.
+- Enter grava (Ctrl+Enter quando o texto tem quebra de linha) e Esc cancela. Tab e Shift+Tab andam pelos campos e, depois do último ou antes do primeiro, gravam e abrem a linha vizinha.
+- Com o editor aberto, o inspetor desabilita os campos de texto, os botões "Destacar trecho" e o campo do atributo aberto, para o mesmo elemento ou a mesma chave do site. O `title` diz "Em edição na lista".
+
+**Altura da lista**
+
+A alça embaixo da lista muda a altura das duas listas, de 90 px a 80% da janela: arraste, ou use ↑ e ↓ (10 px). Duplo clique volta ao padrão, `min(38vh, 340px)`.
+
+**Estado lembrado**
+
+`<uiKey>.ui` guarda a chave (`tx`) e a altura (`lh`); um `tab: 'tx'` salvo pela versão anterior abre com a chave ligada. Os tipos ligados ficam em `localStorage['<uiKey>.tx']`.
+
+**Leitura da página**
+
+Com a chave desligada, a página é lida só para a contagem `N`: ao abrir o editor, ao abrir a seção e 500 ms depois da última mudança. Com a chave ligada, a lista acompanha cada mudança, no máximo uma vez por quadro. Com a seção fechada, nada é lido.
+
+**Barras de rolagem**
+
+Dentro do painel são finas e seguem o tema, mesmo que a página host defina `scrollbar-color` ou `scrollbar-width`.
+
 ## Textos do site
 
 Texto do site é o que a tabela de tradução do host guarda. O adaptador o expõe em `text`; sem `text` (`generic.js`, `example.js`), a página só tem textos livres.
@@ -141,7 +180,7 @@ Texto do site é o que a tabela de tradução do host guarda. O adaptador o exp�
 text: {
   get: (el, lang) => string | null,        // o valor durável; null = o elemento não é vinculado
   set: (el, value, lang) => {},            // grava na tabela
-  langs: () => ['pt', 'en'],               // opcional; o editor usa os 2 primeiros
+  langs: () => ['pt', 'en'],               // opcional; um campo por idioma no editor da linha, PT | EN e inspetor usam os 2 primeiros
   key: (el) => string | null,              // opcional: a chave da tabela
   preview: (el, value | null, lang) => {}, // opcional: mostra o rascunho na página; null tira
   marks: (el) => boolean,                  // opcional: a página desenha ==trecho== neste texto
@@ -160,7 +199,7 @@ text: {
 
 1. Editar um texto do site grava em `tx` e `orig['tx|id|lang']` do rascunho, sem chamar `set`. Entra no Ctrl+Z e no contador da faixa. Voltar ao valor original tira a entrada.
 2. O `id` da entrada é `text.key(el)`; sem `text.key`, `'@' +` a chave do elemento. Sem `text.key` também não há "usado em N lugares" e cada elemento tem a própria entrada.
-3. A página do dono mostra o rascunho por `preview`, com o editor aberto ou fechado. Ao recarregar, a prévia só volta quando o editor monta. Sem `preview`, a página mostra o publicado e a aba avisa.
+3. A página do dono mostra o rascunho por `preview`, com o editor aberto ou fechado. Ao recarregar, a prévia só volta quando o editor monta. Sem `preview`, a página mostra o publicado e a lista avisa.
 4. "Revisar" lista uma linha `site-text` por idioma que difere de `get`. Uma entrada que já está igual sai do rascunho.
 5. "Aprovar e publicar" chama `set` nas marcadas e depois `publish`. Quando `publish` resolve ou rejeita, o editor relê `get`: o que ficou igual sai do rascunho, o resto fica, com o aviso de textos não confirmados.
 6. Uma entrada sem elemento na página vai para "a confirmar": fica no rascunho e na lista, sem prévia e sem `set`.
@@ -169,9 +208,7 @@ text: {
 
 Sem revisão nada muda: o editor chama `set` a cada edição e não cria `tx`.
 
-**Aba "Textos"**
-
-O painel lista os rótulos e textos da página (do site e livres, inclusive `aria-label`, `title`, `alt` e `placeholder`) numa árvore por etapa, com busca, filtro por tipo e troca de idioma, e edita na linha. A aba escolhida fica em `<uiKey>.ui` e os filtros em `localStorage['<uiKey>.tx']`.
+**Captura**
 
 `ed.capture({ prev })` e `tools/ve-texts.mjs` gravam o retrato `ve-texts/1` da página: ver [captura de textos](docs/text-capture.md).
 

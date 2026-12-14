@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel do ve: topo compacto e Camadas com textos (S11.2)</title>
+<meta name="claude:search" content="Interactive mock of a visual editor side panel. Compares today's header with the chosen compact icon header (three visual levels), and shows a layers tree with a text-only filter, a minimal inline text editor and a resizable list. Dark UI, in Portuguese.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* Proposal mock: the ve editor panel (#edx). Tokens and row chrome copied from ve/ve-editor.css; the editor is always dark. */
+:root { color-scheme: dark; --bg:#14171c; --band2:#2c313c; --panel:#1b1f26; --line:#3a404d; --line2:#525a6c; --ink:#f1f2f6; --ink2:#c4c8d2; --muted:#8b909c; --gold:#f5c518; --cyan:#2ee6d6; --ok:#5fcf80; --warn:#f5a524; --bad:#f47368; --mono:"JetBrains Mono",ui-monospace,monospace; --sans:"Space Grotesk",system-ui,sans-serif; --s1:36px; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0c0e12; color: var(--ink); font: 13px/1.45 var(--sans); padding: 16px 14px 60px; overflow-x: hidden; }
+h1 { font-size: 18px; margin: 0 0 4px; }
+h2.s { font-size: 15px; margin: 26px 0 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+h3 { font-size: 13.5px; margin: 0 0 2px; }
+p { margin: 0 0 6px; }
+.sub { color: var(--muted); max-width: 110ch; }
+.sub b { color: var(--ink2); }
+code { font: 11.5px var(--mono); color: var(--cyan); }
+button, select, input { font: inherit; color: var(--ink); }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+.ctl { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 10px 0; padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--muted); }
+.ctl label { display: inline-flex; gap: 5px; align-items: center; color: var(--ink2); cursor: pointer; }
+.ctl input { accent-color: var(--cyan); }
+table { border-collapse: collapse; width: 100%; margin: 6px 0 10px; }
+th, td { text-align: left; vertical-align: top; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; }
+td b { color: var(--ink); }
+.rec { padding: 8px 12px; border-left: 3px solid var(--cyan); background: color-mix(in srgb, var(--cyan) 8%, var(--panel)); border-radius: 0 6px 6px 0; margin: 8px 0; max-width: 1180px; }
+.prop { display: inline-block; font: 700 10px/16px var(--mono); padding: 0 5px; border-radius: 4px; background: #12352a; color: var(--ok); margin-right: 4px; }
+ul.risk { padding-left: 20px; margin: 6px 0; max-width: 1180px; }
+ul.risk li { margin: 0 0 5px; color: var(--ink2); }
+ul.risk li b { color: var(--ink); }
+
+/* section 1: four headers side by side */
+.cmp4 { display: flex; gap: 12px; align-items: flex-start; }
+.cmp4 .notes { padding-top: 4px; }
+.cmp4 figure, .cmp3 figure, .stills figure { margin: 0; width: 340px; flex: none; }
+figcaption { min-height: 72px; margin-bottom: 6px; color: var(--muted); font-size: 12px; }
+figcaption b { display: block; color: var(--ink); font-size: 13px; }
+.cmp3 figcaption { min-height: 76px; }
+.pn .edx-b { white-space: nowrap; flex: none; }
+.pcell { width: 340px; outline: 1px solid var(--line); border-radius: 2px; background: var(--panel); }
+.meta { margin-top: 6px; font-size: 12px; color: var(--ink2); }
+.meta .m { font: 600 11.5px var(--mono); color: var(--cyan); }
+.meta .m.is-bad { color: var(--bad); }
+.meta p { margin: 3px 0 0; }
+.meta .pro::before { content: "+ "; color: var(--ok); font-weight: 700; }
+.meta .con::before { content: "− "; color: var(--bad); font-weight: 700; }
+#meas { position: absolute; left: -2000px; top: 0; width: 340px; visibility: hidden; }
+
+/* the panel: #edx chrome */
+.pn { position: relative; width: 340px; display: flex; flex-direction: column; background: var(--panel); color: var(--ink); font: 12px/1.35 var(--sans); text-align: left; }
+.pn * { min-width: 0; }
+.pn h2 { font: 700 15px/1.2 var(--sans); margin: 0; color: var(--ink); }
+:where(.pn) button, :where(.pn) input, :where(.pn) textarea { font: inherit; font-size: 12px; color: inherit; }
+.pn button:disabled { cursor: default; }
+.sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.edx-top { flex: none; display: grid; gap: 6px; padding: 10px 12px 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.edx-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.edx-tools { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.edx-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.edx-row > span.lb { color: var(--muted); }
+.edx-k { min-width: 58px; color: var(--muted); }
+.edx-b { border: 1px solid var(--line2); background: var(--band2); color: var(--ink); border-radius: 6px; min-height: 26px; padding: 2px 8px; }
+.edx-b:hover:not(:disabled) { border-color: var(--cyan); }
+.edx-b[aria-pressed=true] { background: var(--cyan); color: #06201d; border-color: var(--cyan); }
+.edx-b.sm { min-height: 22px; padding: 0 7px; font-size: 11px; }
+.edx-i { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line2); border-radius: 6px; background: var(--band2); color: var(--ink2); }
+.edx-i:hover:not(:disabled) { border-color: var(--cyan); color: var(--ink); }
+.edx-i:disabled { opacity: .35; }
+.edx-i[aria-pressed=true] { background: var(--cyan); border-color: var(--cyan); color: #06201d; }
+.edx-seg { display: inline-flex; flex: none; border: 1px solid var(--line2); border-radius: 6px; overflow: hidden; }
+.edx-seg button { border: 0; background: var(--band2); color: var(--ink2); min-height: 26px; padding: 2px 8px; }
+.edx-seg button + button { border-left: 1px solid var(--line2); }
+.edx-seg button:hover { color: var(--ink); }
+.edx-seg button[aria-pressed=true] { background: var(--cyan); color: #06201d; font-weight: 600; }
+.edx-seg small { font: 10px var(--mono); margin-left: 3px; }
+/* icon segments (proposal) */
+.edx-seg.ic button { display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 26px; height: 26px; padding: 0 5px; }
+.edx-seg.ic button svg { flex: none; }
+.edx-seg.ic .n { font: 600 10.5px var(--mono); }
+.grp { display: inline-flex; gap: 3px; flex: none; }
+.grp .edx-i { width: 28px; height: 28px; }
+/* three levels: row 2 principal (filled, bordered, ink), undo/redo secondary (one quiet pair), window tools tertiary (ghost) */
+.pri .edx-seg button, .pri .edx-i { color: var(--ink); }
+.pri .edx-seg.ic button { min-width: 28px; height: 28px; }
+.hist { display: inline-flex; gap: 0; }
+.hist button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--ink); }
+.hist button:hover:not(:disabled) { color: var(--ink); background: var(--band2); }
+.hist button:disabled { opacity: .35; }
+.win { display: inline-flex; margin-left: 8px; }
+.win button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); }
+.win button:hover { color: var(--ink); background: var(--band2); }
+.win button[aria-pressed=true] { color: var(--cyan); }
+.win button:last-child { margin-left: 6px; }
+.edx-who { color: var(--ink2); overflow-wrap: anywhere; margin: 0; }
+.who1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.edx-crumb { display: flex; flex-wrap: wrap; gap: 2px 4px; align-items: center; color: var(--muted); }
+.edx-crumb button { border: 0; background: none; padding: 1px 2px; color: var(--cyan); font: 11px var(--mono); text-decoration: underline; text-underline-offset: 2px; }
+.crumb1 { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+.crumb1 > * { flex: none; }
+.crumb1 .ell { color: var(--muted); font: 11px var(--mono); }
+.edx-aff { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; padding: 4px 8px; border-radius: 6px; background: color-mix(in srgb, var(--gold) 10%, var(--bg)); color: var(--gold); }
+.edx-aff span { flex: 1 1 auto; }
+.edx-aff .edx-b { min-height: 22px; padding: 0 7px; font-size: 11px; }
+.edx-aff.l1 { flex-wrap: nowrap; padding: 2px 4px 2px 8px; }
+.edx-aff.l1 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.edx-aff.l1 .edx-b { flex: none; }
+.edx-stale { justify-self: start; flex: none; border: 1px solid var(--warn); border-radius: 12px; background: color-mix(in srgb, var(--warn) 14%, var(--panel)); color: var(--warn); padding: 2px 10px; font-weight: 600; }
+.edx-stale.sm { padding: 0 7px; height: 22px; font-size: 11px; }
+.ml { margin-left: auto; }
+.edx-draft { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--gold) 12%, var(--panel)); }
+.edx-draft.is-clean { background: color-mix(in srgb, var(--ok) 10%, var(--panel)); }
+.edx-draft-t { display: grid; min-width: 0; }
+.edx-draft-t small { color: var(--muted); }
+.ds-s::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 4px; background: var(--gold); }
+.is-clean .ds-s::before { background: var(--ok); }
+.peek { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; background: #20252d; color: var(--ink2); font: 600 14px/1 var(--sans); opacity: .55; }
+.peek small { margin-left: auto; padding: 0 6px; border-radius: 9px; background: var(--band2); font: 600 11px/18px var(--mono); }
+
+/* body, sections */
+.edx-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 12px 14px; }
+.edx-body details { border-top: 1px solid var(--line); }
+.edx-body summary { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 8px; height: var(--s1); margin: 0 -12px; padding: 0 12px; background: #20252d; color: var(--ink2); font: 600 14px/1 var(--sans); cursor: pointer; list-style: none; user-select: none; white-space: nowrap; }
+.edx-body summary::-webkit-details-marker { display: none; }
+.edx-body summary::before { content: "▸"; flex: none; width: 12px; color: var(--muted); font-size: 12px; }
+.edx-body details[open] > summary::before { content: "▾"; color: var(--cyan); }
+.edx-body details[open] > summary { color: var(--ink); box-shadow: inset 0 -2px var(--cyan); }
+.edx-body summary:hover { color: var(--cyan); background: #252a33; }
+.edx-body summary small { margin-left: auto; padding: 0 6px; border-radius: 9px; background: var(--band2); color: var(--ink2); font: 600 11px/18px var(--mono); overflow: hidden; text-overflow: ellipsis; }
+.edx-in { display: grid; gap: 6px; padding: 6px 0 10px; }
+.edx-foot { flex: none; min-height: 30px; padding: 6px 12px 8px; border-top: 1px solid var(--line); background: var(--panel); }
+.edx-foot p { margin: 0; color: var(--gold); overflow-wrap: anywhere; }
+.edx-note { color: var(--muted); margin: 0; }
+
+/* the "Só textos" toggle in the Camadas title */
+.ly-tx { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px 0 6px; border: 1px solid var(--line2); border-radius: 11px; background: var(--panel); color: var(--ink2); font: 600 11px/1 var(--sans) !important; }
+.ly-tx:hover { border-color: var(--cyan); color: var(--ink); }
+.ly-tx i { font: normal 10px var(--mono); color: var(--muted); }
+.ly-tx[aria-pressed=true] { background: var(--cyan); border-color: var(--cyan); color: #06201d; }
+.ly-tx[aria-pressed=true] i { color: #06201d; }
+
+/* layers */
+.edx-q { display: flex; align-items: center; gap: 6px; padding: 0 3px 0 7px; border: 1px solid var(--line2); border-radius: 6px; background: var(--bg); color: var(--muted); flex: 1 1 auto; }
+.edx-q:focus-within { border-color: var(--cyan); }
+.edx-q input { flex: 1 1 auto; min-width: 0; border: 0; padding: 5px 0; background: none; color: var(--ink); outline: none; }
+.edx-q .edx-b { min-height: 22px; padding: 0 6px; font-size: 11px; flex: none; }
+.edx-tree { position: relative; min-height: 90px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 6px 6px 0 0; background: var(--bg); font: 11.5px/1.2 var(--mono); }
+.lt-r { position: relative; display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 4px 0 calc(4px + var(--d, 0) * 12px); color: var(--ink2); cursor: pointer; white-space: nowrap; }
+.lt-r:hover { background: var(--band2); }
+.lt-r:focus-visible { outline: 1px solid var(--cyan); outline-offset: -1px; }
+.lt-r.is-sel { background: color-mix(in srgb, var(--cyan) 18%, var(--bg)); color: var(--ink); box-shadow: inset 2px 0 var(--cyan); }
+.lt-r.is-off > :not(.lt-v) { opacity: .45; }
+.lt-st { position: sticky; top: 0; z-index: 1; height: 26px; background: var(--band2); color: var(--ink); border-bottom: 1px solid var(--line); font-family: var(--sans); }
+.lt-c { flex: none; width: 10px; color: var(--muted); text-align: center; }
+.lt-l { flex: none; font-size: 9.5px; color: var(--muted); }
+.lt-r b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: inherit; }
+.lt-r small { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font: 11px var(--sans); }
+.lt-r em { flex: none; font: normal 10px var(--mono); color: var(--muted); }
+.lt-e { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); }
+.lt-v, .lt-p { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); opacity: 0; }
+.lt-r:hover .lt-v, .lt-r:focus .lt-v, .lt-v.is-hid { opacity: 1; }
+.lt-v:hover, .lt-p:hover { color: var(--ink); background: var(--line); }
+.lt-v.is-hid { color: var(--warn); }
+.lt-r:hover .lt-p, .lt-r:focus .lt-p, .lt-r.is-sel .lt-p { opacity: 1; }
+.lt-r.is-sel .lt-p { color: var(--cyan); }
+/* the bottom grip: drag to resize the list, double click resets */
+.ly-grip { position: relative; height: 12px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 6px 6px; background: var(--panel); cursor: ns-resize; touch-action: none; }
+.ly-grip::after { content: ""; position: absolute; left: 50%; top: 4px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--line2); transition: background-color .15s; }
+.ly-grip:hover::after, .ly-grip:focus-visible::after, .ly-grip.is-dr::after { background: var(--cyan); }
+.ly-grip:focus-visible { outline: none; }
+.ly-cap { margin: 0; color: var(--muted); font-size: 10.5px; text-align: center; }
+body.is-dr, body.is-dr * { cursor: ns-resize !important; user-select: none !important; }
+
+/* texts on the layer rows (from the Textos tab) */
+.ly-r1, .ly-r2 { display: flex; align-items: center; gap: 6px; }
+.ly-r2 { gap: 4px; }
+.ly-r2 .edx-note { margin-left: auto; font-size: 11px; white-space: nowrap; }
+.edx-seg.sm button { min-height: 24px; padding: 0 7px; font-size: 11px; }
+.edx-txf { display: flex; flex-wrap: wrap; gap: 4px; }
+.edx-txf button { border: 1px solid var(--line2); background: none; color: var(--muted); border-radius: 12px; padding: 1px 8px; font-size: 11px !important; }
+.edx-txf button[aria-pressed=true] { border-color: color-mix(in srgb, var(--cyan) 55%, var(--line2)); background: color-mix(in srgb, var(--cyan) 10%, var(--bg)); color: var(--ink); }
+.edx-txf i { font: normal 10px var(--mono); margin-left: 2px; }
+.edx-txleg { margin: 0; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.edx-txk { flex: none; width: 36px; font: 600 9.5px/16px var(--mono); text-align: center; border-radius: 4px; background: var(--band2); color: var(--ink2); }
+.edx-txk.is-attr { background: none; border: 1px dashed var(--line2); color: var(--muted); }
+.edx-txv { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; font: 12px var(--sans); color: var(--ink); }
+.edx-txv.is-miss { color: var(--warn); font-style: italic; }
+.edx-txv.is-gone { text-decoration: line-through; color: var(--ink2); }
+.edx-txm { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.edx-txm i { font: normal 10px var(--mono); color: var(--muted); }
+.edx-txs { font: 600 9.5px/15px var(--mono); padding: 0 4px; border: 1px solid var(--line2); border-radius: 4px; color: var(--muted); }
+.edx-txs.is-site { border-color: color-mix(in srgb, var(--gold) 60%, transparent); color: var(--gold); }
+.lt-r.is-q { flex-wrap: wrap; align-content: center; row-gap: 1px; height: 38px; }
+.lt-r small.edx-txc { flex: 1 0 100%; padding-left: 41px; font: 10.5px var(--mono); }
+.edx-txe { display: grid; gap: 8px; padding: 14px 12px; font: 12px/1.45 var(--sans); color: var(--ink2); white-space: normal; }
+.edx-txe p { margin: 0; }
+/* the inline editor: one plain block, one line per language, icon actions */
+.te { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 5px 6px; margin: 0 3px 2px; padding: 4px 6px 8px 10px; border-radius: 0 0 6px 6px; background: #252c37; font: 12px var(--sans); white-space: normal; }
+.te-c { font: 600 9.5px/16px var(--mono); padding: 0 4px; border-radius: 4px; background: var(--band2); color: var(--ink2); }
+.te-f { position: relative; display: flex; }
+.te-f input { width: 100%; min-width: 0; border: 0; border-bottom: 1px solid var(--line2); border-radius: 0; padding: 3px 2px; background: none; color: var(--ink); font: 12px var(--sans); outline: none; transition: border-color .15s, box-shadow .15s; }
+.te-f input:focus, .te-f input.is-f { border-bottom-color: color-mix(in srgb, var(--cyan) 70%, var(--line2)); box-shadow: 0 1px 0 color-mix(in srgb, var(--cyan) 30%, transparent); }
+.te-f input:focus-visible { outline: none; }
+.te-f.has-mk input { padding-right: 22px; }
+.te-a { flex: none; display: inline-flex; align-items: center; gap: 1px; }
+.lt-r.is-ed { margin: 2px 3px 0; border-radius: 6px 6px 0 0; background: #252c37; color: var(--ink); box-shadow: inset 2px 0 var(--cyan); cursor: default; }
+.lt-r.is-ed .edx-txv { color: var(--ink2); }
+.te-f.is-w { grid-column: 1 / -1; }
+.te-i { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); transition: color .12s, background-color .12s; }
+.te-ok:hover, .te-ok:focus-visible { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.te-no:hover, .te-no:focus-visible { color: var(--ink); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.te-mk { position: absolute; right: 0; top: 50%; width: 20px; height: 20px; margin-top: -10px; }
+.te-mk:hover { color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, transparent); }
+.te-n { height: 22px; padding: 0 4px; border: 0; border-radius: 5px; background: none; color: var(--muted); font: 10px var(--mono) !important; }
+.te-n:hover { color: var(--ink); background: var(--band2); }
+.te button:focus-visible { outline: 1px solid var(--cyan); outline-offset: 0; }
+.edx-txg { flex: none; max-height: 110px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-bottom: 2px solid var(--warn); border-radius: 6px; background: var(--bg); font: 11.5px/1.2 var(--mono); }
+.edx-txg-h { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; background: #3a2412; color: #ffd7a8; border-bottom: 1px solid var(--line); font: 12px var(--sans); }
+.edx-txg-h b { font-weight: 600; }
+.edx-txg-h small { font-size: 11px; }
+.edx-txg-i { background: color-mix(in srgb, var(--warn) 9%, var(--bg)); box-shadow: inset 2px 0 var(--warn); }
+.edx-txw { display: flex; align-items: center; gap: 5px; width: 100%; height: 24px; padding: 0 6px 0 16px; border: 0; background: none; color: var(--ink2); text-align: left; white-space: nowrap; }
+.edx-txg .ch-w { display: grid; gap: 4px; padding: 2px 8px 6px 57px; color: var(--warn); font: 11px/1.35 var(--sans); }
+.edx-txg .ch-w p { margin: 0; }
+.edx-txg .ch-w span { display: flex; flex-wrap: wrap; gap: 4px; }
+.edx-txg .edx-b { min-height: 22px; padding: 0 8px; font-size: 11px; }
+
+/* section 2 layout */
+.cmp3 { display: flex; gap: 12px; align-items: flex-start; }
+.pcell2 { width: 340px; height: 880px; outline: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
+.pcell2 .pn { height: 100%; }
+.stills { display: flex; gap: 12px; align-items: flex-start; margin-top: 8px; }
+.stills figcaption { min-height: 0; }
+.stills .pn { outline: 1px solid var(--line); border-radius: 2px; padding: 6px 0; background: var(--bg); }
+.notes { flex: 1 1 auto; min-width: 0; font-size: 12.5px; color: var(--ink2); }
+.notes h3 { margin: 0 0 6px; }
+.notes ul { padding-left: 18px; margin: 0 0 10px; }
+.notes li { margin: 0 0 5px; }
+.notes li b { color: var(--ink); }
+.notes kbd { font: 11px var(--mono); padding: 0 4px; border: 1px solid var(--line2); border-radius: 3px; color: var(--ink); }
+
+/* scrollbars that blend in: thin, transparent track, thumb from the line tokens, no arrows.
+   Chromium/Safari: ::-webkit-scrollbar (they ignore it once the standard properties are set); Firefox: the standard properties.
+   The page is dark only and the ve panel is always dark (color-scheme: dark), so both use the dark tokens. */
+::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 6px; background: var(--line) padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--line2); }
+::-webkit-scrollbar-button { display: none; }
+.pn ::-webkit-scrollbar { width: 8px; height: 8px; }
+.pn ::-webkit-scrollbar-thumb { border-width: 2px; }
+@supports not selector(::-webkit-scrollbar) {
+  html, body * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  .pn *:hover { scrollbar-color: var(--line2) transparent; }
+}
+</style>
+</head>
+<body>
+<h1>Painel do ve (S11.2): topo compacto do modo Edição e Camadas com os textos</h1>
+<p class="sub">Proposta. Os quadros têm a largura real do painel (340 px) e respondem a cliques. Os textos da interface são os do código de hoje (<code>ve-editor.js</code>). Os dados são os do host de teste (<code>ve/fixtures/host.html</code>): <code>section#hero</code>, <code>section#list</code>, <code>section#form</code> e o rodapé fora das etapas. A aba "Edição | Textos" sai do topo: os textos passam a ser um filtro da seção Camadas (seção 2).</p>
+
+<h2 class="s">1. Topo do modo Edição: Hoje e a opção A, escolhida</h2>
+<p class="sub">O dono escolheu a opção A e descartou B e C. Regra: no máximo 5 linhas, contando a barra do título. "Vale para", "Aplicar a" e a seleção viram ícones, e cada ícone leva a frase de hoje no <code>title</code> e no <code>aria-label</code>. O topo tem três níveis visuais: a <b>linha 2</b> (escopo, aplicar e seleção) é a principal, com botões cheios, borda e ícone claro; <b>desfazer e refazer</b> são importantes mas secundários, um par discreto e agrupado; <b>3D, lado do painel e fechar</b> são ferramentas da janela, ícones sem borda nem fundo. "Fechar" vira um ×. Os números embaixo dos quadros são medidos na própria página. A linha "Selecionado:" sai: fica só o caminho, com "medido no desktop" e a contagem de selecionados no <code>title</code>; sem seleção (ou com o selecionado fora da etapa), a dica de hoje ocupa o mesmo lugar. Use as chaves abaixo para mudar o estado do quadro interativo.</p>
+<div class="ctl" id="ctl">
+  <span>Estado dos quadros:</span>
+  <label><input type="checkbox" data-k="stale"> 2 a confirmar</label>
+  <label><input type="checkbox" data-k="multi"> 3 selecionados</label>
+  <label><input type="checkbox" data-k="model"> Modelo de texto escolhido</label>
+  <label><input type="checkbox" data-k="longp"> Caminho de 7 níveis</label>
+  <label><input type="checkbox" data-k="none"> Nada selecionado</label>
+  <span>· "Aplicar a" e "Vale para": clique nos próprios quadros.</span>
+</div>
+<div class="cmp4" id="cmp4"></div>
+<h3 style="margin-top:14px">Medido nesta página (altura do topo e linhas visuais)</h3>
+<div><table id="mtab">
+  <tr><th>Quadro</th><th>Base: 1 selecionado, "Selecionados"</th><th>Pior caso: "afeta" + "a confirmar" + 3 selecionados + modelo + caminho de 7 níveis</th><th>Onde ficam "afeta" e "a confirmar"</th></tr>
+  <tr><td><b>Hoje</b></td><td id="mb-H">…</td><td id="mw-H">…</td><td>"afeta" entre "Aplicar a" e a seleção; o selo, abaixo do título</td></tr>
+  <tr><td><b>A · Barra única de ícones</b></td><td id="mb-A">…</td><td id="mw-A">…</td><td>"afeta" na linha 5, numa linha só; o selo "⚠ 2", na ponta direita da linha do caminho (linha 3)</td></tr>
+</table></div>
+<p class="rec"><b>Escolhida: A.</b> Ajustes da revisão do dono: "Fechar" virou ×; a linha 2 é a principal e as ferramentas da janela ficaram discretas; desfazer e refazer ganharam um terceiro tratamento, intermediário. "Iguais" deixou de ser uma seta com "=" e virou uma varinha (selecionar os parecidos), para não se confundir com as três caixas de "Todos iguais". As três famílias de ícone da linha 2 são distintas: telas para "Vale para", caixas para "Aplicar a", seta, varinha e caixa tracejada para a seleção.</p>
+<div id="meas" aria-hidden="true"></div>
+
+<h2 class="s">2. Camadas com o filtro "Só textos"</h2>
+<p class="sub">A aba Textos deixa de existir. No título da seção Camadas entra a chave <b>Só textos 10</b> (o número é o total dos tipos ligados, o mesmo que hoje fica na aba). Com a chave desligada, o corpo é a árvore de camadas de hoje. Com ela ligada, o corpo vira a árvore de textos de hoje: as mesmas linhas agrupadas por etapa e caminho, o mesmo desenho de linha e o mesmo editor na linha. Os três quadros são independentes: clique, dê duplo clique, arraste a alça de baixo da lista.</p>
+<div class="cmp3" id="cmp3"></div>
+<h3 style="margin-top:14px">O editor na linha, de perto</h3>
+<p class="sub">A linha do elemento continua na tela, marcada como em edição, e mostra o texto atual até ✓ gravar; o texto longo termina em reticências. ✓ e ✕ aparecem na ponta direita dessa linha, só durante a edição: ícones sem borda, com um fundo leve no hover. Logo abaixo abre um bloco simples, com fundo próprio, que só tem os campos. Uma linha por idioma: o chip e o campo, o idioma da página primeiro. Com um idioma só, ou num texto livre (um valor), é uma linha, e o texto livre não tem chip. O campo tem só a borda de baixo, que acende de leve com o foco, e ocupa a largura toda do bloco. O que saiu da tela foi para o <code>title</code>: o caminho (na linha e no rodapé), o aviso "Texto do site · chave · usado em N lugares. Vai ao rascunho; publica em Revisar." (no campo, no ✓ e no ×N) e os atalhos (no ✓ e no ✕). ×N continua na linha quando o texto é usado em mais de um lugar; durante a edição o clique nele faz o que "Ver os N" faz hoje. O marcador de "Destacar trecho" fica dentro do campo, só onde o host desenha destaques.</p>
+<div class="stills" id="stills"></div>
+<h3 style="margin-top:14px">Onde foi parar cada coisa da aba Textos</h3>
+<div><table>
+  <tr><th>Hoje (aba Textos, 340 px)</th><th>Proposta (Camadas com "Só textos")</th><th>Altura</th></tr>
+  <tr><td>Busca "Buscar texto, chave ou elemento" + Recolher</td><td>A mesma caixa de busca da Camadas, na largura toda. O placeholder muda com o filtro</td><td rowspan="2">Hoje: 4 linhas, cerca de 150 px até a lista. Proposta: 3 linhas, cerca de 80 px. Os chips só ocupam espaço quando são abertos</td></tr>
+  <tr><td>8 chips de tipo (2 linhas), Idioma PT | EN, "página em PT", "Sem tradução 1", legenda site/livre (2 linhas)</td><td>Linha 2: "Tipos 5/8 ▾" abre os 8 chips logo abaixo, com as contagens; "Sem tradução 1"; PT | EN; "página em PT". Linha 3: a legenda numa linha só, com o texto completo no <code>title</code></td></tr>
+  <tr><td>Faixa "A confirmar" acima da lista</td><td>No mesmo lugar, entre os controles e a lista, só com o filtro ligado. Com o filtro desligado, os itens continuam no selo do topo e em Alterações, como hoje</td><td>até 110 px, rola</td></tr>
+  <tr><td>Editar: duplo clique, Enter ou F2 (nada na tela avisa)</td><td>Um lápis aparece na linha sob o mouse e fica fixo na linha selecionada. O <code>title</code> dele diz "Editar (duplo clique, Enter ou F2)". Clique simples seleciona; duplo clique ou o lápis abre o editor logo abaixo da linha, que continua com o texto atual até gravar e ganha ✓ (grava) e ✕ (cancela) na ponta direita. O bloco só tem os campos: PT e, embaixo, EN para texto do site</td><td>—</td></tr>
+  <tr><td>Altura da lista: canto nativo <code>resize</code>, pequeno e não lembrado</td><td>Alça larga embaixo da lista: arrastar muda a altura (de 90 px a 80% da janela), as setas mudam 10 px e o duplo clique volta ao padrão, <code>min(38vh, 340px)</code>. A altura fica em <code>localStorage['&lt;uiKey&gt;.lyh']</code>, uma chave de interface fora do estado v4, e vale para os dois modos</td><td>—</td></tr>
+</table></div>
+<h3>Decisões (marcadas como proposta)</h3>
+<ul class="risk">
+  <li><span class="prop">PROPOSTA</span><b>Duplo clique depende do filtro.</b> Desligado, expande ou recolhe o ramo, como hoje. Ligado, abre o editor nas linhas de texto. Nas linhas de etapa e de caminho, o clique continua recolhendo. O lápis só existe com o filtro ligado, para não disputar a ponta da linha com o olho (ocultar) da árvore de camadas.</li>
+  <li><span class="prop">PROPOSTA</span><b>A chave fica dentro do <code>&lt;summary&gt;</code>.</b> O clique nela não pode abrir nem fechar a seção (<code>preventDefault</code> e <code>stopPropagation</code>, como neste mock). Ligar o filtro com a seção fechada também abre a seção.</li>
+  <li><span class="prop">PROPOSTA</span><b>Seleção única.</b> A linha selecionada é a mesma nos dois modos (o elemento da página). Ao ligar e desligar o filtro, a seleção continua e a lista rola até ela.</li>
+  <li><span class="prop">PROPOSTA</span><b>O estado do filtro é lembrado</b> em <code>UI</code> (como <code>UI.tab</code> hoje), junto com os tipos ligados (<code>&lt;uiKey&gt;.tx</code>, que já existe).</li>
+</ul>
+
+<script>
+'use strict';
+const $ = (q, r = document) => r.querySelector(q);
+const $$ = (q, r = document) => [...r.querySelectorAll(q)];
+const hx = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const svg = (d, o = {}) => `<svg viewBox="0 0 16 16" width="${o.w || 16}" height="${o.w || 16}" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"${o.dash ? ` stroke-dasharray="${o.dash}"` : ''}/>${o.x || ''}</svg>`;
+const ARROW = 'M2.5 1.5v9l2.4-2.2 1.6 3.4 1.4-.7-1.6-3.3h3.2z';
+const IC = {
+  undo: svg('M5.5 3.5 2.5 6.5l3 3M2.5 6.5h7a4 4 0 0 1 0 8H7'), redo: svg('M10.5 3.5l3 3-3 3M13.5 6.5h-7a4 4 0 0 0 0 8H9'),
+  // option A: the same glyphs 1 px up, so their ink centre (y 8) matches the 3D, dock and close icons
+  undoA: svg('M5.5 2.5 2.5 5.5l3 3M2.5 5.5h7a4 4 0 0 1 0 8H7'), redoA: svg('M10.5 2.5l3 3-3 3M13.5 5.5h-7a4 4 0 0 0 0 8H9'),
+  x3: svg('M8 2 14 5 8 8 2 5zM2 8l6 3 6-3M2 11l6 3 6-3'), dockL: svg('M2 3h12v10H2zM6.5 3v10M4 6.5h.01M4 9h.01'),
+  find: svg('M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM10.5 10.5 14 14', { w: 14 }),
+  eye: svg('M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z', { w: 13 }),
+  eyeOff: svg('M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8zM2.5 2.5l11 11', { w: 13 }),
+  pen: svg('M10.5 2.5l3 3-8 8h-3v-3zM9 4l3 3', { w: 13 }),
+  tx: svg('M3 3.5h10M8 3.5v9.5M6 13h4', { w: 12 }),
+  // "Vale para": the widths an edit applies to
+  b: svg('M1.5 3.5h9v6.5h-9zM4 13h4M6 10v3M11.5 6.5h3v7h-3z'), d: svg('M1.5 3h13v8.5h-13zM5.5 14h5M8 11.5V14'), m: svg('M5 1.5h6v13H5zM7.5 12.3h1'),
+  // "Aplicar a": boxes = the elements an edit lands on
+  one: svg('M3.5 3.5h9v9h-9z', { x: '<rect x="6.25" y="6.25" width="3.5" height="3.5" rx=".5" fill="currentColor"/>' }),
+  all: svg('M1 4.5h4v7H1zM6 4.5h4v7H6zM11 4.5h4v7h-4z', { x: '<rect x="2.3" y="7.2" width="1.4" height="1.6" fill="currentColor"/><rect x="7.3" y="7.2" width="1.4" height="1.6" fill="currentColor"/><rect x="12.3" y="7.2" width="1.4" height="1.6" fill="currentColor"/>' }),
+  ask: svg('M8 1.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM6.2 6.2a1.9 1.9 0 1 1 2.6 1.7c-.5.2-.8.6-.8 1.1v.4M8 11.4h.01'),
+  // option A only: selection actions = the pointer
+  add: svg(ARROW + 'M12.5 9.5v5M10 12h5'),
+  same: svg('M2.5 13.5l7-7M8 5l3 3', { x: '<path d="M12 1.5l.9 1.6 1.6.9-1.6.9-.9 1.6-.9-1.6-1.6-.9 1.6-.9z" fill="currentColor"/><path d="M5 2.5h.01M14 9h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' }),
+  close: svg('M4 4l8 8M12 4l-8 8'), ok: svg('M3 8.5l3.2 3.2L13 4.8'), no: svg('M4.5 4.5l7 7M11.5 4.5l-7 7', { w: 14 }),
+  mark: svg('M2.5 13.5h4M4.5 11.5l1-3 6-6 2 2-6 6z', { w: 14 }),
+  clr: svg('M2.5 2.5h11v11h-11z', { dash: '2 2.2', x: '<path d="M6 6l4 4M10 6l-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' })
+};
+
+/* ---------- section 1: the header ---------- */
+const SCS = ['b', 'd', 'm'], SCN = { b: 'Ambos', d: 'Só desktop', m: 'Só celular' };
+const SCT = { b: 'Todas as larguras', d: '(min-width: 981px)', m: '(max-width: 980px)' };
+const ASK_T = 'Na primeira edição de cada seleção, pergunta: só este ou todos iguais';
+const S1 = { sc: 'b', ap: 'one', add: false, multi: false, model: false, longp: false, stale: false, none: false };
+const WORST = { sc: 'b', ap: 'all', add: false, multi: true, model: true, longp: true, stale: true, none: false };
+const BASE = { sc: 'b', ap: 'one', add: false, multi: false, model: false, longp: false, stale: false, none: false };
+function dv(S) {   // S.big: 2- and 3-digit counts, to prove the rows still fit
+  const n = S.none ? 0 : S.multi ? (S.big ? 24 : 3) : 1, all = S.big ? 128 : S.model ? 12 : 1, allL = S.model ? 'Todo o modelo' : 'Todos iguais';
+  const aff = !!n && (S.ap !== 'one' || S.model);
+  const pre = S.ap === 'ask' && !S.model ? 'Se "Todos iguais": ' : S.model ? 'Todo o modelo: ' : 'Todos iguais: ';
+  const affT = pre + (S.big ? 'afeta 128 elementos (40 nesta etapa, 88 em outras)' : S.model ? 'afeta 12 elementos (4 nesta etapa, 8 em outras)' : 'afeta 1 elemento (1 nesta etapa, 0 em outras)');
+  const pk = S.pick || { name: 'h1', t: 'Bem-vindo', up: S.longp ? ['main#page', 'div.wrap', 'div.page', 'section#hero', 'div.inner', 'header.hero'] : ['main#page', 'section#hero', 'header.hero'] };
+  const desc = pk.name + (pk.t ? ' · ' + pk.t : '');
+  const who = !n ? 'Clique num elemento da página ou numa camada para selecionar.' : (n > 1 ? `${n} selecionados (o primeiro, contorno cheio, mostra os valores)` : 'Selecionado: ' + desc) + ' · medido no desktop';
+  const crumb = !n ? [] : [...pk.up, pk.name];
+  const stN = S.big ? 12 : 2;
+  const ap = { one: `Selecionados${n ? ` (${n})` : ''}`, all: `${allL}${n ? ` (${all})` : ''}`, ask: 'Perguntar' };
+  return { n, all, allL, aff, affT, desc, who, crumb, ap, stN };
+}
+const tools = () => `<span class="edx-tools"><button type="button" class="edx-i" title="Desfazer (Ctrl+Z)" aria-label="Desfazer">${IC.undo}</button><button type="button" class="edx-i" disabled title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer">${IC.redo}</button><button type="button" class="edx-i" title="Camadas em 3D" aria-label="Camadas em 3D" aria-pressed="false">${IC.x3}</button><button type="button" class="edx-i" title="Passar o painel para a esquerda" aria-label="Passar o painel para a esquerda">${IC.dockL}</button><button type="button" class="edx-b">Fechar</button></span>`;
+// option A: undo/redo as one quiet pair (secondary), window tools as ghost icons (tertiary)
+const toolsA = () => `<span class="edx-tools"><span class="hist" role="group" aria-label="Histórico"><button type="button" title="Desfazer (Ctrl+Z)" aria-label="Desfazer">${IC.undoA}</button><button type="button" disabled title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer">${IC.redoA}</button></span><span class="win" role="group" aria-label="Painel"><button type="button" title="Camadas em 3D" aria-label="Camadas em 3D" aria-pressed="false">${IC.x3}</button><button type="button" title="Passar o painel para a esquerda" aria-label="Passar o painel para a esquerda">${IC.dockL}</button><button type="button" title="Fechar" aria-label="Fechar">${IC.close}</button></span></span>`;
+const staleFull = (S) => (S.stale ? `<button type="button" class="edx-stale" title="Edições cujo elemento sumiu ou mudou: confirme em Alterações">⚠ ${dv(S).stN} a confirmar</button>` : '');
+const staleSm = (S, cls = '') => { const k = dv(S).stN; return S.stale ? `<button type="button" class="edx-stale sm ${cls}" title="${k} a confirmar: edições cujo elemento sumiu ou mudou; confirme em Alterações" aria-label="${k} a confirmar">⚠ ${k}</button>` : ''; };
+const affFull = (S, d) => (d.aff ? `<p class="edx-aff"><span>${hx(d.affT)}</span><button type="button" class="edx-b">Selecionar</button><button type="button" class="edx-b" title="Mostra os contornos deles na página por um instante">Mostrar</button></p>` : '');
+const affOne = (S, d) => (d.aff ? `<p class="edx-aff l1" title="${hx(d.affT)}"><span>${hx(d.affT)}</span><button type="button" class="edx-b">Selecionar</button><button type="button" class="edx-b" title="Mostra os contornos deles na página por um instante">Mostrar</button></p>` : '');
+const crumbBtns = (d, last = '') => d.crumb.map((c, i) => `<button type="button"${i < d.crumb.length - 1 ? ' data-cut' : ''}>${hx(c)}</button>${i < d.crumb.length - 1 ? '<span class="sep" aria-hidden="true">›</span>' : last}`).join('');
+function segSc(S) {
+  return `<span class="edx-seg ic" role="group" aria-label="Vale para">${SCS.map((s) => `<button type="button" data-a="sc" data-v="${s}" aria-pressed="${S.sc === s}" title="Vale para: ${SCN[s]} (${SCT[s]})" aria-label="Vale para: ${SCN[s]}">${IC[s]}</button>`).join('')}</span>`;
+}
+function segAp(S, d) {
+  const b = (v, ic, n, t) => `<button type="button" data-a="ap" data-v="${v}" aria-pressed="${S.ap === v}" title="Aplicar a: ${hx(t)}" aria-label="Aplicar a: ${hx(d.ap[v])}">${ic}${n != null ? `<span class="n">${n}</span>` : ''}</button>`;
+  return `<span class="edx-seg ic" role="group" aria-label="Aplicar a">${b('one', IC.one, d.n || null, d.ap.one)}${b('all', IC.all, d.n ? d.all : null, d.ap.all)}${b('ask', IC.ask, null, 'Perguntar. ' + ASK_T)}</span>`;
+}
+
+const HDR = {
+  H(S) {
+    const d = dv(S);
+    return `<header class="edx-top"><div class="edx-hd"><h2>Edição visual</h2>${tools()}</div>${staleFull(S)}
+      <div class="edx-row"><span class="edx-seg" role="tablist" aria-label="Modo do painel"><button type="button" role="tab" aria-pressed="true">Edição</button><button type="button" role="tab" aria-pressed="false">Textos <small>10</small></button></span></div>
+      <div class="edx-row" role="group" aria-label="Vale para"><span class="edx-k">Vale para</span><span class="edx-seg">${SCS.map((s) => `<button type="button" data-a="sc" data-v="${s}" aria-pressed="${S.sc === s}" title="${SCT[s]}">${SCN[s]}</button>`).join('')}</span></div>
+      <div class="edx-row" role="group" aria-label="Aplicar a"><span class="edx-k">Aplicar a</span><span class="edx-seg"><button type="button" data-a="ap" data-v="one" aria-pressed="${S.ap === 'one'}">${d.ap.one}</button><button type="button" data-a="ap" data-v="all" aria-pressed="${S.ap === 'all'}">${d.ap.all}</button><button type="button" data-a="ap" data-v="ask" aria-pressed="${S.ap === 'ask'}" title="${ASK_T}">Perguntar</button></span></div>
+      ${affFull(S, d)}
+      <div class="edx-row" role="group" aria-label="Seleção"><button type="button" class="edx-b" data-a="add" aria-pressed="${S.add}">+ Somar</button><button type="button" class="edx-b" data-a="same">Iguais</button><button type="button" class="edx-b" data-a="clr">Limpar</button></div>
+      <p class="edx-who">${hx(d.who)}</p>${d.crumb.length ? `<div class="edx-crumb">${crumbBtns(d)}</div>` : ''}</header>`;
+  },
+  A(S) {
+    const d = dv(S);
+    return `<header class="edx-top"><div class="edx-hd"><h2>Edição visual</h2>${toolsA()}</div>
+      <div class="edx-row pri" style="flex-wrap:nowrap;gap:6px">${segSc(S)}${segAp(S, d)}<span class="grp" role="group" aria-label="Seleção"><button type="button" class="edx-i" data-a="add" aria-pressed="${S.add}" title="+ Somar: toque para somar à seleção (mouse: Shift ou Ctrl + clique)" aria-label="Somar à seleção">${IC.add}</button><button type="button" class="edx-i" data-a="same" title="Iguais: selecionar todos os iguais a este" aria-label="Iguais: selecionar todos os iguais a este">${IC.same}</button><button type="button" class="edx-i" data-a="clr" title="Limpar a seleção (Esc)" aria-label="Limpar a seleção">${IC.clr}</button></span></div>
+      <div class="edx-row" style="flex-wrap:nowrap">${d.crumb.length ? `<div class="edx-crumb crumb1" style="flex:1 1 auto" title="${hx(d.who)}">${crumbBtns(d)}</div>` : `<p class="edx-who who1" title="${hx(d.who)}">${hx(d.who)}</p>`}${staleSm(S, 'ml')}</div>${affOne(S, d)}</header>`;   // one slot: the path, or the hint when nothing is selected
+  },
+};
+const DRAFT = '<div class="edx-draft is-clean"><span class="edx-draft-t"><span class="ds-s">Publicado · sem rascunho</span><small>Textos do site entram no rascunho.</small></span><button type="button" class="edx-b sm">Revisar</button></div>';
+const OPT = [
+  ['H', 'Hoje', 'Título, abas, "Vale para", "Aplicar a" (2 linhas), seleção, "Selecionado:", caminho.', null, null],
+  ['A', 'A · Barra única de ícones (interativo)', 'L1 título · desfazer/refazer · 3D, lado, × · L2 escopo | aplicar | seleção · L3 caminho + selo (sem seleção: a dica no lugar do caminho) · L4 "afeta".', 'Barra mais curta; os 9 controles principais numa linha, e o caminho fica numa linha inteira.', 'O estado de "Vale para" e "Aplicar a" aparece pela cor e pelo title, não por palavra.'],
+  ['W', 'A · pior caso (fixo)', '"afeta" visível, 2 a confirmar, 3 selecionados, modelo de texto, caminho de 7 níveis.', null, null]
+];
+function fitCrumbs(root) {   // one line: cut from the start, behind a leading "…"
+  $$('.crumb1', root).forEach((c) => {
+    if (c.scrollWidth <= c.clientWidth + 1 || !c.querySelector('[data-cut]')) return;
+    c.insertAdjacentHTML('afterbegin', '<span class="ell" title="O caminho continua para cima">…</span><span class="sep" aria-hidden="true">›</span>');
+    while (c.scrollWidth > c.clientWidth + 1) { const b = c.querySelector('button[data-cut]'); if (!b) break; const s = b.nextElementSibling; b.remove(); if (s && s.classList.contains('sep')) s.remove(); }
+  });
+}
+function measure(h) {   // visual lines = clusters of the text line boxes and icons, by their vertical middle
+  const mids = [], w = document.createTreeWalker(h, NodeFilter.SHOW_TEXT);
+  for (let t; (t = w.nextNode());) {
+    if (!t.nodeValue.trim() || t.parentElement.closest('.sr')) continue;
+    const r = document.createRange(); r.selectNodeContents(t);
+    for (const b of r.getClientRects()) if (b.width > 0 && b.height > 0) mids.push(b.top + b.height / 2);
+  }
+  $$('svg', h).forEach((s) => { const b = s.getBoundingClientRect(); if (b.width) mids.push(b.top + b.height / 2); });
+  mids.sort((a, b) => a - b); let n = 0, st = -1e9;
+  for (const m of mids) if (m - st > 10) { n++; st = m; }
+  return { h: Math.round(h.getBoundingClientRect().height), n };
+}
+const HV = (v) => (v === 'W' ? 'A' : v), SV = (v) => (v === 'W' ? WORST : S1);
+const mtxt = (m, v) => `<span class="m${v !== 'H' && m.n > 5 ? ' is-bad' : ''}">${m.h} px · ${m.n} ${m.n === 1 ? 'linha' : 'linhas'}</span>`;
+function render1() {
+  const host = $('#cmp4');
+  if (!host.children.length) host.innerHTML = OPT.map(([v, t, s, pro, con]) => `<figure><figcaption><b>${t}</b>${s}</figcaption><div class="pcell" data-v="${v}"></div><div class="meta"><div>${v === 'W' ? 'Medido' : 'Agora'}: <span id="m-${v}"></span></div>${pro ? `<p class="pro">${pro}</p><p class="con">${con}</p>` : ''}</div></figure>`).join('') +
+    `<div class="notes"><h3>Três níveis no topo</h3><ul>
+      <li><b>Principal, linha 2:</b> botões cheios de 28 px, com borda e ícone claro; o pressionado fica ciano. Escopo (telas), aplicar (caixas, com a contagem) e seleção (seta com +, varinha, caixa tracejada).</li>
+      <li><b>Secundário, desfazer e refazer:</b> um par colado, sem borda nem fundo, com o ícone claro (as ferramentas da janela são cinza); o fundo aparece só no hover.</li>
+      <li><b>Terciário, janela:</b> 3D, lado do painel e × sem borda nem fundo, em cinza; o fundo aparece só no hover.</li>
+      <li><b>Iguais</b> é uma varinha ("selecionar os parecidos"), não uma seta com "=": não lembra as três caixas de "Todos iguais".</li></ul></div>`;
+  OPT.forEach(([v]) => {
+    const c = $(`.pcell[data-v="${v}"]`, host);
+    c.innerHTML = `<aside class="pn" aria-label="Edição visual">${HDR[HV(v)](SV(v))}${DRAFT}<div class="peek">▾ Camadas <small>3 etapas</small></div></aside>`;
+    fitCrumbs(c);
+    $('#m-' + v).innerHTML = mtxt(measure($('header', c)), v);
+  });
+  $$('#ctl input').forEach((i) => { i.checked = !!S1[i.dataset.k]; });
+}
+function measureTable() {
+  const box = $('#meas');
+  ['H', 'A'].forEach((v) => {
+    [['b', BASE], ['w', WORST]].forEach(([k, S]) => {
+      box.innerHTML = `<aside class="pn">${HDR[v](S)}</aside>`; fitCrumbs(box);
+      $(`#m${k}-${v}`).innerHTML = mtxt(measure($('header', box)), v);
+    });
+  });
+  box.innerHTML = '';
+}
+$('#cmp4').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-a]'); if (!b || b.closest('.pcell[data-v="W"]')) return;
+  const a = b.dataset.a;
+  if (a === 'sc') S1.sc = b.dataset.v; else if (a === 'ap') S1.ap = b.dataset.v;
+  else if (a === 'add') S1.add = !S1.add; else if (a === 'same') { S1.multi = true; S1.none = false; } else if (a === 'clr') { S1.none = true; S1.multi = false; S1.add = false; }
+  render1();
+});
+$('#ctl').addEventListener('change', (e) => { const k = e.target.dataset.k; if (!k) return; S1[k] = e.target.checked; if (k === 'none' && S1.none) S1.multi = false; if (k === 'multi' && S1.multi) S1.none = false; render1(); });
+
+/* ---------- section 2: Camadas + "Só textos" ---------- */
+const TXK = [['btn', 'BOT', 'Botões'], ['link', 'LNK', 'Links'], ['chip', 'CHIP', 'Chips'], ['label', 'RÓT', 'Rótulos'], ['head', 'TÍT', 'Títulos'], ['text', 'TXT', 'Texto corrido'], ['sym', 'SÍM', 'Símbolos'], ['attr', 'ATR', 'Ocultos']];
+const TXKN = Object.fromEntries(TXK.map(([k, s]) => [k, s])), ATTRN = { 'aria-label': 'ARIA', title: 'TITLE', alt: 'ALT', placeholder: 'PH' };
+const DEF_ON = ['btn', 'link', 'chip', 'label', 'head'];
+const PARTS = [{ label: 'section#hero', sel: '#hero' }, { label: 'section#list', sel: '#list' }, { label: 'section#form', sel: '#form' }];
+const partLabel = (p) => (p < 0 ? 'Fora das etapas' : PARTS[p].label);
+const LY = [
+  { id: 'hero', name: 'section#hero', hint: '#hero', part: 0, kids: [
+    { id: 'hdr', name: 'header.hero', kids: [{ id: 'h1', name: 'h1', t: 'Bem-vindo' }, { id: 'lead', name: 'p.lead', t: 'Feito para durar.' }, { id: 'logo', name: 'img.logo', t: 'Logo da marca' },
+      { id: 'nav', name: 'nav', kids: [{ id: 'navA', name: 'a', t: 'Vamos falar?' }] },
+      { id: 'ctas', name: 'div.ctas', kids: [{ id: 'ctaA', name: 'a.btn', t: 'Vamos falar?' }, { id: 'ctaB', name: 'a.btn', t: 'Começar' }, { id: 'arw', name: 'span', t: '→' }] }] }] },
+  { id: 'list', name: 'section#list', hint: '#list', part: 1, kids: [{ id: 'ul', name: 'ul.chips', kids: [{ id: 'c1', name: 'li', t: 'Rápido' }, { id: 'c2', name: 'li', t: 'Seguro' }, { id: 'c3', name: 'li', t: 'Simples' }] }] },
+  { id: 'form', name: 'section#form', hint: '#form', part: 2, kids: [{ id: 'f', name: 'form#f', kids: [{ id: 'lab', name: 'label', t: 'E-mail' }, { id: 'inp', name: 'input', t: '' }, { id: 'send', name: 'button', t: '✉' }, { id: 'note', name: 'p.note', t: 'Respondemos em 1 dia.' }] }] }
+];
+const OUT = [{ id: 'foot', name: 'footer#foot', kids: [{ id: 'footA', name: 'a', t: 'Vamos falar?' }] }];
+const LYN = {}; (function idx(list, d, par) { list.forEach((n) => { LYN[n.id] = { n, d, par }; if (n.kids) idx(n.kids, d + 1, n.id); }); })(LY, 0, null); OUT.forEach((n) => { LYN[n.id] = { n, d: 1, par: 'out' }; LYN.footA = { n: n.kids[0], d: 2, par: 'foot' }; });
+const KEYS0 = { 'hero.title': { pt: 'Bem-vindo', en: 'Welcome' }, 'hero.sub': { pt: 'Feito para durar.', en: 'Built to last.' }, 'cta.talk': { pt: 'Vamos falar?', en: 'Let’s talk?' }, 'cta.start': { pt: 'Começar', en: '' } };
+// part, path, element, kind, attr, table key | null, value (livre), tag
+const TX0 = [
+  [0, 'header.hero', 'h1', 'head', 't', 'hero.title', null, 'h1'], [0, 'header.hero', 'lead', 'text', 't', 'hero.sub', null, 'p.lead'], [0, 'header.hero', 'logo', 'attr', 'alt', null, 'Logo da marca', 'img.logo'],
+  [0, 'header.hero › nav', 'navA', 'link', 't', 'cta.talk', null, 'a'], [0, 'header.hero › nav', 'navA', 'attr', 'title', null, 'Abre o formulário', 'a'],
+  [0, 'header.hero › div.ctas', 'ctaA', 'btn', 't', 'cta.talk', null, 'a.btn'], [0, 'header.hero › div.ctas', 'ctaB', 'btn', 't', 'cta.start', null, 'a.btn'], [0, 'header.hero › div.ctas', 'arw', 'sym', 't', null, '→', 'span'],
+  [1, 'ul.chips', 'c1', 'chip', 't', null, 'Rápido', 'li'], [1, 'ul.chips', 'c2', 'chip', 't', null, 'Seguro', 'li'], [1, 'ul.chips', 'c3', 'chip', 't', null, 'Simples', 'li'],
+  [2, 'form#f', 'lab', 'label', 't', null, 'E-mail', 'label'], [2, 'form#f', 'inp', 'attr', 'placeholder', null, 'voce@empresa.com', 'input'], [2, 'form#f', 'send', 'btn', 't', null, '✉', 'button'],
+  [2, 'form#f', 'send', 'attr', 'aria-label', null, 'Enviar', 'button'], [2, 'form#f', 'note', 'text', 't', null, 'Respondemos em 1 dia.', 'p.note'],
+  [-1, 'footer#foot', 'footA', 'link', 't', 'cta.talk', null, 'a']
+];
+const LS = 's11-2-mock.lyh.';
+const defH = () => Math.round(Math.min(innerHeight * 0.38, 340));
+const clampH = (h) => Math.round(Math.max(90, Math.min(innerHeight * 0.8, h)));
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* sandboxed page: not remembered */ } };
+function mkPanel(key, o) {
+  const nodes = TX0.map(([part, path, el, kind, attr, k, v, tag], i) => ({ i, part, path, el, kind, attr, key: k, v, tag, src: k ? 'site' : 'livre', dr: el === 'c2' }));
+  const saved = +lsGet(LS + key);
+  nodes.forEach((n) => { n.marks = n.key === 'hero.sub'; });
+  return Object.assign({ key, f: false, lyOpen: true, open: new Set(['hero', 'hdr']), closed: new Set(), hid: new Set(), sel: 'h1', edit: null, q: '', kinds: new Set(DEF_ON), lang: 'pt', miss: false, types: false, stale: false, draft: 1, flash: null, keys: JSON.parse(JSON.stringify(KEYS0)), nodes, h: saved ? clampH(saved) : defH() }, o);
+}
+const PANELS = [
+  ['p1', 'Filtro desligado: a árvore de camadas de hoje', 'Clique seleciona; duplo clique expande ou recolhe; o olho oculta. Não tem lápis.', {}],
+  ['p2', 'Filtro ligado: a árvore de textos no corpo da Camadas', 'Lápis na linha sob o mouse e na selecionada. "Tipos 5/8 ▾" abre os chips. A faixa "A confirmar" aparece porque há uma edição velha.', { f: true, sel: 'ctaB', stale: true }],
+  ['p3', 'Filtro ligado, editando uma linha', 'Duplo clique ou o lápis abre o editor logo abaixo da linha, que continua mostrando o texto atual até gravar. ✓ (Enter) e ✕ (Esc) ficam na ponta direita da linha; embaixo, só os campos PT e EN.', { f: true, sel: 'ctaA', edit: 5 }]
+];
+const P = {};
+const siteVal = (p, n, l) => (n.src === 'site' ? p.keys[n.key][l] ?? '' : n.v);
+const usesOf = (p, n) => (n.key ? p.nodes.filter((x) => x.key === n.key).length : 1);
+const missing = (p, n) => n.src === 'site' && !p.keys[n.key].en;
+function shownTx(p, n) {
+  if (!p.kinds.has(n.kind)) return false;
+  if (p.miss && !missing(p, n)) return false;
+  if (p.q) { const s = [siteVal(p, n, 'pt'), n.src === 'site' ? siteVal(p, n, 'en') : '', n.key || '', n.tag].join(' ').toLowerCase(); if (!s.includes(p.q.toLowerCase())) return false; }
+  return true;
+}
+const mark = (v) => hx(v);
+function txRow(p, n, d, o) {
+  const ed = p.edit === n.i, site = n.src === 'site', v = p.lang === 'pt' || !site ? siteVal(p, n, site ? p.lang : 'pt') : siteVal(p, n, p.lang), u = usesOf(p, n);
+  const miss = site ? 'sem ' + p.lang.toUpperCase() : '(vazio)', place = n.path + ' › ' + n.tag;
+  return `<div class="lt-r edx-txr${p.q ? ' is-q' : ''}${p.sel === n.el ? ' is-sel' : ''}${ed ? ' is-ed' : ''}" role="treeitem" data-tn="${n.i}" style="--d:${p.q ? 0 : d}" tabindex="-1" title="${hx((n.part < 0 ? '' : PARTS[n.part].sel + ' › ') + place + (n.key ? ' · chave ' + n.key : ''))}">` +
+    `<span class="edx-txk${n.kind === 'attr' ? ' is-attr' : ''}">${n.kind === 'attr' ? ATTRN[n.attr] : TXKN[n.kind]}</span><span class="edx-txv${v ? '' : ' is-miss'}">${v ? mark(v) : hx(miss)}</span>` +
+    `<span class="edx-txm">${!site && p.lang !== 'pt' ? '<i>1 valor</i>' : ''}${u > 1 ? (ed ? `<button type="button" class="te-n" data-a="see" title="${hx(srcOf(p, n))} Clique: ver os ${u} na página." aria-label="Usado em ${u} lugares: ver os ${u}">×${u}</button>` : `<em title="Usado em ${u} lugares">×${u}</em>`) : ''}<span class="edx-txs${site ? ' is-site' : ''}">${n.src}</span>${n.dr ? '<i class="lt-e" title="No rascunho"></i>' : ''}</span>` +
+    (ed ? `<span class="te-a"><button type="button" class="te-i te-ok" data-a="ok" title="Gravar (Enter · Tab grava e passa ao próximo). ${hx(srcOf(p, n))}" aria-label="Gravar">${IC.ok}</button><button type="button" class="te-i te-no" data-a="no" title="Cancelar (Esc)" aria-label="Cancelar">${IC.no}</button></span>`
+      : `<button type="button" class="lt-p" data-a="pen" tabindex="-1" title="Editar (duplo clique, Enter ou F2)" aria-label="Editar">${IC.pen}</button>`) +
+    (p.q ? `<small class="edx-txc">${hx(partLabel(n.part) + ' · ' + place)}</small>` : '') + '</div>' + (ed ? txEd(p, n, o) : '');
+}
+const srcOf = (p, n) => { const u = usesOf(p, n); return n.src === 'site' ? `Texto do site · ${n.key} · usado em ${u === 1 ? '1 lugar' : u + ' lugares'}. Vai ao rascunho; publica em Revisar.` : 'Texto livre: vale só para este elemento, nos dois idiomas. Vai ao rascunho; Ctrl+Z desfaz.'; };
+const LGN = { pt: 'PT', en: 'EN', es: 'ES' };
+function txEd(p, n, o = {}) {   // o (stills): langs, vals, foc = the input drawn as focused
+  const site = n.src === 'site';
+  const langs = o.langs || (site ? ['pt', 'en'] : [null]);
+  const val = (l) => (o.vals ? o.vals[l || '*'] : site ? p.keys[n.key][l] ?? '' : n.v);
+  const src = srcOf(p, n);
+  const mk = site && n.marks;
+  const line = (l, i) => `${l ? `<span class="te-c" title="${l === 'pt' ? 'PT: o idioma da página, na tela' : LGN[l] + ': outro idioma'}">${LGN[l]}</span>` : ''}` +
+    `<span class="te-f${mk ? ' has-mk' : ''}${l ? '' : ' is-w'}"><input type="text"${o.foc === i ? ' class="is-f"' : ''} data-ed="${l || '*'}" value="${hx(val(l))}" spellcheck="false" autocomplete="off" aria-label="Texto ${l ? LGN[l] : 'deste elemento'}" title="${hx(src)}">${mk ? `<button type="button" class="te-i te-mk" data-a="mk" title="Destacar trecho: selecione o trecho no campo" aria-label="Destacar trecho">${IC.mark}</button>` : ''}</span>` +
+    '';
+  return `<div class="te" data-edn="${n.i}" role="group" aria-label="Editar o texto de ${hx(n.tag)}">${langs.map(line).join('')}</div>`;   // the fields only, at full width: the row above keeps the current text and ✓ ✕
+}
+function txTree(p) {
+  const vis = p.nodes.filter((n) => shownTx(p, n));
+  if (p.q) {
+    const hid = p.nodes.filter((n) => !p.kinds.has(n.kind) && (siteVal(p, n, 'pt') + ' ' + n.tag).toLowerCase().includes(p.q.toLowerCase())).length;
+    return vis.map((n) => txRow(p, n, 0)).join('') + (hid ? `<div class="edx-txe"><p>+ ${hid} ${hid === 1 ? 'achado escondido' : 'achados escondidos'} pelo filtro de tipo.</p><span><button type="button" class="edx-b sm" data-a="allk">Mostrar todos os tipos</button></span></div>` : '') + (vis.length || hid ? '' : '<div class="edx-txe"><b>Nada com a busca e os filtros atuais.</b></div>');
+  }
+  if (!vis.length) return `<div class="edx-txe"><b>Nada com a busca e os filtros atuais.</b><p>${p.nodes.filter((n) => !p.kinds.has(n.kind)).length} textos escondidos pelos filtros de tipo.</p><span><button type="button" class="edx-b sm" data-a="allk">Mostrar todos os tipos</button></span></div>`;
+  let h = '';
+  [0, 1, 2, -1].forEach((pt) => {
+    const pv = vis.filter((n) => n.part === pt); if (!pv.length) return;
+    const sk = 's' + pt, so = !p.closed.has(sk);
+    h += `<div class="lt-r lt-st" role="treeitem" aria-expanded="${so}" data-tg="${sk}" tabindex="-1" style="--d:0"><span class="lt-c">${so ? '▾' : '▸'}</span>${pt < 0 ? '' : '<span class="lt-l">L0</span>'}<b>${hx(partLabel(pt))}</b><small>${pt < 0 ? '' : hx(PARTS[pt].sel)}</small><em>${pv.length}</em></div>`;
+    if (!so) return;
+    [...new Set(pv.map((n) => n.path))].forEach((path) => {
+      const gk = pt + ':' + path, go = !p.closed.has(gk), gv = pv.filter((n) => n.path === path);
+      h += `<div class="lt-r" role="treeitem" aria-expanded="${go}" data-tg="${hx(gk)}" tabindex="-1" style="--d:1"><span class="lt-c">${go ? '▾' : '▸'}</span><span class="lt-l">L${path.split(' › ').length}</span><b>${hx(path)}</b><small></small><em>${gv.length}</em></div>`;
+      if (go) h += gv.map((n) => txRow(p, n, 2)).join('');
+    });
+  });
+  return h;
+}
+function lyRow(p, n, d, opt = {}) {
+  const kids = n.kids || [], op = p.open.has(n.id), part = n.part != null, hid = p.hid.has(n.id), ed = p.nodes.some((x) => x.el === n.id && x.dr);
+  const s = opt.hint != null ? opt.hint : part ? n.hint : (n.t || '');
+  return `<div class="lt-r${part ? ' lt-st' : ''}${p.sel === n.id ? ' is-sel' : ''}${hid ? ' is-off' : ''}" role="treeitem" data-n="${n.id}"${kids.length ? ` aria-expanded="${op}"` : ''} style="--d:${opt.ind != null ? opt.ind : d}" tabindex="-1">` +
+    `<span class="lt-c" data-lt="tog" aria-hidden="true">${kids.length ? (op ? '▾' : '▸') : ''}</span><span class="lt-l">L${d}</span><b>${hx(n.name)}</b><small>${hx(s)}</small>${kids.length ? `<em>${kids.length}</em>` : ''}${ed ? '<i class="lt-e" title="Com edições"></i>' : ''}` +
+    (!part ? `<button type="button" class="lt-v${hid ? ' is-hid' : ''}" data-lt="eye" tabindex="-1" title="${hid ? 'Mostrar' : 'Ocultar'} (Ambos)" aria-label="${hid ? 'Mostrar' : 'Ocultar'}">${hid ? IC.eyeOff : IC.eye}</button>` : '') + '</div>';
+}
+function lySub(p, n, d) { if (!p.open.has(n.id) || !n.kids) return ''; return n.kids.map((k) => lyRow(p, k, d) + lySub(p, k, d + 1)).join(''); }
+function lyTree(p) {
+  if (p.q) {
+    const q = p.q.toLowerCase(), out = Object.values(LYN).filter(({ n }) => (n.name + ' ' + (n.t || '')).toLowerCase().includes(q));
+    if (!out.length) return '<p class="edx-note" style="padding:8px">Nada encontrado.</p>';
+    return out.map(({ n, d }) => { let a = n.id; while (LYN[a] && LYN[a].par && LYN[a].par !== 'out') a = LYN[a].par; const pl = LYN[a] && LYN[a].n.part != null ? LYN[a].n.name + ' · ' : ''; return lyRow(p, n, d, { hint: pl + (n.t || ''), ind: 0 }); }).join('');
+  }
+  let h = LY.map((s) => `<div class="lt-g" role="group">${lyRow(p, s, 0)}${lySub(p, s, 1)}</div>`).join('');
+  const oo = p.open.has('out');
+  h += `<div class="lt-g" role="group"><div class="lt-r lt-st" data-n="out" tabindex="-1" style="--d:0"><span class="lt-c" data-lt="tog">${oo ? '▾' : '▸'}</span><b>Fora das etapas</b><em>${OUT.length}</em></div>${oo ? OUT.map((k) => lyRow(p, k, 1) + lySub(p, k, 2)).join('') : ''}</div>`;
+  return h;
+}
+function txChrome(p) {
+  const on = p.kinds.size, nm = p.nodes.filter((n) => missing(p, n)).length;
+  const cnt = (k) => p.nodes.filter((n) => n.kind === k).length;
+  return `<div class="ly-r1"><div class="edx-q">${IC.find}<input type="search" data-q value="${hx(p.q)}" placeholder="Buscar texto, chave ou elemento" aria-label="Buscar nos textos" spellcheck="false" autocomplete="off"><button type="button" class="edx-b" data-a="col" title="Recolher a árvore">Recolher</button></div></div>
+    <div class="ly-r2"><button type="button" class="edx-b sm" data-a="types" aria-expanded="${p.types}" title="Tipos de texto mostrados">Tipos ${on}/8 ${p.types ? '▴' : '▾'}</button><button type="button" class="edx-b sm" data-a="miss" aria-pressed="${p.miss}" title="Só os textos do site sem tradução">Sem tradução ${nm}</button><span class="edx-seg sm ml" role="group" aria-label="Idioma da lista" title="Idioma da lista · a página está em PT"><button type="button" data-lang="pt" aria-pressed="${p.lang === 'pt'}">PT</button><button type="button" data-lang="en" aria-pressed="${p.lang === 'en'}">EN</button></span><span class="edx-note" style="margin-left:0">página em PT</span></div>
+    ${p.types ? `<div class="edx-txf" role="group" aria-label="Tipos">${TXK.map(([k, , name]) => `<button type="button" data-k="${k}" aria-pressed="${p.kinds.has(k)}">${name} <i>${cnt(k)}</i></button>`).join('')}</div>` : ''}
+    <p class="edx-txleg" title="site: tabela do host, muda em todos os usos: rascunho, Ctrl+Z e Revisar · livre: só este elemento: rascunho e Ctrl+Z"><span class="edx-txs is-site">site</span> tabela do host · <span class="edx-txs">livre</span> só este elemento</p>`;
+}
+const strip = () => `<div class="edx-txg"><div class="edx-txg-h"><b>A confirmar · 1</b><small>o alvo mudou ou sumiu</small></div><div class="edx-txg-i"><button type="button" class="edx-txw" title="#list > ul.chips > li:nth-child(1)"><span class="edx-txk">CHIP</span><span class="edx-txv">Ágil</span><span class="edx-txs">livre</span></button><div class="ch-w"><p>⚠ Mudou: a edição era de li "Ágil"; nesse caminho a página agora traz "Rápido".</p><span><button type="button" class="edx-b" data-a="keep">Manter (atualizar)</button><button type="button" class="edx-b" data-a="alt">Ver em Alterações</button></span></div></div></div>`;
+function foot(p) {
+  if (p.flash) return p.flash;
+  const L = LYN[p.sel]; if (!L) return 'Clique num elemento da página ou numa camada para selecionar.';
+  return `Selecionado: ${L.n.name}${L.n.t ? ' · ' + L.n.t : ''} · medido no desktop`;
+}
+function renderP(p, focus) {
+  const c = $(`.pcell2[data-p="${p.key}"]`);
+  const sh = c.querySelector('.edx-body') ? c.querySelector('.edx-body').scrollTop : 0, tr = c.querySelector('.edx-tree'), ts = tr ? tr.scrollTop : 0;
+  const n10 = p.nodes.filter((n) => DEF_ON.includes(n.kind)).length, nOn = p.nodes.filter((n) => p.kinds.has(n.kind)).length;
+  const draft = p.draft ? `<div class="edx-draft"><span class="edx-draft-t"><span class="ds-s">Rascunho · ${p.draft} ${p.draft === 1 ? 'mudança' : 'mudanças'} sem publicar</span><small>Textos do site entram no rascunho.</small></span><button type="button" class="edx-b sm" data-a="rv">Revisar</button></div>` : DRAFT;
+  const chrome = p.f ? txChrome(p) : `<div class="ly-r1"><div class="edx-q">${IC.find}<input type="search" data-q value="${hx(p.q)}" placeholder="Buscar elemento ou texto  ( / )" aria-label="Buscar nas camadas" spellcheck="false" autocomplete="off"><button type="button" class="edx-b" data-a="col" title="Recolher a árvore">Recolher</button></div></div>`;
+  c.innerHTML = `<aside class="pn" aria-label="Edição visual">${HDR.A(Object.assign({}, BASE, { pick: pickOf(p.sel) }))}${draft}
+    <div class="edx-body">
+      <details class="edx-sec" data-sec="ly"${p.lyOpen ? ' open' : ''}><summary>Camadas <button type="button" class="ly-tx" data-a="lytx" aria-pressed="${p.f}" title="${p.f ? 'Mostrar todas as camadas' : 'Mostrar só os elementos com texto, para ler e editar os textos'}">${IC.tx}Só textos <i>${p.f ? nOn : n10}</i></button><small>${p.q ? 'busca' : '3 etapas'}</small></summary>
+        <div class="edx-in">${chrome}${p.f && p.stale ? strip() : ''}
+          <div><div class="edx-tree" role="tree" aria-label="${p.f ? 'Textos da página por etapa' : 'Camadas da página por etapa'}" style="height:${p.h}px">${p.f ? txTree(p) : lyTree(p)}</div>
+          <div class="ly-grip" role="separator" aria-orientation="horizontal" tabindex="0" aria-valuemin="90" aria-valuenow="${p.h}" aria-label="Altura da lista: setas mudam, duplo clique volta ao padrão" title="Arraste para mudar a altura da lista · duplo clique: padrão"></div></div>
+          <p class="ly-cap">Altura lembrada neste navegador: <span data-hv>${p.h}</span> px · duplo clique na alça volta ao padrão</p>
+        </div></details>
+      <details class="edx-sec"><summary>Elemento <small>${hx(LYN[p.sel] ? LYN[p.sel].n.name : '')} · L${LYN[p.sel] ? LYN[p.sel].d : 0}</small></summary></details>
+      <details class="edx-sec"><summary>Estilos <small>0</small></summary></details>
+      <details class="edx-sec"><summary>Modelos de texto</summary></details>
+      <details class="edx-sec"><summary>Alterações <small>${p.draft}</small></summary></details>
+      <details class="edx-sec"><summary>Arquivo</summary></details>
+      <details class="edx-sec"><summary>Atalhos</summary></details>
+    </div>
+    <footer class="edx-foot"><p role="status">${hx(foot(p))}</p></footer></aside>`;
+  fitCrumbs(c);
+  c.querySelector('.edx-body').scrollTop = sh;
+  const t2 = c.querySelector('.edx-tree'); t2.scrollTop = ts;
+  if (focus === 'edit') { const i = c.querySelector('.te input'); if (i) { i.focus({ preventScroll: true }); i.select(); const b = c.querySelector('.te'); if (b.offsetTop < t2.scrollTop || b.offsetTop + b.offsetHeight > t2.scrollTop + t2.clientHeight) t2.scrollTop = Math.max(0, b.offsetTop - 30); } }
+  else if (focus === 'row') { const r = c.querySelector('.lt-r.is-sel'); if (r) r.focus({ preventScroll: true }); }
+  else if (focus === 'q') { const q = c.querySelector('input[data-q]'); if (q) { q.focus({ preventScroll: true }); q.setSelectionRange(q.value.length, q.value.length); } }
+  else if (focus === 'edv') { const b = c.querySelector('.te'); if (b) { let g = b.previousElementSibling; while (g && !(g.dataset.tg || '').includes(':')) g = g.previousElementSibling; t2.scrollTop = Math.max(0, (g || b).offsetTop - 26); } }
+  else if (focus === 'sel') { const r = c.querySelector('.lt-r.is-sel'); if (r && (r.offsetTop < t2.scrollTop + 28 || r.offsetTop > t2.scrollTop + t2.clientHeight - 24)) t2.scrollTop = Math.max(0, r.offsetTop - t2.clientHeight / 3); }
+}
+function pickOf(id) {   // the header's description and crumb, from the panel's selection
+  const L = LYN[id]; if (!L) return null;
+  const up = []; for (let a = L.par; a && LYN[a]; a = LYN[a].par) up.unshift(LYN[a].n.name);
+  return { name: L.n.name, t: L.n.t || '', up: ['main#page', ...up] };
+}
+function openTo(p, id) { for (let a = LYN[id] && LYN[id].par; a; a = LYN[a] && LYN[a].par) p.open.add(a); }
+function save(p) {
+  const c = $(`.pcell2[data-p="${p.key}"]`), box = c.querySelector('.te'); if (!box) return;
+  const n = p.nodes[p.edit], ins = $$('input[data-ed]', box); let ch = false;
+  if (n.src === 'site') {
+    const o = p.keys[n.key], u = usesOf(p, n);
+    ins.forEach((i) => { if (o[i.dataset.ed] !== i.value) { o[i.dataset.ed] = i.value; ch = true; } });
+    if (ch) { p.nodes.forEach((x) => { if (x.key === n.key) x.dr = true; }); p.draft++; p.flash = `No rascunho: "${o.pt}" em ${u} ${u > 1 ? 'lugares' : 'lugar'}. Revisar publica; Ctrl+Z desfaz.`; }
+  } else if (ins[0].value !== n.v) { n.v = ins[0].value; n.dr = true; p.draft++; p.flash = `No rascunho: "${n.v}". Ctrl+Z desfaz; Revisar lista.`; ch = true; }
+  if (!ch) p.flash = 'Sem mudança.';
+  p.edit = null;
+}
+function startEdit(p, i) { p.edit = i; p.sel = p.nodes[i].el; p.flash = null; renderP(p, 'edit'); }
+function wire(p) {
+  const c = $(`.pcell2[data-p="${p.key}"]`);
+  c.addEventListener('toggle', (e) => { if (e.target.dataset && e.target.dataset.sec === 'ly') p.lyOpen = e.target.open; }, true);
+  c.addEventListener('click', (e) => {
+    const t = e.target;
+    const a = t.closest('[data-a]'), act = a && a.dataset.a;
+    if (act === 'lytx') { e.preventDefault(); e.stopPropagation(); p.f = !p.f; p.edit = null; p.q = ''; p.lyOpen = true; p.flash = null; if (!p.f) openTo(p, p.sel); renderP(p, 'sel'); return; }
+    if (t.closest('.te, .lt-r.is-ed')) {
+      if (act === 'ok') { save(p); renderP(p, 'row'); } else if (act === 'no') { p.edit = null; p.flash = 'Edição cancelada.'; renderP(p, 'row'); }
+      else if (act === 'mk') { p.flash = 'Destacar trecho: selecione o trecho no campo; a página desenha ==trecho== como destaque.'; const v = $$('input[data-ed]', c).map((i) => i.value); renderP(p); $$('input[data-ed]', c).forEach((i, k) => { i.value = v[k]; }); }
+      else if (act === 'see') { p.flash = 'Ver os 3: contorna na página os 3 lugares que usam cta.talk.'; const v = $$('input[data-ed]', c).map((i) => i.value); renderP(p); $$('input[data-ed]', c).forEach((i, k) => { i.value = v[k]; }); }
+      return;
+    }
+    if (act === 'pen') { const r = t.closest('[data-tn]'); startEdit(p, +r.dataset.tn); return; }
+    if (act) {
+      if (act === 'types') p.types = !p.types; else if (act === 'miss') { p.miss = !p.miss; if (p.miss) p.lang = 'en'; }
+      else if (act === 'allk') p.kinds = new Set(TXK.map(([k]) => k));
+      else if (act === 'col') { if (p.f) { p.closed = new Set(['s0', 's1', 's2', 's-1']); } else p.open.clear(); }
+      else if (act === 'keep') { p.stale = false; p.flash = 'Mantida: a referência passa a ser o elemento atual. Ctrl+Z desfaz.'; }
+      else if (act === 'alt') p.flash = 'Abre a seção Alterações com a linha marcada (como hoje).';
+      else if (act === 'rv') p.flash = 'Revisar troca o corpo do painel pela lista do rascunho (como hoje).';
+      renderP(p); return;
+    }
+    const k = t.closest('[data-k]'); if (k && c.contains(k)) { const v = k.dataset.k; if (p.kinds.has(v)) p.kinds.delete(v); else p.kinds.add(v); renderP(p); return; }
+    const lg = t.closest('[data-lang]'); if (lg) { p.lang = lg.dataset.lang; renderP(p); return; }
+    const tg = t.closest('[data-tg]'); if (tg) { const v = tg.dataset.tg; if (p.closed.has(v)) p.closed.delete(v); else p.closed.add(v); renderP(p); return; }
+    const tn = t.closest('[data-tn]'); if (tn) { const el = p.nodes[+tn.dataset.tn].el; if (p.sel === el && !p.flash) return; p.sel = el; p.flash = null; renderP(p, 'row'); return; }
+    const ln = t.closest('.lt-r[data-n]'); if (ln) {
+      const id = ln.dataset.n, w = t.closest('[data-lt]');
+      if (id === 'out' || (w && w.dataset.lt === 'tog')) { if (p.open.has(id)) p.open.delete(id); else p.open.add(id); renderP(p); return; }
+      if (w && w.dataset.lt === 'eye') { if (p.hid.has(id)) p.hid.delete(id); else p.hid.add(id); p.flash = `${p.hid.has(id) ? 'Oculto' : 'Visível de novo'} (Ambos): ${LYN[id].n.name}. Ctrl+Z desfaz.`; renderP(p); return; }
+      if (p.sel === id && !p.flash) return;
+      p.sel = id; p.flash = null; renderP(p, 'row');
+    }
+  });
+  c.addEventListener('dblclick', (e) => {
+    if (e.target.closest('.te, .lt-r.is-ed, [data-lt], .ly-grip, summary')) return;
+    const tn = e.target.closest('[data-tn]'); if (tn && p.f) { startEdit(p, +tn.dataset.tn); return; }
+    const ln = e.target.closest('.lt-r[data-n]'); if (ln && !p.f) { const id = ln.dataset.n; if (id !== 'out' && LYN[id].n.kids) { if (p.open.has(id)) p.open.delete(id); else p.open.add(id); renderP(p, 'row'); } }
+  });
+  c.addEventListener('input', (e) => { if (e.target.matches('input[data-q]')) { p.q = e.target.value.trim(); p.edit = null; renderP(p, 'q'); } });
+  c.addEventListener('keydown', (e) => {
+    const t = e.target;
+    if (t.matches('.te input')) {
+      if (e.key === 'Enter') { e.preventDefault(); save(p); renderP(p, 'row'); }
+      else if (e.key === 'Escape') { e.preventDefault(); p.edit = null; p.flash = 'Edição cancelada.'; renderP(p, 'row'); }
+      else if (e.key === 'Tab') {
+        const ins = $$('.te input', c), j = ins.indexOf(t);
+        if (!e.shiftKey && j < ins.length - 1) return; if (e.shiftKey && j > 0) return;
+        e.preventDefault(); const vis = p.nodes.filter((n) => shownTx(p, n) && (p.q || (!p.closed.has('s' + n.part) && !p.closed.has(n.part + ':' + n.path)))), i = vis.indexOf(p.nodes[p.edit]); save(p);
+        const nx = vis[i + (e.shiftKey ? -1 : 1)]; if (nx) startEdit(p, nx.i); else renderP(p, 'row');
+      }
+      return;
+    }
+    if (t.matches('.ly-grip') && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); setH(p, p.h + (e.key === 'ArrowDown' ? 10 : -10), true); return; }
+    const r = t.closest && t.closest('.lt-r'); if (!r) return;
+    if ((e.key === 'Enter' || e.key === 'F2') && r.dataset.tn) { e.preventDefault(); startEdit(p, +r.dataset.tn); }
+    else if (e.key === 'Enter' && r.dataset.n) { e.preventDefault(); p.sel = r.dataset.n; renderP(p, 'row'); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const rs = $$('.edx-tree .lt-r', c), i = rs.indexOf(r), n = rs[i + (e.key === 'ArrowDown' ? 1 : -1)]; if (n) { n.focus(); n.scrollIntoView({ block: 'nearest' }); } }
+  });
+  // the grip: pointer capture, clamped, remembered; double click = default
+  c.addEventListener('pointerdown', (e) => {
+    const g = e.target.closest('.ly-grip'); if (!g || e.button !== 0) return;
+    e.preventDefault(); g.setPointerCapture(e.pointerId); g.classList.add('is-dr'); document.body.classList.add('is-dr');
+    const y0 = e.clientY, h0 = p.h;
+    const mv = (ev) => setH(p, h0 + ev.clientY - y0, false);
+    const up = () => { g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up); g.classList.remove('is-dr'); document.body.classList.remove('is-dr'); lsSet(LS + p.key, String(p.h)); };
+    g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+  });
+  c.addEventListener('dblclick', (e) => { if (e.target.closest('.ly-grip')) { setH(p, defH(), false); lsSet(LS + p.key, null); } });
+}
+function setH(p, h, store) {
+  p.h = clampH(h); const c = $(`.pcell2[data-p="${p.key}"]`);
+  c.querySelector('.edx-tree').style.height = p.h + 'px'; c.querySelector('[data-hv]').textContent = p.h; c.querySelector('.ly-grip').setAttribute('aria-valuenow', p.h);
+  if (store) lsSet(LS + p.key, String(p.h));
+}
+function build2() {
+  const host = $('#cmp3');
+  host.innerHTML = PANELS.map(([k, t, s]) => `<figure><figcaption><b>${t}</b>${s}</figcaption><div class="pcell2" data-p="${k}"></div></figure>`).join('') +
+    `<div class="notes"><h3>Como usar os quadros</h3><ul>
+      <li><b>Só textos</b> no título da Camadas liga e desliga o filtro. O clique na chave não fecha a seção.</li>
+      <li><b>Filtro desligado:</b> clique seleciona; duplo clique ou ▸ expande; o olho oculta (aparece sob o mouse).</li>
+      <li><b>Filtro ligado:</b> clique seleciona; <b>duplo clique</b> ou o <b>lápis</b> edita; <kbd>Enter</kbd> ou <kbd>F2</kbd> na linha com foco também. No editor: <kbd>Enter</kbd> grava, <kbd>Tab</kbd> passa ao próximo, <kbd>Esc</kbd> cancela.</li>
+      <li><b>Alça</b> embaixo da lista: arraste para cima ou para baixo; <kbd>↑</kbd> <kbd>↓</kbd> com a alça em foco mudam 10 px; duplo clique volta a ${defH()} px. Recarregue a página: a altura de cada quadro volta como ficou, se o navegador permitir guardar.</li>
+      <li><b>Tipos 5/8</b> abre os 8 chips; <b>Sem tradução</b> filtra e passa a lista para EN; PT | EN troca o idioma da lista.</li>
+      <li>O topo dos quadros é a opção A, que segue a seleção do quadro.</li></ul>
+      <h3>Contagem da Camadas</h3><ul><li>"Só textos <b>10</b>" conta os textos dos tipos ligados. Com o filtro ligado, o número acompanha os chips.</li><li>O pequeno à direita continua sendo "3 etapas" (ou "busca").</li></ul></div>`;
+  PANELS.forEach(([k, , , o]) => { P[k] = mkPanel(k, o); wire(P[k]); renderP(P[k], 'edv'); });
+  const sp = mkPanel('st', { f: true, sel: null }), N = sp.nodes, row = (n, o) => { sp.edit = o ? n.i : null; return txRow(sp, n, 2, o); };
+  const ST = [
+    ['2 idiomas, sem foco', 'A linha continua com o texto atual; ✓ e ✕ na ponta direita dela, ao lado do ×3.', N[5], {}, N[3], N[6]],
+    ['2 idiomas, PT em foco', 'Só a borda de baixo do campo em foco acende.', N[5], { foc: 0 }, N[3], N[6]],
+    ['3 idiomas (se houvesse ES)', 'Uma linha a mais. O marcador de "Destacar trecho" fica no fim de cada campo.', N[1], { langs: ['pt', 'en', 'es'], vals: { pt: 'Feito para ==durar==.', en: 'Built to ==last==.', es: 'Hecho para ==durar==.' } }, N[0], N[2]],
+    ['Texto livre, em foco', 'Um valor só: uma linha, sem chip.', N[9], { foc: 0 }, N[8], N[10]]
+  ];
+  $('#stills').innerHTML = ST.map(([t, s, n, o, a, b]) => `<figure><figcaption><b>${t}</b>${s}</figcaption><div class="pn">${row(a)}${row(n, o)}${row(b)}</div></figure>`).join('');
+}
+
+render1(); measureTable(); build2();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { render1(); measureTable(); Object.values(P).forEach((p) => renderP(p, 'edv')); });
+</script>
+</body>
+</html>
