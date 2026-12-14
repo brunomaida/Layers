@@ -2,7 +2,7 @@
 title: "S11.2 — Topo compacto e textos dentro das Camadas — design"
 type: spec
 solution: Layers
-status: approved
+status: implemented
 created: 2026-12-14
 ---
 
@@ -49,6 +49,8 @@ Não é objetivo: mudar o estado salvo, o runtime, o adaptador, a revisão ou o 
 
 ## 2. Camadas com "Só textos"
 
+> As-built: see D1, D2, D6
+
 A chave fica no `<summary>` da seção, como `Só textos N`. O clique nela não abre nem fecha a seção. Ligar com a seção fechada também abre a seção. `N` é o total dos tipos ligados (o número que hoje fica na aba).
 
 | | Desligada | Ligada |
@@ -79,6 +81,8 @@ Regras:
 
 ## 3. Altura da lista
 
+> As-built: see D5, D7
+
 - Uma alça visível embaixo da lista substitui o `resize: vertical`.
 - Arrastar muda a altura, de 90 px a 80% da janela. Com a alça em foco, ↑ e ↓ mudam 10 px, sem mover o elemento selecionado.
 - Duplo clique volta ao padrão, `min(38vh, 340px)`.
@@ -86,6 +90,8 @@ Regras:
 - Acima de 600 linhas, a lista de textos redesenha a janela visível ao mudar a altura.
 
 ## 4. Editor na linha
+
+> As-built: see D3
 
 - A linha do elemento continua na tela, marcada como em edição, com o texto gravado. Ela só muda depois do ✓.
 - ✓ (gravar) e ✕ (cancelar) ficam na ponta direita dessa linha, depois do `×N`, só durante a edição, sem borda, com fundo leve no hover.
@@ -99,6 +105,8 @@ Regras:
 - **Idiomas.** O bloco mostra um campo para cada idioma que o host declarar em `text.langs()`. O seletor PT | EN da lista e os campos do inspetor continuam limitados a dois.
 
 ## 5. Barras de rolagem
+
+> As-built: see D4
 
 Dentro de `#edx`: finas, trilho transparente, sem setas, `--line` com `--line2` no hover. Chromium usa `::-webkit-scrollbar`; Firefox usa `scrollbar-width` e `scrollbar-color`, atrás de `@supports` para não anular o primeiro.
 
@@ -123,14 +131,26 @@ Também mudam: `ve/README.md` (seção "Aba Textos") e o fragmento em `changelog
 - O desenho dos ícones, a partir do mock.
 - Como o bloco do editor e a linha em edição são montados, desde que o campo nunca saia da lista durante um redesenho.
 
-## Desvios na implementação
-
-- **Lápis (§ 2).** Aparece também na linha em foco. O desenho é CSS (`clip-path`): um SVG por linha custava cerca de 4 ms a mais no desenho de 401 linhas.
-- **Selo "⚠" (§ 2).** Continua saindo da revisão, onde o corpo de edição fica escondido.
-- **Inspetor (§ 4).** Além dos campos, desabilita os botões "Destacar trecho". A trava vale também para outro elemento com a mesma chave do site.
-- **Barras de rolagem (§ 5).** `#edx` e os descendentes voltam `scrollbar-color` e `scrollbar-width` a `auto`, para o CSS do host não desligar as `::-webkit-scrollbar`.
-- **Altura da lista (§ 3).** A legenda "altura lembrada" sob a alça, no mock, era um mostrador da demonstração e não aparece no painel.
-
 ## Fora desta spec
 
 Aplicar no site bm vem depois do merge: `ve_sync.py --update`, build, smoke e publicação do artefato só com autorização do dono.
+
+## As-built deviations
+
+| ID | Spec ref | Spec said | As built | Cause | Found by | Commit |
+|---|---|---|---|---|---|---|
+| D1 | § 2 | Lápis na linha sob o mouse e na selecionada | Também na linha em foco; desenho em CSS (`clip-path`), porque um SVG por linha custava cerca de 4 ms a mais no desenho de 401 linhas | env-constraint | impl | c37a8cd, 16b9081 |
+| D2 | § 2 | O selo "⚠" só abre a sua seção | Continua saindo da revisão, onde o corpo de edição fica escondido | spec-error | impl | f4fe15f |
+| D3 | § 4 | O inspetor desabilita os campos de texto e de atributo do mesmo elemento | Desabilita também "Destacar trecho"; a trava vale para outro elemento com a mesma chave do site | scope-add | impl | c37a8cd |
+| D4 | § 5 | Barras finas com `::-webkit-scrollbar` | `#edx` e os descendentes voltam `scrollbar-color` e `scrollbar-width` a `auto`, para o CSS do host não desligá-las | env-constraint | impl | 00f229e |
+| D5 | § 3 | O mock mostra a legenda "altura lembrada" sob a alça | Era um mostrador da demonstração e não aparece no painel | spec-error | review | c1b3786 |
+| D6 | § 2 | A lista é redesenhada nos gatilhos de hoje (um quadro) | Com a chave ligada, digitação em campo de texto ou atributo do inspetor e arraste no seletor de cor redesenham 150 ms depois do último evento | review-finding | review | c1b3786 |
+| D7 | § 3 | A altura é lembrada | Numa janela menor que a altura salva, ↓ ou arrastar a alça gravam a altura que está na tela, mais baixa | review-finding | review | c1b3786 |
+
+Pendências conhecidas, sem leaf:
+
+- `TAB.keyed` volta a `false` sem `try/finally`: se o `set` do host lançar erro, a lista passa a atualizar com 150 ms de atraso.
+- O desenho de 401 linhas mediu de 13,4 a 16,1 ms, contra o orçamento de 16 ms, e é sensível à carga da máquina.
+- Outros segmentos ligados (Definidas/Todas) seguem com texto claro sobre ciano, como antes desta leaf.
+
+Não verificado: o ramo Firefox das barras de rolagem (o Playwright do `ve` só roda Chromium).
