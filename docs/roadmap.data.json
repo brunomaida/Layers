@@ -2494,8 +2494,8 @@
     "id": "S8",
     "type": "phase",
     "name": "Trilha MCP e plugin",
-    "start": "2026-12-14",
-    "end": "2026-12-21",
+    "start": "2026-12-15",
+    "end": "2026-12-22",
     "status": "todo",
     "statusLabel": "Registered",
     "tags": [
@@ -2515,8 +2515,8 @@
         "id": "S8.1",
         "type": "spec",
         "name": "Spike de servidor MCP stdio sobre o core",
-        "start": "2026-12-14",
-        "end": "2026-12-16",
+        "start": "2026-12-15",
+        "end": "2026-12-17",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2534,8 +2534,8 @@
         "id": "S8.2",
         "type": "spec",
         "name": "Spike Playwright: data-vite-dev-id sobrevive",
-        "start": "2026-12-15",
-        "end": "2026-12-17",
+        "start": "2026-12-16",
+        "end": "2026-12-18",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2553,8 +2553,8 @@
         "id": "S8.3",
         "type": "spec",
         "name": "Snapshot headless (slice 3)",
-        "start": "2026-12-16",
-        "end": "2026-12-18",
+        "start": "2026-12-17",
+        "end": "2026-12-19",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2572,8 +2572,8 @@
         "id": "S8.4",
         "type": "spec",
         "name": "apply_patch e porta Node de writeText",
-        "start": "2026-12-17",
-        "end": "2026-12-19",
+        "start": "2026-12-18",
+        "end": "2026-12-20",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2591,8 +2591,8 @@
         "id": "S8.5",
         "type": "spec",
         "name": "Proveniência SPA via data-vite-dev-id",
-        "start": "2026-12-18",
-        "end": "2026-12-20",
+        "start": "2026-12-19",
+        "end": "2026-12-21",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2610,8 +2610,8 @@
         "id": "S8.6",
         "type": "spec",
         "name": "Re-snapshot sem renovar mtimes com changes pendentes",
-        "start": "2026-12-19",
-        "end": "2026-12-21",
+        "start": "2026-12-20",
+        "end": "2026-12-22",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3285,11 +3285,18 @@
           "scaffold"
         ],
         "progress": 0,
-        "docs": [],
+        "docs": [
+          {
+            "name": "2026-12-14-s11-2-ve-compact-panel-design.md)",
+            "type": "spec",
+            "path": "/[](superpowers/specs/2026-12-14-s11-2-ve-compact-panel-design.md)",
+            "title": "2026-12-14-s11-2-ve-compact-panel-design.md)"
+          }
+        ],
         "reason": "Topo em ícones, filtro \"Só textos\" no lugar da aba Textos, árvore redimensionável; mock aprovado em 2026-12-14",
         "is_branch": false,
-        "start_synthetic": true,
-        "end_synthetic": true,
+        "start_synthetic": false,
+        "end_synthetic": false,
         "version": "Unreleased"
       }
     ]
@@ -3299,7 +3306,7 @@
     "type": "phase",
     "name": "Project & Cross-cutting Docs",
     "start": "2026-09-12",
-    "end": "2026-12-21",
+    "end": "2026-12-22",
     "statusLabel": "Reference",
     "tags": [
       "bdn",

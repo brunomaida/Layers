@@ -29,7 +29,7 @@ Não é objetivo: mudar o estado salvo, o runtime, o adaptador, a revisão ou o 
 |---|---|---|
 | Topo | A: barra única de ícones. B e C: variantes no mock da primeira rodada | A, escolhida pelo dono; B e C descartadas |
 | Textos | Manter a aba e só avisar como editar; fundir como filtro no título das Camadas | Fundir (pedido do dono) |
-| Como fundir | Uma árvore só, com as linhas de camada filtradas por "tem texto"; duas listas na mesma seção, trocadas pela chave | Duas listas. A árvore de textos já tem agrupamento, janela de desenho, busca e editor próprios; filtrar a árvore de camadas obrigaria a refazer isso tudo |
+| Como fundir | Uma árvore só, com as linhas de camada filtradas por "tem texto"; duas listas na mesma seção, trocadas pela chave | Duas listas (escolha do Claude Code, não do dono). A árvore de textos já tem agrupamento, janela de desenho, busca e editor próprios; filtrar a árvore de camadas obrigaria a refazer isso tudo |
 
 ## 1. Topo
 
@@ -82,7 +82,7 @@ Regras:
 - Uma alça visível embaixo da lista substitui o `resize: vertical`.
 - Arrastar muda a altura, de 90 px a 80% da janela. Com a alça em foco, ↑ e ↓ mudam 10 px, sem mover o elemento selecionado.
 - Duplo clique volta ao padrão, `min(38vh, 340px)`.
-- A altura vale para as duas listas e é guardada em `UI` (`UI.lh`).
+- A altura vale para as duas listas e é guardada em `UI` (`UI.lh`), e não em `<uiKey>.lyh` como diz o texto do mock.
 - Acima de 600 linhas, a lista de textos redesenha a janela visível ao mudar a altura.
 
 ## 4. Editor na linha
@@ -95,7 +95,7 @@ Regras:
 - O que sai da tela vai para `title`: o caminho (linha), o aviso do texto do site (campo, ✓ e `×N`) e os atalhos (✓ e ✕).
 - `×N` aparece quando o texto é usado em mais de um lugar; durante a edição, o clique faz o que "Ver os N" faz hoje.
 - Teclado e gravação não mudam. Se o texto sair da página, o bloco fica com o que foi digitado, como hoje.
-- **Inspetor.** Hoje a aba Textos esconde o corpo de edição; agora os dois ficam na tela. Enquanto o editor na linha está aberto, os campos de texto do inspetor para o mesmo elemento ficam desabilitados, com o `title` "Em edição na lista". Assim há um só lugar gravando.
+- **Inspetor.** Hoje a aba Textos esconde o corpo de edição; agora os dois ficam na tela. Enquanto o editor na linha está aberto, o inspetor desabilita, para o mesmo elemento, os campos de texto (`#edx-t0`, `#edx-t1`) e o campo do atributo aberto na lista (`data-ta`: aria-label, title, alt ou placeholder), com o `title` "Em edição na lista". Assim há um só lugar gravando.
 - **Idiomas.** O bloco mostra um campo para cada idioma que o host declarar em `text.langs()`. O seletor PT | EN da lista e os campos do inspetor continuam limitados a dois.
 
 ## 5. Barras de rolagem
@@ -111,7 +111,7 @@ Dentro de `#edx`: finas, trilho transparente, sem setas, `--line` com `--line2` 
 | E2E editor | Duplo clique, lápis, ✓, ✕, Enter, Tab; a linha mostra o texto antigo até gravar |
 | E2E 3 idiomas | Um host com 3 idiomas mostra 3 campos e grava o terceiro |
 | E2E altura | Arrastar, setas, duplo clique e recarregar |
-| E2E inspetor | Com o editor na linha aberto, os campos de texto do inspetor estão desabilitados; voltam ao fechar |
+| E2E inspetor | Com o editor na linha aberto, os campos de texto do inspetor estão desabilitados, e voltam ao fechar; repetir com uma linha de atributo (ATR) |
 | E2E existentes | `ve-texts`, `ve-review`, `ve-mark`, `ve-stale` e `ve-keys` atualizados para os novos seletores |
 | Gate | `npm test`, `npx vitest run --config ve/vitest.config.js`, `npx playwright test --config ve/playwright.config.js` |
 
