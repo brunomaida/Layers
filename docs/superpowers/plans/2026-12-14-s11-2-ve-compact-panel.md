@@ -112,8 +112,9 @@ As duas listas passam a morar na seção Camadas; a chave decide qual aparece. A
 
 ```js
 const txKey = (page) => page.locator('#edx [data-x="tx"]');
-const openTypes = async (page) => { await page.locator('#edx [data-x="txtypes"]').click(); };
-const openTab = async (page) => { await txKey(page).click(); await expect(page.locator('#edx-texts')).toBeVisible(); await openTypes(page); };
+const pressOn = async (b, attr) => { if ((await b.getAttribute(attr)) !== 'true') await b.click(); };
+const openTypes = (page) => pressOn(page.locator('#edx [data-x="txtypes"]'), 'aria-expanded');
+const openTab = async (page) => { await pressOn(txKey(page), 'aria-pressed'); await expect(page.locator('#edx-texts')).toBeVisible(); await openTypes(page); };
 
 test('toggle_OnOff_KeepsSectionOpenAndSelection', async ({ page }) => {
   await open(page);
@@ -167,7 +168,7 @@ test('toggle_ReviewAndBack_ListAndTypedTextStay', async ({ page }) => {
   await page.click('#edx-rv-t');
   await expect(page.locator('#edx-texts')).toBeHidden();
   await page.click('#edx-rv-t');
-  await expect(field(page)).toHaveValue('Veloz');
+  await expect(rowOf(page, 'Veloz')).toHaveCount(1);   // opening the review writes the open field
   await expect(page.locator(LEAF)).toHaveCount(10);
 });
 
@@ -265,7 +266,7 @@ test('header_NoSelection_ShowsHintInPathSlot', async ({ page }) => {
 - [ ] **Step 3: Ícones.** Em `IC`: subir `undo` e `redo` 1 px (`M5.5 2.5 2.5 5.5l3 3M2.5 5.5h7a4 4 0 0 1 0 8H7` e `M10.5 2.5l3 3-3 3M13.5 5.5h-7a4 4 0 0 0 0 8H9`); acrescentar `close`, `scB`, `scD`, `scM`, `apOne`, `apAll`, `apAsk`, `selAdd`, `selSame` (varinha), `selNone`, com os desenhos do mock. Se o teste de centro falhar em `x3`/`dock`/`close`, ajustar o `d`, não o botão.
 - [ ] **Step 4: Marcação e CSS** conforme a tabela da spec § 1: linha 1 (`.edx-hist` com desfazer/refazer, `.edx-g` sem borda, 6 px antes do ×), linha 2 (dois `.edx-seg` e três botões, com `title`/`aria-label` = texto de hoje; `#edx-one`/`#edx-all` com a contagem num `<i>`), linha 3 (`.edx-path` = `#edx-crumb`, `#edx-who`, `#edx-stale`), depois `#edx-aff` numa linha.
 - [ ] **Step 5: `fill` e `chFill`.** `fill` escreve `title`/`aria-label` e o `<i>` de `#edx-one`/`#edx-all` (não mais `textContent`), escreve o texto de hoje em `#edx-who`, alterna `edx-sr` nele quando há elemento (antes do `return` de `if (!el)`, linha 3468), copia o texto para `#edx-crumb.title` e chama `fitCrumb`. `#edx-stale` passa a `⚠ N<span class="edx-sr"> a confirmar</span>`.
-- [ ] **Step 6: `fitCrumb`.** Uma linha (`flex-wrap: nowrap`); enquanto `scrollWidth > clientWidth`, esconder o primeiro nível visível e o seu separador, com "…" no começo. O último nível nunca some. Chamar em `fill` e em `layout`; sair cedo quando o HTML da cadeia e `UI.w` não mudaram (`fill` roda a cada arraste).
+- [ ] **Step 6: `fitCrumb`.** Uma linha (`flex-wrap: nowrap`); enquanto `scrollWidth > clientWidth`, esconder o primeiro nível visível e o seu separador, com "…" no começo. O último nível nunca some. Chamar em `fill` e em `layout`. `fill` roda a cada arraste: antes de escrever `#edx-crumb.innerHTML`, comparar a assinatura (HTML da cadeia + `UI.w`) com a anterior; igual, pular a escrita e o ajuste; diferente, escrever e chamar `fitCrumb`.
 - [ ] **Step 7: Ajustar os outros specs** que quebrarem e rodar os três gates → PASS.
 - [ ] **Step 8: Commit** `feat(S11.2): compact the panel header into icons (S11.2 Task 2)`.
 
@@ -445,11 +446,11 @@ test('scrollbars_PanelBodyIsEightPx', async ({ page }) => {
 ### Task 5: Docs, changelog e verificação
 
 **Files:**
-- Modify: `ve/README.md` (linhas 26 e 172), `ve/docs/text-capture.md` (linhas 21 e 117), `ve/ve-editor.js` (comentário da linha 27)
+- Modify: `ve/README.md` (linhas 26, 163 e 172), `ve/docs/text-capture.md` (linhas 21 e 117), `ve/ve-editor.js` (comentário da linha 27)
 - Create: `changelog.d/feature-261214-0-s11-2-ve-compact-panel.md`
 - Modify: `docs/superpowers/specs/2026-12-14-s11-2-ve-compact-panel-design.md` (desvios, se houver)
 
-- [ ] **Step 1: Docs.** O README passa a descrever a chave "Só textos", o lápis, o editor na linha e a altura. `text-capture.md` e o comentário do cabeçalho trocam "aba Textos" por "lista de textos (chave Só textos)". `grep -ri "aba .\?textos\|Textos tab" ve --exclude-dir=node_modules --exclude-dir=mock` sem resultado.
+- [ ] **Step 1: Docs.** O README passa a descrever a chave "Só textos", o lápis, o editor na linha e a altura. `text-capture.md` e o comentário do cabeçalho trocam "aba Textos" por "lista de textos (chave Só textos)". `grep -ri "aba .\?textos\|Textos tab" ve --exclude-dir=node_modules --exclude-dir=mock` e `grep -nwi aba ve/README.md` sem menção à aba do painel.
 - [ ] **Step 2: Changelog** com `### Perf` (measured): mediana de `ve:tx-extract` em 1.500 elementos com a chave desligada, e quantas leituras um arraste de 2 s provoca (esperado: 1).
 - [ ] **Step 3: Gates.** Os três de Global Constraints, saída completa → PASS.
 - [ ] **Step 4: Conferir no olho** `ve/fixtures/texts.html?owner` a 1440×900 contra o mock, com captura de tela do topo, da chave ligada e do editor aberto.
