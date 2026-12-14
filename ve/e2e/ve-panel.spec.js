@@ -23,6 +23,11 @@ async function openEditor(page) {
 async function open(page, opts) { await seed(page, opts); await openEditor(page); }
 const select = (page, css) => page.evaluate((s) => { const el = window.VE.rt.find(s); if (!el) throw new Error('no element for ' + s); window.veTexts.select(el); }, css);
 
+const INK = 'rgb(241, 242, 246)', CYAN = 'rgb(46, 230, 214)';
+async function selectDeep(page) {   // six nested wrappers: a path too long for one line
+  await page.evaluate(() => { let p = document.querySelector('#list .chips li'); for (let i = 0; i < 6; i++) { const d = document.createElement('div'); d.className = 'deep-wrapper-level'; p.appendChild(d); p = d; } p.textContent = 'fundo'; });
+  await select(page, '#list .deep-wrapper-level .deep-wrapper-level .deep-wrapper-level .deep-wrapper-level .deep-wrapper-level .deep-wrapper-level');
+}
 const top = (page) => page.locator('#edx .edx-top').evaluate((n) => n.getBoundingClientRect().height);
 const lines = (page) => page.evaluate(() => {
   const ys = [...document.querySelectorAll('#edx .edx-top :is(h2, button, p)')]
@@ -44,8 +49,7 @@ test('header_Base_ThreeLines', async ({ page }) => {
 
 test('header_Worst_FourLinesAtDefaultFiveAtMin', async ({ page }) => {
   await open(page);
-  await page.evaluate(() => { let p = document.querySelector('#list .chips li'); for (let i = 0; i < 6; i++) { const d = document.createElement('div'); d.className = 'deep-wrapper-level'; p.appendChild(d); p = d; } p.textContent = 'fundo'; });
-  await select(page, '#list .deep-wrapper-level .deep-wrapper-level .deep-wrapper-level .deep-wrapper-level .deep-wrapper-level .deep-wrapper-level');
+  await selectDeep(page);
   await page.click('#edx-all');
   expect(await top(page)).toBeLessThanOrEqual(150);
   expect(await lines(page)).toBeLessThanOrEqual(4);
@@ -53,6 +57,25 @@ test('header_Worst_FourLinesAtDefaultFiveAtMin', async ({ page }) => {
   await page.locator('#edx .edx-grip').focus();
   for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowRight');
   expect(await lines(page)).toBeLessThanOrEqual(5);
+});
+
+test('header_SelectionIcons_UseInk', async ({ page }) => {
+  await open(page);
+  await select(page, BTN);
+  for (const x of ['add', 'same', 'none']) await expect(page.locator(`#edx [data-x="${x}"]`)).toHaveCSS('color', INK);
+  await page.click('#edx [data-x="add"]');
+  await expect(page.locator('#edx [data-x="add"]')).toHaveCSS('color', 'rgb(6, 32, 29)');
+});
+
+test('header_Crumb_MonoCyanBehindMutedEllipsis', async ({ page }) => {
+  await open(page);
+  await selectDeep(page);
+  const last = page.locator('#edx-crumb button').last(), cut = page.locator('#edx-crumb .edx-cut');
+  await expect(last).toHaveCSS('color', CYAN);
+  await expect(last).toHaveCSS('font-size', '11px');
+  await expect(last).toHaveCSS('font-family', /monospace/);
+  await expect(cut).toHaveCSS('font-size', '11px');
+  await expect(cut).toHaveAttribute('title', 'O caminho continua para cima');
 });
 
 test('header_TitleIcons_ShareOneCentre', async ({ page }) => {

@@ -3330,7 +3330,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       const cut = $('.edx-cut', c); if (cut) cut.remove();
       const b = $$('button', c); [...c.children].forEach((n) => { n.hidden = false; });
       for (let i = 0; i < b.length - 1 && c.scrollWidth > c.clientWidth; i++) {
-        if (!i) c.insertAdjacentHTML('afterbegin', '<span class="edx-cut">…<span aria-hidden="true">›</span></span>');
+        if (!i) c.insertAdjacentHTML('afterbegin', '<span class="edx-cut" title="O caminho continua para cima">…<span aria-hidden="true">›</span></span>');
         b[i].hidden = true; b[i].nextElementSibling.hidden = true;
       }
     }
