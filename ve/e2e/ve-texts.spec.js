@@ -1506,6 +1506,33 @@ test('inline_HostReplacesNodes_InspectorStaysLocked', async ({ page }) => {
   await expect(page.locator('#edx-t0')).toBeDisabled();
 });
 
+// a closed section draws no list, so nothing refreshes the open field's element
+test('inline_HostReplacesNodesUnderClosedSection_InspectorStaysLocked', async ({ page }) => {
+  await openTexts(page);
+  await edit(rowOf(page, 'Rápido'));
+  await field(page).fill('Veloz');
+  await page.locator('#edx [data-sec="ly"] > summary').click({ position: { x: 20, y: 18 } });
+  await expect(field(page)).toBeHidden();
+  await page.evaluate(() => { const li = document.querySelector('.chips li'); li.replaceWith(li.cloneNode(true)); });
+  await rerender(page);
+  await page.locator('.chips li').first().click();
+  await expect(page.locator('#edx-t0')).toHaveValue('Rápido');
+  await expect(page.locator('#edx-t0')).toBeDisabled();
+});
+
+test('inline_PageInThirdLanguage_ItsFieldFirstAndFocused', async ({ page }) => {
+  await open(page, { query: '?owner&es' });
+  await page.evaluate(() => { window.veLang = 'es'; window.veRender(); });
+  await openTab(page);
+  await edit(rowOf(page, 'Começar'));   // the list itself stays on the first two languages
+  const chips = page.locator(ED + ' .edx-lang');
+  await expect(chips).toHaveText(['ES', 'PT', 'EN']);
+  await expect(chips.first()).toHaveAttribute('title', 'ES: o idioma da página, na tela');
+  await expect(chips.nth(1)).toHaveAttribute('title', 'PT: outro idioma');
+  await expect(field(page).first()).toHaveValue('Empezar');
+  await expect(field(page).first()).toBeFocused();
+});
+
 test('inline_OpenedRowGone_InspectorUnlocked', async ({ page }) => {
   await openTexts(page);
   await edit(rowOf(page, 'Rápido'));

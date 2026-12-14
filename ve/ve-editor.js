@@ -2517,6 +2517,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function tabRows(g) {   // the visible rows with their offsets; only drawn rows read values, unless searching
       const rows = [], q = TAB.q.toLowerCase(), nodes = TAB.x.nodes, e = TAB.ed, at = e ? tabFind(e) : -1, eh = e ? e.box.offsetHeight || 220 : 0;
       if (at >= 0) {
+        e.sel = nodes[at].sel;
         if (e.el !== nodes[at].el) { e.el = nodes[at].el; txLock(); }
         txRowSync(nodes[at], g);
       }
@@ -2753,7 +2754,8 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       const g = tabLangs(), site = n.src === 'site', all = A.text?.langs ? A.text.langs() : [null];   // a field per language of the host
       // txMode says 'lines' for any element holding only text: a textarea (Enter breaks the line) only where there is a break
       const lines = !site && n.attr === 't' && txMode(n.el) === 'lines' && textOf(n.el).includes('\n');
-      const langs = site ? [g.page, ...all.filter((l) => l !== g.page)] : [null];
+      const p = String(lang() || ''), page = all.find((l) => l === p) ?? all.find((l) => l && p.startsWith(l)) ?? g.page;   // tabLangs sees two only
+      const langs = site ? [page, ...all.filter((l) => l !== page)] : [null], first = g.L.includes(TAB.lang) ? TAB.lang : page;
       const uses = n.uses === 1 ? '1 lugar' : n.uses + ' lugares';
       const note = site
         ? (n.key ? `Texto do site · ${n.key} · usado em ${uses}.` : 'Texto do site.') + (REV ? ' Vai ao rascunho; publica em Revisar.' : '')
@@ -2764,7 +2766,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       const field = (l, i) => {
         const tag = l ? String(l).toUpperCase() : '', label = site ? name + (tag ? ' ' + tag : '') : name + ' deste elemento';
         const at = `id="edx-tv${i}" aria-label="${hx(label)}" title="${hx(note)}" spellcheck="false"`;
-        return (tag ? `<span class="edx-lang" title="${hx(tag + (l === g.page ? ': o idioma da página, na tela' : ': outro idioma'))}">${hx(tag)}</span>` : '') +
+        return (tag ? `<span class="edx-lang" title="${hx(tag + (l === page ? ': o idioma da página, na tela' : ': outro idioma'))}">${hx(tag)}</span>` : '') +
           `<span class="edx-txin${tag ? '' : ' is-wide'}">${lines ? `<textarea ${at} rows="3"></textarea>` : `<input type="text" ${at} autocomplete="off">`}` +
           (site ? `<button type="button" class="edx-txi edx-txmk" data-x="txmk" data-v="${i}" hidden>${IC.mark}</button>` : '') + '</span>';
       };
@@ -2794,7 +2796,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         e.preventDefault();
       });
       box.addEventListener('input', txMarkSync);
-      return { id: n.id, attr: n.attr, el: n.el, src: n.src, key: n.key, box, f, focus: (f.find((x) => x.lang === g.list) || f[0]).i, at: 0 };
+      return { id: n.id, attr: n.attr, el: n.el, sel: n.sel, src: n.src, key: n.key, box, f, focus: (f.find((x) => x.lang === first) || f[0]).i, at: 0 };
     }
     function txOpen(n) {   // double click, Enter or F2 on a row; a field already open is written first
       if (!n) return;
@@ -3567,7 +3569,8 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       attrs.forEach((i) => { i.disabled = false; i.removeAttribute('title'); });
       [$('#edx-t0'), $('#edx-t1'), ...$$('#edx [data-x="mark"]')].forEach((i) => i.removeAttribute('title'));
       const e = TAB.ed, el = e && els(refF())[0];
-      if (!el || !(el === e.el || (e.src === 'site' && e.key != null && A.text.key?.(el) === e.key))) return;
+      // a closed section never refreshes e.el: once it left the page, its selector stands for it
+      if (!el || !(el === e.el || (!e.el.isConnected && keyOf(el) === e.sel) || (e.src === 'site' && e.key != null && A.text.key?.(el) === e.key))) return;
       const own = e.attr === 't' ? [] : attrs.filter((i) => i.dataset.ta === e.attr);
       [$('#edx-t0'), $('#edx-t1'), ...$$('#edx [data-x="mark"]'), ...own].forEach((i) => { i.disabled = true; i.title = 'Em edição na lista'; });
     }
