@@ -123,6 +123,13 @@ Também mudam: `ve/README.md` (seção "Aba Textos") e o fragmento em `changelog
 - O desenho dos ícones, a partir do mock.
 - Como o bloco do editor e a linha em edição são montados, desde que o campo nunca saia da lista durante um redesenho.
 
+## Desvios na implementação
+
+- **Lápis (§ 2).** Aparece também na linha em foco. O desenho é CSS (`clip-path`): um SVG por linha estourava o orçamento do desenho.
+- **Selo "⚠" (§ 2).** Continua saindo da revisão, onde o corpo de edição fica escondido.
+- **Inspetor (§ 4).** Além dos campos, desabilita os botões "Destacar trecho". A trava vale também para outro elemento com a mesma chave do site.
+- **Barras de rolagem (§ 5).** `#edx` e os descendentes voltam `scrollbar-color` e `scrollbar-width` a `auto`, para o CSS do host não desligar as `::-webkit-scrollbar`.
+
 ## Fora desta spec
 
 Aplicar no site bm vem depois do merge: `ve_sync.py --update`, build, smoke e publicação do artefato só com autorização do dono.

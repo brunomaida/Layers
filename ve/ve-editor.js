@@ -24,7 +24,7 @@
  *                                          // without it ids come from keyOf and each element has its own entry
  *                                          // preview, optional: shows a draft value on the owner's page without writing it (null
  *                                          // removes it); get never sees it and host re-renders keep it. Without it the page
- *                                          // shows the published value and the Textos tab says so
+ *                                          // shows the published value and the text list ("Só textos") says so
  *                                          // marks, optional: true = the page renders ==phrase== in this bound text ("Destacar trecho").
  *                                          // The click also calls marks and get on ancestors: both must accept any element (false / null
  *                                          // where there is no text); an inner and an outer element reporting the same text are one text
