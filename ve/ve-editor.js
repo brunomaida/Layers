@@ -2578,7 +2578,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       return `<div class="lt-r edx-txr${TAB.q ? ' is-q' : ''}${sel.includes(n.sel) ? ' is-sel' : ''}${off ? ' is-off' : ''}" role="treeitem" ${at} data-tn="${r.n}" style="--d:${r.d}" title="${hx((n.part < 0 ? '' : TAB.x.parts[n.part].sel + ' › ') + place + (n.key ? ' · chave ' + n.key : ''))}">` +
         `<span class="edx-txk${n.kind === 'attr' ? ' is-attr' : ''}">${n.kind === 'attr' ? ATTRN[n.attr] : TXKN[n.kind]}</span><span class="edx-txv${shown.miss ? ' is-miss' : ''}">${shown.html}</span>` +
         `<span class="edx-txm">${!site && g.list !== g.page ? '<i>1 valor</i>' : ''}${n.uses > 1 ? `<em title="Usado em ${n.uses} lugares">×${n.uses}</em>` : ''}<span class="edx-txs${site ? ' is-site' : ''}">${n.src}</span>${tabDot(n) ? '<i class="lt-e" title="No rascunho"></i>' : ''}</span>` +
-        `<button type="button" class="lt-ed" data-lt="edit" tabindex="-1" title="Editar (duplo clique, Enter ou F2)" aria-label="Editar">${IC.pen}</button>` +
+        `<button type="button" class="lt-ed" data-lt="edit" tabindex="-1" title="Editar (duplo clique, Enter ou F2)"></button>` +   // glyph in CSS: an svg per row cost 3 ms of the draw
         (TAB.q ? `<small class="edx-txc">${hx(tabLabel(n.part) + ' · ' + place)}</small>` : '') + '</div>';
     }
     function tabPaint() {
@@ -3064,8 +3064,8 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     const IC = (() => {
       const s = (d, w = 16, sw = 1.5, x = '', dash = '') => `<svg viewBox="0 0 16 16" width="${w}" height="${w}" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}/>${x}</svg>`;
       const arrow = 'M2.5 1.5v9l2.4-2.2 1.6 3.4 1.4-.7-1.6-3.3h3.2z', dot = (px, py, w, h, r = 0) => `<rect x="${px}" y="${py}" width="${w}" height="${h}" rx="${r}" fill="currentColor"/>`;
-      return { pen: s('M10.5 2.5l3 3-8 8h-3v-3zM9 4l3 3', 13), ok: s('M3 8.5l3.2 3.2L13 4.8'), no: s('M4.5 4.5l7 7M11.5 4.5l-7 7', 14), mark: s('M2.5 13.5h4M4.5 11.5l1-3 6-6 2 2-6 6z', 14),
-        undo: s('M5.5 2.5 2.5 5.5l3 3M2.5 5.5h7a4 4 0 0 1 0 8H7'), redo: s('M10.5 2.5l3 3-3 3M13.5 5.5h-7a4 4 0 0 0 0 8H9'), close: s('M4 4l8 8M12 4l-8 8'),
+      return { ok: s('M3 8.5l3.2 3.2L13 4.8'), no: s('M4.5 4.5l7 7M11.5 4.5l-7 7', 14), mark: s('M2.5 13.5h4M4.5 11.5l1-3 6-6 2 2-6 6z', 14),
+        undo:s('M5.5 2.5 2.5 5.5l3 3M2.5 5.5h7a4 4 0 0 1 0 8H7'), redo: s('M10.5 2.5l3 3-3 3M13.5 5.5h-7a4 4 0 0 0 0 8H9'), close: s('M4 4l8 8M12 4l-8 8'),
         scB: s('M1.5 3.5h9v6.5h-9zM4 13h4M6 10v3M11.5 6.5h3v7h-3z'), scD: s('M1.5 3h13v8.5h-13zM5.5 14h5M8 11.5V14'), scM: s('M5 1.5h6v13H5zM7.5 12.3h1'),
         apOne: s('M3.5 3.5h9v9h-9z', 16, 1.5, dot(6.25, 6.25, 3.5, 3.5, 0.5)), apAll: s('M1 4.5h4v7H1zM6 4.5h4v7H6zM11 4.5h4v7h-4z', 16, 1.5, [2.3, 7.3, 12.3].map((px) => dot(px, 7.2, 1.4, 1.6)).join('')),
         apAsk: s('M8 1.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM6.2 6.2a1.9 1.9 0 1 1 2.6 1.7c-.5.2-.8.6-.8 1.1v.4M8 11.4h.01'), selAdd: s(arrow + 'M12.5 9.5v5M10 12h5'),
@@ -3565,7 +3565,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function txLock() {   // one writer: the inspector's fields for what the list has open are off; txFill owns t0/t1 re-enabling
       const attrs = $$('#edx [data-ta]');
       attrs.forEach((i) => { i.disabled = false; i.removeAttribute('title'); });
-      [0, 1].forEach((i) => $('#edx-t' + i).removeAttribute('title'));
+      [$('#edx-t0'), $('#edx-t1'), ...$$('#edx [data-x="mark"]')].forEach((i) => i.removeAttribute('title'));
       const e = TAB.ed, el = e && els(refF())[0];
       if (!el || !(el === e.el || (e.src === 'site' && e.key != null && A.text.key?.(el) === e.key))) return;
       const own = e.attr === 't' ? [] : attrs.filter((i) => i.dataset.ta === e.attr);

@@ -1441,6 +1441,9 @@ test('inline_Pencil_ShownOnHoverAndSelectedOnly', async ({ page }) => {
   await expect(pen('Rápido')).toHaveCSS('opacity', '1');
   await expect(pen('Rápido')).toHaveCSS('color', 'rgb(46, 230, 214)');
   await expect(pen('Seguro')).toHaveCSS('opacity', '0');
+  const glyph = (t) => pen(t).evaluate((b) => getComputedStyle(b, '::before').content);
+  expect(await glyph('Rápido')).toBe('""');
+  expect(await glyph('Seguro')).toBe('none');   // rows that do not show it pay no glyph
 });
 
 test('inline_Field_BottomBorderOnlyNoRing', async ({ page }) => {
@@ -1471,6 +1474,7 @@ test('inline_Open_LocksTheInspectorFields', async ({ page }) => {
   await expect(page.locator('#edx-t0')).toHaveAttribute('title', 'Em edição na lista');
   await page.click(ED + ' [data-x="txno"]');
   await expect(page.locator('#edx-t0')).toBeEnabled();
+  expect(await page.locator('#edx [data-x="mark"]').first().getAttribute('title')).toBeNull();
   await filter(page, 'attr').click();
   await edit(rowOf(page, 'voce@empresa.com'));
   await expect(page.locator('#edx-ta-placeholder')).toBeDisabled();
