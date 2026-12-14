@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Implementation Report — s11-2-ve-compact-panel</title>
+  <style>
+:root {
+  --bg:              #ffffff;
+  --bg-sidebar:      #fafafa;
+  --bg-header:       #ffffff;
+  --bg-footer:       #fafafa;
+  --bg-code:         #f4f4f5;
+  --bg-decision:     #f9f9f9;
+  --border:          #e8e8e8;
+  --border-decision: #d4d4d8;
+  --border-indent:   #e4e4e7;
+  --text:            #1c1c1e;
+  --text-muted:      #71717a;
+  --text-code:       #3f3f46;
+  --accent-active:   #1c1c1e;
+  --accent-active-bg:#f0f0f0;
+  --decision-icon:   #71717a;
+
+  --btn-approve-bg:     #f0fdf4;
+  --btn-approve-border: #bbf7d0;
+  --btn-approve-text:   #15803d;
+  --btn-decline-bg:     #fff1f2;
+  --btn-decline-border: #fecdd3;
+  --btn-decline-text:   #be123c;
+  --btn-revision-bg:    #f4f4f5;
+  --btn-revision-border:#d4d4d8;
+  --btn-revision-text:  #3f3f46;
+
+  --fs-scale:   1;
+  --fs-body:    calc(var(--fs-scale) * 17.5px);
+  --fs-sm:      calc(var(--fs-scale) * 16px);
+  --fs-xs:      calc(var(--fs-scale) * 14px);
+  --fs-code:    calc(var(--fs-scale) * 15.5px);
+  --fs-h2:      calc(var(--fs-scale) * 21px);
+  --fs-h3:      calc(var(--fs-scale) * 17.5px);
+  --fs-h4:      calc(var(--fs-scale) * 16px);
+  --fs-btn:     calc(var(--fs-scale) * 16px);
+  --fs-chip:    calc(var(--fs-scale) * 13.75px);
+  --fs-sidebar: calc(var(--fs-scale) * 16px);
+  --fs-sub-sidebar: calc(var(--fs-scale) * 15.5px);
+  --fs-label:   calc(var(--fs-scale) * 11px);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: var(--fs-body);
+  color: var(--text);
+  background: var(--bg);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+header {
+  min-height: 52px;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 10px 20px;
+  flex-shrink: 0;
+  box-shadow: 0 1px 0 var(--border);
+}
+.header-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; row-gap: 2px; }
+.header-label {
+  font-weight: 700; font-size: 13px; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap;
+}
+.header-sep { color: #d1d5db; font-size: 18px; }
+.header-filename {
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-size: 14px; font-weight: 600; color: var(--text);
+  overflow-wrap: anywhere; white-space: normal;
+}
+.header-center { display: flex; align-items: center; gap: 8px; justify-content: center; }
+.chip {
+  font-size: var(--fs-chip); padding: 3px 11px; border-radius: 999px;
+  background: var(--bg); border: 1px solid var(--border);
+  color: var(--text-muted); white-space: nowrap;
+}
+.chip-warn { background: #f4f4f5; border-color: #d4d4d8; color: #52525b; }
+
+.body { flex: 1; display: flex; overflow: hidden; }
+
+.sidebar {
+  width: 290px; flex-shrink: 0; background: var(--bg-sidebar);
+  border-right: 1px solid var(--border); display: flex;
+  flex-direction: column; overflow-y: auto;
+}
+.sidebar-title {
+  padding: 16px 18px 8px; font-size: var(--fs-label); font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted);
+}
+.tree { padding: 4px 10px 16px; list-style: none; }
+.tree-row { display: flex; align-items: center; }
+.tree-toggle {
+  background: none; border: none; color: var(--text-muted); cursor: pointer;
+  font-size: 10px; width: 22px; height: 30px; display: flex;
+  align-items: center; justify-content: center; flex-shrink: 0;
+  border-radius: 4px; transition: background 0.1s; padding: 0;
+}
+.tree-toggle:hover { background: rgba(0,0,0,0.06); }
+.tree-toggle.hidden { visibility: hidden; pointer-events: none; }
+
+.tree-item > .tree-row > a {
+  flex: 1; display: flex; align-items: center; gap: 6px;
+  padding: 5px 8px 5px 4px; border-radius: 6px; text-decoration: none;
+  color: var(--text); font-size: var(--fs-sidebar); line-height: 1.3;
+  font-weight: 500; transition: background 0.15s ease, color 0.15s ease;
+}
+.tree-item > .tree-row > a:hover { background: rgba(0,0,0,0.035); }
+.tree-item.active > .tree-row > a {
+  background: var(--accent-active-bg); color: var(--accent-active); font-weight: 600;
+}
+
+.tree-children {
+  list-style: none; padding-left: 0; margin-left: 22px;
+  border-left: 2px solid var(--border-indent); padding-left: 8px;
+  margin-top: 2px; margin-bottom: 4px;
+}
+.tree-children.collapsed { display: none; }
+.tree-children .tree-item > .tree-row > a {
+  font-size: var(--fs-sub-sidebar); color: var(--text-muted); font-weight: 400;
+}
+.tree-children .tree-item.active > .tree-row > a {
+  color: var(--accent-active); background: var(--accent-active-bg); font-weight: 500;
+}
+.tree-num {
+  font-variant-numeric: tabular-nums; color: var(--text-muted);
+  font-size: 0.9em; margin-right: 2px;
+}
+.tree-badge {
+  font-size: 11px; padding: 1px 6px; border-radius: 4px;
+  background: #f4f4f5; color: #71717a;
+  border: 1px solid #d4d4d8; margin-left: auto;
+}
+.sidebar-divider { margin: 8px 18px; border: none; border-top: 1px solid var(--border); }
+.sidebar-legend {
+  padding: 2px 18px 16px; font-size: var(--fs-xs); color: var(--text-muted);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.legend-item { display: flex; align-items: center; gap: 7px; }
+
+.content { flex: 1; overflow-y: auto; min-width: 0; }
+.content-inner { max-width: 1280px; margin: 0 auto; padding: 32px 36px 24px; }
+
+.plan-preamble {
+  font-size: var(--fs-sm); color: var(--text-muted);
+  margin-bottom: 28px; padding-bottom: 20px; border-bottom: 1px solid var(--border);
+}
+.plan-preamble p { margin: 0 0 8px; }
+.plan-preamble p:last-child { margin-bottom: 0; }
+
+section.top-section { margin-bottom: 44px; scroll-margin-top: 16px; }
+
+.section-heading {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 18px;
+  padding: 10px 14px; background: #f4f4f5; border-radius: 8px;
+}
+.section-heading h2 { font-size: var(--fs-h2); font-weight: 700; margin: 0; flex: 1; }
+.section-heading h3 { font-size: var(--fs-h3); font-weight: 600; margin: 0; flex: 1; }
+.section-num-badge {
+  display: inline-flex; align-items: center; justify-content: flex-start;
+  min-width: 28px; color: #1c1c1e; font-size: 19px; font-weight: 800;
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+  flex-shrink: 0; margin-right: 4px;
+}
+
+.section-collapse {
+  background: none; border: none; color: var(--text-muted); cursor: pointer;
+  font-size: 12px; width: 22px; height: 22px; display: flex;
+  align-items: center; justify-content: center; border-radius: 4px;
+  flex-shrink: 0; transition: background 0.1s; padding: 0;
+}
+.section-collapse:hover { background: rgba(0,0,0,0.06); }
+
+.section-body {
+  display: grid; grid-template-columns: 1fr 300px; gap: 28px; align-items: start;
+}
+.section-body.collapsed { display: none; }
+.section-body.no-aside { grid-template-columns: 1fr; }
+.section-main { min-width: 0; }
+
+.section-aside { position: sticky; top: 16px; }
+.aside-label {
+  font-size: var(--fs-label); font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.07em; color: var(--text-muted); margin-bottom: 8px;
+}
+.aside-textarea {
+  width: 100%; min-height: 100px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg-sidebar); font-size: var(--fs-sm); font-family: inherit;
+  resize: vertical; color: var(--text); line-height: 1.55;
+  transition: border-color 0.15s, background 0.15s;
+}
+.aside-textarea:focus { outline: none; border-color: #a1a1aa; background: #fff; box-shadow: 0 0 0 3px rgba(161,161,170,0.1); }
+.aside-textarea::placeholder { color: #9ca3af; }
+
+.subsections {
+  margin-top: 8px; margin-left: 20px; padding-left: 24px;
+  border-left: 2px solid var(--border-indent);
+}
+.subsections.collapsed { display: none; }
+
+section.sub-section { margin-bottom: 36px; scroll-margin-top: 16px; }
+section.sub-section .section-heading {
+  background: #fafafa; border: 1px solid var(--border);
+  margin-bottom: 12px; padding: 7px 12px;
+}
+section.sub-section .section-num-badge { font-size: 15px; color: #52525b; min-width: 36px; }
+
+h4 { font-size: var(--fs-h4); font-weight: 600; margin: 16px 0 8px; color: var(--text-muted); }
+p { margin-bottom: 12px; line-height: 1.7; }
+
+code {
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-size: var(--fs-code); background: var(--bg-code);
+  padding: 2px 6px; border-radius: 4px; color: var(--text-code);
+}
+pre {
+  background: var(--bg-code); border: 1px solid var(--border);
+  border-radius: 8px; padding: 16px 18px; overflow-x: auto;
+  margin: 14px 0; font-size: var(--fs-code);
+}
+pre code { background: none; padding: 0; }
+
+ul, ol { padding-left: 22px; margin-bottom: 12px; }
+li { margin-bottom: 6px; line-height: 1.65; }
+
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: var(--fs-sm); table-layout: fixed; }
+th, td { padding: 10px 14px; border: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: anywhere; word-break: break-word; }
+th { background: var(--bg-sidebar); font-weight: 600; }
+tr:nth-child(even) td { background: #fafafa; }
+
+blockquote {
+  border-left: 3px solid var(--border); padding: 4px 14px;
+  color: var(--text-muted); margin: 12px 0; font-style: italic;
+}
+
+strong { font-weight: 600; }
+
+.decision-callout {
+  background: #3f3f46; border: none; border-left: 3px solid #71717a;
+  border-radius: 10px; padding: 16px 18px; margin: 18px 0;
+}
+.decision-header {
+  display: flex; align-items: center; gap: 7px; font-weight: 600;
+  font-size: var(--fs-sm); color: #f4f4f5; margin-bottom: 10px;
+}
+.decision-body {
+  font-size: var(--fs-sm); color: #d4d4d8;
+  margin-bottom: 12px; line-height: 1.65;
+}
+.decision-body ul { padding-left: 20px; }
+.decision-body strong { color: #ffffff; }
+.decision-body code { background: #52525b; color: #f4f4f5; }
+.decision-callout textarea {
+  width: 100%; min-height: 56px; padding: 9px 12px;
+  border: 1px solid #52525b; border-radius: 8px; background: #52525b;
+  font-size: var(--fs-sm); font-family: inherit; resize: vertical;
+  color: #f4f4f5; line-height: 1.55;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.decision-callout textarea:focus {
+  outline: none; border-color: #a1a1aa;
+  box-shadow: 0 0 0 3px rgba(161,161,170,0.2);
+}
+.decision-callout textarea::placeholder { color: #a1a1aa; }
+
+footer {
+  background: var(--bg-footer); border-top: 1px solid var(--border);
+  padding: 18px 28px 20px; flex-shrink: 0;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.footer-notes-label {
+  font-size: var(--fs-xs); font-weight: 600;
+  color: var(--text-muted); margin-bottom: 8px;
+}
+.footer-notes-textarea {
+  width: 100%; min-height: 80px; padding: 10px 14px;
+  border: 1px solid var(--border); border-radius: 8px;
+  font-size: var(--fs-sm); font-family: inherit; color: var(--text);
+  background: var(--bg); resize: vertical; line-height: 1.6;
+}
+.footer-notes-textarea:focus { outline: none; border-color: #a1a1aa; box-shadow: 0 0 0 3px rgba(161,161,170,0.1); transition: border-color 0.15s, box-shadow 0.15s; }
+.footer-actions { display: flex; justify-content: center; gap: 14px; }
+
+button {
+  padding: 0 24px; height: 44px; border: 1px solid transparent;
+  border-radius: 10px; font-size: var(--fs-btn); font-weight: 500;
+  cursor: pointer; display: flex; align-items: center; gap: 7px;
+  transition: background 0.15s ease, border-color 0.15s ease,
+              box-shadow 0.15s ease, transform 0.1s ease, opacity 0.15s;
+}
+button:active:not(:disabled) { transform: scale(0.98); }
+button:disabled { opacity: 0.4; cursor: default; }
+
+.btn-approve {
+  background: var(--btn-approve-bg); border-color: var(--btn-approve-border);
+  color: var(--btn-approve-text); min-width: 144px; justify-content: center;
+}
+.btn-approve:hover:not(:disabled) { background: #dcfce7; box-shadow: 0 1px 4px rgba(21,128,61,0.12); }
+.btn-decline {
+  background: var(--btn-decline-bg); border-color: var(--btn-decline-border);
+  color: var(--btn-decline-text); min-width: 144px; justify-content: center;
+}
+.btn-decline:hover:not(:disabled) { background: #ffe4e6; box-shadow: 0 1px 4px rgba(190,18,60,0.12); }
+.btn-revision {
+  background: var(--btn-revision-bg); border-color: var(--btn-revision-border);
+  color: var(--btn-revision-text); min-width: 184px; justify-content: center;
+}
+.btn-revision:hover:not(:disabled) { background: #ececec; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+
+.decision-banner {
+  display: none; position: fixed; top: 60px; left: 50%;
+  transform: translateX(-50%); color: white; padding: 12px 28px;
+  border-radius: 9px; font-size: var(--fs-sm); font-weight: 500;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.2); z-index: 200;
+  animation: slideDown 0.2s ease; white-space: nowrap;
+}
+@keyframes slideDown {
+  from { opacity: 0; top: 52px; }
+  to   { opacity: 1; top: 60px; }
+}
+
+.delta-pos { color: #be123c; font-weight: 600; }
+.delta-neg { color: #15803d; font-weight: 600; }
+.delta-zero { color: var(--text-muted); }
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #e4e4e7; border-radius: 3px; transition: background 0.15s; }
+::-webkit-scrollbar-thumb:hover { background: #a1a1aa; }
+
+.header-right {
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0;
+}
+.header-json-name {
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-size: 12px; color: var(--text-muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 230px;
+}
+.btn-copy-json {
+  background: none; border: 1px solid var(--border); border-radius: 6px;
+  padding: 0 9px; height: 26px; font-size: 12px; font-weight: 500;
+  cursor: pointer; color: var(--text-muted); flex-shrink: 0;
+  display: flex; align-items: center; gap: 5px;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.btn-copy-json:hover:not(:disabled) { background: var(--accent-active-bg); color: var(--text); border-color: #a1a1aa; }
+.btn-copy-json.copied { color: #15803d; border-color: #bbf7d0; background: #f0fdf4; }
+
+.mobile-toolbar { display: none; }
+
+@media (max-width: 768px) {
+  /* App-shell (fixed header/toolbar + internal scroll pane) wastes too much
+     of a phone's vertical space when the header wraps to 2-3 rows. Switch to
+     a normal scrolling document so header/toolbar scroll away with content
+     instead of staying pinned. */
+  body { height: auto; overflow: visible; }
+  .body { overflow: visible; }
+  .content { overflow: visible; }
+
+  .sidebar { display: none; }
+  .content-inner { padding: 16px 14px 20px; max-width: 100%; }
+  .section-body, .section-body.no-aside { grid-template-columns: 1fr; gap: 16px; }
+  .section-aside { position: static; }
+  header { grid-template-columns: 1fr; height: auto; row-gap: 6px; padding: 10px 14px; }
+  .header-center { flex-wrap: wrap; justify-content: flex-start; }
+
+  .section-heading {
+    background: none; border-radius: 0; padding: 8px 0; margin-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  section.sub-section .section-heading {
+    background: none; border: none; padding: 6px 0; margin-bottom: 10px;
+  }
+
+  .mobile-toolbar {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 14px; border-bottom: 1px solid var(--border);
+    background: var(--bg-header); flex-shrink: 0;
+  }
+  .mt-group { display: flex; gap: 4px; }
+  .mt-group button {
+    height: 26px; padding: 0 10px; font-size: 12px; min-width: 0;
+    border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text-muted);
+  }
+  .mt-group button.on { background: var(--accent-active-bg); color: var(--accent-active); font-weight: 600; }
+
+  body.density-compact .content-inner { padding: 10px 12px 16px; }
+  body.density-compact section.top-section { margin-bottom: 26px; }
+  body.density-compact section.sub-section { margin-bottom: 20px; }
+  body.density-compact p { margin-bottom: 8px; line-height: 1.5; }
+  body.density-compact li { margin-bottom: 3px; line-height: 1.45; }
+  body.density-compact .section-heading { padding: 4px 0; margin-bottom: 8px; }
+  body.density-compact th, body.density-compact td { padding: 6px 8px; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <span class="header-label">Implementation Report</span>
+    <span class="header-sep">›</span>
+    <span class="header-filename">s11-2-ve-compact-panel</span>
+  </div>
+  <div class="header-center">
+    <span class="chip">2026-12-14</span>
+    <span class="chip">7 sections</span>
+    <span class="chip">20 commits</span>
+    <span class="chip chip-warn">final</span>
+  </div>
+  <div></div>
+</header>
+
+<div class="body">
+
+  <nav class="sidebar">
+    <div class="sidebar-title">Structure</div>
+    <ul class="tree">
+<li class="tree-item" data-section="sec-1" id="tree-sec-1">
+  <div class="tree-row">
+    <button class="tree-toggle hidden">▼</button>
+    <a href="#sec-1"><span class="tree-num">1.</span> Resumo</a>
+  </div>
+</li>
+<li class="tree-item" data-section="sec-2" id="tree-sec-2">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-2')">▼</button>
+    <a href="#sec-2"><span class="tree-num">2.</span> Solicitação &amp; Spec</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-2-children">
+    <li class="tree-item" data-section="sec-2-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-2-1"><span class="tree-num">2.1</span> Spec definida</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-3" id="tree-sec-3">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-3')">▼</button>
+    <a href="#sec-3"><span class="tree-num">3.</span> Mudanças</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-3-children">
+    <li class="tree-item" data-section="sec-3-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-3-1"><span class="tree-num">3.1</span> Added (6)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-3-2">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-3-2"><span class="tree-num">3.2</span> Changed (11)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-3-3">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-3-3"><span class="tree-num">3.3</span> Changelog fragment</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-4" id="tree-sec-4">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-4')">▼</button>
+    <a href="#sec-4"><span class="tree-num">4.</span> Arquivos tocados</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-4-children">
+    <li class="tree-item" data-section="sec-4-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-4-1"><span class="tree-num">4.1</span> src (6)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-4-2">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-4-2"><span class="tree-num">4.2</span> test (1)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-4-3">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-4-3"><span class="tree-num">4.3</span> doc (9)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-4-4">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-4-4"><span class="tree-num">4.4</span> other (1)</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-5" id="tree-sec-5">
+  <div class="tree-row">
+    <button class="tree-toggle hidden">▼</button>
+    <a href="#sec-5"><span class="tree-num">5.</span> Testes</a>
+  </div>
+</li>
+<li class="tree-item" data-section="sec-6" id="tree-sec-6">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-6')">▼</button>
+    <a href="#sec-6"><span class="tree-num">6.</span> Commits ↔ changelog</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-6-children">
+    <li class="tree-item" data-section="sec-6-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-6-1"><span class="tree-num">6.1</span> Todos os commits</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-7" id="tree-sec-7">
+  <div class="tree-row">
+    <button class="tree-toggle hidden">▼</button>
+    <a href="#sec-7"><span class="tree-num">7.</span> Custo (tokens + tempo)</a>
+  </div>
+</li>
+    </ul>
+  </nav>
+
+  <div class="content" id="content">
+    <div class="content-inner">
+<section class="top-section" id="sec-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-1-body" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">1</span> Resumo</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-1-body">
+    <div class="section-main"><p><strong>S11.2 · Topo compacto e textos dentro das Camadas (design)</strong></p>
+<p>title: &quot;S11.2 — Topo compacto e textos dentro das Camadas — design&quot; type: spec solution: Layers status: implemented created: 2026-12-14 Esta leaf muda o painel do editor <code>ve</code>, sem mudar o que ele grava: A fonte visual é o mock <a href="../../../ve/docs/mock/s11-2-panel.html">s11-2-panel.html</a>, aprovado pelo dono em 2026-12-14. Onde o mock e esta spec discordam, vale a spec. O topo ocupa 246 px (8 linhas; 381 px e 14 linhas no pior caso, a 1440×900), antes de qualquer conteúdo. O dono quer no máximo 5 linhas. A aba Textos já edita (duplo clique, Enter ou F2), mas nada na tela avisa, e o dono entendeu q…</p></div>
+  </div>
+  
+</section>
+<section class="top-section" id="sec-2">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-2-body" data-sub="sec-2-subs" data-tree="sec-2" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">2</span> Solicitação &amp; Spec</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-2-body">
+    <div class="section-main"></div>
+  </div>
+  <div class="subsections" id="sec-2-subs"><section class="sub-section" id="sec-2-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-2-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">2.1</span> Spec definida</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-2-1-body">
+    <div class="section-main"><p><strong>S11.2 · Topo compacto e textos dentro das Camadas (design)</strong></p>
+<p>title: &quot;S11.2 — Topo compacto e textos dentro das Camadas — design&quot; type: spec solution: Layers status: implemented created: 2026-12-14 Esta leaf muda o painel do editor <code>ve</code>, sem mudar o que ele grava: A fonte visual é o mock <a href="../../../ve/docs/mock/s11-2-panel.html">s11-2-panel.html</a>, aprovado pelo dono em 2026-12-14. Onde o mock e esta spec discordam, vale a spec. O topo ocupa 246 px (8 linhas; 381 px e 14 linhas no pior caso, a 1440×900), antes de qualquer conteúdo. O dono quer no máximo 5 linhas. A aba Textos já edita (duplo clique, Enter ou F2), mas nada na tela avisa, e o dono entendeu q…</p>
+<p><a href="../specs/2026-12-14-s11-2-ve-compact-panel-design.md">Ver spec completa: <code>docs\superpowers\specs\2026-12-14-s11-2-ve-compact-panel-design.md</code></a></p></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-3">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-body" data-sub="sec-3-subs" data-tree="sec-3" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">3</span> Mudanças</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-3-body">
+    <div class="section-main"></div>
+  </div>
+  <div class="subsections" id="sec-3-subs"><section class="sub-section" id="sec-3-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">3.1</span> Added (6)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-3-1-body">
+    <div class="section-main"><ul><li><code>changelog.d/feature-261214-0-s11-2-ve-compact-panel.md</code> (+21/-0, doc)</li><li><code>docs/superpowers/plans/2026-12-14-s11-2-ve-compact-panel.md</code> (+491/-0, doc)</li><li><code>docs/superpowers/specs/2026-12-14-s11-2-ve-compact-panel-design.md</code> (+156/-0, test)</li><li><code>ve/docs/mock/s11-2-panel.html</code> (+740/-0, doc)</li><li><code>ve/e2e/ve-panel.spec.js</code> (+153/-0, src)</li><li><code>ve/e2e/ve-scroll.spec.js</code> (+31/-0, src)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-3-2">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-2-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">3.2</span> Changed (11)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-3-2-body">
+    <div class="section-main"><ul><li><code>docs/_index.md</code> (+4/-4, doc)</li><li><code>docs/roadmap.config.json</code> (+2/-1, doc)</li><li><code>docs/roadmap.data.json</code> (+45/-19, doc)</li><li><code>docs/roadmap.md</code> (+1/-0, doc)</li><li><code>ve/README.md</code> (+43/-6, doc)</li><li><code>ve/docs/text-capture.md</code> (+2/-2, doc)</li><li><code>ve/e2e/ve-keys.spec.js</code> (+1/-1, src)</li><li><code>ve/e2e/ve-texts.spec.js</code> (+392/-32, src)</li><li><code>ve/fixtures/texts-adapter.js</code> (+4/-3, src)</li><li><code>ve/ve-editor.css</code> (+104/-26, other)</li><li><code>ve/ve-editor.js</code> (+210/-95, src)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-3-3">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-3-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">3.3</span> Changelog fragment</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-3-3-body">
+    <div class="section-main"><p><strong>Added:</strong></p>
+<ul><li><code>ve/</code>: lápis na linha de texto, para abrir o editor sem saber o atalho. (#108)</li><li><code>ve/</code>: alça de altura da lista (arraste, ↑ ↓, duplo clique volta ao padrão), lembrada neste navegador. (#108)</li></ul>
+<p><strong>Changed:</strong></p>
+<ul><li><code>ve/</code>: topo do painel em ícones, de 8 para 3 linhas (4 no pior caso). (#108)</li><li><code>ve/</code>: a aba &quot;Textos&quot; sai; a chave &quot;Só textos&quot;, na seção Camadas, mostra a lista de textos. (#108)</li><li><code>ve/</code>: editor na linha só com os campos, um por idioma do host, o da página primeiro. (#108)</li><li><code>ve/</code>: com o editor na linha aberto, o inspetor desabilita os campos do mesmo texto. (#108)</li><li><code>ve/</code>: barras de rolagem finas e no tema dentro do painel. (#108)</li></ul>
+<p><strong>Perf:</strong></p>
+<ul><li>measured — 1.523 elementos, chave desligada: <code>ve:tx-extract</code> mediana 5,7 e 6,1 ms em duas rodadas de 20 leituras (orçamento estimado 8 ms), sem desenho.</li><li>measured — chave desligada, arraste de 2,5 a 3 s: mover de bloco e controle deslizante, 1 leitura ao soltar; deslocar, redimensionar e arrastar o rótulo, nenhuma.</li><li>measured — chave ligada, 610 textos: cada edição confirmada no inspetor lê (mediana 5,5 ms) e redesenha a lista (3,6 ms), porque as duas ficam na tela.</li><li>measured — chave ligada: nos campos de texto e de atributo e no seletor de cor do inspetor, 10 eventos <code>input</code> seguidos (um por frame) fazem 1 leitura, 150 ms depois do último (antes, 10); com a chave desligada, 1 leitura no fim. O controle deslizante não lê durante o arraste.</li><li>measured — 401 linhas, todas desenhadas: <code>ve:tx-draw</code> mediana 13,4 a 16,1 ms em 6 rodadas de 20 (orçamento 16 ms, sensível à carga); <code>16b9081</code>, alternado na mesma máquina, 13,3 a 14,4 ms.</li></ul></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-4">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-4-body" data-sub="sec-4-subs" data-tree="sec-4" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">4</span> Arquivos tocados</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-4-body">
+    <div class="section-main"></div>
+  </div>
+  <div class="subsections" id="sec-4-subs"><section class="sub-section" id="sec-4-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-4-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">4.1</span> src (6)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-4-1-body">
+    <div class="section-main"><ul><li><a href="../../../ve/e2e/ve-keys.spec.js"><code>ve/e2e/ve-keys.spec.js</code></a> — M (+1/-1)</li><li><a href="../../../ve/e2e/ve-panel.spec.js"><code>ve/e2e/ve-panel.spec.js</code></a> — A (+153/-0)</li><li><a href="../../../ve/e2e/ve-scroll.spec.js"><code>ve/e2e/ve-scroll.spec.js</code></a> — A (+31/-0)</li><li><a href="../../../ve/e2e/ve-texts.spec.js"><code>ve/e2e/ve-texts.spec.js</code></a> — M (+392/-32)</li><li><a href="../../../ve/fixtures/texts-adapter.js"><code>ve/fixtures/texts-adapter.js</code></a> — M (+4/-3)</li><li><a href="../../../ve/ve-editor.js"><code>ve/ve-editor.js</code></a> — M (+210/-95)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-4-2">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-4-2-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">4.2</span> test (1)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-4-2-body">
+    <div class="section-main"><ul><li><a href="../specs/2026-12-14-s11-2-ve-compact-panel-design.md"><code>docs/superpowers/specs/2026-12-14-s11-2-ve-compact-panel-design.md</code></a> — A (+156/-0)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-4-3">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-4-3-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">4.3</span> doc (9)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-4-3-body">
+    <div class="section-main"><ul><li><a href="../../../changelog.d/feature-261214-0-s11-2-ve-compact-panel.md"><code>changelog.d/feature-261214-0-s11-2-ve-compact-panel.md</code></a> — A (+21/-0)</li><li><a href="../../_index.md"><code>docs/_index.md</code></a> — M (+4/-4)</li><li><a href="../../roadmap.config.json"><code>docs/roadmap.config.json</code></a> — M (+2/-1)</li><li><a href="../../roadmap.data.json"><code>docs/roadmap.data.json</code></a> — M (+45/-19)</li><li><a href="../../roadmap.md"><code>docs/roadmap.md</code></a> — M (+1/-0)</li><li><a href="../plans/2026-12-14-s11-2-ve-compact-panel.md"><code>docs/superpowers/plans/2026-12-14-s11-2-ve-compact-panel.md</code></a> — A (+491/-0)</li><li><a href="../../../ve/README.md"><code>ve/README.md</code></a> — M (+43/-6)</li><li><a href="../../../ve/docs/mock/s11-2-panel.html"><code>ve/docs/mock/s11-2-panel.html</code></a> — A (+740/-0)</li><li><a href="../../../ve/docs/text-capture.md"><code>ve/docs/text-capture.md</code></a> — M (+2/-2)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-4-4">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-4-4-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">4.4</span> other (1)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-4-4-body">
+    <div class="section-main"><ul><li><a href="../../../ve/ve-editor.css"><code>ve/ve-editor.css</code></a> — M (+104/-26)</li></ul></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-5">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-5-body" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">5</span> Testes</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-5-body">
+    <div class="section-main"><p>_Sem testes adicionados ou modificados no range._</p></div>
+  </div>
+  
+</section>
+<section class="top-section" id="sec-6">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-6-body" data-sub="sec-6-subs" data-tree="sec-6" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">6</span> Commits ↔ changelog</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-6-body">
+    <div class="section-main"><ul><li><strong>Added:</strong> <code>ve/</code>: lápis na linha de texto, para abrir o editor sem saber o atalho. (#108)</li><li><a href="https://github.com/brunomaida/Layers/commit/c37a8cde65bb05fd0712705a33270996400f106b"><code>c37a8cd</code></a> feat(S11.2): slim inline text editor with pencil and inspector lock (S11.2 Task 3)</li><li><strong>Added:</strong> <code>ve/</code>: alça de altura da lista (arraste, ↑ ↓, duplo clique volta ao padrão), lembrada neste navegador. (#108)</li><li><a href="https://github.com/brunomaida/Layers/commit/78f2ed20f215a0e087079686c94f5d91f0526ed2"><code>78f2ed2</code></a> docs(S11.2): reserve leaf for compact ve panel and text filter</li><li><a href="https://github.com/brunomaida/Layers/commit/dfc16f1e7be7583cd85ac580d1979a881df43599"><code>dfc16f1</code></a> docs(S11.2): add design spec and approved mock</li><li><a href="https://github.com/brunomaida/Layers/commit/15d6fc00d820c242d98a8df010d783efdd99cb17"><code>15d6fc0</code></a> docs(S11.2): cover attribute fields in inspector rule and link spec</li><li><a href="https://github.com/brunomaida/Layers/commit/a5b35165545e17f52412a059a8f4358afa5a5160"><code>a5b3516</code></a> docs(S11.2): add implementation plan</li><li><a href="https://github.com/brunomaida/Layers/commit/daf544b46aeb8ba58f96d00c8fbeed5cd0f432d4"><code>daf544b</code></a> docs(S11.2): fix plan per adversarial review</li><li><a href="https://github.com/brunomaida/Layers/commit/345130fc7b55d101d4443b8635a58a89cb9f7f68"><code>345130f</code></a> docs(S11.2): fix second review findings in the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/0013a414ce0d392b5cc6a63b389405bd807062ae"><code>0013a41</code></a> docs(S11.2): reset crumb signature when selection clears</li><li><a href="https://github.com/brunomaida/Layers/commit/f445862dda19012f20c52b5cd174335c83290909"><code>f445862</code></a> docs(S11.2): link issue #108</li><li><a href="https://github.com/brunomaida/Layers/commit/f4fe15f8af46e0cc7c0717666fd7c5511a8e54ac"><code>f4fe15f</code></a> feat(S11.2): replace the Texts tab with a filter in Layers (S11.2 Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/625dcf75e33161988199045927a1f4e6e1f73f64"><code>625dcf7</code></a> feat(S11.2): compact the panel header into icons (S11.2 Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/0af0c435d467eef98ddb39f67a4d94fcf28599b0"><code>0af0c43</code></a> fix(S11.2): restore header icon colour and mono breadcrumb (S11.2 Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/c37a8cde65bb05fd0712705a33270996400f106b"><code>c37a8cd</code></a> feat(S11.2): slim inline text editor with pencil and inspector lock (S11.2 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/16b9081bfe81262cb15562b9cc3297a2113a50dc"><code>16b9081</code></a> fix(S11.2): clear the mark buttons&#x27; lock title and draw the pencil in CSS (S11.2 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/1ba9fcc1590932262bc296885d3781b319e30b77"><code>1ba9fcc</code></a> fix(S11.2): keep the inspector lock across rerenders and order the page language first (S11.2 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/e45c53c4f4bb29a152c42e99dc0f2bca0e2a0fd1"><code>e45c53c</code></a> feat(S11.2): resizable list and themed scrollbars (S11.2 Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/00f229e16289bf27c07d0bb24350abf8f4f4ed9d"><code>00f229e</code></a> fix(S11.2): reset host scrollbar properties inside the panel (S11.2 Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/926135509f34c50ba6a0506a442ec573f44697fc"><code>9261355</code></a> docs(S11.2): document the compact panel (S11.2 Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/f281d6131c190bb1b74e040138f5187581bf9135"><code>f281d61</code></a> docs(S11.2): record the draw cost measured on head (S11.2 Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/c1b3786ea784cacfcf0a294a998f1f6b2050efeb"><code>c1b3786</code></a> fix(S11.2): apply the final review findings (S11.2 Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/50085a2ba08fc2b1d7051a9fd6009a8086795d23"><code>50085a2</code></a> docs(S11.2): record as-built deviations (S11.2 Task 5)</li><li><strong>Changed:</strong> <code>ve/</code>: topo do painel em ícones, de 8 para 3 linhas (4 no pior caso). (#108)</li><li><a href="https://github.com/brunomaida/Layers/commit/78f2ed20f215a0e087079686c94f5d91f0526ed2"><code>78f2ed2</code></a> docs(S11.2): reserve leaf for compact ve panel and text filter</li><li><a href="https://github.com/brunomaida/Layers/commit/dfc16f1e7be7583cd85ac580d1979a881df43599"><code>dfc16f1</code></a> docs(S11.2): add design spec and approved mock</li><li><a href="https://github.com/brunomaida/Layers/commit/15d6fc00d820c242d98a8df010d783efdd99cb17"><code>15d6fc0</code></a> docs(S11.2): cover attribute fields in inspector rule and link spec</li><li><a href="https://github.com/brunomaida/Layers/commit/a5b35165545e17f52412a059a8f4358afa5a5160"><code>a5b3516</code></a> docs(S11.2): add implementation plan</li><li><a href="https://github.com/brunomaida/Layers/commit/daf544b46aeb8ba58f96d00c8fbeed5cd0f432d4"><code>daf544b</code></a> docs(S11.2): fix plan per adversarial review</li><li><a href="https://github.com/brunomaida/Layers/commit/345130fc7b55d101d4443b8635a58a89cb9f7f68"><code>345130f</code></a> docs(S11.2): fix second review findings in the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/0013a414ce0d392b5cc6a63b389405bd807062ae"><code>0013a41</code></a> docs(S11.2): reset crumb signature when selection clears</li><li><a href="https://github.com/brunomaida/Layers/commit/f445862dda19012f20c52b5cd174335c83290909"><code>f445862</code></a> docs(S11.2): link issue #108</li><li><a href="https://github.com/brunomaida/Layers/commit/f4fe15f8af46e0cc7c0717666fd7c5511a8e54ac"><code>f4fe15f</code></a> feat(S11.2): replace the Texts tab with a filter in Layers (S11.2 Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/625dcf75e33161988199045927a1f4e6e1f73f64"><code>625dcf7</code></a> feat(S11.2): compact the panel header into icons (S11.2 Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/0af0c435d467eef98ddb39f67a4d94fcf28599b0"><code>0af0c43</code></a> fix(S11.2): restore header icon colour and mono breadcrumb (S11.2 Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/c37a8cde65bb05fd0712705a33270996400f106b"><code>c37a8cd</code></a> feat(S11.2): slim inline text editor with pencil and inspector lock (S11.2 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/16b9081bfe81262cb15562b9cc3297a2113a50dc"><code>16b9081</code></a> fix(S11.2): clear the mark buttons&#x27; lock title and draw the pencil in CSS (S11.2 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/1ba9fcc1590932262bc296885d3781b319e30b77"><code>1ba9fcc</code></a> fix(S11.2): keep the inspector lock across rerenders and order the page language first (S11.2 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/e45c53c4f4bb29a152c42e99dc0f2bca0e2a0fd1"><code>e45c53c</code></a> feat(S11.2): resizable list and themed scrollbars (S11.2 Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/00f229e16289bf27c07d0bb24350abf8f4f4ed9d"><code>00f229e</code></a> fix(S11.2): reset host scrollbar properties inside the panel (S11.2 Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/926135509f34c50ba6a0506a442ec573f44697fc"><code>9261355</code></a> docs(S11.2): document the compact panel (S11.2 Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/f281d6131c190bb1b74e040138f5187581bf9135"><code>f281d61</code></a> docs(S11.2): record the draw cost measured on head (S11.2 Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/c1b3786ea784cacfcf0a294a998f1f6b2050efeb"><code>c1b3786</code></a> fix(S11.2): apply the final review findings (S11.2 Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/50085a2ba08fc2b1d7051a9fd6009a8086795d23"><code>50085a2</code></a> docs(S11.2): record as-built deviations (S11.2 Task 5)</li><li><strong>Changed:</strong> <code>ve/</code>: a aba &quot;Textos&quot; sai; a chave &quot;Só textos&quot;, na seção Camadas, mostra a lista de textos. (#108)</li><li><a href="https://github.com/brunomaida/Layers/commit/78f2ed20f215a0e087079686c94f5d91f0526ed2"><code>78f2ed2</code></a> docs(S11.2): reserve leaf for compact ve panel and text filter</li><li><a href="https://github.com/brunomaida/Layers/commit/dfc16f1e7be7583cd85ac580d1979a881df43599"><code>dfc16f1</code></a> docs(S11.2): add design spec and approved mock</li><li><a href="https://github.com/brunomaida/Layers/commit/15d6fc00d820c242d98a8df010d783efdd99cb17"><code>15d6fc0</code></a> docs(S11.2): cover attribute fields in inspector rule and link spec</li><li><a href="https://github.com/brunomaida/Layers/commit/a5b35165545e17f52412a059a8f4358afa5a5160"><code>a5b3516</code></a> docs(S11.2): add implementation plan</li><li><a href="https://github.com/brunomaida/Layers/commit/daf544b46aeb8ba58f96d00c8fbeed5cd0f432d4"><code>daf544b</code></a> docs(S11.2): fix plan per adversarial review</li><li><a href="https://github.com/brunomaida/Layers/commit/345130fc7b55d101d4443b8635a58a89cb9f7f68"><code>345130f</code></a> docs(S11.2): fix second review findings in the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/0013a414ce0d392b5cc6a63b389405bd807062ae"><code>0013a41</code></a> docs(S11.2): reset crumb signature when selection clears</li><li><a href="https://github.com/brunomaida/Layers/commit/f445862dda19012f20c52b5cd174335c83290909"><code>f445862</code></a> docs(S11.2): link issue #108</li><li><a href="https://github.com/brunomaida/Layers/commit/f4fe15f8af46e0cc7c0717666fd7c5511a8e54ac"><code>f4fe15f</code></a> feat(S11.2): replace the Texts tab with a filter in Layers (S11.2 Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/625dcf75e33161988199045927a1f4e6e1f73f64"><code>625dcf7</code></a> feat(S11.2): compact the panel header into icons (S11.2 Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/0af0c435d467eef98ddb39f67a4d94fcf28599b0"><code>0af0c43</code></a> fix(S11.2): restore header icon colour and mono breadcrumb (S11.2 Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/c37a8cde65bb05fd0712705a33270996400f106b"><code>c37a8cd</code></a> feat(S11.2): slim inline text editor with pencil and inspector lock (S11.2 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/16b9081bfe81262cb15562b9cc3297a2113a50dc"><code>16b9081</code></a> fix(S11.2): clear the mark buttons&#x27; lock title and draw the pencil in CSS (S11.2 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/1ba9fcc1590932262bc296885d3781b319e30b77"><code>1ba9fcc</code></a> fix(S11.2): keep the inspector lock across rerenders and order the page language first (S11.2 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/e45c53c4f4bb29a152c42e99dc0f2bca0e2a0fd1"><code>e45c53c</code></a> feat(S11.2): resizable list and themed scrollbars (S11.2 Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/00f229e16289bf27c07d0bb24350abf8f4f4ed9d"><code>00f229e</code></a> fix(S11.2): reset host scrollbar properties inside the panel (S11.2 Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/926135509f34c50ba6a0506a442ec573f44697fc"><code>9261355</code></a> docs(S11.2): document the compact panel (S11.2 Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/f281d6131c190bb1b74e040138f5187581bf9135"><code>f281d61</code></a> docs(S11.2): record the draw cost measured on head (S11.2 Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/c1b3786ea784cacfcf0a294a998f1f6b2050efeb"><code>c1b3786</code></a> fix(S11.2): apply the final review findings (S11.2 Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/50085a2ba08fc2b1d7051a9fd6009a8086795d23"><code>50085a2</code></a> docs(S11.2): record as-built deviations (S11.2 Task 5)</li><li><strong>Changed:</strong> <code>ve/</code>: editor na linha só com os campos, um por idioma do host, o da página primeiro. (#108)</li><li><a href="https://github.com/brunomaida/Layers/commit/c37a8cde65bb05fd0712705a33270996400f106b"><code>c37a8cd</code></a> feat(S11.2): slim inline text editor with pencil and inspector lock (S11.2 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/00f229e16289bf27c07d0bb24350abf8f4f4ed9d"><code>00f229e</code></a> fix(S11.2): reset host scrollbar properties inside the panel (S11.2 Task 4)</li><li><strong>Changed:</strong> <code>ve/</code>: com o editor na linha aberto, o inspetor desabilita os campos do mesmo texto. (#108)</li><li><a href="https://github.com/brunomaida/Layers/commit/c37a8cde65bb05fd0712705a33270996400f106b"><code>c37a8cd</code></a> feat(S11.2): slim inline text editor with pencil and inspector lock (S11.2 Task 3)</li><li><strong>Changed:</strong> <code>ve/</code>: barras de rolagem finas e no tema dentro do painel. (#108)</li><li><a href="https://github.com/brunomaida/Layers/commit/78f2ed20f215a0e087079686c94f5d91f0526ed2"><code>78f2ed2</code></a> docs(S11.2): reserve leaf for compact ve panel and text filter</li><li><a href="https://github.com/brunomaida/Layers/commit/dfc16f1e7be7583cd85ac580d1979a881df43599"><code>dfc16f1</code></a> docs(S11.2): add design spec and approved mock</li><li><a href="https://github.com/brunomaida/Layers/commit/15d6fc00d820c242d98a8df010d783efdd99cb17"><code>15d6fc0</code></a> docs(S11.2): cover attribute fields in inspector rule and link spec</li><li><a href="https://github.com/brunomaida/Layers/commit/a5b35165545e17f52412a059a8f4358afa5a5160"><code>a5b3516</code></a> docs(S11.2): add implementation plan</li><li><a href="https://github.com/brunomaida/Layers/commit/daf544b46aeb8ba58f96d00c8fbeed5cd0f432d4"><code>daf544b</code></a> docs(S11.2): fix plan per adversarial review</li><li><a href="https://github.com/brunomaida/Layers/commit/345130fc7b55d101d4443b8635a58a89cb9f7f68"><code>345130f</code></a> docs(S11.2): fix second review findings in the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/0013a414ce0d392b5cc6a63b389405bd807062ae"><code>0013a41</code></a> docs(S11.2): reset crumb signature when selection clears</li><li><a href="https://github.com/brunomaida/Layers/commit/f445862dda19012f20c52b5cd174335c83290909"><code>f445862</code></a> docs(S11.2): link issue #108</li><li><a href="https://github.com/brunomaida/Layers/commit/f4fe15f8af46e0cc7c0717666fd7c5511a8e54ac"><code>f4fe15f</code></a> feat(S11.2): replace the Texts tab with a filter in Layers (S11.2 Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/625dcf75e33161988199045927a1f4e6e1f73f64"><code>625dcf7</code></a> feat(S11.2): compact the panel header into icons (S11.2 Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/0af0c435d467eef98ddb39f67a4d94fcf28599b0"><code>0af0c43</code></a> fix(S11.2): restore header icon colour and mono breadcrumb (S11.2 Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/c37a8cde65bb05fd0712705a33270996400f106b"><code>c37a8cd</code></a> feat(S11.2): slim inline text editor with pencil and inspector lock (S11.2 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/16b9081bfe81262cb15562b9cc3297a2113a50dc"><code>16b9081</code></a> fix(S11.2): clear the mark buttons&#x27; lock title and draw the pencil in CSS (S11.2 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/1ba9fcc1590932262bc296885d3781b319e30b77"><code>1ba9fcc</code></a> fix(S11.2): keep the inspector lock across rerenders and order the page language first (S11.2 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/e45c53c4f4bb29a152c42e99dc0f2bca0e2a0fd1"><code>e45c53c</code></a> feat(S11.2): resizable list and themed scrollbars (S11.2 Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/00f229e16289bf27c07d0bb24350abf8f4f4ed9d"><code>00f229e</code></a> fix(S11.2): reset host scrollbar properties inside the panel (S11.2 Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/926135509f34c50ba6a0506a442ec573f44697fc"><code>9261355</code></a> docs(S11.2): document the compact panel (S11.2 Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/f281d6131c190bb1b74e040138f5187581bf9135"><code>f281d61</code></a> docs(S11.2): record the draw cost measured on head (S11.2 Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/c1b3786ea784cacfcf0a294a998f1f6b2050efeb"><code>c1b3786</code></a> fix(S11.2): apply the final review findings (S11.2 Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/50085a2ba08fc2b1d7051a9fd6009a8086795d23"><code>50085a2</code></a> docs(S11.2): record as-built deviations (S11.2 Task 5)</li><li><strong>Perf:</strong> measured — 1.523 elementos, chave desligada: <code>ve:tx-extract</code> mediana 5,7 e 6,1 ms em duas rodadas de 20 leituras (orçamento estimado 8 ms), sem desenho.</li><li><a href="https://github.com/brunomaida/Layers/commit/f281d6131c190bb1b74e040138f5187581bf9135"><code>f281d61</code></a> docs(S11.2): record the draw cost measured on head (S11.2 Task 5)</li><li><strong>Perf:</strong> measured — chave desligada, arraste de 2,5 a 3 s: mover de bloco e controle deslizante, 1 leitura ao soltar; deslocar, redimensionar e arrastar o rótulo, nenhuma.</li><li><a href="https://github.com/brunomaida/Layers/commit/f281d6131c190bb1b74e040138f5187581bf9135"><code>f281d61</code></a> docs(S11.2): record the draw cost measured on head (S11.2 Task 5)</li><li><strong>Perf:</strong> measured — chave ligada, 610 textos: cada edição confirmada no inspetor lê (mediana 5,5 ms) e redesenha a lista (3,6 ms), porque as duas ficam na tela.</li><li><a href="https://github.com/brunomaida/Layers/commit/f281d6131c190bb1b74e040138f5187581bf9135"><code>f281d61</code></a> docs(S11.2): record the draw cost measured on head (S11.2 Task 5)</li><li><strong>Perf:</strong> measured — chave ligada: nos campos de texto e de atributo e no seletor de cor do inspetor, 10 eventos <code>input</code> seguidos (um por frame) fazem 1 leitura, 150 ms depois do último (antes, 10); com a chave desligada, 1 leitura no fim. O controle deslizante não lê durante o arraste.</li><li><a href="https://github.com/brunomaida/Layers/commit/f281d6131c190bb1b74e040138f5187581bf9135"><code>f281d61</code></a> docs(S11.2): record the draw cost measured on head (S11.2 Task 5)</li><li><strong>Perf:</strong> measured — 401 linhas, todas desenhadas: <code>ve:tx-draw</code> mediana 13,4 a 16,1 ms em 6 rodadas de 20 (orçamento 16 ms, sensível à carga); <code>16b9081</code>, alternado na mesma máquina, 13,3 a 14,4 ms.</li><li><a href="https://github.com/brunomaida/Layers/commit/16b9081bfe81262cb15562b9cc3297a2113a50dc"><code>16b9081</code></a> fix(S11.2): clear the mark buttons&#x27; lock title and draw the pencil in CSS (S11.2 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/f281d6131c190bb1b74e040138f5187581bf9135"><code>f281d61</code></a> docs(S11.2): record the draw cost measured on head (S11.2 Task 5)</li></ul></div>
+  </div>
+  <div class="subsections" id="sec-6-subs"><section class="sub-section" id="sec-6-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-6-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">6.1</span> Todos os commits</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-6-1-body">
+    <div class="section-main"><ul><li><a href="https://github.com/brunomaida/Layers/commit/78f2ed20f215a0e087079686c94f5d91f0526ed2"><code>78f2ed2</code></a> docs(S11.2): reserve leaf for compact ve panel and text filter</li><li><a href="https://github.com/brunomaida/Layers/commit/dfc16f1e7be7583cd85ac580d1979a881df43599"><code>dfc16f1</code></a> docs(S11.2): add design spec and approved mock</li><li><a href="https://github.com/brunomaida/Layers/commit/15d6fc00d820c242d98a8df010d783efdd99cb17"><code>15d6fc0</code></a> docs(S11.2): cover attribute fields in inspector rule and link spec</li><li><a href="https://github.com/brunomaida/Layers/commit/a5b35165545e17f52412a059a8f4358afa5a5160"><code>a5b3516</code></a> docs(S11.2): add implementation plan</li><li><a href="https://github.com/brunomaida/Layers/commit/daf544b46aeb8ba58f96d00c8fbeed5cd0f432d4"><code>daf544b</code></a> docs(S11.2): fix plan per adversarial review</li><li><a href="https://github.com/brunomaida/Layers/commit/345130fc7b55d101d4443b8635a58a89cb9f7f68"><code>345130f</code></a> docs(S11.2): fix second review findings in the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/0013a414ce0d392b5cc6a63b389405bd807062ae"><code>0013a41</code></a> docs(S11.2): reset crumb signature when selection clears</li><li><a href="https://github.com/brunomaida/Layers/commit/f445862dda19012f20c52b5cd174335c83290909"><code>f445862</code></a> docs(S11.2): link issue #108</li><li><a href="https://github.com/brunomaida/Layers/commit/f4fe15f8af46e0cc7c0717666fd7c5511a8e54ac"><code>f4fe15f</code></a> feat(S11.2): replace the Texts tab with a filter in Layers (S11.2 Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/625dcf75e33161988199045927a1f4e6e1f73f64"><code>625dcf7</code></a> feat(S11.2): compact the panel header into icons (S11.2 Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/0af0c435d467eef98ddb39f67a4d94fcf28599b0"><code>0af0c43</code></a> fix(S11.2): restore header icon colour and mono breadcrumb (S11.2 Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/c37a8cde65bb05fd0712705a33270996400f106b"><code>c37a8cd</code></a> feat(S11.2): slim inline text editor with pencil and inspector lock (S11.2 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/16b9081bfe81262cb15562b9cc3297a2113a50dc"><code>16b9081</code></a> fix(S11.2): clear the mark buttons&#x27; lock title and draw the pencil in CSS (S11.2 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/1ba9fcc1590932262bc296885d3781b319e30b77"><code>1ba9fcc</code></a> fix(S11.2): keep the inspector lock across rerenders and order the page language first (S11.2 Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/e45c53c4f4bb29a152c42e99dc0f2bca0e2a0fd1"><code>e45c53c</code></a> feat(S11.2): resizable list and themed scrollbars (S11.2 Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/00f229e16289bf27c07d0bb24350abf8f4f4ed9d"><code>00f229e</code></a> fix(S11.2): reset host scrollbar properties inside the panel (S11.2 Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/926135509f34c50ba6a0506a442ec573f44697fc"><code>9261355</code></a> docs(S11.2): document the compact panel (S11.2 Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/f281d6131c190bb1b74e040138f5187581bf9135"><code>f281d61</code></a> docs(S11.2): record the draw cost measured on head (S11.2 Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/c1b3786ea784cacfcf0a294a998f1f6b2050efeb"><code>c1b3786</code></a> fix(S11.2): apply the final review findings (S11.2 Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/50085a2ba08fc2b1d7051a9fd6009a8086795d23"><code>50085a2</code></a> docs(S11.2): record as-built deviations (S11.2 Task 5)</li></ul></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-7">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-7-body" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">7</span> Custo (tokens + tempo)</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-7-body">
+    <div class="section-main"><table><thead><tr><th>Sessão</th><th>Início</th><th>Duração</th><th>Input</th><th>Output</th><th>Cache read</th><th>Cache create</th></tr></thead><tbody><tr><td><code>edc1dbb4</code></td><td>2026-12-13 16:46</td><td>22.81h</td><td>878</td><td>378.5k</td><td>80.25M</td><td>2.29M</td></tr><tr><td><code>agent-a3</code></td><td>2026-12-14 10:21</td><td>8.4m</td><td>104</td><td>57.3k</td><td>4.61M</td><td>268.1k</td></tr><tr><td><code>agent-a3</code></td><td>2026-12-14 10:42</td><td>19.1m</td><td>152</td><td>107.5k</td><td>8.88M</td><td>378.6k</td></tr><tr><td><code>agent-a8</code></td><td>2026-12-14 11:04</td><td>38.8m</td><td>226</td><td>233.0k</td><td>18.11M</td><td>2.09M</td></tr><tr><td><code>agent-a4</code></td><td>2026-12-14 12:10</td><td>10.2m</td><td>96</td><td>60.9k</td><td>3.74M</td><td>237.1k</td></tr><tr><td><code>agent-ae</code></td><td>2026-12-14 12:21</td><td>38.4m</td><td>298</td><td>283.3k</td><td>23.58M</td><td>1.87M</td></tr><tr><td><code>agent-a0</code></td><td>2026-12-14 12:45</td><td>7.6m</td><td>82</td><td>60.4k</td><td>2.84M</td><td>250.7k</td></tr><tr><td><code>agent-a1</code></td><td>2026-12-14 13:00</td><td>1.9m</td><td>28</td><td>6.3k</td><td>320.9k</td><td>41.7k</td></tr><tr><td><code>agent-a7</code></td><td>2026-12-14 13:02</td><td>56.9m</td><td>372</td><td>212.7k</td><td>34.55M</td><td>1.41M</td></tr><tr><td><code>agent-ab</code></td><td>2026-12-14 13:36</td><td>11.5m</td><td>126</td><td>74.0k</td><td>5.66M</td><td>332.6k</td></tr><tr><td><code>agent-a6</code></td><td>2026-12-14 13:59</td><td>1.9m</td><td>30</td><td>12.5k</td><td>342.2k</td><td>74.0k</td></tr><tr><td><code>agent-a1</code></td><td>2026-12-14 14:04</td><td>22.7m</td><td>150</td><td>84.4k</td><td>8.63M</td><td>481.0k</td></tr><tr><td><code>agent-a1</code></td><td>2026-12-14 14:27</td><td>4.6m</td><td>64</td><td>26.6k</td><td>1.44M</td><td>170.2k</td></tr><tr><td><code>agent-ac</code></td><td>2026-12-14 14:32</td><td>19.3m</td><td>236</td><td>162.7k</td><td>17.43M</td><td>787.4k</td></tr><tr><td><code>agent-a3</code></td><td>2026-12-14 14:52</td><td>5.0m</td><td>16</td><td>6.2k</td><td>81.0k</td><td>30.0k</td></tr><tr><td><code>agent-a1</code></td><td>2026-12-14 14:52</td><td>16.2m</td><td>156</td><td>86.4k</td><td>8.53M</td><td>369.8k</td></tr><tr><td><code>agent-a7</code></td><td>2026-12-14 15:09</td><td>19.0m</td><td>174</td><td>94.4k</td><td>16.38M</td><td>851.4k</td></tr><tr><td><code>agent-a3</code></td><td>2026-12-14 15:28</td><td>4.7m</td><td>56</td><td>26.7k</td><td>1.35M</td><td>142.7k</td></tr><tr><td><strong>Total (18)</strong></td><td>—</td><td><strong>27.59h</strong></td><td><strong>3.2k</strong></td><td><strong>1.97M</strong></td><td><strong>236.74M</strong></td><td><strong>12.08M</strong></td></tr></tbody></table></div>
+  </div>
+  
+</section>
+    </div>
+  </div>
+</div>
+
+<script>
+function toggleSection(btn) {
+  const body = document.getElementById(btn.dataset.body);
+  const collapsed = body.classList.toggle('collapsed');
+  btn.textContent = collapsed ? '▶' : '▼';
+
+  if (btn.dataset.sub) {
+    const sub = document.getElementById(btn.dataset.sub);
+    if (sub) sub.classList.toggle('collapsed', collapsed);
+  }
+
+  if (btn.dataset.tree) {
+    const treeChildren = document.getElementById('tree-' + btn.dataset.tree + '-children');
+    const treeToggle   = document.querySelector('#tree-' + btn.dataset.tree + ' .tree-row .tree-toggle:not(.hidden)');
+    if (treeChildren) treeChildren.classList.toggle('collapsed', collapsed);
+    if (treeToggle)   treeToggle.textContent = collapsed ? '▶' : '▼';
+  }
+}
+
+function syncTree(sectionId) {
+  const treeChildren = document.getElementById('tree-' + sectionId + '-children');
+  const treeToggle   = document.querySelector('#tree-' + sectionId + ' .tree-row .tree-toggle:not(.hidden)');
+  if (!treeChildren || !treeToggle) return;
+  const collapsed = treeChildren.classList.toggle('collapsed');
+  treeToggle.textContent = collapsed ? '▶' : '▼';
+  const subEl   = document.getElementById(sectionId + '-subs');
+  const bodyBtn = document.querySelector('[data-tree="' + sectionId + '"]');
+  if (subEl)   subEl.classList.toggle('collapsed', collapsed);
+  if (bodyBtn) bodyBtn.textContent = collapsed ? '▶' : '▼';
+}
+
+const __activeObserver = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      const id = entry.target.id;
+      document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('active'));
+      const match = document.querySelector('.tree-item[data-section="' + id + '"]');
+      if (match) {
+        match.classList.add('active');
+        match.scrollIntoView({ block: 'nearest' });
+      }
+    }
+  });
+}, { rootMargin: '-15% 0px -65% 0px', threshold: 0 });
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('section[id]').forEach(s => __activeObserver.observe(s));
+});
+</script>
+</body>
+</html>
