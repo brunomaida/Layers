@@ -1098,6 +1098,19 @@ test('window_ScrollToEnd_DrawsLastRows', async ({ page }) => {
   await expect(page.locator(STAGE).first()).toBeInViewport();
 });
 
+test('window_ListGrows_DrawsTheNewRows', async ({ page }) => {
+  await open(page);
+  await openTab(page);
+  await grow(page, 300);
+  await page.evaluate(() => window.veRender());
+  await frame(page);
+  const before = await rowsInDom(page);
+  await page.locator('#edx .edx-vgrip').focus();
+  for (let i = 0; i < 38; i++) await page.keyboard.press('ArrowDown');
+  expect((await page.locator(LIST).boundingBox()).height).toBe(720);   // one height for both lists
+  expect(await rowsInDom(page)).toBeGreaterThan(before + 10);
+});
+
 test('window_FocusedRowScrolledOut_ArrowsStayInTheList', async ({ page }) => {
   await open(page);
   await openTab(page);

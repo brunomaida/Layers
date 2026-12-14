@@ -78,6 +78,18 @@
 .edx-ck { display: inline-flex; align-items: center; gap: 4px; color: var(--ink2); }
 .edx-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); vertical-align: middle; }
 
+/* scrollbars: thin, clear track, thumb from the line tokens, no arrows. The standard properties are for Firefox only:
+   Chromium drops the ::-webkit-scrollbar rules once they are set */
+#edx ::-webkit-scrollbar { width: 8px; height: 8px; }
+#edx ::-webkit-scrollbar-track, #edx ::-webkit-scrollbar-corner { background: transparent; }
+#edx ::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 6px; background: var(--line) padding-box; }
+#edx ::-webkit-scrollbar-thumb:hover { background-color: var(--line2); }
+#edx ::-webkit-scrollbar-button { display: none; }
+@supports not selector(::-webkit-scrollbar) {
+  #edx * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  #edx *:hover { scrollbar-color: var(--line2) transparent; }
+}
+
 /* sections: each title stays on top while anything of its section is in view, the nested ones stacked under it */
 #edx .edx-body details { border-top: 1px solid var(--line); }
 #edx .edx-body summary { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 6px; height: var(--s1); margin: 0 -12px; padding: 0 12px; background: var(--panel); color: var(--ink); font-weight: 700; font-size: 12px; cursor: pointer; list-style: none; user-select: none; white-space: nowrap; }
@@ -110,7 +122,9 @@
 .edx-q:focus-within { border-color: var(--cyan); }
 #edx .edx-q input { flex: 1 1 auto; min-width: 0; border: 0; padding: 5px 0; background: none; color: var(--ink); outline: none; }
 .edx-q .edx-b { min-height: 22px; padding: 0 6px; font-size: 11px; }
-.edx-tree { height: min(38vh, 340px); min-height: 90px; max-height: 80vh; overflow: auto; overscroll-behavior: contain; resize: vertical; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font: 11.5px/1.2 var(--mono); }
+/* both lists: one height, set by the grip under them */
+.edx-tree, .edx-txl { height: var(--edx-lh, min(38vh, 340px)); min-height: 90px; max-height: 80vh; }
+.edx-tree { overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 6px 6px 0 0; background: var(--bg); font: 11.5px/1.2 var(--mono); }
 .lt-g { display: block; }
 .lt-r { position: relative; display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 4px 0 calc(4px + var(--d, 0) * 12px); color: var(--ink2); cursor: pointer; white-space: nowrap; }
 .lt-r:hover { background: var(--band2); }
@@ -138,7 +152,13 @@
 #edx .ly-tx[aria-pressed=true] { background: var(--cyan); border-color: var(--cyan); color: #06201d; }
 #edx .ly-tx[aria-pressed=true] i { color: #06201d; }
 #edx-lyt[hidden] { display: none; }
-#edx-texts { padding: 6px 0 10px; }
+#edx-texts { padding-top: 6px; }
+/* the grip closes the visible list's box, so the bodies drop their bottom padding */
+#edx-lyt { padding-bottom: 0; }
+.edx-vgrip { position: relative; height: 12px; margin-bottom: 10px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 6px 6px; background: var(--panel); cursor: ns-resize; touch-action: none; }
+.edx-vgrip::after { content: ""; position: absolute; top: 4px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--line2); transition: background-color .15s; }
+.edx-vgrip:hover::after, .edx-vgrip:focus-visible::after { background: var(--cyan); }
+#edx .edx-vgrip:focus-visible { outline: none; }
 .edx-txbar { display: grid; gap: 6px; padding-bottom: 6px; }
 .edx-txo { flex-wrap: nowrap; gap: 4px; }
 #edx-txlr { display: flex; flex: 1 1 auto; align-items: center; gap: 4px; }
@@ -152,7 +172,7 @@
 .edx-txf i { font: normal 10px var(--mono); margin-left: 2px; }
 #edx-txlr[hidden] { display: none; }
 .edx-txleg { margin: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11px; line-height: 1.5; white-space: nowrap; }
-.edx-txl { height: min(38vh, 340px); min-height: 90px; overflow: auto; overscroll-behavior: contain; scroll-padding-top: 26px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font: 11.5px/1.2 var(--mono); }
+.edx-txl { overflow: auto; overscroll-behavior: contain; scroll-padding-top: 26px; border: 1px solid var(--line); border-radius: 6px 6px 0 0; background: var(--bg); font: 11.5px/1.2 var(--mono); }
 .edx-txk { flex: none; width: 36px; font: 600 9.5px/16px var(--mono); text-align: center; border-radius: 4px; background: var(--band2); color: var(--ink2); }
 .edx-txk.is-attr { background: none; border: 1px dashed var(--line2); color: var(--muted); }
 .edx-txv { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; font: 12px "Space Grotesk", system-ui, sans-serif; color: var(--ink); }

@@ -783,7 +783,7 @@
     // the page itself is the one "frame" of the mock's engine; its kind follows the window
     const F = { get kind() { return R.cur(); }, doc: D, win: window, ready: true, k: 1, hov: null, ov: null, bx: null };
     const FR = [F];
-    const UI = Object.assign({ w: 340, side: 'r', h: 0, pf: 'def', tx: false, sec: {} }, (() => { try { return JSON.parse(localStorage.getItem(UK + '.ui')) || {}; } catch (e) { return {}; } })());
+    const UI = Object.assign({ w: 340, side: 'r', h: 0, pf: 'def', tx: false, lh: 0, sec: {} }, (() => { try { return JSON.parse(localStorage.getItem(UK + '.ui')) || {}; } catch (e) { return {}; } })());
     const uiSave = () => { try { localStorage.setItem(UK + '.ui', JSON.stringify(UI)); } catch (e) { /* memory only */ } };
     if (UI.tab === 'tx') { UI.tx = true; UI.sec.ly = true; }   // the former "Textos" tab is now the toggle in Camadas
     delete UI.tab; uiSave();
@@ -3256,7 +3256,8 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
           </div>
           <div class="edx-txg" id="edx-txg" hidden></div>
           <div class="edx-txl" id="edx-txl" tabindex="-1" role="tree" aria-label="Textos da página por etapa"></div>
-        </div>`)}
+        </div>
+        <div class="edx-vgrip" role="separator" tabindex="0" aria-orientation="horizontal" aria-valuemin="90" aria-label="Altura da lista: setas mudam, duplo clique volta ao padrão" title="Arraste para mudar a altura da lista · duplo clique: padrão"></div>`)}
         <div id="edx-el" hidden>
         ${SEC('el', 'Elemento <small id="edx-el-n"></small>', true, `<div class="edx-in">
           <div class="edx-ed" id="edx-ed-w" hidden><div class="edx-chips" id="edx-ed" aria-label="Propriedades editadas neste elemento"></div></div>
@@ -3326,7 +3327,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       pane.addEventListener('keydown', onKey);
       pane.addEventListener('toggle', (e) => { const d = e.target; if (d.dataset && d.dataset.sec) { const id = d.dataset.sec, was = UI.sec[id]; UI.sec[id] = d.open; uiSave(); if (d.open && /^(ly|sty|ch|md)$/.test(id)) { LT.sig = sySig = chSig = ''; fill(); } if (id === 'ly' && d.open && was === false) { tabRefresh(); tabCount(); lySeek(); } } else if (d.classList && d.classList.contains('sy')) { const x = SYL[+d.dataset.i]; if (x) { const k = x.t === 's' ? 's:' + x.id : `p:${x.sc}:${x.k}`; if (d.open) SYO.add(k); else SYO.delete(k); } } }, true);
       pane.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });   // the panel scrolls itself: the page's stage wheel stays out
-      scrubInit(); gripInit($('.edx-grip', pane)); ltInit($('#edx-tree')); tabInit($('#edx-txl'));
+      scrubInit(); gripInit($('.edx-grip', pane)); ltInit($('#edx-tree')); tabInit($('#edx-txl')); lhInit($('.edx-vgrip', pane));
       bmInit($('#edx-bm'));
       $('#edx-snap').checked = snapOn;
     }
@@ -3347,6 +3348,23 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       gp.addEventListener('pointerup', end); gp.addEventListener('pointercancel', end);
       gp.addEventListener('dblclick', () => { UI.w = 340; UI.h = 0; uiApply(); uiSave(); layout(); });
       gp.addEventListener('keydown', (e) => { const d = { ArrowLeft: 1, ArrowRight: -1, ArrowUp: 1, ArrowDown: -1 }[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); const s = e.shiftKey ? 64 : 16; if (sheetUI()) UI.h = Math.max(160, Math.min(innerHeight * .9, (UI.h || pane.offsetHeight) + d * s)); else UI.w = Math.max(280, Math.min(760, UI.w + (UI.side === 'r' ? d : -d) * s)); uiApply(); uiSave(); layout(); });
+    }
+    function lhSet(px) {   // both lists' height, 0 = the CSS default; a windowed text list redraws for it
+      UI.lh = px && Math.round(Math.max(90, Math.min(innerHeight * .8, px)));
+      if (UI.lh) pane.style.setProperty('--edx-lh', UI.lh + 'px'); else pane.style.removeProperty('--edx-lh');
+      $('.edx-vgrip', pane).setAttribute('aria-valuenow', String(UI.lh || Math.round(Math.min(innerHeight * .38, 340))));
+      if (tabOn() && TAB.rows.length > TAB_WIN) tabPaint();
+    }
+    function lhInit(gp) {   // the grip under the lists: drag, ↑ ↓, double click = default; remembered
+      let rs = null;
+      const cur = () => $(UI.tx ? '#edx-txl' : '#edx-tree').offsetHeight;   // on screen: the CSS may hold it below UI.lh
+      gp.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); rs = { y: e.clientY, h: cur() }; try { gp.setPointerCapture(e.pointerId); } catch (er) { /* synthetic */ } });
+      gp.addEventListener('pointermove', (e) => { if (rs) lhSet(Math.max(90, rs.h + e.clientY - rs.y)); });
+      const end = () => { if (!rs) return; rs = null; uiSave(); };
+      gp.addEventListener('pointerup', end); gp.addEventListener('pointercancel', end);
+      gp.addEventListener('dblclick', () => { lhSet(0); uiSave(); });
+      gp.addEventListener('keydown', (e) => { const d = { ArrowUp: -10, ArrowDown: 10 }[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); lhSet(cur() + d); uiSave(); });
+      lhSet(UI.lh);
     }
     function uiApply() {
       H.style.setProperty('--edx-w', Math.round(UI.w) + 'px');
@@ -3676,7 +3694,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function keyCtx(t) {
       const own = !!(t.closest && t.closest(OWN));
       return { asking: askQ.length > 0, typing: typing(t), menu: cmIsOpen(), drag: !!drag, x3: X3.on, inOwn: own,
-        noNudge: own && !!t.closest('#edx-tree, #edx-txl, #edx-txg, .xb-v, .edx-grip, #edx-3d'), sel: sel.length > 0, clip: !!(clip || cb),
+        noNudge: own && !!t.closest('#edx-tree, #edx-txl, #edx-txg, .xb-v, .edx-grip, .edx-vgrip, #edx-3d'), sel: sel.length > 0, clip: !!(clip || cb),
         rvAsk: !!rv.ask, confirm: cfOpen() };
     }
     window.addEventListener('keydown', (e) => {

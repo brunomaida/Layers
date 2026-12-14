@@ -96,3 +96,42 @@ test('header_NoSelection_ShowsHintInPathSlot', async ({ page }) => {
   await select(page, H1);
   await expect(page.locator('#edx-crumb button')).not.toHaveCount(0);
 });
+
+// the lists' height grip
+const height = (page) => page.locator('#edx-tree').evaluate((n) => n.getBoundingClientRect().height);
+const vgrip = (page) => page.locator('#edx .edx-vgrip');
+
+test('height_DragKeysDoubleClickReload', async ({ page }) => {
+  await open(page);
+  expect(await height(page)).toBe(340);
+  const b = await vgrip(page).boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2 + 74); await page.mouse.up();
+  expect(await height(page)).toBe(414);
+  await expect(vgrip(page)).toHaveAttribute('aria-valuenow', '414');
+  await vgrip(page).press('ArrowUp');
+  expect(await height(page)).toBe(404);
+  await page.reload(); await openEditor(page);
+  expect(await height(page)).toBe(404);
+  await vgrip(page).dblclick();
+  expect(await height(page)).toBe(340);
+  await page.reload(); await openEditor(page);
+  expect(await height(page)).toBe(340);
+});
+
+test('height_SavedTooTall_IsClamped', async ({ page }) => {
+  await seed(page);
+  await page.evaluate(() => localStorage.setItem('ve.texts.ui', JSON.stringify({ lh: 5000 })));
+  await openEditor(page);
+  expect(await height(page)).toBe(720);
+  await vgrip(page).press('ArrowUp');   // from the height on screen, not from the saved number
+  expect(await height(page)).toBe(710);
+});
+
+test('height_ArrowsOnGrip_DoNotNudgeTheSelection', async ({ page }) => {
+  await open(page);
+  await select(page, H1);
+  await vgrip(page).press('ArrowDown');
+  expect(await height(page)).toBe(350);
+  expect(await page.evaluate(() => window.veTexts.count())).toBe(0);
+});
