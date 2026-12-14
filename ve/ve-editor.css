@@ -25,11 +25,33 @@
 .edx-foot { flex: none; min-height: 30px; padding: 6px 12px 8px; border-top: 1px solid var(--line); background: var(--panel); }
 #edx-st { margin: 0; color: var(--gold); overflow-wrap: anywhere; }
 .edx-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.edx-tools { display: inline-flex; align-items: center; gap: 4px; }
+.edx-tools { display: inline-flex; flex: none; align-items: center; }
+/* header levels: row 2 filled (main), undo/redo a quiet pair, window tools ghost; #edx: beats the button colour reset */
+.edx-hist { display: inline-flex; margin-right: 8px; }
+.edx-hist button, .edx-g { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none; }
+#edx .edx-g { width: 24px; height: 24px; color: var(--muted); }
+#edx .edx-g[data-x="close"] { margin-left: 6px; }
+.edx-hist button:hover:not(:disabled), .edx-g:hover { background: var(--band2); }
+#edx .edx-g:hover { color: var(--ink); }
+#edx .edx-g[aria-pressed=true] { color: var(--cyan); }
+.edx-hist button:disabled { opacity: .35; }
+.edx-seg.edx-ic button { display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 28px; height: 28px; padding: 0 5px; }
+.edx-ic i { font: normal 600 10.5px var(--mono); }
+.edx-ic i:empty { display: none; }
+.edx-sel { display: inline-flex; gap: 3px; }
+#edx .edx-pri button[aria-pressed=true] { color: #06201d; }
+/* the path's line: the crumb (cut by fitCrumb) or the hint, then the stale badge */
+.edx-path { display: flex; align-items: center; gap: 6px; }
+.edx-path > .edx-crumb { flex: 1 1 auto; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+.edx-path > .edx-crumb > * { flex: none; }
+.edx-path > .edx-crumb > [hidden] { display: none !important; }
+#edx .edx-crumb button:focus-visible { outline-offset: -2px; }
+.edx-cut { display: inline-flex; gap: 4px; }
+.edx-path > .edx-who { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#edx .edx-sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .edx-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .edx-row > span:not(.edx-seg):not(.edx-note) { color: var(--muted); }
 .edx-mk[hidden] { display: none; }
-.edx-k { min-width: 58px; color: var(--muted); }
 .edx-b { border: 1px solid var(--line2); background: var(--band2); color: var(--ink); border-radius: 6px; min-height: 26px; padding: 2px 8px; }
 .edx-b:hover:not(:disabled) { border-color: var(--cyan); }
 .edx-b[aria-pressed=true] { background: var(--cyan); color: #06201d; border-color: var(--cyan); }
@@ -358,8 +380,11 @@ label.is-scrub { cursor: ew-resize; user-select: none; }
 .edx-aff[hidden] { display: none !important; }
 .edx-aff span { flex: 1 1 auto; }
 .edx-aff .edx-b, .sy-u .edx-b { min-height: 22px; padding: 0 7px; font-size: 11px; }
+#edx-aff { flex-wrap: nowrap; padding: 2px 4px 2px 8px; }   /* the header's "Afeta" is one line */
+#edx-aff span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#edx-aff .edx-b { flex: none; }
 .sy-u { margin: 0; color: var(--gold); font-size: 11px; }
-#edx .edx-stale { justify-self: start; border: 1px solid var(--warn); border-radius: 12px; background: color-mix(in srgb, var(--warn) 14%, var(--panel)); color: var(--warn); padding: 2px 10px; font-weight: 600; }
+#edx .edx-stale { flex: none; margin-left: auto; height: 22px; border: 1px solid var(--warn); border-radius: 12px; background: color-mix(in srgb, var(--warn) 14%, var(--panel)); color: var(--warn); padding: 0 7px; font-size: 11px; font-weight: 600; }
 #edx .edx-stale[hidden] { display: none !important; }
 #edx-ch li.is-stale { background: color-mix(in srgb, var(--warn) 9%, transparent); box-shadow: inset 2px 0 var(--warn); padding-left: 6px; }
 #edx-ch .ch-w, #edx-rv-list .ch-w { grid-column: 1 / -1; display: grid; gap: 4px; }

@@ -315,7 +315,7 @@ test('hints_AllSites_LiteralTexts', async ({ page }) => {
   await title('#edx-undo', 'Desfazer (Ctrl+Z)');
   await title('#edx-redo', 'Refazer (Ctrl+Y)');
   await title('#edx-3d-b', 'Camadas em 3D (L)');
-  await title('#edx [data-x="none"]', 'Esc');
+  await title('#edx [data-x="none"]', 'Limpar (Esc)');
   const del = page.locator('#edx [data-x="del"]');
   await expect(del).toHaveCount(2);
   for (const b of await del.all()) await expect(b).toHaveAttribute('title', 'Delete');

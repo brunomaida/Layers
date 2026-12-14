@@ -3034,8 +3034,14 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
 
     // ---------- on-canvas toolbar: the selection's most used controls, on the page beside it ----------
     const IC = (() => {
-      const s = (d, w = 16, sw = 1.5) => `<svg viewBox="0 0 16 16" width="${w}" height="${w}" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-      return { undo: s('M5.5 3.5 2.5 6.5l3 3M2.5 6.5h7a4 4 0 0 1 0 8H7'), redo: s('M10.5 3.5l3 3-3 3M13.5 6.5h-7a4 4 0 0 0 0 8H9'), x3: s('M8 2 14 5 8 8 2 5zM2 8l6 3 6-3M2 11l6 3 6-3'),
+      const s = (d, w = 16, sw = 1.5, x = '', dash = '') => `<svg viewBox="0 0 16 16" width="${w}" height="${w}" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}/>${x}</svg>`;
+      const arrow = 'M2.5 1.5v9l2.4-2.2 1.6 3.4 1.4-.7-1.6-3.3h3.2z', dot = (px, py, w, h, r = 0) => `<rect x="${px}" y="${py}" width="${w}" height="${h}" rx="${r}" fill="currentColor"/>`;
+      return { undo: s('M5.5 2.5 2.5 5.5l3 3M2.5 5.5h7a4 4 0 0 1 0 8H7'), redo: s('M10.5 2.5l3 3-3 3M13.5 5.5h-7a4 4 0 0 0 0 8H9'), close: s('M4 4l8 8M12 4l-8 8'),
+        scB: s('M1.5 3.5h9v6.5h-9zM4 13h4M6 10v3M11.5 6.5h3v7h-3z'), scD: s('M1.5 3h13v8.5h-13zM5.5 14h5M8 11.5V14'), scM: s('M5 1.5h6v13H5zM7.5 12.3h1'),
+        apOne: s('M3.5 3.5h9v9h-9z', 16, 1.5, dot(6.25, 6.25, 3.5, 3.5, 0.5)), apAll: s('M1 4.5h4v7H1zM6 4.5h4v7H6zM11 4.5h4v7h-4z', 16, 1.5, [2.3, 7.3, 12.3].map((px) => dot(px, 7.2, 1.4, 1.6)).join('')),
+        apAsk: s('M8 1.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM6.2 6.2a1.9 1.9 0 1 1 2.6 1.7c-.5.2-.8.6-.8 1.1v.4M8 11.4h.01'), selAdd: s(arrow + 'M12.5 9.5v5M10 12h5'),
+        selSame: s('M2.5 13.5l7-7M8 5l3 3', 16, 1.5, '<path d="M12 1.5l.9 1.6 1.6.9-1.6.9-.9 1.6-.9-1.6-1.6-.9 1.6-.9z" fill="currentColor"/><path d="M5 2.5h.01M14 9h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
+        selNone: s('M2.5 2.5h11v11h-11z', 16, 1.5, '<path d="M6 6l4 4M10 6l-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>', '2 2.2'), x3: s('M8 2 14 5 8 8 2 5zM2 8l6 3 6-3M2 11l6 3 6-3'),
         dockL: s('M2 3h12v10H2zM6.5 3v10M4 6.5h.01M4 9h.01'), dockR: s('M2 3h12v10H2zM9.5 3v10M12 6.5h.01M12 9h.01'), par: s('M4.5 10.5v-6h6M4.5 4.5l7 7'),
         dup: s('M5.5 5.5h8v8h-8zM3 10.5V3h7.5'), del: s('M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 9h5.8l.6-9'), al: s('M2.5 4h11M2.5 8h7M2.5 12h9'), ac: s('M2.5 4h11M4.5 8h7M3.5 12h9'), ar: s('M2.5 4h11M6.5 8h7M4.5 12h9'),
         pdm: s('M2.5 2.5h11v11h-11zM5 8h6'), pdp: s('M2.5 2.5h11v11h-11zM5 8h6M8 5v6'), gm: s('M3 3v10M13 3v10M6.5 8h3'), gp: s('M3 3v10M13 3v10M5.5 8h5M8 5.5v5'),
@@ -3196,15 +3202,13 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       pane.innerHTML = `<div class="edx-grip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Tamanho do painel: setas mudam, duplo clique volta ao padrão" title="Arraste para mudar o tamanho do painel · duplo clique: padrão"></div>
         <header class="edx-top">
           <div class="edx-hd"><h2>Edição visual</h2><span class="edx-tools">
-            <button type="button" class="edx-i" data-x="undo" id="edx-undo" title="Desfazer (${keyHint('undo')})" aria-label="Desfazer">${IC.undo}</button><button type="button" class="edx-i" data-x="redo" id="edx-redo" title="Refazer (${keyHint('redo')})" aria-label="Refazer">${IC.redo}</button>
-            <button type="button" class="edx-i" data-x="x3" id="edx-3d-b" aria-pressed="false" title="Camadas em 3D (${keyHint('x3Open')})" aria-label="Camadas em 3D">${IC.x3}</button><button type="button" class="edx-i" data-x="dock" id="edx-dock"></button>
-            <button type="button" class="edx-b" data-x="close">Fechar</button></span></div>
-          <button type="button" class="edx-stale" id="edx-stale" data-x="stale" hidden title="Edições cujo elemento sumiu ou mudou: confirme em Alterações"></button>
-          <div class="edx-row" role="group" aria-label="Vale para"><span class="edx-k">Vale para</span><span class="edx-seg">${SCS.map((s) => `<button type="button" data-x="sc" data-v="${s}" title="${s === 'b' ? 'Todas as larguras' : MQ[s]}">${SCN[s]}</button>`).join('')}</span></div>
-          <div class="edx-row" role="group" aria-label="Aplicar a"><span class="edx-k">Aplicar a</span><span class="edx-seg"><button type="button" data-x="one" id="edx-one">Selecionados</button><button type="button" data-x="all" id="edx-all">Todos iguais</button><button type="button" data-x="ask" id="edx-ask" title="Na primeira edição de cada seleção, pergunta: só este ou todos iguais">Perguntar</button></span></div>
+            <span class="edx-hist" role="group" aria-label="Histórico"><button type="button" data-x="undo" id="edx-undo" title="Desfazer (${keyHint('undo')})" aria-label="Desfazer">${IC.undo}</button><button type="button" data-x="redo" id="edx-redo" title="Refazer (${keyHint('redo')})" aria-label="Refazer">${IC.redo}</button></span>
+            <button type="button" class="edx-g" data-x="x3" id="edx-3d-b" aria-pressed="false" title="Camadas em 3D (${keyHint('x3Open')})" aria-label="Camadas em 3D">${IC.x3}</button><button type="button" class="edx-g" data-x="dock" id="edx-dock"></button><button type="button" class="edx-g" data-x="close" title="Fechar" aria-label="Fechar">${IC.close}</button></span></div>
+          <div class="edx-row edx-pri"><span class="edx-seg edx-ic" role="group" aria-label="Vale para">${SCS.map((s) => `<button type="button" data-x="sc" data-v="${s}" title="${SCN[s]} · ${s === 'b' ? 'Todas as larguras' : MQ[s]}" aria-label="${SCN[s]}">${IC['sc' + s.toUpperCase()]}</button>`).join('')}</span>
+            <span class="edx-seg edx-ic" role="group" aria-label="Aplicar a"><button type="button" data-x="one" id="edx-one">${IC.apOne}<i></i></button><button type="button" data-x="all" id="edx-all">${IC.apAll}<i></i></button><button type="button" data-x="ask" id="edx-ask" title="Perguntar. Na primeira edição de cada seleção, pergunta: só este ou todos iguais" aria-label="Perguntar">${IC.apAsk}</button></span>
+            <span class="edx-sel" role="group" aria-label="Seleção"><button type="button" class="edx-i" data-x="add" aria-pressed="false" title="+ Somar: toque para somar à seleção (mouse: Shift ou Ctrl + clique)" aria-label="+ Somar">${IC.selAdd}</button><button type="button" class="edx-i" data-x="same" title="Iguais: selecionar todos os iguais a este" aria-label="Iguais">${IC.selSame}</button><button type="button" class="edx-i" data-x="none" title="Limpar (${keyHint('deselect')})" aria-label="Limpar">${IC.selNone}</button></span></div>
+          <div class="edx-path"><div class="edx-crumb" id="edx-crumb" aria-label="Caminho do elemento"></div><p class="edx-who" id="edx-who" aria-live="polite"></p><button type="button" class="edx-stale" id="edx-stale" data-x="stale" hidden title="Edições cujo elemento sumiu ou mudou: confirme em Alterações"></button></div>
           <p class="edx-aff" id="edx-aff" hidden></p>
-          <div class="edx-row" role="group" aria-label="Seleção"><button type="button" class="edx-b" data-x="add" aria-pressed="false" title="Toque para somar à seleção (mouse: Shift ou Ctrl + clique)">+ Somar</button><button type="button" class="edx-b" data-x="same" title="Selecionar todos os iguais a este">Iguais</button><button type="button" class="edx-b" data-x="none" title="${keyHint('deselect')}">Limpar</button></div>
-          <p class="edx-who" id="edx-who" aria-live="polite"></p><div class="edx-crumb" id="edx-crumb" aria-label="Caminho do elemento"></div>
         </header>
         <div class="edx-draft" id="edx-draft"${REV ? '' : ' hidden'}><span class="edx-draft-t"><span id="edx-draft-s"></span><small id="edx-draft-n"></small></span><button type="button" class="edx-b" id="edx-rv-t" data-x="rv" aria-expanded="false" aria-controls="edx-review">Revisar</button></div>
         <div class="edx-body" id="edx-review" hidden><div id="edx-rv-msg"></div><div id="edx-rv-out" hidden><p class="edx-note">Copie e entregue ao Claude Code:</p><textarea id="edx-rv-io" rows="8" readonly spellcheck="false" aria-label="Lista das mudanças"></textarea></div><div class="edx-rv-bar" id="edx-rv-bar" hidden><label class="edx-ck"><input type="checkbox" id="edx-rv-all" data-x="rvall"> Marcar todas</label><span class="edx-note" id="edx-rv-k"></span></div><p class="edx-note" id="edx-rv-empty" hidden>Nada a publicar. O rascunho é igual ao que os visitantes veem.</p><div id="edx-rv-list"></div></div>
@@ -3320,7 +3324,16 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       const d = $('#edx-dock'); if (d) { const l = UI.side === 'l'; d.innerHTML = l ? IC.dockR : IC.dockL; d.title = l ? 'Passar o painel para a direita' : 'Passar o painel para a esquerda'; d.setAttribute('aria-label', d.title); }
       const g = $('.edx-grip', pane); if (g) g.setAttribute('aria-valuenow', String(Math.round(UI.w)));
     }
-    function layout() { placeAll(); if (X3.on) x3Build(); if (A.onLayout) A.onLayout(); }
+    function layout() { placeAll(); fitCrumb(); if (X3.on) x3Build(); if (A.onLayout) A.onLayout(); }
+    function fitCrumb() {   // one line: levels are cut from the start, behind a leading "…"; the last one always stays
+      const c = $('#edx-crumb'); if (!c) return;
+      const cut = $('.edx-cut', c); if (cut) cut.remove();
+      const b = $$('button', c); [...c.children].forEach((n) => { n.hidden = false; });
+      for (let i = 0; i < b.length - 1 && c.scrollWidth > c.clientWidth; i++) {
+        if (!i) c.insertAdjacentHTML('afterbegin', '<span class="edx-cut">…<span aria-hidden="true">›</span></span>');
+        b[i].hidden = true; b[i].nextElementSibling.hidden = true;
+      }
+    }
     let TXB = [];
     const TXH = [];   // per text field: the element and language it shows (k) and the values it has held for them (v)
     function txStray(t) {   // the browser's undo outlives a refill of the field and would splice an old text into the new one: a step to a value never held here is dropped
@@ -3466,7 +3479,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function chFill() {
       CH = summary(E); staleCheck();
       const ns = CH.filter(stOf).length, bd = $('#edx-stale');
-      $('#edx-ch-n').textContent = ns ? `${CH.length} · ${ns} a confirmar` : String(CH.length); bd.hidden = !ns; bd.textContent = `⚠ ${ns} a confirmar`;
+      $('#edx-ch-n').textContent = ns ? `${CH.length} · ${ns} a confirmar` : String(CH.length); bd.hidden = !ns; bd.innerHTML = `⚠ ${ns}<span class="edx-sr"> a confirmar</span>`;
       const s0 = R.gen + '#' + hi + '#' + stlSig + '#' + rv.load + '#' + rvGen; if (s0 === chSig || !secOpen('ch')) return; chSig = s0;
       const dk = REV && rv.pub !== undefined ? new Set(rvRows().map(rowId)) : null;   // a row of the draft diff is "rascunho", the rest is already published
       $('#edx-ch').innerHTML = CH.length ? CH.map((c, i) => `<li${stOf(c) ? ' class="is-stale"' : ''}><button type="button" class="ch-t" data-x="chsel" data-i="${i}" title="${hx(c.sel)}"><b>${hx(c.label || c.sel)}</b>${dk ? ` <small class="ch-k">${dk.has(rowId(c)) ? 'rascunho' : 'publicada'}</small>` : ''}<br>${c.scope !== 'b' ? `[${SCN[c.scope]}] ` : ''}${whatOf(c)}</button><button type="button" class="ch-x" data-x="chdel" data-i="${i}" aria-label="${dk ? 'Remover a edição' : 'Desfazer esta alteração'}" title="${dk ? 'Remover a edição' : 'Desfazer esta alteração'}">×</button>${chStale(c, i)}</li>`).join('') : '<li class="edx-note">Nenhuma alteração ainda.</li>';
@@ -3476,7 +3489,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       return `<div class="ch-w"><p>⚠ ${hx(why)}</p><span><button type="button" class="edx-b" data-x="chdrop" data-i="${i}">Descartar</button>${stOf(c).k === 'changed' ? `<button type="button" class="edx-b" data-x="chkeep" data-i="${i}" title="Este elemento é o certo: atualiza a referência">Manter (atualizar)</button>` : ''}</span></div>`;
     }
     function btns() { const u = $('#edx-undo'), r = $('#edx-redo'); if (u) u.disabled = hi <= 0; if (r) r.disabled = hi >= hist.length - 1; }
-    let propSel = '';
+    let propSel = '', crSig = '';   // crSig: what the fitted crumb was built from
     function propsOpen() { $$('#edx-props details.pg').forEach((d) => { if (UI.pf === 'def' && d.querySelector('.edx-pr.is-set')) d.open = true; }); }
     function fill() {
       if (!$('#edx-el')) return;
@@ -3486,17 +3499,20 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       $$('#edx [data-x="sc"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === scope)));
       $$('#edx [data-x="pf"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === UI.pf)));
       $$('#edx [data-x="synew"]').forEach((b) => { b.disabled = !el; });
-      $('#edx-who').textContent = !sel.length ? 'Clique num elemento da página ou numa camada para selecionar.' : !el ? 'O selecionado não está nesta etapa.' : (list.length > 1 ? `${list.length} selecionados (o primeiro, contorno cheio, mostra os valores)` : 'Selecionado: ' + labOf(el)) + ` · medido no ${F.kind === 'm' ? 'celular' : 'desktop'}`;
+      const who = !sel.length ? 'Clique num elemento da página ou numa camada para selecionar.' : !el ? 'O selecionado não está nesta etapa.' : (list.length > 1 ? `${list.length} selecionados (o primeiro, contorno cheio, mostra os valores)` : 'Selecionado: ' + labOf(el)) + ` · medido no ${F.kind === 'm' ? 'celular' : 'desktop'}`;
+      const wn = $('#edx-who'); wn.textContent = wn.title = $('#edx-crumb').title = who; wn.classList.toggle('edx-sr', !!el);   // with an element the path takes the line; screen readers keep the text
       $('#edx-one').setAttribute('aria-pressed', String(many === 'one')); $('#edx-all').setAttribute('aria-pressed', String(many === 'all')); $('#edx-ask').setAttribute('aria-pressed', String(many === 'ask'));
       let n = 0; if (el) { try { n = D.querySelectorAll(patKey(el)).length; } catch (e) { n = 0; } }
-      $('#edx-all').textContent = `${modelSel ? 'Todo o modelo' : 'Todos iguais'}${el ? ` (${n})` : ''}`; $('#edx-one').textContent = `Selecionados${el ? ` (${list.length})` : ''}`;
+      for (const [id, lab, k] of [['#edx-one', 'Selecionados', list.length], ['#edx-all', modelSel ? 'Todo o modelo' : 'Todos iguais', n]]) { const b = $(id), t = lab + (el ? ` (${k})` : ''); b.title = t; b.setAttribute('aria-label', t); $('i', b).textContent = el ? String(k) : ''; }
       tbFill(el);
       const am = !!el && (eff() === 'all' || many === 'ask' || !!modelSel), ul = am ? patEls(patKey(el)) : [], af = $('#edx-aff');
       af.hidden = !am; if (am) af.innerHTML = `<span>${eff() === 'all' ? (modelSel ? 'Todo o modelo: ' : 'Todos iguais: ') : 'Se "Todos iguais": '}${affTxt(usesOf(ul))}</span><button type="button" class="edx-b" data-x="affsel">Selecionar</button><button type="button" class="edx-b" data-x="afffl" title="Mostra os contornos deles na página por um instante">Mostrar</button>`;
+      if (am) af.title = af.firstElementChild.textContent;   // one line: the whole sentence on hover
       if (X3.on) x3Sync();
-      if (!el) { $('#edx-crumb').innerHTML = ''; return; }
+      if (!el) { $('#edx-crumb').innerHTML = crSig = ''; return; }
       const chain = []; for (let a = el, i = 0; a && a !== D.body && i < 7; a = a.parentElement, i++) chain.unshift(`<button type="button" data-x="crumb" data-n="${i}">${hx(a.localName + (cls(a)[0] ? '.' + cls(a)[0] : '') + (a.id ? '#' + a.id : ''))}</button>`);
-      $('#edx-crumb').innerHTML = chain.join('<span aria-hidden="true">›</span>');
+      const path = chain.join('<span aria-hidden="true">›</span>'), bd = $('#edx-stale'), sig = [path, UI.w, bd.hidden, bd.textContent].join('#');
+      if (sig !== crSig) { crSig = sig; $('#edx-crumb').innerHTML = path; fitCrumb(); }   // fill() runs on every drag step: refit only on change
       const r = el.getBoundingClientRect(); $('#edx-el-n').textContent = `${short(el)} · L${lvOf(el)} · ${Math.round(r.width)} × ${Math.round(r.height)}`;
       const o = bagOf(el), c = cs(f, el), ac = D.activeElement, tk = tokens(), au = authored(el);
       PROPS.forEach((p) => {
@@ -3592,7 +3608,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       if (on && !pane.firstChild) { D.body.appendChild(pane); build(); }
       overlay(); pane.hidden = !on; H.classList.toggle('is-edx', on); H.classList.toggle('ccm-on', on); uiApply();
       if (!on) { sel = []; drag = null; clip = cb = null; cmClose(); F.hov = null; cancelDel(false); rv.ask = rvOut = null; H.classList.remove('ccm-dd'); if (X3.on) x3Open(false); }
-      place(F); if (on) { resetHist(); LT.sig = sySig = chSig = ''; F.tbH = ''; fill(); lyShow(); tabRefresh(); tabCount(); }
+      place(F); if (on) { resetHist(); LT.sig = sySig = chSig = crSig = ''; F.tbH = ''; fill(); lyShow(); tabRefresh(); tabCount(); }
       else { clearTimeout(TAB.tm); if (TAB.pv === 1) TAB.pv = 2; }
       clearInterval(tick); if (on) tick = setInterval(placeAll, 160);   // stages, frames and scrolling move things under the outlines
       if (A.onToggle) A.onToggle(on);
