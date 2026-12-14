@@ -2,7 +2,7 @@
 title: "S11.2 — Topo compacto e textos dentro das Camadas — design"
 type: spec
 solution: Layers
-status: draft
+status: approved
 created: 2026-12-14
 ---
 
