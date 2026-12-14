@@ -1,7 +1,7 @@
 /* Test host for site texts: a translation table in localStorage (ve.texts.copy, the durable value) rendered on [data-k],
  * with a preview layer over it that get() never reads. Query: ?owner (applies the draft), ?xo (export-only: publish false),
  * ?norev (host without published/publish), ?setdrop (set does not write), ?nokey (no text.key), ?noprev (no text.preview),
- * ?loadfail (store.load rejects).
+ * ?loadfail (store.load rejects), ?es (a third language).
  * window.veCalls records set / preview / publish; window.veText is the host's text object; window.veRender() renders again
  * in window.veLang. The editor mounts on demand: window.veOpen(), also the #ve-open button. */
 (function () {
@@ -9,7 +9,8 @@
   const PUB = 've.texts.pub', DRAFT = 've.texts.draft', COPY = 've.texts.copy', Q = new URLSearchParams(location.search), SC = { b: null, d: '(min-width: 981px)', m: '(max-width: 980px)' };
   const BASE = {
     pt: { 'hero.title': 'Bem-vindo', 'cta.talk': 'Vamos falar?', 'cta.go': 'Começar' },
-    en: { 'hero.title': 'Welcome', 'cta.talk': 'Let’s talk?', 'cta.go': '' }
+    en: { 'hero.title': 'Welcome', 'cta.talk': 'Let’s talk?', 'cta.go': '' },
+    es: { 'hero.title': 'Bienvenido', 'cta.talk': '¿Hablamos?', 'cta.go': 'Empezar' }
   };
   const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
@@ -32,7 +33,7 @@
       if (Q.has('setdrop')) return;
       const c = table(); c[l][k] = v.replace(/\s+/g, ' ').trim(); write(COPY, c); render();
     },
-    langs: () => ['pt', 'en'],
+    langs: () => (Q.has('es') ? ['pt', 'en', 'es'] : ['pt', 'en']),
     marks: () => false
   };
   if (!Q.has('nokey')) text.key = keyOf;
