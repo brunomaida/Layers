@@ -108,20 +108,28 @@
 .lt-v.is-hid { color: var(--warn); }
 .lt-more { padding-left: calc(18px + var(--d, 0) * 12px); }
 
-/* "Textos": the page's texts as a pruned tree, on the layers' rows. Row heights are the ones the windowed list assumes */
-#edx .edx-tabs button[aria-selected=true] { background: var(--cyan); color: #06201d; font-weight: 600; }
-.edx-tabs small { font: 10px var(--mono); margin-left: 3px; }
-#edx.is-tx .edx-top > :not(.edx-hd, .edx-stale, .edx-tabs) { display: none; }
-#edx-texts { display: flex; flex-direction: column; overflow: auto; padding: 0; }
-#edx-texts[hidden] { display: none; }
-.edx-txbar { flex: none; display: grid; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+/* "Só textos": the page's texts as a pruned tree, on the layers' rows. Row heights are the ones the windowed list assumes */
+#edx .ly-tx { display: inline-flex; flex: none; align-items: center; gap: 4px; height: 22px; padding: 0 8px 0 6px; border: 1px solid var(--line2); border-radius: 11px; background: var(--panel); color: var(--ink2); font: 600 11px/1 "Space Grotesk", system-ui, sans-serif; }
+#edx .ly-tx:hover { border-color: var(--cyan); color: var(--ink); }
+#edx .ly-tx i { font: normal 10px var(--mono); color: var(--muted); }
+#edx .ly-tx[aria-pressed=true] { background: var(--cyan); border-color: var(--cyan); color: #06201d; }
+#edx .ly-tx[aria-pressed=true] i { color: #06201d; }
+#edx-lyt[hidden] { display: none; }
+#edx-texts { padding: 6px 0 10px; }
+.edx-txbar { display: grid; gap: 6px; padding-bottom: 6px; }
+.edx-txo { flex-wrap: nowrap; gap: 4px; }
+#edx-txlr { display: flex; flex: 1 1 auto; align-items: center; gap: 4px; }
+#edx .edx-txo button { flex: none; min-height: 22px; padding: 1px 6px; font-size: 11px; white-space: nowrap; }
+.edx-txo .edx-seg { flex: none; }
+.edx-txo .edx-note { margin-left: auto; overflow: hidden; text-overflow: ellipsis; font-size: 11px; white-space: nowrap; }
 .edx-txf { display: flex; flex-wrap: wrap; gap: 4px; }
+.edx-txf[hidden] { display: none; }
 #edx .edx-txf button { border: 1px solid var(--line2); background: none; color: var(--muted); border-radius: 12px; padding: 1px 8px; font-size: 11px; }
 #edx .edx-txf button[aria-pressed=true] { border-color: color-mix(in srgb, var(--cyan) 55%, var(--line2)); background: color-mix(in srgb, var(--cyan) 10%, var(--bg)); color: var(--ink); }
 .edx-txf i { font: normal 10px var(--mono); margin-left: 2px; }
 #edx-txlr[hidden] { display: none; }
-.edx-txleg { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
-.edx-txl { flex: 1 1 auto; min-height: 160px; overflow: auto; overscroll-behavior: contain; scroll-padding-top: 26px; background: var(--bg); font: 11.5px/1.2 var(--mono); }
+.edx-txleg { margin: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11px; line-height: 1.5; white-space: nowrap; }
+.edx-txl { height: min(38vh, 340px); min-height: 90px; overflow: auto; overscroll-behavior: contain; scroll-padding-top: 26px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font: 11.5px/1.2 var(--mono); }
 .edx-txk { flex: none; width: 36px; font: 600 9.5px/16px var(--mono); text-align: center; border-radius: 4px; background: var(--band2); color: var(--ink2); }
 .edx-txk.is-attr { background: none; border: 1px dashed var(--line2); color: var(--muted); }
 .edx-txv { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; font: 12px "Space Grotesk", system-ui, sans-serif; color: var(--ink); }
@@ -147,7 +155,7 @@
 #edx .edx-txed .edx-b:disabled { opacity: .45; }
 #edx .edx-txed .edx-b--go { color: #06201d; }
 .edx-txhint { font-size: 11px; }
-.edx-txg { flex: none; max-height: 40%; overflow: auto; overscroll-behavior: contain; border-bottom: 2px solid var(--warn); background: var(--bg); font: 11.5px/1.2 var(--mono); }
+.edx-txg { max-height: min(30vh, 240px); margin-bottom: 6px; overflow: auto; overscroll-behavior: contain; border-bottom: 2px solid var(--warn); background: var(--bg); font: 11.5px/1.2 var(--mono); }
 .edx-txg[hidden] { display: none; }
 .edx-txg-h { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; background: #3a2412; color: #ffd7a8; border-bottom: 1px solid var(--line); font: 12px "Space Grotesk", system-ui, sans-serif; }
 .edx-txg-h b { font-weight: 600; }

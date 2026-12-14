@@ -783,8 +783,10 @@
     // the page itself is the one "frame" of the mock's engine; its kind follows the window
     const F = { get kind() { return R.cur(); }, doc: D, win: window, ready: true, k: 1, hov: null, ov: null, bx: null };
     const FR = [F];
-    const UI = Object.assign({ w: 340, side: 'r', h: 0, pf: 'def', tab: 'ed', sec: {} }, (() => { try { return JSON.parse(localStorage.getItem(UK + '.ui')) || {}; } catch (e) { return {}; } })());
+    const UI = Object.assign({ w: 340, side: 'r', h: 0, pf: 'def', tx: false, sec: {} }, (() => { try { return JSON.parse(localStorage.getItem(UK + '.ui')) || {}; } catch (e) { return {}; } })());
     const uiSave = () => { try { localStorage.setItem(UK + '.ui', JSON.stringify(UI)); } catch (e) { /* memory only */ } };
+    if (UI.tab === 'tx') { UI.tx = true; UI.sec.ly = true; }   // the former "Textos" tab is now the toggle in Camadas
+    delete UI.tab; uiSave();
 
     // ---------- element names ----------
     const cesc = (c) => (window.CSS && CSS.escape ? CSS.escape(c) : c);
@@ -917,7 +919,7 @@
       setE(VE.review.drop(E, done)); applyAll(); if (hi >= 0) hist[hi] = snap(); keep();
       return done.length;
     }
-    function txSet(rows) {   // the marked site texts, ahead of the publish that makes them durable
+    function txSend(rows) {   // the marked site texts, ahead of the publish that makes them durable
       for (const r of rows) {
         const el = txEl(r.id, r.sel); if (!el) continue;
         try { A.text.set(el, VE.review.normText(r.to), txLang(r.lang)); } catch (e) { /* unconfirmed: the entry stays in the draft */ }
@@ -1208,7 +1210,7 @@
     const rvAt = (b) => { const g = rvGrp()[+b.dataset.i], j = +b.dataset.j; return g && (j < 0 ? g.row : g.children[j]); };
     function rvShow(v) {
       if (v && !txLeave()) return;   // before the rows are read: the open field is part of the draft
-      cancelDel(false); if (!v) rv.ask = rvOut = null; rvOn = v; bodyShow();
+      cancelDel(false); if (!v) rv.ask = rvOut = null; rvOn = v; lyShow();
       $('#edx-rv-t').textContent = v ? 'Voltar a editar' : 'Revisar'; $('#edx-rv-t').setAttribute('aria-expanded', String(v));
       rvSig = ''; if (v && !rvBusy) txSettle();   // not while a publish is on its way: it settles when it ends
       rvView(); tabRefresh();
@@ -1387,7 +1389,7 @@
         if (!confirmed && rvStale() > 0) { rvAsk({ over }); return; }
         const sp = rvSplit(), j = JSON.stringify(sp.state), part = sp.k < sp.m; rv.sent = { k: 'busy' }; rvPaint();
         const n = VE.review.group(sp.rows, rv.pub, sp.state).filter((g) => g.row.kind !== 'rule-order').length;   // counted from what goes live, not from the marks
-        txSet(sp.texts);
+        txSend(sp.texts);
         let ok = false;
         try { await A.store.publish(JSON.parse(j)); ok = true; }
         catch (e) {   // it may have arrived before the error; a state equal to what was live cannot tell, so the texts do
@@ -1730,7 +1732,6 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function askDel() {
       if (rvOn) return;   // the removal confirmation lives in the hidden editing body
       const list = els(refF()); if (!list.length) return;
-      if (UI.tab !== 'ed' && !tabSet('ed')) return;
       const s = $('[data-sec="el"]'); if (s) s.open = true;
       $('#edx-cf-t').textContent = `Remover ${list.length} ${list.length === 1 ? 'elemento' : 'elementos'} (${SCN[scope]})? ${labOf(list[0])}. Dá para desfazer (Ctrl+Z ou Desfazer).`;
       $('#edx-cf').hidden = false; $('#edx-cf-ok').focus();
@@ -2068,7 +2069,6 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     }
     function pickModel(i) {
       const m = MDL[i]; if (!m) return;
-      if (UI.tab !== 'ed' && !tabSet('ed')) return;
       const list = (m.vis.length ? m.vis : m.all).slice(0, 200);
       modelSel = m.q; many = 'all'; sel = [...new Set(list.map(keyOf).filter(Boolean))];
       fill(); placeAll(); status(`${m.n}: ${m.all.length} ${m.all.length === 1 ? 'elemento' : 'elementos'}. Tipografia, cores e caixa valem para todos (${SCN[scope]}).`);
@@ -2344,7 +2344,6 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     let SYL = [], syDel = '', sySig = '';
     function styNew() {
       const el = els(refF())[0]; if (!el) { status('Selecione o elemento de onde vem o estilo.'); return; }
-      if (UI.tab !== 'ed' && !tabSet('ed')) return;
       const k = keyOf(el), n = Object.keys(E.sty).reduce((m, id) => Math.max(m, +id.slice(1) || 0), 0) + 1, id = 's' + n, st = { n: `Estilo ${n}`, b: {}, d: {}, m: {} };
       let own = false;
       for (const sc of SCS) { const o = E.els[sc][k]; if (o) for (const p in o) if (!POSP.test(p)) { st[sc][p] = o[p]; own = true; } }
@@ -2482,14 +2481,14 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       });
     }
 
-    // ---------- "Textos": the page's texts as a pruned tree; read on open and after the page renders, never watched ----------
+    // ---------- "Só textos": the page's texts as a pruned tree; read on open and after the page renders, never watched ----------
     const TXK = [['btn', 'BOT', 'Botões'], ['link', 'LNK', 'Links'], ['chip', 'CHIP', 'Chips'], ['label', 'RÓT', 'Rótulos'], ['head', 'TÍT', 'Títulos'], ['text', 'TXT', 'Texto corrido'], ['sym', 'SÍM', 'Símbolos'], ['attr', 'ATR', 'Ocultos']];
     const TXKN = Object.fromEntries(TXK.map(([k, s]) => [k, s])), ATTRN = { 'aria-label': 'ARIA', title: 'TITLE', alt: 'ALT', placeholder: 'PH' };
     const TAB_WIN = 600;   // more rows than this: only the ones in view are drawn
     const kindsOn = () => { try { const v = JSON.parse(localStorage.getItem(UK + '.tx')); if (Array.isArray(v)) return v; } catch (e) { /* the default */ } return ['btn', 'link', 'chip', 'label', 'head']; };
-    const TAB = { x: null, seen: 0, rows: [], end: '', on: new Set(kindsOn()), q: '', miss: false, lang: null, langsKey: '', closed: new Set(), pv: 0, raf: 0, ed: null, stale: [], alert: '' };
-    const tabOn = () => on && UI.tab === 'tx' && !rvOn;
-    function tabLangs() {   // the two the inspector uses; page = the page's own, list = the one the tab shows
+    const TAB = { x: null, seen: 0, rows: [], end: '', on: new Set(kindsOn()), q: '', miss: false, lang: null, langsKey: '', closed: new Set(), types: false, pv: 0, raf: 0, tm: 0, ed: null, stale: [], alert: '' };
+    const tabOn = () => on && UI.tx && !rvOn && secOpen('ly');   // the list is drawn
+    function tabLangs() {   // the two the inspector uses; page = the page's own, list = the one the list shows
       const L = A.text?.langs ? A.text.langs().slice(0, 2) : [null], p = String(lang() || '');
       const page = L.find((l) => l === p) ?? L.find((l) => l && p.startsWith(l)) ?? L[0];
       return { L, page, other: L.find((l) => l !== page), list: L.includes(TAB.lang) ? TAB.lang : page };
@@ -2501,7 +2500,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       const v = E.txt[n.sel]?.[n.attr];
       return v !== undefined && v !== rv.pub?.txt?.[n.sel]?.[n.attr];
     }
-    function txExtract() {   // the tab and the capture read the page the same way; seen = elements walked
+    function txExtract() {   // the list and the capture read the page the same way; seen = elements walked
       const T = A.text || null, st = stList();
       let seen = 0, veIds = 0;
       const x = VE.texts.extract({ parts: st, outer: ltOuter(), label: (i) => (PN.label ? PN.label(i) : nameOf(st[i])),
@@ -2612,11 +2611,14 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       while (ed.nextSibling) ed.nextSibling.remove();
       ed.insertAdjacentHTML('beforebegin', before); ed.insertAdjacentHTML('afterend', after);
     }
+    const tabNum = () => { $('#edx-txt-c').textContent = TAB.x.nodes.filter((x) => TAB.on.has(x.kind)).length; };   // the toggle's number
     function tabBar(g) {
       const nodes = TAB.x.nodes, n = {};
       for (const x of nodes) n[x.kind] = (n[x.kind] || 0) + 1;
       $$('#edx [data-x="txf"]').forEach((b) => { b.setAttribute('aria-pressed', String(TAB.on.has(b.dataset.v))); b.firstElementChild.textContent = n[b.dataset.v] || 0; });
-      $('#edx-txt-c').textContent = nodes.filter((x) => TAB.on.has(x.kind)).length;
+      tabNum();
+      const types = $('#edx-txtypes'); types.textContent = `Tipos ${TXK.filter(([k]) => TAB.on.has(k)).length}/${TXK.length} ▾`;
+      types.setAttribute('aria-expanded', String(TAB.types)); $('#edx-txf').hidden = !TAB.types;
       $('#edx-txlr').hidden = g.L.length < 2;
       if (g.L.length > 1) {
         const k = g.L.join();
@@ -2625,7 +2627,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         $('#edx-txpg').textContent = 'página em ' + String(g.page).toUpperCase();
         const m = $('#edx-txm'); m.textContent = 'Sem tradução ' + nodes.filter((x) => tabMissing(x, g.other)).length; m.setAttribute('aria-pressed', String(TAB.miss));
       }
-      if (!TAB.pv && E.tx && A.text && !A.text.preview) TAB.pv = 1;   // once per session: until the tab is left
+      if (!TAB.pv && E.tx && A.text && !A.text.preview) TAB.pv = 1;   // once per session: until the toggle goes off
       $('#edx-txpv').hidden = TAB.pv !== 1;
     }
     function tabDraw() {
@@ -2636,21 +2638,46 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       performance.measure('ve:tx-draw', { start: t0, end: performance.now() });
     }
     function tabRefresh() { if (tabOn()) { tabRead(); tabDraw(); } }
-    function tabSoon() { if (tabOn() && !TAB.raf) TAB.raf = requestAnimationFrame(() => { TAB.raf = 0; tabRefresh(); }); }
+    function tabCount() {   // toggle off: the page is read for the number alone, never under a closed section
+      clearTimeout(TAB.tm);
+      if (on && !UI.tx && secOpen('ly')) { tabRead(); tabNum(); }
+    }
+    function tabCountSoon() { clearTimeout(TAB.tm); TAB.tm = setTimeout(tabCount, 500); }   // never per key or drag step
+    function tabSoon() {
+      if (!UI.tx) tabCountSoon();
+      else if (tabOn() && !TAB.raf) TAB.raf = requestAnimationFrame(() => { TAB.raf = 0; tabRefresh(); });
+    }
     function tabSelMark() { for (const r of $$('#edx-txl [data-tn]')) r.classList.toggle('is-sel', sel.includes(TAB.x.nodes[+r.dataset.tn]?.sel)); }
-    function bodyShow() {   // which body the panel shows: the review over the chosen tab
-      const tx = UI.tab === 'tx';
-      $('#edx-review').hidden = $('#edx-rv-acts').hidden = !rvOn; $('#edx-body').hidden = rvOn || tx; $('#edx-texts').hidden = rvOn || !tx;
-      pane.classList.toggle('is-tx', tx);
-      $$('#edx [data-x="tab"]').forEach((b) => b.setAttribute('aria-selected', String((b.dataset.v === 'tx') === tx)));
+    function lyShow() {   // which body the panel shows, and which list Camadas holds
+      $('#edx-review').hidden = $('#edx-rv-acts').hidden = !rvOn; $('#edx-body').hidden = rvOn;
+      $('#edx-lyt').hidden = UI.tx; $('#edx-texts').hidden = !UI.tx;
+      const b = $('#edx [data-x="tx"]'); b.setAttribute('aria-pressed', String(UI.tx));
+      b.title = UI.tx ? 'Mostrar todas as camadas' : 'Mostrar só os elementos com texto, para ler e editar os textos';
       if (TAB.pv === 1 && !tabOn()) TAB.pv = 2;
     }
-    function tabSet(v) {   // false = the open field could not be written: the tab stays
-      if (v !== 'tx' && !txLeave()) return false;
-      cancelDel(false);
-      UI.tab = v; uiSave();
-      if (rvOn) rvShow(false); else { bodyShow(); tabRefresh(); }
+    function txSet(v) {   // false = the open field could not be written: the toggle stays on
+      if (!v && !txLeave()) return false;
+      clearTimeout(TAB.tm);
+      UI.tx = v; uiSave(); lyShow();
+      if (v) tabRefresh(); else if (TAB.raf) tabCountSoon();   // a change the list had not read yet
       return true;
+    }
+    function txToggle() {   // turning on opens a closed section, whose toggle event then reads and scrolls
+      if (!txSet(!UI.tx)) return;
+      const sec = $('#edx [data-sec="ly"]');
+      if (UI.tx && !sec.open) sec.open = true; else lySeek();
+    }
+    function lySeek() {   // one selection for both lists: the one shown scrolls to it
+      if (UI.tx) {
+        if (!tabOn()) return;
+        const i = TAB.rows.findIndex((r) => r.t === 'n' && !r.ed && sel.includes(TAB.x.nodes[r.n].sel));
+        tabRowAt(i)?.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      const el = els(refF())[0];
+      if (el && ltOuter().some((o) => o.contains(el))) LT.out = true;
+      LT.sig = LT.selSig = ''; ltFill(el);
+      $('#edx-tree .lt-r.is-sel')?.scrollIntoView({ block: 'nearest' });
     }
     function tabKinds(set) {
       TAB.on = set;
@@ -2673,14 +2700,16 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       if (!TAB.closed.delete(k)) TAB.closed.add(k);
       tabDraw();
     }
-    function tabFocus(i) {   // a row by its index, drawn first when it is outside the window
-      const box = $('#edx-txl'), w = TAB.rows[i]; if (!w) return;
+    function tabRowAt(i) {   // a row by its index, drawn first when it is outside the window
+      const box = $('#edx-txl'), w = TAB.rows[i]; if (!w) return null;
       if (!$(`[data-r="${i}"]`, box)) { box.scrollTop = w.y - box.clientHeight / 2; tabPaint(); }
-      const r = $(`[data-r="${i}"]`, box); if (r) { r.focus({ preventScroll: true }); r.scrollIntoView({ block: 'nearest' }); }
+      return $(`[data-r="${i}"]`, box);
     }
+    function tabFocus(i) { const r = tabRowAt(i); if (r) { r.focus({ preventScroll: true }); r.scrollIntoView({ block: 'nearest' }); } }
     function tabInit(box) {
-      box.addEventListener('click', (e) => { const r = e.target.closest('.lt-r'); if (r) { r.focus({ preventScroll: true }); tabClick(r); } });
-      box.addEventListener('dblclick', (e) => { const r = e.target.closest('.lt-r[data-tn]'); if (r) txOpen(TAB.x.nodes[+r.dataset.tn]); });
+      let hit = null;   // the first click's text: a selection grows the header, so the second click may land on another row
+      box.addEventListener('click', (e) => { if (e.detail > 1 && hit) return; const r = e.target.closest('.lt-r'); hit = r && TAB.x.nodes[+r.dataset.tn]; if (r) { r.focus({ preventScroll: true }); tabClick(r); } });
+      box.addEventListener('dblclick', () => txOpen(hit));
       box.addEventListener('scroll', () => { if (TAB.rows.length > TAB_WIN) tabPaint(); }, { passive: true });
       box.addEventListener('keydown', (e) => {
         const r = e.target.closest('.lt-r'); if (!r) return; const i = +r.dataset.r, k = e.key;
@@ -2691,7 +2720,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       });
     }
 
-    // ---------- "Textos": the field opened in a row, and "A confirmar" ----------
+    // ---------- "Só textos": the field opened in a row, and "A confirmar" ----------
     const tabId = (n) => JSON.stringify([n.id, n.attr]);
     function tabFind(e) {   // the node an open field stands for: its element while the page keeps it, else the (id, attr) pair
       const ns = TAB.x.nodes, same = (n) => n.attr === e.attr && n.src === e.src && (e.src !== 'site' || n.key === e.key);
@@ -3010,7 +3039,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         dockL: s('M2 3h12v10H2zM6.5 3v10M4 6.5h.01M4 9h.01'), dockR: s('M2 3h12v10H2zM9.5 3v10M12 6.5h.01M12 9h.01'), par: s('M4.5 10.5v-6h6M4.5 4.5l7 7'),
         dup: s('M5.5 5.5h8v8h-8zM3 10.5V3h7.5'), del: s('M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 9h5.8l.6-9'), al: s('M2.5 4h11M2.5 8h7M2.5 12h9'), ac: s('M2.5 4h11M4.5 8h7M3.5 12h9'), ar: s('M2.5 4h11M6.5 8h7M4.5 12h9'),
         pdm: s('M2.5 2.5h11v11h-11zM5 8h6'), pdp: s('M2.5 2.5h11v11h-11zM5 8h6M8 5v6'), gm: s('M3 3v10M13 3v10M6.5 8h3'), gp: s('M3 3v10M13 3v10M5.5 8h5M8 5.5v5'),
-        row: s('M2 8h11M10 5l3 3-3 3'), col: s('M8 2v11M5 10l3 3 3-3'), more: s('M3.5 8h.01M8 8h.01M12.5 8h.01', 16, 2.4), find: s('M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM10.5 10.5 14 14', 14),
+        row: s('M2 8h11M10 5l3 3-3 3'), col: s('M8 2v11M5 10l3 3 3-3'), more: s('M3.5 8h.01M8 8h.01M12.5 8h.01', 16, 2.4), find: s('M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM10.5 10.5 14 14', 14), tx: s('M3 3.5h10M8 3.5v9.5M6 13h4', 12),
         eye: s('M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z', 13), eyeOff: s('M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8zM2.5 2.5l11 11', 13) };
     })();
     const isTxt = (el) => !!txMode(el) || (!!(el.textContent || '').trim() && el.children.length <= 3 && !el.querySelector('div, p, ul, ol, li, section, article, table, h1, h2, h3, h4, h5, h6, header, footer, nav, figure, button'));
@@ -3171,7 +3200,6 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
             <button type="button" class="edx-i" data-x="x3" id="edx-3d-b" aria-pressed="false" title="Camadas em 3D (${keyHint('x3Open')})" aria-label="Camadas em 3D">${IC.x3}</button><button type="button" class="edx-i" data-x="dock" id="edx-dock"></button>
             <button type="button" class="edx-b" data-x="close">Fechar</button></span></div>
           <button type="button" class="edx-stale" id="edx-stale" data-x="stale" hidden title="Edições cujo elemento sumiu ou mudou: confirme em Alterações"></button>
-          <div class="edx-row edx-tabs"><span class="edx-seg" role="tablist" aria-label="Modo do painel"><button type="button" role="tab" data-x="tab" data-v="ed">Edição</button><button type="button" role="tab" data-x="tab" data-v="tx">Textos <small id="edx-txt-c"></small></button></span></div>
           <div class="edx-row" role="group" aria-label="Vale para"><span class="edx-k">Vale para</span><span class="edx-seg">${SCS.map((s) => `<button type="button" data-x="sc" data-v="${s}" title="${s === 'b' ? 'Todas as larguras' : MQ[s]}">${SCN[s]}</button>`).join('')}</span></div>
           <div class="edx-row" role="group" aria-label="Aplicar a"><span class="edx-k">Aplicar a</span><span class="edx-seg"><button type="button" data-x="one" id="edx-one">Selecionados</button><button type="button" data-x="all" id="edx-all">Todos iguais</button><button type="button" data-x="ask" id="edx-ask" title="Na primeira edição de cada seleção, pergunta: só este ou todos iguais">Perguntar</button></span></div>
           <p class="edx-aff" id="edx-aff" hidden></p>
@@ -3180,20 +3208,20 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         </header>
         <div class="edx-draft" id="edx-draft"${REV ? '' : ' hidden'}><span class="edx-draft-t"><span id="edx-draft-s"></span><small id="edx-draft-n"></small></span><button type="button" class="edx-b" id="edx-rv-t" data-x="rv" aria-expanded="false" aria-controls="edx-review">Revisar</button></div>
         <div class="edx-body" id="edx-review" hidden><div id="edx-rv-msg"></div><div id="edx-rv-out" hidden><p class="edx-note">Copie e entregue ao Claude Code:</p><textarea id="edx-rv-io" rows="8" readonly spellcheck="false" aria-label="Lista das mudanças"></textarea></div><div class="edx-rv-bar" id="edx-rv-bar" hidden><label class="edx-ck"><input type="checkbox" id="edx-rv-all" data-x="rvall"> Marcar todas</label><span class="edx-note" id="edx-rv-k"></span></div><p class="edx-note" id="edx-rv-empty" hidden>Nada a publicar. O rascunho é igual ao que os visitantes veem.</p><div id="edx-rv-list"></div></div>
-        <div class="edx-body" id="edx-texts" hidden>
+        <div class="edx-body" id="edx-body">
+        ${SEC('ly', `Camadas <button type="button" class="ly-tx" data-x="tx" aria-pressed="false">${IC.tx}Só textos <i id="edx-txt-c"></i></button><small id="edx-ly-n"></small>`, true, `<div class="edx-in" id="edx-lyt"><div class="edx-q">${IC.find}<input type="search" id="edx-q" placeholder="Buscar elemento ou texto  ( ${keyHint('search')} )" aria-label="Buscar nas camadas" spellcheck="false" autocomplete="off"><button type="button" class="edx-b" data-x="lycol" title="Recolher a árvore">Recolher</button></div>
+          <div class="edx-tree" id="edx-tree" role="tree" aria-label="Camadas da página por etapa"></div></div>
+        <div id="edx-texts" hidden>
           <div class="edx-txbar">
             <div class="edx-q">${IC.find}<input type="search" id="edx-txq" placeholder="Buscar texto, chave ou elemento" aria-label="Buscar nos textos" spellcheck="false" autocomplete="off"><button type="button" class="edx-b" data-x="txcol" title="Recolher a árvore">Recolher</button></div>
-            <div class="edx-txf" role="group" aria-label="Tipos">${TXK.map(([k, , name]) => `<button type="button" data-x="txf" data-v="${k}">${name} <i></i></button>`).join('')}</div>
-            <div class="edx-row" id="edx-txlr" hidden><span class="edx-k">Idioma</span><span class="edx-seg" role="group" aria-label="Idioma da lista" id="edx-txls"></span><span class="edx-note" id="edx-txpg"></span><button type="button" class="edx-b" data-x="txm" id="edx-txm"></button></div>
-            <p class="edx-txleg">${A.text ? `<span class="edx-txs is-site">site</span> tabela do host, muda em todos os usos${REV ? ': rascunho, Ctrl+Z e Revisar' : ''} · ` : ''}<span class="edx-txs">livre</span> só este elemento: ${REV ? 'rascunho e Ctrl+Z' : 'Ctrl+Z desfaz'}</p>
+            <div class="edx-row edx-txo"><button type="button" class="edx-b" data-x="txtypes" id="edx-txtypes" aria-expanded="false" title="Tipos de texto mostrados"></button><span id="edx-txlr" hidden><button type="button" class="edx-b" data-x="txm" id="edx-txm"></button><span class="edx-seg" role="group" aria-label="Idioma da lista" id="edx-txls"></span><span class="edx-note" id="edx-txpg"></span></span></div>
+            <div class="edx-txf" id="edx-txf" role="group" aria-label="Tipos" hidden>${TXK.map(([k, , name]) => `<button type="button" data-x="txf" data-v="${k}">${name} <i></i></button>`).join('')}</div>
+            <p class="edx-txleg" title="${A.text ? `site: tabela do host, muda em todos os usos${REV ? ': rascunho, Ctrl+Z e Revisar' : ''} · ` : ''}livre: só este elemento: ${REV ? 'rascunho e Ctrl+Z' : 'Ctrl+Z desfaz'}">${A.text ? '<span class="edx-txs is-site">site</span> tabela do host · ' : ''}<span class="edx-txs">livre</span> só este elemento</p>
             <p class="edx-note" id="edx-txpv" hidden>Prévia na página indisponível neste host.</p>
           </div>
           <div class="edx-txg" id="edx-txg" hidden></div>
           <div class="edx-txl" id="edx-txl" tabindex="-1" role="tree" aria-label="Textos da página por etapa"></div>
-        </div>
-        <div class="edx-body" id="edx-body">
-        ${SEC('ly', 'Camadas <small id="edx-ly-n"></small>', true, `<div class="edx-in"><div class="edx-q">${IC.find}<input type="search" id="edx-q" placeholder="Buscar elemento ou texto  ( ${keyHint('search')} )" aria-label="Buscar nas camadas" spellcheck="false" autocomplete="off"><button type="button" class="edx-b" data-x="lycol" title="Recolher a árvore">Recolher</button></div>
-          <div class="edx-tree" id="edx-tree" role="tree" aria-label="Camadas da página por etapa"></div></div>`)}
+        </div>`)}
         <div id="edx-el" hidden>
         ${SEC('el', 'Elemento <small id="edx-el-n"></small>', true, `<div class="edx-in">
           <div class="edx-ed" id="edx-ed-w" hidden><div class="edx-chips" id="edx-ed" aria-label="Propriedades editadas neste elemento"></div></div>
@@ -3261,7 +3289,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       D.addEventListener('selectionchange', () => { const a = D.activeElement; if (!on || !a) return; if (a.id === 'edx-t0' || a.id === 'edx-t1') mkSync(); else if (TAB.ed && TAB.ed.box.contains(a)) txMarkSync(); });
       pane.addEventListener('click', onBtn);
       pane.addEventListener('keydown', onKey);
-      pane.addEventListener('toggle', (e) => { const d = e.target; if (d.dataset && d.dataset.sec) { UI.sec[d.dataset.sec] = d.open; uiSave(); if (d.open && /^(ly|sty|ch|md)$/.test(d.dataset.sec)) { LT.sig = sySig = chSig = ''; fill(); } } else if (d.classList && d.classList.contains('sy')) { const x = SYL[+d.dataset.i]; if (x) { const k = x.t === 's' ? 's:' + x.id : `p:${x.sc}:${x.k}`; if (d.open) SYO.add(k); else SYO.delete(k); } } }, true);
+      pane.addEventListener('toggle', (e) => { const d = e.target; if (d.dataset && d.dataset.sec) { const id = d.dataset.sec, was = UI.sec[id]; UI.sec[id] = d.open; uiSave(); if (d.open && /^(ly|sty|ch|md)$/.test(id)) { LT.sig = sySig = chSig = ''; fill(); } if (id === 'ly' && d.open && was === false) { tabRefresh(); tabCount(); lySeek(); } } else if (d.classList && d.classList.contains('sy')) { const x = SYL[+d.dataset.i]; if (x) { const k = x.t === 's' ? 's:' + x.id : `p:${x.sc}:${x.k}`; if (d.open) SYO.add(k); else SYO.delete(k); } } }, true);
       pane.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });   // the panel scrolls itself: the page's stage wheel stays out
       scrubInit(); gripInit($('.edx-grip', pane)); ltInit($('#edx-tree')); tabInit($('#edx-txl'));
       bmInit($('#edx-bm'));
@@ -3365,7 +3393,8 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       else if (x === 'edsy') { SYO.add('s:' + b.dataset.id); sySig = ''; const s = $('#edx [data-sec="sty"]'); if (s) s.open = true; styFill(); const d = $(`#edx-sy [data-sy-n][data-id="${b.dataset.id}"]`); if (d) { d.scrollIntoView({ block: 'center' }); d.focus(); } }
       else if (x === 'chsel') goTo(CH[+b.dataset.i]);
       else if (x === 'rv') rvShow(!rvOn);
-      else if (x === 'tab') tabSet(v);
+      else if (x === 'tx') { e.preventDefault(); txToggle(); }   // inside the summary: the section stays as it is
+      else if (x === 'txtypes') { TAB.types = !TAB.types; tabDraw(); }
       else if (x === 'txf') tabKind(v);
       else if (x === 'txall') tabKinds(new Set(TXK.map(([k]) => k)));
       else if (x === 'txhid') tabKinds(new Set([...TAB.on, 'attr']));
@@ -3387,7 +3416,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       else if (x === 'rvgonedrop' || x === 'rvgonekeep') rvChoose(x === 'rvgonedrop');
       else if (x === 'chdel' || x === 'chdrop') unChange(CH[+b.dataset.i]);
       else if (x === 'chkeep') staleKeep(CH[+b.dataset.i]);
-      else if (x === 'stale') { if (!tabSet('ed')) return; const d = $('#edx [data-sec="ch"]'); d.open = true; chSig = ''; fill(); const r = $('#edx-ch .is-stale'); if (r) r.scrollIntoView({ block: 'center' }); }
+      else if (x === 'stale') { if (rvOn) rvShow(false); const d = $('#edx [data-sec="ch"]'); d.open = true; chSig = ''; fill(); const r = $('#edx-ch .is-stale'); if (r) r.scrollIntoView({ block: 'center' }); }
       else if (x === 'affsel' || x === 'afffl') { const el = els(refF())[0], ul = el ? patEls(patKey(el)) : []; if (x === 'afffl') flash(ul); else { sel = [...new Set(ul.map(keyOf).filter(Boolean))]; fill(); placeAll(); status(`${sel.length} selecionados.`); } }
       else if (x === 'md') pickModel(+b.dataset.i);
       else if (x === 'exp') { const t = $('#edx-io'); t.value = JSON.stringify({ format: 'bm-site-edits/1', exportedAt: new Date().toISOString(), media: { b: 'all widths', d: MQ.d, m: MQ.m }, css: cssFor(E), changes: summary(E), state: E }, null, 2); t.select(); status('Exportado: copie o texto.'); }
@@ -3563,8 +3592,8 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       if (on && !pane.firstChild) { D.body.appendChild(pane); build(); }
       overlay(); pane.hidden = !on; H.classList.toggle('is-edx', on); H.classList.toggle('ccm-on', on); uiApply();
       if (!on) { sel = []; drag = null; clip = cb = null; cmClose(); F.hov = null; cancelDel(false); rv.ask = rvOut = null; H.classList.remove('ccm-dd'); if (X3.on) x3Open(false); }
-      place(F); if (on) { resetHist(); LT.sig = sySig = chSig = ''; F.tbH = ''; fill(); bodyShow(); tabRefresh(); }
-      else if (TAB.pv === 1) TAB.pv = 2;
+      place(F); if (on) { resetHist(); LT.sig = sySig = chSig = ''; F.tbH = ''; fill(); lyShow(); tabRefresh(); tabCount(); }
+      else { clearTimeout(TAB.tm); if (TAB.pv === 1) TAB.pv = 2; }
       clearInterval(tick); if (on) tick = setInterval(placeAll, 160);   // stages, frames and scrolling move things under the outlines
       if (A.onToggle) A.onToggle(on);
       if (A.onState) A.onState();
@@ -3579,7 +3608,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       x3Close: () => x3Open(false),
       x3Turn: ([rx, ry]) => { X3.rx = Math.max(-88, Math.min(88, X3.rx + rx)); X3.ry += ry; x3Cam(); },
       x3Open: () => x3Open(),
-      search: () => { if (tabOn()) { const t = $('#edx-txq'); t.focus(); t.select(); return; } const sec = $('[data-sec="ly"]'); if (sec) sec.open = true; const q = $('#edx-q'); if (q) { q.focus(); q.select(); } },
+      search: () => { const sec = $('[data-sec="ly"]'); if (sec) sec.open = true; const q = $(UI.tx ? '#edx-txq' : '#edx-q'); if (q) { q.focus(); q.select(); } },
       child: () => selRel('kid'), parent: () => selRel('par'), next: () => selRel('next'), prev: () => selRel('prev'),
       dup: () => dupEls(els(refF())), cut: () => cut(), copy: () => copy(), paste: () => paste(null),
       orderUp: () => moveTo('up'), orderDown: () => moveTo('down'), orderHome: () => moveTo('home'), orderEnd: () => moveTo('end'),
