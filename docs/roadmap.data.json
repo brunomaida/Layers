@@ -3194,13 +3194,13 @@
     "type": "phase",
     "name": "Textos e identificação no editor ve",
     "start": "2026-12-12",
-    "end": "2026-12-14",
-    "status": "done",
-    "statusLabel": "Completed",
+    "end": "2026-12-16",
+    "status": "wip",
+    "statusLabel": "In Progress",
     "tags": [
       "scaffold"
     ],
-    "progress": 100,
+    "progress": 67,
     "docs": [],
     "children": [
       {
@@ -3271,6 +3271,25 @@
         "is_branch": true,
         "start_synthetic": false,
         "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S11.2",
+        "type": "spec",
+        "name": "Topo compacto e textos dentro das Camadas",
+        "start": "2026-12-14",
+        "end": "2026-12-16",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [],
+        "reason": "Topo em ícones, filtro \"Só textos\" no lugar da aba Textos, árvore redimensionável; mock aprovado em 2026-12-14",
+        "is_branch": false,
+        "start_synthetic": true,
+        "end_synthetic": true,
         "version": "Unreleased"
       }
     ]
