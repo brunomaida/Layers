@@ -129,6 +129,7 @@ Também mudam: `ve/README.md` (seção "Aba Textos") e o fragmento em `changelog
 - **Selo "⚠" (§ 2).** Continua saindo da revisão, onde o corpo de edição fica escondido.
 - **Inspetor (§ 4).** Além dos campos, desabilita os botões "Destacar trecho". A trava vale também para outro elemento com a mesma chave do site.
 - **Barras de rolagem (§ 5).** `#edx` e os descendentes voltam `scrollbar-color` e `scrollbar-width` a `auto`, para o CSS do host não desligar as `::-webkit-scrollbar`.
+- **Altura da lista (§ 3).** A legenda "altura lembrada" sob a alça, no mock, era um mostrador da demonstração e não aparece no painel.
 
 ## Fora desta spec
 

@@ -106,7 +106,10 @@ test('height_DragKeysDoubleClickReload', async ({ page }) => {
   expect(await height(page)).toBe(340);
   const b = await vgrip(page).boundingBox();
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-  await page.mouse.down(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2 + 74); await page.mouse.up();
+  await page.mouse.down();
+  await expect(vgrip(page)).toHaveClass(/is-dr/);
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2 + 74); await page.mouse.up();
+  await expect(vgrip(page)).not.toHaveClass(/is-dr/);
   expect(await height(page)).toBe(414);
   await expect(vgrip(page)).toHaveAttribute('aria-valuenow', '414');
   await vgrip(page).press('ArrowUp');
@@ -126,6 +129,19 @@ test('height_SavedTooTall_IsClamped', async ({ page }) => {
   expect(await height(page)).toBe(720);
   await vgrip(page).press('ArrowUp');   // from the height on screen, not from the saved number
   expect(await height(page)).toBe(710);
+});
+
+test('height_SavedTooTallInShortWindow_SavedValueKept', async ({ page }) => {
+  await seed(page);
+  await page.evaluate(() => localStorage.setItem('ve.texts.ui', JSON.stringify({ lh: 5000 })));
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await openEditor(page);
+  expect(await height(page)).toBe(480);
+  await expect(vgrip(page)).toHaveAttribute('aria-valuenow', '480');
+  const ui = () => page.evaluate(() => JSON.parse(localStorage.getItem('ve.texts.ui')));
+  await page.evaluate(() => { document.querySelector('#edx [data-sec="md"]').open = true; });   // any toggle saves the panel's state
+  await expect.poll(async () => (await ui()).sec?.md).toBe(true);
+  expect((await ui()).lh).toBe(5000);
 });
 
 test('height_ArrowsOnGrip_DoNotNudgeTheSelection', async ({ page }) => {

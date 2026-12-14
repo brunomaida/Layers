@@ -2486,7 +2486,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     const TXKN = Object.fromEntries(TXK.map(([k, s]) => [k, s])), ATTRN = { 'aria-label': 'ARIA', title: 'TITLE', alt: 'ALT', placeholder: 'PH' };
     const TAB_WIN = 600;   // more rows than this: only the ones in view are drawn
     const kindsOn = () => { try { const v = JSON.parse(localStorage.getItem(UK + '.tx')); if (Array.isArray(v)) return v; } catch (e) { /* the default */ } return ['btn', 'link', 'chip', 'label', 'head']; };
-    const TAB = { x: null, seen: 0, rows: [], end: '', on: new Set(kindsOn()), q: '', miss: false, lang: null, langsKey: '', closed: new Set(), types: false, pv: 0, raf: 0, tm: 0, ed: null, stale: [], alert: '' };
+    const TAB = { x: null, seen: 0, rows: [], end: '', on: new Set(kindsOn()), q: '', miss: false, lang: null, langsKey: '', closed: new Set(), types: false, pv: 0, raf: 0, tm: 0, keyed: false, kt: 0, ed: null, stale: [], alert: '' };
     const tabOn = () => on && UI.tx && !rvOn && secOpen('ly');   // the list is drawn
     function tabLangs() {   // the two the inspector uses; page = the page's own, list = the one the list shows
       const L = A.text?.langs ? A.text.langs().slice(0, 2) : [null], p = String(lang() || '');
@@ -2522,6 +2522,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         txRowSync(nodes[at], g);
       }
       let y = 0, part = null, path = null, head = null, group = null;
+      const indent = (d) => e.box.firstElementChild.style.setProperty('--d', d);   // the open row's node is kept across draws
       const put = (r) => { r.y = y; y += r.h; rows.push(r); return r; };
       const hit = (n) => [n.tag, n.key || '', ...(n.src === 'site' ? g.L.map((l) => tabVal(n, l)) : [tabVal(n)])].join('\n').toLowerCase().includes(q);
       let hid = 0;
@@ -2532,17 +2533,18 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
           if (q && !hit(n)) return;
           if (!TAB.on.has(n.kind)) { hid++; return; }
         }
-        if (q) { row(38, 0); return; }   // search results are flat, each with its place
+        if (q) { if (open) indent(0); row(38, 0); return; }   // search results are flat, each with its place
         if (n.part !== part) { part = n.part; path = null; group = null; head = put({ t: 's', part, key: 'p' + part, h: 26, c: 0 }); }
         head.c++;
         if (!open && TAB.closed.has(head.key)) return;
         if (n.path !== path) { path = n.path; group = path ? put({ t: 'p', part, path, key: part + '|' + path, h: 24, c: 0 }) : null; }
         if (group) { group.c++; if (!open && TAB.closed.has(group.key)) return; }
-        if (open) e.box.firstElementChild.style.setProperty('--d', group ? 2 : 1);
+        if (open) indent(group ? 2 : 1);
         row(24, group ? 2 : 1);
       });
       if (e) {
         if (at < 0) {   // its text left the page: the field stays where it was, with what was typed
+          indent(0);
           rows.splice(Math.min(e.at, rows.length), 0, { t: 'n', n: -1, ed: true, h: eh, d: 0 });
           y = 0; for (const r of rows) { r.y = y; y += r.h; }
         }
@@ -2579,7 +2581,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       return `<div class="lt-r edx-txr${TAB.q ? ' is-q' : ''}${sel.includes(n.sel) ? ' is-sel' : ''}${off ? ' is-off' : ''}" role="treeitem" ${at} data-tn="${r.n}" style="--d:${r.d}" title="${hx((n.part < 0 ? '' : TAB.x.parts[n.part].sel + ' › ') + place + (n.key ? ' · chave ' + n.key : ''))}">` +
         `<span class="edx-txk${n.kind === 'attr' ? ' is-attr' : ''}">${n.kind === 'attr' ? ATTRN[n.attr] : TXKN[n.kind]}</span><span class="edx-txv${shown.miss ? ' is-miss' : ''}">${shown.html}</span>` +
         `<span class="edx-txm">${!site && g.list !== g.page ? '<i>1 valor</i>' : ''}${n.uses > 1 ? `<em title="Usado em ${n.uses} lugares">×${n.uses}</em>` : ''}<span class="edx-txs${site ? ' is-site' : ''}">${n.src}</span>${tabDot(n) ? '<i class="lt-e" title="No rascunho"></i>' : ''}</span>` +
-        `<button type="button" class="lt-ed" data-lt="edit" tabindex="-1" title="Editar (duplo clique, Enter ou F2)"></button>` +   // glyph in CSS: an svg per row cost 3 ms of the draw
+        `<button type="button" class="lt-ed" data-lt="edit" tabindex="-1" title="Editar (duplo clique, Enter ou F2)"></button>` +   // glyph in CSS: an svg per row cost about 4 ms of the draw
         (TAB.q ? `<small class="edx-txc">${hx(tabLabel(n.part) + ' · ' + place)}</small>` : '') + '</div>';
     }
     function tabPaint() {
@@ -2654,6 +2656,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function tabCountSoon() { clearTimeout(TAB.tm); TAB.tm = setTimeout(tabCount, 500); }   // never per key or drag step
     function tabSoon() {
       if (!UI.tx) tabCountSoon();
+      else if (TAB.keyed) { clearTimeout(TAB.kt); TAB.kt = setTimeout(() => { TAB.kt = 0; tabRefresh(); }, 150); }   // once after the typing or the drag
       else if (tabOn() && !TAB.raf) TAB.raf = requestAnimationFrame(() => { TAB.raf = 0; tabRefresh(); });
     }
     function tabSelMark() { for (const r of $$('#edx-txl [data-tn]')) r.classList.toggle('is-sel', sel.includes(TAB.x.nodes[+r.dataset.tn]?.sel)); }
@@ -2668,7 +2671,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       if (!v && !txLeave()) return false;
       clearTimeout(TAB.tm);
       UI.tx = v; uiSave(); lyShow();
-      if (v) tabRefresh(); else if (TAB.raf) tabCountSoon();   // a change the list had not read yet
+      if (v) tabRefresh(); else if (TAB.raf || TAB.kt) tabCountSoon();   // a change the list had not read yet
       return true;
     }
     function txToggle() {   // turning on opens a closed section, whose toggle event then reads and scrolls
@@ -2745,8 +2748,10 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       if (i < 0 && !e.el.isConnected) i = ns.findIndex((n) => n.id === e.id && same(n) && e.f.every((f) => tabVal(n, f.lang) === f.was));
       return i;
     }
-    function txRowSync(n, g) {   // only the value changes: ✓ ✕ keep their nodes and focus
-      const v = TAB.ed.box.querySelector('.is-ed .edx-txv'), now = txShown(n, g);
+    function txRowSync(n, g) {   // only the value and the marks change: ✓ ✕ keep their nodes and focus
+      const row = TAB.ed.box.querySelector('.is-ed'), v = row.querySelector('.edx-txv'), now = txShown(n, g);
+      row.querySelector('.edx-tx1').hidden = n.src === 'site' || g.list === g.page;
+      row.querySelector('.lt-e').hidden = !tabDot(n);
       if (v.innerHTML !== now.html) v.innerHTML = now.html;
       v.classList.toggle('is-miss', now.miss);
     }
@@ -2773,7 +2778,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       const box = D.createElement('div'); box.className = 'edx-txed';
       box.innerHTML = `<div class="lt-r is-ed" role="treeitem" title="${hx(place)}">` +
         `<span class="edx-txk${n.kind === 'attr' ? ' is-attr' : ''}">${n.kind === 'attr' ? ATTRN[n.attr] : TXKN[n.kind]}</span><span class="edx-txv${shown.miss ? ' is-miss' : ''}">${shown.html}</span>` +
-        `<span class="edx-txm">${n.uses > 1 ? btn('txsee', 'edx-txn', `${note} Clique: ver os ${n.uses} na página.`, `Usado em ${uses}: ver os ${n.uses}`, '×' + n.uses) : ''}<span class="edx-txs${site ? ' is-site' : ''}">${n.src}</span></span>` +
+        `<span class="edx-txm"><i class="edx-tx1" hidden>1 valor</i>${n.uses > 1 ? btn('txsee', 'edx-txn', `${note} Clique: ver os ${n.uses} na página.`, `Usado em ${uses}: ver os ${n.uses}`, '×' + n.uses) : ''}<span class="edx-txs${site ? ' is-site' : ''}">${n.src}</span><i class="lt-e" title="No rascunho" hidden></i></span>` +
         btn('txok', 'edx-txi edx-txok', `Gravar (${lines ? 'Ctrl+Enter' : 'Enter'} · Tab grava e passa ao próximo · Shift+Tab ao anterior). ${note}`, 'Gravar', IC.ok) +
         btn('txno', 'edx-txi edx-txno', 'Cancelar (Esc)', 'Cancelar', IC.no) +
         `</div><div class="edx-txflds" role="group" aria-label="${hx('Editar o texto de ' + n.tag)}">${langs.map(field).join('')}</div>`;
@@ -3067,7 +3072,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       const s = (d, w = 16, sw = 1.5, x = '', dash = '') => `<svg viewBox="0 0 16 16" width="${w}" height="${w}" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}/>${x}</svg>`;
       const arrow = 'M2.5 1.5v9l2.4-2.2 1.6 3.4 1.4-.7-1.6-3.3h3.2z', dot = (px, py, w, h, r = 0) => `<rect x="${px}" y="${py}" width="${w}" height="${h}" rx="${r}" fill="currentColor"/>`;
       return { ok: s('M3 8.5l3.2 3.2L13 4.8'), no: s('M4.5 4.5l7 7M11.5 4.5l-7 7', 14), mark: s('M2.5 13.5h4M4.5 11.5l1-3 6-6 2 2-6 6z', 14),
-        undo:s('M5.5 2.5 2.5 5.5l3 3M2.5 5.5h7a4 4 0 0 1 0 8H7'), redo: s('M10.5 2.5l3 3-3 3M13.5 5.5h-7a4 4 0 0 0 0 8H9'), close: s('M4 4l8 8M12 4l-8 8'),
+        undo: s('M5.5 2.5 2.5 5.5l3 3M2.5 5.5h7a4 4 0 0 1 0 8H7'), redo: s('M10.5 2.5l3 3-3 3M13.5 5.5h-7a4 4 0 0 0 0 8H9'), close: s('M4 4l8 8M12 4l-8 8'),
         scB: s('M1.5 3.5h9v6.5h-9zM4 13h4M6 10v3M11.5 6.5h3v7h-3z'), scD: s('M1.5 3h13v8.5h-13zM5.5 14h5M8 11.5V14'), scM: s('M5 1.5h6v13H5zM7.5 12.3h1'),
         apOne: s('M3.5 3.5h9v9h-9z', 16, 1.5, dot(6.25, 6.25, 3.5, 3.5, 0.5)), apAll: s('M1 4.5h4v7H1zM6 4.5h4v7H6zM11 4.5h4v7h-4z', 16, 1.5, [2.3, 7.3, 12.3].map((px) => dot(px, 7.2, 1.4, 1.6)).join('')),
         apAsk: s('M8 1.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM6.2 6.2a1.9 1.9 0 1 1 2.6 1.7c-.5.2-.8.6-.8 1.1v.4M8 11.4h.01'), selAdd: s(arrow + 'M12.5 9.5v5M10 12h5'),
@@ -3320,7 +3325,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         if (t.id === 'edx-txq') { TAB.q = t.value.trim(); $('#edx-txl').scrollTop = 0; tabDraw(); return; }
         if (t.dataset.ps) { setProp(t.dataset.ps, t.value, true); const i = $('#edx-p-' + t.dataset.ps); if (i) i.value = UNITLESS.includes(t.dataset.ps) ? t.value : t.value + 'px'; return; }
         if (t.dataset.tx && String(e.inputType).startsWith('history') && txStray(t)) return;
-        if (t.type === 'color' || t.dataset.tx || t.dataset.ta) { onField(e); if (t.dataset.tx) mkSync(); } });
+        if (t.type === 'color' || t.dataset.tx || t.dataset.ta) { TAB.keyed = true; onField(e); TAB.keyed = false; if (t.dataset.tx) mkSync(); } });
       pane.addEventListener('mousedown', (e) => { if (e.target.closest('[data-x="mark"], [data-x="txmk"]')) e.preventDefault(); });   // the field keeps focus and selection
       D.addEventListener('selectionchange', () => { const a = D.activeElement; if (!on || !a) return; if (a.id === 'edx-t0' || a.id === 'edx-t1') mkSync(); else if (TAB.ed && TAB.ed.box.contains(a)) txMarkSync(); });
       pane.addEventListener('click', onBtn);
@@ -3349,22 +3354,27 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       gp.addEventListener('dblclick', () => { UI.w = 340; UI.h = 0; uiApply(); uiSave(); layout(); });
       gp.addEventListener('keydown', (e) => { const d = { ArrowLeft: 1, ArrowRight: -1, ArrowUp: 1, ArrowDown: -1 }[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); const s = e.shiftKey ? 64 : 16; if (sheetUI()) UI.h = Math.max(160, Math.min(innerHeight * .9, (UI.h || pane.offsetHeight) + d * s)); else UI.w = Math.max(280, Math.min(760, UI.w + (UI.side === 'r' ? d : -d) * s)); uiApply(); uiSave(); layout(); });
     }
-    function lhSet(px) {   // both lists' height, 0 = the CSS default; a windowed text list redraws for it
-      UI.lh = px && Math.round(Math.max(90, Math.min(innerHeight * .8, px)));
+    function lhShow() {   // both lists' height, 0 = the CSS default; a windowed text list redraws for it
       if (UI.lh) pane.style.setProperty('--edx-lh', UI.lh + 'px'); else pane.style.removeProperty('--edx-lh');
-      $('.edx-vgrip', pane).setAttribute('aria-valuenow', String(UI.lh || Math.round(Math.min(innerHeight * .38, 340))));
+      const seen = Math.max(90, Math.min(UI.lh || Math.min(innerHeight * .38, 340), innerHeight * .8));   // as the CSS holds it; the panel is still hidden on build
+      $('.edx-vgrip', pane).setAttribute('aria-valuenow', String(Math.round(seen)));
       if (tabOn() && TAB.rows.length > TAB_WIN) tabPaint();
+    }
+    function lhSet(px) {   // the height the owner chose: a short window never shrinks the saved one
+      const v = px && Math.round(Math.max(90, px));
+      if (v !== UI.lh) { UI.lh = v; lhShow(); }
     }
     function lhInit(gp) {   // the grip under the lists: drag, ↑ ↓, double click = default; remembered
       let rs = null;
       const cur = () => $(UI.tx ? '#edx-txl' : '#edx-tree').offsetHeight;   // on screen: the CSS may hold it below UI.lh
-      gp.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); rs = { y: e.clientY, h: cur() }; try { gp.setPointerCapture(e.pointerId); } catch (er) { /* synthetic */ } });
-      gp.addEventListener('pointermove', (e) => { if (rs) lhSet(Math.max(90, rs.h + e.clientY - rs.y)); });
-      const end = () => { if (!rs) return; rs = null; uiSave(); };
+      const cap = (px) => Math.min(innerHeight * .8, px);
+      gp.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); rs = { y: e.clientY, h: cur() }; gp.classList.add('is-dr'); try { gp.setPointerCapture(e.pointerId); } catch (er) { /* synthetic */ } });
+      gp.addEventListener('pointermove', (e) => { if (rs) lhSet(cap(rs.h + e.clientY - rs.y)); });
+      const end = () => { if (!rs) return; rs = null; gp.classList.remove('is-dr'); uiSave(); };
       gp.addEventListener('pointerup', end); gp.addEventListener('pointercancel', end);
       gp.addEventListener('dblclick', () => { lhSet(0); uiSave(); });
-      gp.addEventListener('keydown', (e) => { const d = { ArrowUp: -10, ArrowDown: 10 }[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); lhSet(cur() + d); uiSave(); });
-      lhSet(UI.lh);
+      gp.addEventListener('keydown', (e) => { const d = { ArrowUp: -10, ArrowDown: 10 }[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); lhSet(cap(cur() + d)); uiSave(); });
+      lhShow();
     }
     function uiApply() {
       H.style.setProperty('--edx-w', Math.round(UI.w) + 'px');
@@ -3587,8 +3597,9 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       attrs.forEach((i) => { i.disabled = false; i.removeAttribute('title'); });
       [$('#edx-t0'), $('#edx-t1'), ...$$('#edx [data-x="mark"]')].forEach((i) => i.removeAttribute('title'));
       const e = TAB.ed, el = e && els(refF())[0];
-      // a closed section never refreshes e.el: once it left the page, its selector stands for it
-      if (!el || !(el === e.el || (!e.el.isConnected && keyOf(el) === e.sel) || (e.src === 'site' && e.key != null && A.text.key?.(el) === e.key))) return;
+      // a closed section never refreshes e.el: once it left the page, its selector stands for it, if the texts still match
+      const stands = () => !e.el.isConnected && keyOf(el) === e.sel && e.f.every((f) => tabVal({ el, src: e.src, attr: e.attr }, f.lang) === f.was);
+      if (!el || !(el === e.el || stands() || (e.src === 'site' && e.key != null && A.text.key?.(el) === e.key))) return;
       const own = e.attr === 't' ? [] : attrs.filter((i) => i.dataset.ta === e.attr);
       [$('#edx-t0'), $('#edx-t1'), ...$$('#edx [data-x="mark"]'), ...own].forEach((i) => { i.disabled = true; i.title = 'Em edição na lista'; });
     }

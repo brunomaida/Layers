@@ -27,7 +27,7 @@
 .edx-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .edx-tools { display: inline-flex; flex: none; align-items: center; }
 /* header levels: row 2 filled (main), undo/redo a quiet pair, window tools ghost; #edx: beats the button colour reset */
-.edx-hist { display: inline-flex; margin-right: 8px; }
+.edx-hist { display: inline-flex; margin-right: 12px; }
 .edx-hist button, .edx-g { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none; }
 #edx .edx-g { width: 24px; height: 24px; color: var(--muted); }
 #edx .edx-g[data-x="close"] { margin-left: 6px; }
@@ -157,13 +157,18 @@
 #edx-lyt { padding-bottom: 0; }
 .edx-vgrip { position: relative; height: 12px; margin-bottom: 10px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 6px 6px; background: var(--panel); cursor: ns-resize; touch-action: none; }
 .edx-vgrip::after { content: ""; position: absolute; top: 4px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--line2); transition: background-color .15s; }
-.edx-vgrip:hover::after, .edx-vgrip:focus-visible::after { background: var(--cyan); }
+.edx-vgrip:hover::after, .edx-vgrip:focus-visible::after, .edx-vgrip.is-dr::after { background: var(--cyan); }
 #edx .edx-vgrip:focus-visible { outline: none; }
 .edx-txbar { display: grid; gap: 6px; padding-bottom: 6px; }
 .edx-txo { flex-wrap: nowrap; gap: 4px; }
 #edx-txlr { display: flex; flex: 1 1 auto; align-items: center; gap: 4px; }
 #edx .edx-txo button { flex: none; min-height: 22px; padding: 1px 6px; font-size: 11px; white-space: nowrap; }
 .edx-txo .edx-seg { flex: none; }
+/* the muted row and search box would paint these through the button colour reset; pressed stays last: it ties with hover */
+#edx .edx-q .edx-b, #edx .edx-txo .edx-b { color: var(--ink); }
+#edx .edx-txo .edx-seg button { color: var(--ink2); }
+#edx .edx-txo .edx-seg button:hover { color: var(--ink); }
+#edx .edx-txo :is(.edx-b, .edx-seg button)[aria-pressed=true] { color: #06201d; }
 .edx-txo .edx-note { margin-left: auto; overflow: hidden; text-overflow: ellipsis; font-size: 11px; white-space: nowrap; }
 .edx-txf { display: flex; flex-wrap: wrap; gap: 4px; }
 .edx-txf[hidden] { display: none; }

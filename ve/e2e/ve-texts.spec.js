@@ -1083,6 +1083,22 @@ test('perf_FourHundredRows_DrawWithinBudget', async ({ page }) => {
   expect(draw).toBeLessThanOrEqual(16);
 });
 
+test('toggle_On_InspectorTypingReadsOnceAfterIt', async ({ page }) => {
+  await openTexts(page);
+  await select(page, '#list .chips li:nth-child(1)');
+  await page.evaluate(() => { document.querySelector('#edx [data-sec="el"]').open = true; });
+  await frame(page);
+  const during = await page.evaluate(async () => {
+    const t = document.getElementById('edx-t0');
+    performance.clearMeasures();
+    for (let i = 1; i <= 10; i++) { t.value = 'Veloz'.padEnd(5 + i, '!'); t.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); }
+    return performance.getEntriesByName('ve:tx-extract').length;
+  });
+  expect(during).toBe(0);
+  await expect(rowOf(page, 'Veloz!!!!!!!!!!')).toHaveCount(1);
+  expect(await page.evaluate(() => performance.getEntriesByName('ve:tx-extract').length)).toBe(1);
+});
+
 test('window_ScrollToEnd_DrawsLastRows', async ({ page }) => {
   await open(page);
   await openTab(page);
@@ -1109,6 +1125,24 @@ test('window_ListGrows_DrawsTheNewRows', async ({ page }) => {
   for (let i = 0; i < 38; i++) await page.keyboard.press('ArrowDown');
   expect((await page.locator(LIST).boundingBox()).height).toBe(720);   // one height for both lists
   expect(await rowsInDom(page)).toBeGreaterThan(before + 10);
+});
+
+test('window_DragPinnedAtTheCap_ListNotRedrawn', async ({ page }) => {
+  await open(page);
+  await openTab(page);
+  await grow(page, 300);
+  await page.evaluate(() => window.veRender());
+  await frame(page);
+  const b = await page.locator('#edx .edx-vgrip').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 420);
+  expect((await page.locator(LIST).boundingBox()).height).toBe(720);
+  await page.evaluate(() => { window.veDraws = 0; new MutationObserver(() => { window.veDraws++; }).observe(document.getElementById('edx-txl'), { childList: true }); });
+  await page.mouse.move(x, y + 480);
+  await page.mouse.up();
+  await frame(page);
+  expect(await page.evaluate(() => window.veDraws)).toBe(0);
 });
 
 test('window_FocusedRowScrolledOut_ArrowsStayInTheList', async ({ page }) => {
@@ -1588,6 +1622,65 @@ test('inline_ElementRemoved_FieldStaysAndNoErrors', async ({ page }) => {
   await rerender(page);
   await expect(field(page)).toHaveValue('Veloz');
   expect(errors).toEqual([]);
+});
+
+test('inline_ElementRemoved_NeighbourNotLocked', async ({ page }) => {
+  await openTexts(page);
+  await edit(rowOf(page, 'Rápido'));
+  await field(page).fill('Veloz');
+  await page.evaluate(() => document.querySelector('.chips li').remove());   // the neighbour takes its positional key
+  await rerender(page);
+  await select(page, '#list .chips li:nth-child(1)');
+  await expect(page.locator('#edx-t0')).toHaveValue('Seguro');
+  await expect(page.locator('#edx-t0')).toBeEnabled();
+});
+
+test('inline_OpenRow_DraftDotAndOneValueFollowTheList', async ({ page }) => {
+  await openTexts(page);
+  const dot = page.locator(ED + ' .is-ed .lt-e'), one = page.locator(ED + ' .is-ed .edx-txm i').filter({ hasText: '1 valor' });
+  await edit(rowOf(page, 'Rápido'));
+  await field(page).fill('Veloz');
+  await page.keyboard.press('Enter');
+  await edit(rowOf(page, 'Veloz'));
+  await expect(dot).toBeVisible();
+  await page.click('#edx-undo');
+  await expect(page.locator(ED + ' .is-ed .edx-txv')).toHaveText('Rápido');
+  await expect(dot).toBeHidden();
+  await page.click(ED + ' [data-x="txno"]');
+  await page.click('#edx [data-x="txl"][data-v="en"]');
+  await edit(rowOf(page, 'Seguro'));
+  await expect(one).toBeVisible();
+  await page.click('#edx [data-x="txl"][data-v="pt"]');
+  await expect(one).toBeHidden();
+});
+
+test('inline_OpenRow_NoIndentInSearchAndWhenGone', async ({ page }) => {
+  await openTexts(page);
+  await edit(rowOf(page, 'Rápido'));
+  const row = page.locator(ED + ' .is-ed');
+  await expect(row).toHaveCSS('padding-left', '28px');
+  await page.locator('#edx-txq').fill('falar');
+  await expect(row).toHaveCSS('padding-left', '4px');
+  await page.locator('#edx-txq').fill('');
+  await expect(row).toHaveCSS('padding-left', '28px');
+  await page.evaluate(() => document.querySelector('.chips li').remove());
+  await rerender(page);
+  await expect(row).toHaveCSS('padding-left', '4px');
+});
+
+test('toolbar_TextControls_UseTheMockColours', async ({ page }) => {
+  await openTexts(page);
+  const INK = 'rgb(241, 242, 246)', INK2 = 'rgb(196, 200, 210)', ON = 'rgb(6, 32, 29)';
+  const txm = page.locator('#edx-txm'), lang = (l) => page.locator(`#edx [data-x="txl"][data-v="${l}"]`);
+  for (const x of ['txm', 'txtypes', 'txcol', 'lycol']) await expect(page.locator(`#edx [data-x="${x}"]`)).toHaveCSS('color', INK);
+  await expect(lang('pt')).toHaveCSS('color', ON);
+  await expect(lang('en')).toHaveCSS('color', INK2);
+  await lang('en').hover();
+  await expect(lang('en')).toHaveCSS('color', INK);
+  await lang('en').click();   // the pointer stays on it: pressed wins over hover
+  await expect(lang('en')).toHaveCSS('color', ON);
+  await txm.click();
+  await expect(txm).toHaveCSS('color', ON);
 });
 
 // an own text with a source wrap: the input cannot hold the break, so it takes a space in its place
