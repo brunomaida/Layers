@@ -20,3 +20,12 @@ test('scrollbars_PanelBodyIsEightPx', async ({ page }) => {
   const w = await page.locator('#edx-body').evaluate((n) => (n.scrollHeight > n.clientHeight ? n.offsetWidth - n.clientWidth : -1));
   expect(w).toBe(8);
 });
+
+test('scrollbars_HostSetsStandardProperties_PanelKeepsItsOwn', async ({ page }) => {
+  await open(page);
+  await select(page, H1);
+  await page.addStyleTag({ content: 'html { scrollbar-color: red transparent } * { scrollbar-width: thin }' });
+  const body = page.locator('#edx-body');
+  expect(await body.evaluate((n) => n.offsetWidth - n.clientWidth)).toBe(8);
+  await expect(body).toHaveCSS('scrollbar-color', 'auto');
+});

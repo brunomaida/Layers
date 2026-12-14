@@ -78,8 +78,8 @@
 .edx-ck { display: inline-flex; align-items: center; gap: 4px; color: var(--ink2); }
 .edx-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); vertical-align: middle; }
 
-/* scrollbars: thin, clear track, thumb from the line tokens, no arrows. The standard properties are for Firefox only:
-   Chromium drops the ::-webkit-scrollbar rules once they are set */
+/* scrollbars: thin, clear track, line tokens, no arrows; Chromium drops these once a standard property is set */
+#edx, #edx * { scrollbar-color: auto; scrollbar-width: auto; }   /* a host page's values would be inherited or matched */
 #edx ::-webkit-scrollbar { width: 8px; height: 8px; }
 #edx ::-webkit-scrollbar-track, #edx ::-webkit-scrollbar-corner { background: transparent; }
 #edx ::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 6px; background: var(--line) padding-box; }
