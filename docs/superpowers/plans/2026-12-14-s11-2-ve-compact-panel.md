@@ -259,6 +259,8 @@ test('header_NoSelection_ShowsHintInPathSlot', async ({ page }) => {
   await expect(page.locator('#edx-who')).toHaveClass(/edx-sr/);
   await page.click('#edx [data-x="none"]');
   await expect(page.locator('#edx-who')).not.toHaveClass(/edx-sr/);
+  await select(page, H1);
+  await expect(page.locator('#edx-crumb button')).not.toHaveCount(0);
 });
 ```
 
@@ -266,7 +268,7 @@ test('header_NoSelection_ShowsHintInPathSlot', async ({ page }) => {
 - [ ] **Step 3: Ícones.** Em `IC`: subir `undo` e `redo` 1 px (`M5.5 2.5 2.5 5.5l3 3M2.5 5.5h7a4 4 0 0 1 0 8H7` e `M10.5 2.5l3 3-3 3M13.5 5.5h-7a4 4 0 0 0 0 8H9`); acrescentar `close`, `scB`, `scD`, `scM`, `apOne`, `apAll`, `apAsk`, `selAdd`, `selSame` (varinha), `selNone`, com os desenhos do mock. Se o teste de centro falhar em `x3`/`dock`/`close`, ajustar o `d`, não o botão.
 - [ ] **Step 4: Marcação e CSS** conforme a tabela da spec § 1: linha 1 (`.edx-hist` com desfazer/refazer, `.edx-g` sem borda, 6 px antes do ×), linha 2 (dois `.edx-seg` e três botões, com `title`/`aria-label` = texto de hoje; `#edx-one`/`#edx-all` com a contagem num `<i>`), linha 3 (`.edx-path` = `#edx-crumb`, `#edx-who`, `#edx-stale`), depois `#edx-aff` numa linha.
 - [ ] **Step 5: `fill` e `chFill`.** `fill` escreve `title`/`aria-label` e o `<i>` de `#edx-one`/`#edx-all` (não mais `textContent`), escreve o texto de hoje em `#edx-who`, alterna `edx-sr` nele quando há elemento (antes do `return` de `if (!el)`, linha 3468), copia o texto para `#edx-crumb.title` e chama `fitCrumb`. `#edx-stale` passa a `⚠ N<span class="edx-sr"> a confirmar</span>`.
-- [ ] **Step 6: `fitCrumb`.** Uma linha (`flex-wrap: nowrap`); enquanto `scrollWidth > clientWidth`, esconder o primeiro nível visível e o seu separador, com "…" no começo. O último nível nunca some. Chamar em `fill` e em `layout`. `fill` roda a cada arraste: antes de escrever `#edx-crumb.innerHTML`, comparar a assinatura (HTML da cadeia + `UI.w`) com a anterior; igual, pular a escrita e o ajuste; diferente, escrever e chamar `fitCrumb`.
+- [ ] **Step 6: `fitCrumb`.** Uma linha (`flex-wrap: nowrap`); enquanto `scrollWidth > clientWidth`, esconder o primeiro nível visível e o seu separador, com "…" no começo. O último nível nunca some. Chamar em `fill` e em `layout`. `fill` roda a cada arraste: antes de escrever `#edx-crumb.innerHTML`, comparar a assinatura (HTML da cadeia + `UI.w` + `#edx-stale.hidden` + seu texto) com a anterior; igual, pular a escrita e o ajuste; diferente, escrever e chamar `fitCrumb`. O ramo `!el`, que esvazia o caminho, zera a assinatura antes do `return`.
 - [ ] **Step 7: Ajustar os outros specs** que quebrarem e rodar os três gates → PASS.
 - [ ] **Step 8: Commit** `feat(S11.2): compact the panel header into icons (S11.2 Task 2)`.
 
