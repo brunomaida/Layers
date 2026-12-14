@@ -3195,12 +3195,12 @@
     "name": "Textos e identificação no editor ve",
     "start": "2026-12-12",
     "end": "2026-12-16",
-    "status": "wip",
-    "statusLabel": "In Progress",
+    "status": "done",
+    "statusLabel": "Completed",
     "tags": [
       "scaffold"
     ],
-    "progress": 87,
+    "progress": 100,
     "docs": [],
     "children": [
       {
@@ -3279,18 +3279,24 @@
         "name": "Topo compacto e textos dentro das Camadas",
         "start": "2026-12-14",
         "end": "2026-12-16",
-        "status": "wip",
-        "statusLabel": "In Progress",
+        "status": "done",
+        "statusLabel": "Completed",
         "tags": [
           "scaffold"
         ],
-        "progress": 60,
+        "progress": 100,
         "docs": [
           {
             "name": "2026-12-14-s11-2-ve-compact-panel-design.md)",
             "type": "spec",
             "path": "/[](superpowers/specs/2026-12-14-s11-2-ve-compact-panel-design.md)",
             "title": "2026-12-14-s11-2-ve-compact-panel-design.md)"
+          },
+          {
+            "name": "feature-261214-0-s11-2-ve-compact-panel.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/feature-261214-0-s11-2-ve-compact-panel.md)",
+            "title": "feature-261214-0-s11-2-ve-compact-panel.md)"
           }
         ],
         "reason": "Topo em ícones, filtro \"Só textos\" no lugar da aba Textos, árvore redimensionável; mock aprovado em 2026-12-14",
