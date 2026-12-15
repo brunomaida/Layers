@@ -3194,13 +3194,13 @@
     "type": "phase",
     "name": "Textos e identificação no editor ve",
     "start": "2026-12-12",
-    "end": "2026-12-16",
-    "status": "done",
-    "statusLabel": "Completed",
+    "end": "2026-12-17",
+    "status": "wip",
+    "statusLabel": "In Progress",
     "tags": [
       "scaffold"
     ],
-    "progress": 100,
+    "progress": 90,
     "docs": [],
     "children": [
       {
@@ -3303,6 +3303,25 @@
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S11.2a",
+        "type": "spec",
+        "name": "Seleção na página leva à linha em Só textos",
+        "start": "2026-12-15",
+        "end": "2026-12-17",
+        "status": "wip",
+        "statusLabel": "In Progress",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 60,
+        "docs": [],
+        "reason": "↳ Correção pedida em 2026-12-15: a lista filtrada não rolava nem abria até o selecionado",
+        "is_branch": true,
+        "start_synthetic": true,
+        "end_synthetic": true,
         "version": "Unreleased"
       }
     ]
