@@ -2231,3 +2231,70 @@ test('pageRender_SameSelection_KeepsTheListScroll', async ({ page }) => {
   await frame(page);
   expect(await listTop(page)).toBe(0);
 });
+
+const draws = (page, act) => page.evaluate(() => performance.clearMeasures('ve:tx-draw')).then(act).then(() => page.evaluate(() => performance.getEntriesByName('ve:tx-draw').length));
+const stageOf = (page, sel) => page.locator(STAGE).filter({ hasText: sel });
+
+test('txStep_TabFromARow_DrawsTheListOnce', async ({ page }) => {
+  await openTexts(page);
+  await edit(rowOf(page, 'Rápido'));
+  expect(await draws(page, () => page.keyboard.press('Tab'))).toBe(1);
+});
+
+test('toggle_On_DrawsTheListOnce', async ({ page }) => {
+  await openTexts(page);
+  await page.click('.chips li:nth-child(2)');
+  await txKey(page).click();
+  expect(await draws(page, () => txKey(page).click())).toBe(1);
+});
+
+test('pageSelect_TextNotReadYet_SeeksAfterTheNextRead', async ({ page }) => {
+  await openTexts(page);
+  const stage = stageOf(page, '#list');
+  await stage.click();
+  await page.evaluate(() => {
+    const b = document.getElementById('list').appendChild(Object.assign(document.createElement('button'), { type: 'button', id: 'late', textContent: 'Tarde' }));
+    window.veTexts.select(b);
+    window.veRender();
+  });
+  await expect(rowOf(page, 'Tarde')).toHaveClass(/is-sel/);
+  await expect(stage).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('pageSelect_Multi_OpensOnlyThePathOfTheFirstSelected', async ({ page }) => {
+  await openTexts(page);
+  const stage = stageOf(page, '#list');
+  await stage.click();
+  await page.click('.hero h1');
+  await page.click('.chips li:nth-child(2)', { modifiers: ['Shift'] });
+  await expect(stage).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('pageSelect_SearchHitsOnlyTheFilteredRow_ShowsIt', async ({ page }) => {
+  await openTexts(page);
+  await page.fill('#edx-txq', 'Enviar');
+  await page.click('#form button[aria-label="Enviar"]');
+  await expect(rowOf(page, 'Enviar')).toHaveClass(/is-sel/);
+});
+
+test('rowClick_BelowTheForcedRow_DoesNotSlideUnderTheCursor', async ({ page }) => {
+  await openTexts(page);
+  await addButtons(page, 40);
+  await page.click('#list p', { position: { x: 2, y: 4 } });
+  const row = page.locator(LEAF).filter({ hasText: /Extra 5(?!\d)/ });
+  await row.evaluate((r) => { const box = r.closest('#edx-txl'); box.scrollTop += r.getBoundingClientRect().top - box.getBoundingClientRect().top - 100; });
+  const y = (await row.boundingBox()).y;
+  await row.click();
+  await expect(rowOf(page, 'Um texto com')).toHaveCount(0);
+  expect(Math.abs((await row.boundingBox()).y - y)).toBeLessThanOrEqual(1);
+});
+
+test('pageSelect_WithAFieldOpen_KeepsTheFieldAndItsValue', async ({ page }) => {
+  await openTexts(page);
+  await edit(rowOf(page, 'Rápido'));
+  await field(page).first().fill('Veloz');
+  await page.click('.chips li:nth-child(2)');
+  await expect(field(page).first()).toHaveValue('Veloz');
+  await expect(rowOf(page, 'Seguro')).toHaveClass(/is-sel/);
+  expect(await page.evaluate(() => !!document.activeElement.closest('#edx'))).toBe(false);
+});

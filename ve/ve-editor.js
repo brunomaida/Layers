@@ -2486,7 +2486,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     const TXKN = Object.fromEntries(TXK.map(([k, s]) => [k, s])), ATTRN = { 'aria-label': 'ARIA', title: 'TITLE', alt: 'ALT', placeholder: 'PH' };
     const TAB_WIN = 600;   // more rows than this: only the ones in view are drawn
     const kindsOn = () => { try { const v = JSON.parse(localStorage.getItem(UK + '.tx')); if (Array.isArray(v)) return v; } catch (e) { /* the default */ } return ['btn', 'link', 'chip', 'label', 'head']; };
-    const TAB = { x: null, seen: 0, rows: [], end: '', on: new Set(kindsOn()), q: '', miss: false, lang: null, langsKey: '', closed: new Set(), selSig: '', types: false, pv: 0, raf: 0, tm: 0, keyed: false, kt: 0, ed: null, stale: [], alert: '' };
+    const TAB = { x: null, seen: 0, rows: [], end: '', on: new Set(kindsOn()), q: '', miss: false, lang: null, langsKey: '', closed: new Set(), selSig: '', pins: '', lost: false, types: false, pv: 0, raf: 0, tm: 0, keyed: false, kt: 0, ed: null, stale: [], alert: '' };
     const tabOn = () => on && UI.tx && !rvOn && secOpen('ly');   // the list is drawn
     function tabLangs() {   // the two the inspector uses; page = the page's own, list = the one the list shows
       const L = A.text?.langs ? A.text.langs().slice(0, 2) : [null], p = String(lang() || '');
@@ -2514,6 +2514,19 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       performance.measure('ve:tx-extract', { start: t0, end: performance.now() });
     }
     const tabLabel = (part) => (part < 0 ? 'Fora das etapas' : TAB.x.parts[part].label);
+    function tabOut(n, g) {   // left out by the search or by "Sem tradução", whatever its kind
+      if (TAB.miss && !tabMissing(n, g.other)) return true;
+      const q = TAB.q.toLowerCase();
+      return !!q && ![n.tag, n.key || '', ...(n.src === 'site' ? g.L.map((l) => tabVal(n, l)) : [tabVal(n)])].join('\n').toLowerCase().includes(q);
+    }
+    function tabPins(g) {   // a selected element whose every row the type filter hides shows its first one anyway
+      const lit = new Set(), first = new Map();
+      TAB.x.nodes.forEach((n, i) => {
+        if (!sel.includes(n.sel) || tabOut(n, g)) return;
+        if (TAB.on.has(n.kind)) lit.add(n.sel); else if (!first.has(n.sel)) first.set(n.sel, i);
+      });
+      return new Set([...first].filter(([k]) => !lit.has(k)).map(([, i]) => i));
+    }
     function tabRows(g) {   // the visible rows with their offsets; only drawn rows read values, unless searching
       const rows = [], q = TAB.q.toLowerCase(), nodes = TAB.x.nodes, e = TAB.ed, at = e ? tabFind(e) : -1, eh = e ? e.box.offsetHeight || 220 : 0;
       if (at >= 0) {
@@ -2524,16 +2537,13 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       let y = 0, part = null, path = null, head = null, group = null;
       const indent = (d) => e.box.firstElementChild.style.setProperty('--d', d);   // the open row's node is kept across draws
       const put = (r) => { r.y = y; y += r.h; rows.push(r); return r; };
-      const hit = (n) => [n.tag, n.key || '', ...(n.src === 'site' ? g.L.map((l) => tabVal(n, l)) : [tabVal(n)])].join('\n').toLowerCase().includes(q);
       let hid = 0;
-      const lit = new Set();   // the selected elements with a row of an enabled kind; one without any shows its first text anyway
-      for (const n of nodes) if (TAB.on.has(n.kind) && sel.includes(n.sel)) lit.add(n.sel);
+      const pins = tabPins(g); TAB.pins = [...pins].join();
       nodes.forEach((n, i) => {
         const open = i === at, row = (h, d) => put({ t: 'n', n: i, ed: open, h: open ? eh : h, d });   // the open field's row shows whatever the search, the filters and the folds say
         if (!open) {
-          if (TAB.miss && !tabMissing(n, g.other)) return;
-          if (q && !hit(n)) return;
-          if (!TAB.on.has(n.kind)) { if (lit.has(n.sel) || !sel.includes(n.sel)) { hid++; return; } lit.add(n.sel); }
+          if (tabOut(n, g)) return;
+          if (!TAB.on.has(n.kind) && !pins.has(i)) { hid++; return; }
         }
         if (q) { if (open) indent(0); row(38, 0); return; }   // search results are flat, each with its place
         if (n.part !== part) { part = n.part; path = null; group = null; head = put({ t: 's', part, key: 'p' + part, h: 26, c: 0 }); }
@@ -2650,7 +2660,11 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       void $('#edx-txl').scrollHeight;   // the measure includes the layout
       performance.measure('ve:tx-draw', { start: t0, end: performance.now() });
     }
-    function tabRefresh() { if (tabOn()) { tabRead(); tabDraw(); } }
+    function tabRefresh() {
+      if (!tabOn()) return;
+      tabRead(); tabDraw();
+      if (TAB.lost) { TAB.selSig = null; tabSeek(); }   // the selection's text was not read yet: paste, move, a new element
+    }
     function tabCount() {   // toggle off: the page is read for the number alone, never under a closed section
       clearTimeout(TAB.tm);
       if (on && !UI.tx && secOpen('ly')) { tabRead(); tabNum(); }
@@ -2683,14 +2697,22 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     }
     function tabSeek() {   // a new selection: the list opens down to its text and brings the row into view, as the tree does
       const s = sel.join('|');
-      if (s === TAB.selSig) { tabSelMark(); return; }
+      tabSelMark();
+      if (s === TAB.selSig) return;
       TAB.selSig = s;
-      for (const n of TAB.x.nodes) if (sel.includes(n.sel)) { TAB.closed.delete('p' + n.part); TAB.closed.delete(n.part + '|' + n.path); }
-      tabDraw();
+      let redraw = [...tabPins(tabLangs())].join() !== TAB.pins;   // drawn anew only when the rows themselves change
+      for (const n of TAB.x.nodes) if (n.sel === sel[0]) for (const k of ['p' + n.part, n.part + '|' + n.path]) if (TAB.closed.delete(k)) redraw = true;
+      const box = $('#edx-txl');
+      if (redraw) {   // a forced row leaving above must not slide the clicked one from under the cursor
+        const mine = () => box.querySelector('.lt-r[data-tn].is-sel')?.getBoundingClientRect().top, was = mine();
+        tabDraw();
+        const now = mine(); if (was !== undefined && now !== undefined) box.scrollTop += now - was;
+      }
       const i = TAB.rows.findIndex((r) => r.t === 'n' && r.n >= 0 && sel.includes(TAB.x.nodes[r.n].sel));
+      TAB.lost = i < 0 && !!sel.length;
       if (i < 0) return;
       if (TAB.rows[i].ed) { TAB.ed.box.scrollIntoView({ block: 'nearest' }); return; }
-      const box = $('#edx-txl'), a = tabRowAt(i).getBoundingClientRect(), b = box.getBoundingClientRect();
+      const a = tabRowAt(i).getBoundingClientRect(), b = box.getBoundingClientRect();
       if (a.top < b.top + 30 || a.bottom > b.bottom) box.scrollTop += a.top - b.top - b.height / 3;
     }
     function lySeek() {   // one selection for both lists: the one shown scrolls to it

@@ -7,4 +7,6 @@ adr: none
 - `ve/`: o texto do selecionado aparece mesmo quando o tipo dele está desligado no filtro; o filtro salvo não muda. (S11.2a)
 
 ### Perf
-- measured — a cada mudança de seleção com "Só textos" ligado há um redesenho da lista (antes, só a troca de classe): `ve:tx-draw` mediana 5,6 ms com 140 textos e 10,2 ms com 310 (20 seleções cada, Chromium, 1440×900). Redesenho sem mudança de seleção não muda.
+- measured — a lista só é redesenhada numa mudança de seleção quando as linhas mudam (etapa ou grupo recolhido, linha de tipo desligado). Seleção entre linhas visíveis, com 140 e 310 textos: 0 `ve:tx-draw` em 20 seleções.
+- measured — seleção que entra e sai de um tipo desligado: `ve:tx-draw` mediana 5,5 ms com 140 textos e 9,9 ms com 310 (20 seleções, Chromium, 1440×900).
+- measured — Tab entre linhas do campo aberto e ligar "Só textos": 1 `ve:tx-draw`, como antes.

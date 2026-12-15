@@ -145,7 +145,7 @@ O texto de cada ícone está em `title` e `aria-label`. Abaixo dos 340 px padrã
 
 **Camadas e "Só textos"**
 
-A chave "Só textos N", no título da seção Camadas, troca a árvore de camadas pela lista de textos. `N` é o total dos tipos ligados. A seleção é a mesma nas duas listas: ao selecionar na página, a lista mostrada abre os grupos e rola até a linha, sem tirar o foco do teclado da página. Em "Só textos", o selecionado de um tipo desligado aparece mesmo assim, até a próxima seleção; a busca e "Sem tradução" continuam valendo. Elemento sem texto próprio não tem linha. Cada lista tem a própria busca. Desligar a chave grava o campo aberto, como Enter.
+A chave "Só textos N", no título da seção Camadas, troca a árvore de camadas pela lista de textos. `N` é o total dos tipos ligados. A seleção é a mesma nas duas listas: ao selecionar na página, a lista mostrada abre os grupos e rola até a linha, sem tirar o foco do teclado da página. Em "Só textos", o selecionado de um tipo desligado aparece mesmo assim, até a próxima seleção; a busca e "Sem tradução" continuam valendo. Com o campo aberto numa linha dessas, Tab a grava e passa à próxima, e Shift+Tab já não volta a ela. Elemento sem texto próprio não tem linha. Cada lista tem a própria busca. Desligar a chave grava o campo aberto, como Enter.
 
 A lista mostra os rótulos e textos da página (do site e livres, inclusive `aria-label`, `title`, `alt` e `placeholder`) numa árvore por etapa, com busca, filtro por tipo ("Tipos 5/8 ▾") e, com 2 ou mais idiomas, "Sem tradução" e PT | EN.
 
