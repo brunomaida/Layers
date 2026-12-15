@@ -2163,3 +2163,71 @@ test('clear_HostWithoutText_ClearsWithoutError', async ({ page }) => {
   expect(errors).toEqual([]);
   expect((await stored(page, DRAFT)).els.b[key]).toBeUndefined();
 });
+
+// ---------- a selection made on the page reaches its row in "Só textos", as it does in the full tree ----------
+const addButtons = async (page, n) => {
+  await page.evaluate((count) => {
+    const s = document.getElementById('list');
+    for (let i = 0; i < count; i++) s.appendChild(Object.assign(document.createElement('button'), { type: 'button', id: 'b' + i, textContent: 'Extra ' + i, style: 'display:block' }));   // one per line: none under the panel
+    window.veRender();
+  }, n);
+  await frame(page);
+};
+const inView = (page) => page.evaluate(() => {
+  const box = document.querySelector('#edx-txl'), row = box.querySelector('.lt-r[data-tn].is-sel');
+  if (!row) return false;
+  const r = row.getBoundingClientRect(), b = box.getBoundingClientRect();
+  return r.top >= b.top && r.bottom <= b.bottom;
+});
+const listTop = (page) => page.evaluate(() => document.querySelector('#edx-txl').scrollTop);
+const toTop = (page) => page.evaluate(() => { document.querySelector('#edx-txl').scrollTop = 0; });
+
+test('pageSelect_RowOutOfView_ScrollsListToItWithoutTakingFocus', async ({ page }) => {
+  await openTexts(page);
+  await addButtons(page, 40);
+  await toTop(page);
+  await page.click('#b39');
+  expect(await inView(page)).toBe(true);
+  expect(await page.evaluate(() => !!document.activeElement.closest('#edx'))).toBe(false);
+});
+
+test('pageSelect_CollapsedStage_OpensItAndShowsRow', async ({ page }) => {
+  await openTexts(page);
+  const stage = page.locator(STAGE).filter({ hasText: '#list' });
+  await stage.click();
+  await expect(stage).toHaveAttribute('aria-expanded', 'false');
+  await page.click('.chips li:nth-child(2)');
+  await expect(stage).toHaveAttribute('aria-expanded', 'true');
+  expect(await inView(page)).toBe(true);
+});
+
+test('pageSelect_FilteredKind_ShowsOnlyThatRowUntilAnotherSelection', async ({ page }) => {
+  await openTexts(page);
+  const para = rowOf(page, 'Um texto com'), sym = rowOf(page, '1/3');
+  await expect(para).toHaveCount(0);
+  await page.click('#list p', { position: { x: 2, y: 4 } });
+  await expect(para).toHaveClass(/is-sel/);
+  await expect(sym).toHaveCount(0);
+  await expect(filter(page, 'text')).toHaveAttribute('aria-pressed', 'false');
+  await page.click('.chips li:nth-child(2)');
+  await expect(para).toHaveCount(0);
+});
+
+test('pageSelect_RowOutsideDrawnWindow_DrawsAndShowsIt', async ({ page }) => {
+  await openTexts(page);
+  await addButtons(page, 700);
+  await toTop(page);
+  await expect(page.locator(LIST + ' .lt-r[data-tn]').filter({ hasText: 'Extra 690' })).toHaveCount(0);
+  await select(page, '#b690');
+  expect(await inView(page)).toBe(true);
+});
+
+test('pageRender_SameSelection_KeepsTheListScroll', async ({ page }) => {
+  await openTexts(page);
+  await addButtons(page, 40);
+  await page.click('#b39');
+  await toTop(page);
+  await rerender(page);
+  await frame(page);
+  expect(await listTop(page)).toBe(0);
+});

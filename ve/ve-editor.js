@@ -2486,7 +2486,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     const TXKN = Object.fromEntries(TXK.map(([k, s]) => [k, s])), ATTRN = { 'aria-label': 'ARIA', title: 'TITLE', alt: 'ALT', placeholder: 'PH' };
     const TAB_WIN = 600;   // more rows than this: only the ones in view are drawn
     const kindsOn = () => { try { const v = JSON.parse(localStorage.getItem(UK + '.tx')); if (Array.isArray(v)) return v; } catch (e) { /* the default */ } return ['btn', 'link', 'chip', 'label', 'head']; };
-    const TAB = { x: null, seen: 0, rows: [], end: '', on: new Set(kindsOn()), q: '', miss: false, lang: null, langsKey: '', closed: new Set(), types: false, pv: 0, raf: 0, tm: 0, keyed: false, kt: 0, ed: null, stale: [], alert: '' };
+    const TAB = { x: null, seen: 0, rows: [], end: '', on: new Set(kindsOn()), q: '', miss: false, lang: null, langsKey: '', closed: new Set(), selSig: '', types: false, pv: 0, raf: 0, tm: 0, keyed: false, kt: 0, ed: null, stale: [], alert: '' };
     const tabOn = () => on && UI.tx && !rvOn && secOpen('ly');   // the list is drawn
     function tabLangs() {   // the two the inspector uses; page = the page's own, list = the one the list shows
       const L = A.text?.langs ? A.text.langs().slice(0, 2) : [null], p = String(lang() || '');
@@ -2526,12 +2526,14 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       const put = (r) => { r.y = y; y += r.h; rows.push(r); return r; };
       const hit = (n) => [n.tag, n.key || '', ...(n.src === 'site' ? g.L.map((l) => tabVal(n, l)) : [tabVal(n)])].join('\n').toLowerCase().includes(q);
       let hid = 0;
+      const lit = new Set();   // the selected elements with a row of an enabled kind; one without any shows its first text anyway
+      for (const n of nodes) if (TAB.on.has(n.kind) && sel.includes(n.sel)) lit.add(n.sel);
       nodes.forEach((n, i) => {
         const open = i === at, row = (h, d) => put({ t: 'n', n: i, ed: open, h: open ? eh : h, d });   // the open field's row shows whatever the search, the filters and the folds say
         if (!open) {
           if (TAB.miss && !tabMissing(n, g.other)) return;
           if (q && !hit(n)) return;
-          if (!TAB.on.has(n.kind)) { hid++; return; }
+          if (!TAB.on.has(n.kind)) { if (lit.has(n.sel) || !sel.includes(n.sel)) { hid++; return; } lit.add(n.sel); }
         }
         if (q) { if (open) indent(0); row(38, 0); return; }   // search results are flat, each with its place
         if (n.part !== part) { part = n.part; path = null; group = null; head = put({ t: 's', part, key: 'p' + part, h: 26, c: 0 }); }
@@ -2679,11 +2681,21 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       const sec = $('#edx [data-sec="ly"]');
       if (UI.tx && !sec.open) sec.open = true; else lySeek();
     }
+    function tabSeek() {   // a new selection: the list opens down to its text and brings the row into view, as the tree does
+      const s = sel.join('|');
+      if (s === TAB.selSig) { tabSelMark(); return; }
+      TAB.selSig = s;
+      for (const n of TAB.x.nodes) if (sel.includes(n.sel)) { TAB.closed.delete('p' + n.part); TAB.closed.delete(n.part + '|' + n.path); }
+      tabDraw();
+      const i = TAB.rows.findIndex((r) => r.t === 'n' && r.n >= 0 && sel.includes(TAB.x.nodes[r.n].sel));
+      if (i < 0) return;
+      if (TAB.rows[i].ed) { TAB.ed.box.scrollIntoView({ block: 'nearest' }); return; }
+      const box = $('#edx-txl'), a = tabRowAt(i).getBoundingClientRect(), b = box.getBoundingClientRect();
+      if (a.top < b.top + 30 || a.bottom > b.bottom) box.scrollTop += a.top - b.top - b.height / 3;
+    }
     function lySeek() {   // one selection for both lists: the one shown scrolls to it
       if (UI.tx) {
-        if (!tabOn()) return;
-        const i = TAB.rows.findIndex((r) => r.t === 'n' && !r.ed && sel.includes(TAB.x.nodes[r.n].sel));
-        tabRowAt(i)?.scrollIntoView({ block: 'nearest' });
+        if (tabOn() && TAB.x) { TAB.selSig = null; tabSeek(); }
         return;
       }
       const el = els(refF())[0];
@@ -3553,7 +3565,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function fill() {
       if (!$('#edx-el')) return;
       const f = refF(), list = els(f), el = list[0];
-      rvPaint(); chFill(); btns(); mdFill(el); ltFill(el); styFill(el); if (tabOn() && TAB.x) tabSelMark();
+      rvPaint(); chFill(); btns(); mdFill(el); ltFill(el); styFill(el); if (tabOn() && TAB.x) tabSeek();
       $('#edx-el').hidden = !el;
       $$('#edx [data-x="sc"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === scope)));
       $$('#edx [data-x="pf"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === UI.pf)));
