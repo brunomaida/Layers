@@ -2494,8 +2494,8 @@
     "id": "S8",
     "type": "phase",
     "name": "Trilha MCP e plugin",
-    "start": "2026-12-15",
-    "end": "2026-12-22",
+    "start": "2026-12-16",
+    "end": "2026-12-23",
     "status": "todo",
     "statusLabel": "Registered",
     "tags": [
@@ -2515,8 +2515,8 @@
         "id": "S8.1",
         "type": "spec",
         "name": "Spike de servidor MCP stdio sobre o core",
-        "start": "2026-12-15",
-        "end": "2026-12-17",
+        "start": "2026-12-16",
+        "end": "2026-12-18",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2534,8 +2534,8 @@
         "id": "S8.2",
         "type": "spec",
         "name": "Spike Playwright: data-vite-dev-id sobrevive",
-        "start": "2026-12-16",
-        "end": "2026-12-18",
+        "start": "2026-12-17",
+        "end": "2026-12-19",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2553,8 +2553,8 @@
         "id": "S8.3",
         "type": "spec",
         "name": "Snapshot headless (slice 3)",
-        "start": "2026-12-17",
-        "end": "2026-12-19",
+        "start": "2026-12-18",
+        "end": "2026-12-20",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2572,8 +2572,8 @@
         "id": "S8.4",
         "type": "spec",
         "name": "apply_patch e porta Node de writeText",
-        "start": "2026-12-18",
-        "end": "2026-12-20",
+        "start": "2026-12-19",
+        "end": "2026-12-21",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2591,8 +2591,8 @@
         "id": "S8.5",
         "type": "spec",
         "name": "Proveniência SPA via data-vite-dev-id",
-        "start": "2026-12-19",
-        "end": "2026-12-21",
+        "start": "2026-12-20",
+        "end": "2026-12-22",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2610,8 +2610,8 @@
         "id": "S8.6",
         "type": "spec",
         "name": "Re-snapshot sem renovar mtimes com changes pendentes",
-        "start": "2026-12-20",
-        "end": "2026-12-22",
+        "start": "2026-12-21",
+        "end": "2026-12-23",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3194,10 +3194,11 @@
     "type": "phase",
     "name": "Textos e identificação no editor ve",
     "start": "2026-12-12",
-    "end": "2026-12-16",
+    "end": "2026-12-17",
     "status": "done",
     "statusLabel": "Completed",
     "tags": [
+      "bug",
       "scaffold"
     ],
     "progress": 100,
@@ -3304,6 +3305,39 @@
         "start_synthetic": false,
         "end_synthetic": false,
         "version": "Unreleased"
+      },
+      {
+        "id": "S11.2a",
+        "type": "spec",
+        "name": "Seleção na página leva à linha em Só textos",
+        "start": "2026-12-15",
+        "end": "2026-12-17",
+        "status": "done",
+        "statusLabel": "Completed",
+        "tags": [
+          "bug",
+          "scaffold"
+        ],
+        "progress": 100,
+        "docs": [
+          {
+            "name": "fix-261215-0-s11-2a-ve-text-select-seek.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/fix-261215-0-s11-2a-ve-text-select-seek.md)",
+            "title": "fix-261215-0-s11-2a-ve-text-select-seek.md)"
+          },
+          {
+            "name": "2026-12-15-s11-2a-ve-text-select-seek.md",
+            "type": "report",
+            "path": "/docs/superpowers/reports/2026-12-15-s11-2a-ve-text-select-seek.md",
+            "title": "Implementation Report — s11-2a-ve-text-select-seek"
+          }
+        ],
+        "reason": "↳ Correção pedida em 2026-12-15: a lista filtrada não rolava nem abria até o selecionado",
+        "is_branch": true,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
       }
     ]
   },
@@ -3312,7 +3346,7 @@
     "type": "phase",
     "name": "Project & Cross-cutting Docs",
     "start": "2026-09-12",
-    "end": "2026-12-22",
+    "end": "2026-12-23",
     "statusLabel": "Reference",
     "tags": [
       "bdn",
