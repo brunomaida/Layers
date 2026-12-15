@@ -2709,7 +2709,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         const now = mine(); if (was !== undefined && now !== undefined) box.scrollTop += now - was;
       }
       const i = TAB.rows.findIndex((r) => r.t === 'n' && r.n >= 0 && sel.includes(TAB.x.nodes[r.n].sel));
-      TAB.lost = i < 0 && !!sel.length;
+      TAB.lost = i < 0 && !!sel.length && !TAB.x.nodes.some((n) => sel.includes(n.sel));   // not read yet, as opposed to filtered out
       if (i < 0) return;
       if (TAB.rows[i].ed) { TAB.ed.box.scrollIntoView({ block: 'nearest' }); return; }
       const a = tabRowAt(i).getBoundingClientRect(), b = box.getBoundingClientRect();

@@ -2298,3 +2298,14 @@ test('pageSelect_WithAFieldOpen_KeepsTheFieldAndItsValue', async ({ page }) => {
   await expect(rowOf(page, 'Seguro')).toHaveClass(/is-sel/);
   expect(await page.evaluate(() => !!document.activeElement.closest('#edx'))).toBe(false);
 });
+
+test('pageRender_SelectedRowHiddenByFilter_KeepsItsStageCollapsed', async ({ page }) => {
+  await openTexts(page);
+  await page.click('#edx-txm');   // "Sem tradução": the translated title has no row
+  await page.click('.hero h1');
+  const stage = stageOf(page, '#hero');
+  await stage.click();
+  await rerender(page);
+  await frame(page);
+  await expect(stage).toHaveAttribute('aria-expanded', 'false');
+});
