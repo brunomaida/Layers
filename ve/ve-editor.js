@@ -2657,7 +2657,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         const w = box.clientWidth; if (!w) return;   // the section is closed
         if (w < wide) [...box.querySelectorAll('.lt-r:not(.is-ed)')].filter((r) => r.offsetWidth > w && r !== D.activeElement && !r.contains(D.activeElement)).forEach((r) => r.replaceWith(r.cloneNode(true)));
         wide = w;
-      }).observe(box);
+      }).observe(box, { box: 'border-box' });   // its own scrollbars come and go with the renewal: watching the content box would loop
       box.addEventListener('click', (e) => {
         if (inField(e.target)) { LT.dbl = null; return; }
         if (e.detail > 1 && LT.dbl) return;   // a selection grows the header: the second click may land on another row
