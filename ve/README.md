@@ -196,7 +196,7 @@ Da árvore para a página: clicar na linha seleciona o elemento, vai à etapa de
 - A linha continua com o valor gravado até o ✓. Abaixo há um campo para cada idioma que o host declara em `text.langs()`, o idioma da página primeiro. Texto livre tem um campo.
 - Enter grava (Ctrl+Enter quando o texto tem quebra de linha) e Esc cancela. Tab e Shift+Tab andam pelos campos e, depois do último ou antes do primeiro, gravam e abrem o texto vizinho na ordem da página, abrindo os ramos fechados no caminho. Textos fora dos filtros ou da busca são pulados.
 - O campo aberto sobrevive aos redesenhos da árvore e às renderizações do host, com foco, cursor e desfazer nativo.
-- Com o editor aberto, o inspetor desabilita os campos de texto, os botões "Destacar trecho" e o campo do atributo aberto, para o mesmo elemento ou a mesma chave do site. O `title` diz "Em edição na lista".
+- Com o editor aberto, o inspetor desabilita os campos de texto, os botões "Destacar trecho" e o campo do atributo aberto, para o mesmo elemento ou a mesma chave do site. O `title` diz "Em edição na árvore".
 
 **Altura da árvore**
 

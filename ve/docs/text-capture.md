@@ -18,7 +18,7 @@ URL ─▶ ve-texts.mjs ─▶ botão do editor ─▶ VE.ed.capture({ prev }) �
 - Depois de um build que mude a estrutura da página.
 - Depois de aplicar textos no fonte.
 - Antes de uma rodada de tradução.
-- Quando a lista de textos (chave "Só textos") mostrar "a confirmar".
+- Quando o modo "Só textos" mostrar "a confirmar".
 - Antes de um release.
 
 ## Entradas
@@ -114,7 +114,7 @@ Em cada nó:
    echo $?
    ```
 
-2. A contagem por tipo do relatório bate com a da lista de textos (chave "Só textos") do editor, na mesma página e no mesmo idioma.
+2. A contagem por tipo do relatório bate com a do modo "Só textos" do editor, na mesma página e no mesmo idioma.
 3. Para cada nó com `draft`, siga o procedimento de [aplicar-no-fonte.md](aplicar-no-fonte.md).
 
 ## Limites

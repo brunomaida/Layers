@@ -3666,7 +3666,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       const stands = () => !e.el.isConnected && keyOf(el) === e.sel && e.f.every((f) => tabVal({ el, src: e.src, attr: e.attr }, f.lang) === f.was);
       if (!el || !(el === e.el || stands() || (e.src === 'site' && e.key != null && A.text.key?.(el) === e.key))) return;
       const own = e.attr === 't' ? [] : attrs.filter((i) => i.dataset.ta === e.attr);
-      [$('#edx-t0'), $('#edx-t1'), ...$$('#edx [data-x="mark"]'), ...own].forEach((i) => { i.disabled = true; i.title = 'Em edição na lista'; });
+      [$('#edx-t0'), $('#edx-t1'), ...$$('#edx [data-x="mark"]'), ...own].forEach((i) => { i.disabled = true; i.title = 'Em edição na árvore'; });
     }
     function edFill(el, o) {   // the element's own edits first, as chips: a click goes to the field, × puts it back
       const ks = Object.keys(o), us = sel.length === 1 ? E.use[sel[0]] || [] : [];

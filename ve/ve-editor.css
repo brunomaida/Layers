@@ -156,7 +156,6 @@
 #edx .ly-tx i { font: normal 10px var(--mono); color: var(--muted); }
 #edx .ly-tx[aria-pressed=true] { background: var(--cyan); border-color: var(--cyan); color: #06201d; }
 #edx .ly-tx[aria-pressed=true] i { color: #06201d; }
-#edx-lyt[hidden] { display: none; }
 .edx-q[hidden] { display: none; }
 /* the grip closes the visible list's box, so the bodies drop their bottom padding */
 #edx-lyt { padding-bottom: 0; }

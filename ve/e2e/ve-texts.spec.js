@@ -1524,7 +1524,7 @@ test('inline_Open_LocksTheInspectorFields', async ({ page }) => {
   await openTexts(page);
   await edit(rowOf(page, 'Rápido'));
   await expect(page.locator('#edx-t0')).toBeDisabled();
-  await expect(page.locator('#edx-t0')).toHaveAttribute('title', 'Em edição na lista');
+  await expect(page.locator('#edx-t0')).toHaveAttribute('title', 'Em edição na árvore');
   await page.click(ED + ' [data-x="txno"]');
   await expect(page.locator('#edx-t0')).toBeEnabled();
   expect(await page.locator('#edx [data-x="mark"]').first().getAttribute('title')).toBeNull();
