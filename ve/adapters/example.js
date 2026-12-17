@@ -1,6 +1,11 @@
 /* Minimal host adapter for VE: the published state and the owner's draft in localStorage, the owner via ?owner, the editor files loaded on first open.
  * The published state (ve.example) is what visitors get; the draft (ve.example.draft) is the owner's, kept by store.save and published by store.publish.
  * To plug VE into another page: load ve-runtime.js inline, copy this file, change root/pages/own/models/store/canEdit.
+ * A page that hides parts of itself adds pageNav: { show: (el) => true | false | Promise } to the mount, so a row of the layer tree
+ * can bring a hidden element on screen. show opens what hides el (slide, tab, group, menu, dialog) and returns false when it cannot.
+ * With a transition, return a Promise that resolves when it ends: the editor checks el right after.
+ * It does nothing when el is already on screen, never changes the saved state or the element order, and opens a dialog non-modal
+ * (dialog.show(): showModal() would leave the editor panel inert). The page closes it as usual. The editor waits at most 2 s.
  * Unplug: drop this file (the runtime alone still lays the saved edits) or drop both (the page as written). */
 (function () {
   'use strict';

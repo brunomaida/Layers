@@ -2494,8 +2494,8 @@
     "id": "S8",
     "type": "phase",
     "name": "Trilha MCP e plugin",
-    "start": "2026-12-16",
-    "end": "2026-12-23",
+    "start": "2026-12-18",
+    "end": "2026-12-25",
     "status": "todo",
     "statusLabel": "Registered",
     "tags": [
@@ -2515,8 +2515,8 @@
         "id": "S8.1",
         "type": "spec",
         "name": "Spike de servidor MCP stdio sobre o core",
-        "start": "2026-12-16",
-        "end": "2026-12-18",
+        "start": "2026-12-18",
+        "end": "2026-12-20",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2534,8 +2534,8 @@
         "id": "S8.2",
         "type": "spec",
         "name": "Spike Playwright: data-vite-dev-id sobrevive",
-        "start": "2026-12-17",
-        "end": "2026-12-19",
+        "start": "2026-12-19",
+        "end": "2026-12-21",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2553,8 +2553,8 @@
         "id": "S8.3",
         "type": "spec",
         "name": "Snapshot headless (slice 3)",
-        "start": "2026-12-18",
-        "end": "2026-12-20",
+        "start": "2026-12-20",
+        "end": "2026-12-22",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2572,8 +2572,8 @@
         "id": "S8.4",
         "type": "spec",
         "name": "apply_patch e porta Node de writeText",
-        "start": "2026-12-19",
-        "end": "2026-12-21",
+        "start": "2026-12-21",
+        "end": "2026-12-23",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2591,8 +2591,8 @@
         "id": "S8.5",
         "type": "spec",
         "name": "Proveniência SPA via data-vite-dev-id",
-        "start": "2026-12-20",
-        "end": "2026-12-22",
+        "start": "2026-12-22",
+        "end": "2026-12-24",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2610,8 +2610,8 @@
         "id": "S8.6",
         "type": "spec",
         "name": "Re-snapshot sem renovar mtimes com changes pendentes",
-        "start": "2026-12-21",
-        "end": "2026-12-23",
+        "start": "2026-12-23",
+        "end": "2026-12-25",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3194,7 +3194,7 @@
     "type": "phase",
     "name": "Textos e identificação no editor ve",
     "start": "2026-12-12",
-    "end": "2026-12-17",
+    "end": "2026-12-19",
     "status": "done",
     "statusLabel": "Completed",
     "tags": [
@@ -3338,6 +3338,38 @@
         "start_synthetic": false,
         "end_synthetic": false,
         "version": "Unreleased"
+      },
+      {
+        "id": "S11.3",
+        "type": "spec",
+        "name": "Só textos na árvore de camadas",
+        "start": "2026-12-17",
+        "end": "2026-12-19",
+        "status": "done",
+        "statusLabel": "Completed",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 100,
+        "docs": [
+          {
+            "name": "2026-12-17-s11-3-ve-text-tree-design.md)",
+            "type": "spec",
+            "path": "/[](superpowers/specs/2026-12-17-s11-3-ve-text-tree-design.md)",
+            "title": "2026-12-17-s11-3-ve-text-tree-design.md)"
+          },
+          {
+            "name": "feature-261217-0-s11-3-ve-text-tree.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/feature-261217-0-s11-3-ve-text-tree.md)",
+            "title": "feature-261217-0-s11-3-ve-text-tree.md)"
+          }
+        ],
+        "reason": "Pedido do dono em 2026-12-17: a lista de textos repetia a cadeia DOM; a árvore normal apaga o que não tem texto e edita na linha",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
       }
     ]
   },
@@ -3346,7 +3378,7 @@
     "type": "phase",
     "name": "Project & Cross-cutting Docs",
     "start": "2026-09-12",
-    "end": "2026-12-23",
+    "end": "2026-12-25",
     "statusLabel": "Reference",
     "tags": [
       "bdn",

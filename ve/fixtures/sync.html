@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>VE · página e árvore</title>
+<link rel="stylesheet" href="../ve-editor.css">
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
+  body > header, #page > section { padding: 8px 24px; }
+  p { margin: 40px 0; }
+  .mini { width: 200px; padding: 8px; border: 1px solid #999; }
+  #long { font-size: 11px; line-height: 14px; }
+  #hid, #slide, #never, #hang, #rej, #swap, #late, #far, .gal-a { display: none; }
+  #veil { visibility: hidden; }
+  #ghost { opacity: 0; }
+  #flat { display: contents; }
+</style>
+</head>
+<body>
+<header><b>Marca</b></header>
+<main id="page">
+  <section id="one">
+    <h1>Título</h1>
+    <p id="p1">Primeiro parágrafo</p>
+    <p id="p2">Segundo parágrafo</p>
+    <svg id="ico" width="40" height="40" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>
+    <div class="mini"><span>dentro da miniatura</span></div>
+    <ul id="alfas"><li>alfa um</li><li>alfa dois</li><li>alfa três</li></ul>
+    <div id="hid">escondido</div>
+    <div id="slide">slide fechado</div>
+    <div id="never">nunca abre</div>
+    <div id="hang">sem resposta</div>
+    <div id="rej">recusado</div>
+    <div class="gal-a"><p id="deep">no fundo da galeria</p></div>
+    <div id="veil">velado</div>
+    <div id="ghost">transparente</div>
+    <div id="flat"><span>sem caixa</span></div>
+    <div style="height: 1500px"></div>
+    <div id="swap">trocado pelo host</div>
+    <div id="late">abre devagar</div>
+  </section>
+  <section id="two">
+    <p id="p3">Terceiro parágrafo</p>
+    <div id="far">longe</div>
+    <ul id="long"></ul>
+  </section>
+</main>
+<script>
+  document.getElementById('long').innerHTML = Array.from({ length: 450 }, (_, i) => `<li>item ${i + 1}</li>`).join('');
+</script>
+<script src="../ve-runtime.js"></script>   <!-- in <body>: the runtime observes document.body when it loads -->
+<script src="../ve-editor.js"></script>
+<script>
+  const pageNav = {
+    show: (el) => {   // only what this page hides on purpose; anything else is left alone
+      if (el.id === 'never') return false;
+      if (el.id === 'hang') return new Promise(() => {});
+      if (el.id === 'rej') return Promise.reject(new Error('rej'));
+      if (el.id === 'slide') el.style.display = 'block';
+      if (el.id === 'swap') { const c = el.cloneNode(true); c.style.display = 'block'; el.replaceWith(c); }
+      if (el.id === 'late') return new Promise((done) => setTimeout(() => { el.style.display = 'block'; done(true); }, 600));
+      if (el.id === 'deep' && window.redraw) window.redraw();
+      return true;
+    },
+  };
+  if (new URLSearchParams(location.search).has('noshow')) {   // a host without show: the page reacts to scrolling on its own
+    delete pageNav.show;
+    document.getElementById('one').insertAdjacentHTML('afterbegin', '<div id="box" style="height:100px;overflow:auto"><div style="height:1200px"></div><div id="boxfade" style="opacity:0">aparece na caixa</div></div>');   // on screen: only the box scrolls
+    document.getElementById('one').insertAdjacentHTML('beforeend', '<div id="fade" style="opacity:0">aparece ao rolar</div><div id="dim" style="opacity:0">nunca aparece</div>');
+    const fade = document.getElementById('fade'), boxed = document.getElementById('boxfade');
+    addEventListener('scroll', () => { const r = fade.getBoundingClientRect(); if (r.top < innerHeight && r.bottom > 0) fade.style.opacity = 1; }, { passive: true });
+    new IntersectionObserver(([e]) => { if (e.isIntersecting) boxed.style.opacity = 1; }, { root: document.getElementById('box') }).observe(boxed);
+  }
+  if (new URLSearchParams(location.search).has('parts')) {   // a part engine: one section on screen at a time
+    let cur = 0;
+    const go = (i) => { cur = i; document.querySelectorAll('#page > section').forEach((s, n) => { s.style.display = n === i ? '' : 'none'; }); };
+    go(0);
+    Object.assign(pageNav, { current: () => cur, go, label: (i) => ['Um', 'Dois'][i] });
+  }
+  window.ve = VE.mount({ root: '#page', pages: '#page > section', whole: '.mini', pageNav, uiKey: 've.sync', canEdit: () => Promise.resolve(true) });
+</script>
+</body>
+</html>

@@ -708,14 +708,24 @@ test('overwrite_OnlyTextsHeldRereadFails_SaysTheyAreLive', async ({ page }) => {
 });
 
 // ---------- "Só textos": extraction, pruned tree, filters and language ----------
-const LIST = '#edx-txl', LEAF = LIST + ' .lt-r[data-tn]', STAGE = LIST + ' .lt-st', PATH = LIST + ' .edx-txp';
+// the list is the layer tree: LEAF = a row with a text, LIT = one in colour (the filters and the search leave the others dim)
+const LIST = '#edx-tree', LEAF = LIST + ' .lt-r[data-tn]', LIT = LIST + ' .lt-r.is-tx[data-tn]', STAGE = LIST + ' .lt-st';
 const DEF_ON = ['btn', 'link', 'chip', 'label', 'head'], DEF_OFF = ['text', 'sym', 'attr'];
 const txKey = (page) => page.locator('#edx [data-x="tx"]');
 const pressOn = async (b, attr) => { if ((await b.getAttribute(attr)) !== 'true') await b.click(); };
 const openTypes = (page) => pressOn(page.locator('#edx [data-x="txtypes"]'), 'aria-expanded');
 const filter = (page, k) => page.locator(`#edx [data-x="txf"][data-v="${k}"]`);
-const openTab = async (page) => { await pressOn(txKey(page), 'aria-pressed'); await expect(page.locator('#edx-texts')).toBeVisible(); await openTypes(page); };
+// the mode opens the current part only: the other branches are opened by hand, so a test reaches every text
+const openAll = (page) => page.evaluate(() => {
+  const box = document.getElementById('edx-tree');
+  const next = () => box.querySelector('.lt-r[aria-expanded="false"] [data-lt="tog"]') || [...box.querySelectorAll('.lt-ox > .lt-c')].find((c) => c.textContent === '▸');
+  for (let c = next(), i = 0; c && i < 200; c = next(), i++) c.click();
+});
+const openMode = async (page) => { await pressOn(txKey(page), 'aria-pressed'); await expect(page.locator('#edx-texts')).toBeVisible(); await openTypes(page); };
+const openTab = async (page) => { await openMode(page); await openAll(page); };
 const rowOf = (page, text) => page.locator(LEAF).filter({ hasText: text });
+const litOf = (page, text) => page.locator(LIT).filter({ hasText: text });
+const chevron = (row) => row.locator('[data-lt="tog"]').click();
 const frame = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))));
 
 test('toggle_OnOff_KeepsSectionOpenAndSelection', async ({ page }) => {
@@ -759,7 +769,8 @@ test('toggle_SectionSavedClosed_ReadsOnlyWhenOpened', async ({ page }) => {
   await openEditor(page);
   expect(await page.evaluate(() => performance.getEntriesByName('ve:tx-extract').length)).toBe(0);
   await page.locator('#edx [data-sec="ly"] > summary').click({ position: { x: 20, y: 18 } });
-  await expect(page.locator(LEAF)).toHaveCount(10);
+  await expect(page.locator(LEAF)).toHaveCount(4);   // the current part, down to its texts
+  await expect(page.locator('#edx-txt-c')).toHaveText('10');
 });
 
 test('toggle_OnWithSectionClosed_OpensItAndReadsOnce', async ({ page }) => {
@@ -783,7 +794,7 @@ test('toggle_ReviewAndBack_ListAndTypedTextStay', async ({ page }) => {
   await expect(page.locator('#edx-texts')).toBeHidden();
   await page.click('#edx-rv-t');
   await expect(rowOf(page, 'Veloz')).toHaveCount(1);   // opening the review writes the open field
-  await expect(page.locator(LEAF)).toHaveCount(10);
+  await expect(page.locator(LIT)).toHaveCount(10);
 });
 
 test('toggle_StaleSealDuringReview_ShowsTheChanges', async ({ page }) => {
@@ -809,11 +820,11 @@ test('toggle_Types_OpenOnDemand', async ({ page }) => {
   await expect(page.locator('#edx-texts .edx-txleg')).toHaveAttribute('title', /tabela do host/);
 });
 
-test('tab_Open_DefaultFiltersAndOnlyBranchesWithText', async ({ page }) => {
+test('tab_Open_DefaultFiltersAndOnlyTextsInColour', async ({ page }) => {
   await open(page);
   await expect(page.locator('#edx-texts')).toBeHidden();
   await openTab(page);
-  await expect(page.locator('#edx-tree')).toBeHidden();
+  await expect(page.locator(LIST)).toBeVisible();   // the layer tree is the list
   await expect(page.locator('#edx-one')).toBeVisible();   // the header stays whole
   await expect(txKey(page)).toHaveAttribute('aria-pressed', 'true');
   for (const k of DEF_ON) await expect(filter(page, k)).toHaveAttribute('aria-pressed', 'true');
@@ -821,11 +832,11 @@ test('tab_Open_DefaultFiltersAndOnlyBranchesWithText', async ({ page }) => {
   await expect(filter(page, 'attr')).toHaveText('Ocultos 4');
   await expect(filter(page, 'link')).toHaveText('Links 2');
   await expect(filter(page, 'btn')).toHaveText('Botões 3');
-  await expect(page.locator(PATH + ' b')).toHaveText(['header.hero', 'header.hero › nav', 'header.hero › div.ctas', 'ul.chips', 'form#f', 'footer#foot']);
+  for (const name of ['header.hero', 'nav', 'div.ctas', 'ul.chips', 'form#f', 'footer#foot']) await expect(page.locator(`${LIST} .lt-r:has(> b:text-is("${name}"))`)).toHaveClass(/is-dim/);
   await expect(page.locator(STAGE + ' b')).toHaveText(['section#hero', 'section#list', 'section#form', 'Fora das etapas']);
-  await expect(page.locator(LEAF + ' .edx-txv')).toHaveText(['Bem-vindo', 'Vamos falar?', 'Vamos falar?', 'Começar', 'Rápido', 'Seguro', 'Simples', 'E-mail', '✉', 'Vamos falar?']);
-  await expect(rowOf(page, 'Rápido').locator('.edx-txk')).toHaveText('CHIP');
-  await expect(rowOf(page, 'Vamos falar?').first().locator('em')).toHaveText('×3');
+  await expect(page.locator(LIT + ' .edx-txv')).toHaveText(['Bem-vindo', 'Vamos falar?', 'Vamos falar?', 'Começar', 'Rápido', 'Seguro', 'Simples', 'E-mail', '✉', 'Vamos falar?']);
+  await expect(rowOf(page, 'Rápido').locator('.edx-txk')).toHaveCount(0);   // a text row has no type chip
+  await expect(rowOf(page, 'Vamos falar?').first().locator('.edx-txm em')).toHaveText('×3');
   await expect(rowOf(page, 'Vamos falar?').first().locator('.edx-txs')).toHaveText('site');
   await expect(rowOf(page, 'Rápido').locator('.edx-txs')).toHaveText('livre');
   await expect(page.locator('#edx-txt-c')).toHaveText('10');
@@ -843,7 +854,9 @@ test('tab_Choice_SurvivesReload', async ({ page }) => {
   await expect(page.locator('#edx-texts')).toBeVisible();
   await expect(filter(page, 'text')).toHaveAttribute('aria-pressed', 'true');
   await expect(filter(page, 'chip')).toHaveAttribute('aria-pressed', 'false');
-  await expect(rowOf(page, 'destaque')).toHaveCount(1);
+  await openAll(page);
+  await expect(litOf(page, 'destaque')).toHaveCount(1);
+  await expect(rowOf(page, 'Rápido')).toHaveClass(/is-dim/);
   await txKey(page).click();
   await page.reload();
   await openEditor(page);
@@ -862,11 +875,13 @@ test('tab_SearchFilterAndEn_ShowsNoEn', async ({ page }) => {
   await page.locator('#edx-txq').fill('ul.chips');   // the path is not searched: tag, value and key are
   await expect(page.locator(LEAF)).toHaveCount(0);
   await page.locator('#edx-txq').fill('');
+  await expect(page.locator(LIT + ' .edx-txk.is-attr')).toHaveCount(0);
+  for (const v of ['voce@empresa.com', 'Enviar', 'sem nome acessível']) await expect(rowOf(page, v)).toHaveClass(/is-dim/);
   await filter(page, 'attr').click();
-  await expect(page.locator(LEAF + ' .edx-txk.is-attr')).toHaveText(['PH', 'ARIA', 'ARIA', 'ALT']);
-  await expect(rowOf(page, 'voce@empresa.com')).toHaveCount(1);
-  await expect(rowOf(page, 'Enviar')).toHaveCount(1);
-  await expect(rowOf(page, 'sem nome acessível')).toHaveCount(1);
+  await expect(page.locator(LIT + ' .edx-txk.is-attr')).toHaveText(['PH', 'ARIA', 'ARIA', 'ALT']);
+  await expect(litOf(page, 'voce@empresa.com')).toHaveCount(1);
+  await expect(litOf(page, 'Enviar')).toHaveCount(1);
+  await expect(litOf(page, 'sem nome acessível')).toHaveCount(1);
   await expect(page.locator('#edx-txt-c')).toHaveText('14');
   await page.locator('#edx [data-x="txl"][data-v="en"]').click();
   await expect(rowOf(page, 'sem EN')).toHaveCount(1);
@@ -874,7 +889,7 @@ test('tab_SearchFilterAndEn_ShowsNoEn', async ({ page }) => {
   await expect(page.locator('#edx-txm')).toHaveText('Sem tradução 1');
   await expect(rowOf(page, 'Rápido')).toContainText('1 valor');
   await page.locator('#edx-txm').click();
-  await expect(page.locator(LEAF)).toHaveCount(1);
+  await expect(page.locator(LIT)).toHaveCount(1);
   await expect(page.locator('#edx-txm')).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -895,8 +910,8 @@ test('tab_ClickRow_SelectsAndScrolls', async ({ page }) => {
 test('tab_NoKeyNoPreview_NoUsesAndNotice', async ({ page }) => {
   await open(page, { query: '?owner&nokey&noprev' });
   await openTab(page);
-  await expect(page.locator(LEAF)).toHaveCount(10);
-  await expect(page.locator(LEAF + ' em')).toHaveCount(0);
+  await expect(page.locator(LIT)).toHaveCount(10);
+  await expect(page.locator(LEAF + ' .edx-txm em')).toHaveCount(0);
   const note = page.locator('#edx-txpv');
   await expect(note).toBeHidden();
   await txKey(page).click();
@@ -937,11 +952,11 @@ test('tab_StageCollapseAndRecolher_HideRows', async ({ page }) => {
   await open(page);
   await openTab(page);
   const list = page.locator(STAGE).nth(1);
-  await list.click();
+  await chevron(list);
   await expect(list).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.locator(LEAF)).toHaveCount(7);
-  await list.click();
-  await expect(page.locator(LEAF)).toHaveCount(10);
+  await expect(page.locator(LIT)).toHaveCount(7);
+  await chevron(list);
+  await expect(page.locator(LIT)).toHaveCount(10);
   await page.click('#edx [data-x="txcol"]');
   await expect(page.locator(LEAF)).toHaveCount(0);
   await expect(page.locator(STAGE)).toHaveCount(4);
@@ -978,8 +993,10 @@ test('tab_NoTexts_SaysWhatWasSweptAndOffersHidden', async ({ page }) => {
   await expect(list).toContainText('Nenhum texto nesta página.');
   await expect(list).toContainText('A varredura passou por 1 etapa e 3 elementos.');
   await expect(list).toContainText('2 botões ou links sem texto nem aria-label.');
-  await page.click('#edx [data-x="txhid"]');
   await expect(page.locator(LEAF)).toHaveCount(2);
+  await expect(page.locator(LIT)).toHaveCount(0);
+  await page.click('#edx [data-x="txhid"]');
+  await expect(page.locator(LIT)).toHaveCount(2);
   await expect(filter(page, 'attr')).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -988,9 +1005,9 @@ test('tab_AllFiltersOff_OffersEveryKind', async ({ page }) => {
   await openTab(page);
   for (const k of DEF_ON) await filter(page, k).click();
   await expect(page.locator(LIST)).toContainText('Nada com a busca e os filtros atuais.');
-  await expect(page.locator(LIST)).toContainText('17 textos escondidos pelos filtros de tipo.');
+  await expect(page.locator(LIST)).toContainText('17 textos apagados pelos filtros de tipo.');   // dim, not hidden
   await page.click('#edx [data-x="txall"]');
-  await expect(page.locator(LEAF)).toHaveCount(17);
+  await expect(page.locator(LIT)).toHaveCount(17);
 });
 
 // VE.texts.extract on its own, with a context of the test's: the capture reuses it without the tab
@@ -1060,26 +1077,33 @@ async function medians(page) {
   return runs.map((r) => r.sort((a, b) => a - b)).map((r) => (r[9] + r[10]) / 2);
 }
 const rowsInDom = (page) => page.locator(LIST + ' .lt-r').count();
+// a part engine on the second section: what grows there is in the current part, which the mode opens down to its texts (under the tree's 400 children)
+const openGrown = async (page, n) => {
+  await open(page, { query: '?owner&parts' });
+  await openTab(page);
+  await page.evaluate(() => window.veGo(1));
+  await grow(page, n);
+  await rerender(page);
+};
 const shownCount = async (page) => Number(await page.locator('#edx-txt-c').textContent());
 
 test('perf_SyntheticPage_WithinBudget', async ({ page }) => {
   await open(page);
-  await openTab(page);
+  await openMode(page);
   await filter(page, 'attr').click();
   await grow(page, 300);
   const [extract, draw] = await medians(page);
   expect(await shownCount(page)).toBeGreaterThan(600);
-  expect(await rowsInDom(page)).toBeLessThan(await shownCount(page));
   expect(extract).toBeLessThanOrEqual(8);
   expect(draw).toBeLessThanOrEqual(16);
 });
 
-test('perf_FourHundredRows_DrawWithinBudget', async ({ page }) => {
-  await open(page);
-  await openTab(page);
-  await grow(page, 127);   // 3 rows each (the li's path row, the link, the button) over the fixture's 20
-  const [extract, draw] = await medians(page);
-  expect(await rowsInDom(page)).toBe(401);
+test('perf_LargestPart_DrawWithinBudget', async ({ page }) => {   // the spec's largest part: about 250 rows
+  await openGrown(page, 45);
+  const [, draw] = await medians(page);
+  const rows = await rowsInDom(page);
+  expect(rows).toBeGreaterThanOrEqual(240);
+  expect(rows).toBeLessThanOrEqual(270);
   expect(draw).toBeLessThanOrEqual(16);
 });
 
@@ -1095,67 +1119,50 @@ test('toggle_On_InspectorTypingReadsOnceAfterIt', async ({ page }) => {
     return performance.getEntriesByName('ve:tx-extract').length;
   });
   expect(during).toBe(0);
-  await expect(rowOf(page, 'Veloz!!!!!!!!!!')).toHaveCount(1);
+  await expect(rowOf(page, 'Veloz!!!!!!!!!!')).toHaveCount(1);   // drawn by the one read after the typing, never before it
   expect(await page.evaluate(() => performance.getEntriesByName('ve:tx-extract').length)).toBe(1);
 });
 
-test('window_ScrollToEnd_DrawsLastRows', async ({ page }) => {
-  await open(page);
-  await openTab(page);
-  await grow(page, 300);
-  await page.evaluate(() => window.veRender());
-  await frame(page);
-  await expect(rowOf(page, 'Botão 299')).toHaveCount(0);
-  await page.evaluate(() => { const l = document.getElementById('edx-txl'); l.scrollTop = l.scrollHeight; });
-  await expect(rowOf(page, 'Botão 299')).toBeInViewport();
+test('tree_LongPart_EveryRowDrawnAndItsPartRowSticks', async ({ page }) => {
+  await openGrown(page, 90);
+  await expect(rowOf(page, 'Botão 89')).toHaveCount(1);
+  await page.evaluate(() => { const l = document.getElementById('edx-tree'); l.scrollTop = l.scrollHeight; });
+  await expect(page.locator(LEAF).last()).toBeInViewport();   // the footer's link, the tree's last row
   await expect(page.locator(STAGE + ' b').last()).toHaveText('Fora das etapas');
-  await page.evaluate(() => { document.getElementById('edx-txl').scrollTop = 4000; });
-  await expect(page.locator(STAGE + ' b').first()).toHaveText('section#list');   // its stage row stays on top
-  await expect(page.locator(STAGE).first()).toBeInViewport();
+  await page.evaluate(() => { document.getElementById('edx-tree').scrollTop = 4000; });
+  const top = () => page.evaluate(() => { const b = document.getElementById('edx-tree').getBoundingClientRect(); return document.elementFromPoint(b.left + 60, b.top + 8).closest('.lt-r')?.querySelector('b')?.textContent; });
+  expect(await top()).toBe('section#list');
 });
 
-test('window_ListGrows_DrawsTheNewRows', async ({ page }) => {
-  await open(page);
-  await openTab(page);
-  await grow(page, 300);
-  await page.evaluate(() => window.veRender());
-  await frame(page);
-  const before = await rowsInDom(page);
+test('grip_ArrowKeys_TreeGrowsToTheCap', async ({ page }) => {
+  await openGrown(page, 90);
   await page.locator('#edx .edx-vgrip').focus();
   for (let i = 0; i < 38; i++) await page.keyboard.press('ArrowDown');
-  expect((await page.locator(LIST).boundingBox()).height).toBe(720);   // one height for both lists
-  expect(await rowsInDom(page)).toBeGreaterThan(before + 10);
+  expect((await page.locator(LIST).boundingBox()).height).toBe(720);
 });
 
-test('window_DragPinnedAtTheCap_ListNotRedrawn', async ({ page }) => {
-  await open(page);
-  await openTab(page);
-  await grow(page, 300);
-  await page.evaluate(() => window.veRender());
-  await frame(page);
+test('grip_DragPinnedAtTheCap_TreeNotRedrawn', async ({ page }) => {
+  await openGrown(page, 90);
   const b = await page.locator('#edx .edx-vgrip').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x, y + 420);
   expect((await page.locator(LIST).boundingBox()).height).toBe(720);
-  await page.evaluate(() => { window.veDraws = 0; new MutationObserver(() => { window.veDraws++; }).observe(document.getElementById('edx-txl'), { childList: true }); });
+  await page.evaluate(() => { window.veDraws = 0; new MutationObserver(() => { window.veDraws++; }).observe(document.getElementById('edx-tree'), { childList: true }); });
   await page.mouse.move(x, y + 480);
   await page.mouse.up();
   await frame(page);
   expect(await page.evaluate(() => window.veDraws)).toBe(0);
 });
 
-test('window_FocusedRowScrolledOut_ArrowsStayInTheList', async ({ page }) => {
-  await open(page);
-  await openTab(page);
-  await grow(page, 300);
-  await page.evaluate(() => window.veRender());
-  await frame(page);
-  await rowOf(page, 'Bem-vindo').click();
-  await page.evaluate(() => { const l = document.getElementById('edx-txl'); l.scrollTop = l.scrollHeight; });
-  await expect(rowOf(page, 'Bem-vindo')).toHaveCount(0);
+test('tree_FocusedRowScrolledOut_ArrowsStayInTheTree', async ({ page }) => {
+  await openGrown(page, 90);
+  await rowOf(page, 'Rápido').click();
+  await page.evaluate(() => { const l = document.getElementById('edx-tree'); l.scrollTop = l.scrollHeight; });
+  await expect(rowOf(page, 'Rápido')).not.toBeInViewport();
   await page.keyboard.press('ArrowUp');   // never a nudge of the selected element
   expect(await count(page)).toBe(0);
+  expect(await page.evaluate(() => !!document.activeElement.closest('#edx-tree'))).toBe(true);
 });
 
 test('extract_Sel_EqualsTheRuntimeKey', async ({ page }) => {
@@ -1173,7 +1180,7 @@ test('extract_Sel_EqualsTheRuntimeKey', async ({ page }) => {
 });
 
 // ---------- editing in the row, and "A confirmar" ----------
-const ED = '#edx-texts .edx-txed', FIELD = ED + ' :is(input, textarea)', GROUP = '#edx-txg';
+const ED = '#edx-tree .edx-txed', FIELD = ED + ' :is(input, textarea)', GROUP = '#edx-txg';
 const field = (page) => page.locator(FIELD);
 const openTexts = async (page, opts) => { await open(page, opts); await openTab(page); };
 const rerender = async (page) => { await page.evaluate(() => window.veRender()); await frame(page); };
@@ -1398,15 +1405,14 @@ test('inline_Marks_WrapsTheSelection', async ({ page }) => {
   expect((await draftTx(page))['hero.title'].v.pt).toBe('==Bem==-vindo');
 });
 
-test('inline_WindowScrolledAway_FieldStaysAndTabOpensTheNext', async ({ page }) => {
-  await openTexts(page);
-  await grow(page, 300);
-  await rerender(page);
+test('inline_ScrolledAway_FieldStaysAndTabOpensTheNext', async ({ page }) => {
+  await openGrown(page, 90);
   await edit(rowOf(page, 'Botão 0'));
   await field(page).fill('Primeiro');
   await field(page).evaluate((i) => { i.dataset.probe = '1'; });
-  await page.evaluate(() => { const l = document.getElementById('edx-txl'); l.scrollTop = l.scrollHeight; });
-  await expect(rowOf(page, 'Botão 299')).toBeInViewport();
+  await page.evaluate(() => { const l = document.getElementById('edx-tree'); l.scrollTop = l.scrollHeight; });
+  await expect(page.locator(LEAF).last()).toBeInViewport();
+  await expect(field(page)).not.toBeInViewport();   // scrolled away, still there
   await expect(field(page)).toHaveValue('Primeiro');
   await expect(field(page)).toHaveAttribute('data-probe', '1');
   await expect(field(page)).toBeFocused();
@@ -1414,7 +1420,7 @@ test('inline_WindowScrolledAway_FieldStaysAndTabOpensTheNext', async ({ page }) 
   await expect(field(page)).toHaveValue('Link 1');
   await expect(field(page)).toBeFocused();
   await expect(field(page)).toBeInViewport();
-  for (let i = 0; i < 40; i++) await page.keyboard.press('Tab');   // past the first window
+  for (let i = 0; i < 40; i++) await page.keyboard.press('Tab');   // well down the tree
   await expect(field(page)).toHaveValue('Link 21');
   await expect(field(page)).toBeFocused();
   await expect(field(page)).toBeInViewport();
@@ -1518,7 +1524,7 @@ test('inline_Open_LocksTheInspectorFields', async ({ page }) => {
   await openTexts(page);
   await edit(rowOf(page, 'Rápido'));
   await expect(page.locator('#edx-t0')).toBeDisabled();
-  await expect(page.locator('#edx-t0')).toHaveAttribute('title', 'Em edição na lista');
+  await expect(page.locator('#edx-t0')).toHaveAttribute('title', 'Em edição na árvore');
   await page.click(ED + ' [data-x="txno"]');
   await expect(page.locator('#edx-t0')).toBeEnabled();
   expect(await page.locator('#edx [data-x="mark"]').first().getAttribute('title')).toBeNull();
@@ -2174,13 +2180,13 @@ const addButtons = async (page, n) => {
   await frame(page);
 };
 const inView = (page) => page.evaluate(() => {
-  const box = document.querySelector('#edx-txl'), row = box.querySelector('.lt-r[data-tn].is-sel');
+  const box = document.querySelector('#edx-tree'), row = box.querySelector('.lt-r[data-tn].is-sel');
   if (!row) return false;
   const r = row.getBoundingClientRect(), b = box.getBoundingClientRect();
   return r.top >= b.top && r.bottom <= b.bottom;
 });
-const listTop = (page) => page.evaluate(() => document.querySelector('#edx-txl').scrollTop);
-const toTop = (page) => page.evaluate(() => { document.querySelector('#edx-txl').scrollTop = 0; });
+const listTop = (page) => page.evaluate(() => document.querySelector('#edx-tree').scrollTop);
+const toTop = (page) => page.evaluate(() => { document.querySelector('#edx-tree').scrollTop = 0; });
 
 test('pageSelect_RowOutOfView_ScrollsListToItWithoutTakingFocus', async ({ page }) => {
   await openTexts(page);
@@ -2194,26 +2200,27 @@ test('pageSelect_RowOutOfView_ScrollsListToItWithoutTakingFocus', async ({ page 
 test('pageSelect_CollapsedStage_OpensItAndShowsRow', async ({ page }) => {
   await openTexts(page);
   const stage = page.locator(STAGE).filter({ hasText: '#list' });
-  await stage.click();
+  await chevron(stage);
   await expect(stage).toHaveAttribute('aria-expanded', 'false');
   await page.click('.chips li:nth-child(2)');
   await expect(stage).toHaveAttribute('aria-expanded', 'true');
   expect(await inView(page)).toBe(true);
 });
 
-test('pageSelect_FilteredKind_ShowsOnlyThatRowUntilAnotherSelection', async ({ page }) => {
+test('pageSelect_FilteredKind_LightsOnlyThatRowUntilAnotherSelection', async ({ page }) => {
   await openTexts(page);
   const para = rowOf(page, 'Um texto com'), sym = rowOf(page, '1/3');
-  await expect(para).toHaveCount(0);
+  await expect(para).toHaveClass(/is-dim/);
   await page.click('#list p', { position: { x: 2, y: 4 } });
   await expect(para).toHaveClass(/is-sel/);
-  await expect(sym).toHaveCount(0);
+  await expect(para).toHaveClass(/is-tx/);
+  await expect(sym).toHaveClass(/is-dim/);
   await expect(filter(page, 'text')).toHaveAttribute('aria-pressed', 'false');
   await page.click('.chips li:nth-child(2)');
-  await expect(para).toHaveCount(0);
+  await expect(para).toHaveClass(/is-dim/);
 });
 
-test('pageSelect_RowOutsideDrawnWindow_DrawsAndShowsIt', async ({ page }) => {
+test('pageSelect_ChildPastTheLimit_DrawsAndShowsIt', async ({ page }) => {
   await openTexts(page);
   await addButtons(page, 700);
   await toTop(page);
@@ -2238,7 +2245,19 @@ const stageOf = (page, sel) => page.locator(STAGE).filter({ hasText: sel });
 test('txStep_TabFromARow_DrawsTheListOnce', async ({ page }) => {
   await openTexts(page);
   await edit(rowOf(page, 'Rápido'));
-  expect(await draws(page, () => page.keyboard.press('Tab'))).toBe(1);
+  // a draw with a field open writes around it: one 'afterend' per draw
+  await page.evaluate(() => {
+    const put = Element.prototype.insertAdjacentHTML;
+    Element.prototype.insertAdjacentHTML = function (where, html) { if (where === 'afterend' && this.classList.contains('edx-txed')) window.treeWrites++; return put.call(this, where, html); };
+  });
+  for (const value of [null, 'Firme']) {   // Tab on an untouched field, then on a changed one (a read is due)
+    if (value) await field(page).fill(value);
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { window.treeWrites = 0; });
+    expect(await draws(page, () => page.keyboard.press('Tab'))).toBe(1);
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.treeWrites)).toBe(1);
+  }
 });
 
 test('toggle_On_DrawsTheListOnce', async ({ page }) => {
@@ -2251,7 +2270,7 @@ test('toggle_On_DrawsTheListOnce', async ({ page }) => {
 test('pageSelect_TextNotReadYet_SeeksAfterTheNextRead', async ({ page }) => {
   await openTexts(page);
   const stage = stageOf(page, '#list');
-  await stage.click();
+  await chevron(stage);
   await page.evaluate(() => {
     const b = document.getElementById('list').appendChild(Object.assign(document.createElement('button'), { type: 'button', id: 'late', textContent: 'Tarde' }));
     window.veTexts.select(b);
@@ -2261,13 +2280,14 @@ test('pageSelect_TextNotReadYet_SeeksAfterTheNextRead', async ({ page }) => {
   await expect(stage).toHaveAttribute('aria-expanded', 'true');
 });
 
-test('pageSelect_Multi_OpensOnlyThePathOfTheFirstSelected', async ({ page }) => {
+test('pageSelect_Multi_FollowsTheLastClicked', async ({ page }) => {   // spec S11.3 § 2: many selected, the list follows the last one
   await openTexts(page);
   const stage = stageOf(page, '#list');
-  await stage.click();
+  await chevron(stage);
   await page.click('.hero h1');
-  await page.click('.chips li:nth-child(2)', { modifiers: ['Shift'] });
   await expect(stage).toHaveAttribute('aria-expanded', 'false');
+  await page.click('.chips li:nth-child(2)', { modifiers: ['Shift'] });
+  await expect(stage).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('pageSelect_SearchHitsOnlyTheFilteredRow_ShowsIt', async ({ page }) => {
@@ -2282,10 +2302,10 @@ test('rowClick_BelowTheForcedRow_DoesNotSlideUnderTheCursor', async ({ page }) =
   await addButtons(page, 40);
   await page.click('#list p', { position: { x: 2, y: 4 } });
   const row = page.locator(LEAF).filter({ hasText: /Extra 5(?!\d)/ });
-  await row.evaluate((r) => { const box = r.closest('#edx-txl'); box.scrollTop += r.getBoundingClientRect().top - box.getBoundingClientRect().top - 100; });
+  await row.evaluate((r) => { const box = r.closest('#edx-tree'); box.scrollTop += r.getBoundingClientRect().top - box.getBoundingClientRect().top - 100; });
   const y = (await row.boundingBox()).y;
   await row.click();
-  await expect(rowOf(page, 'Um texto com')).toHaveCount(0);
+  await expect(rowOf(page, 'Um texto com')).toHaveClass(/is-dim/);
   expect(Math.abs((await row.boundingBox()).y - y)).toBeLessThanOrEqual(1);
 });
 
@@ -2304,7 +2324,7 @@ test('pageRender_SelectedRowHiddenByFilter_KeepsItsStageCollapsed', async ({ pag
   await page.click('#edx-txm');   // "Sem tradução": the translated title has no row
   await page.click('.hero h1');
   const stage = stageOf(page, '#hero');
-  await stage.click();
+  await chevron(stage);
   await rerender(page);
   await frame(page);
   await expect(stage).toHaveAttribute('aria-expanded', 'false');

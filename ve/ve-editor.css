@@ -122,15 +122,14 @@
 .edx-q:focus-within { border-color: var(--cyan); }
 #edx .edx-q input { flex: 1 1 auto; min-width: 0; border: 0; padding: 5px 0; background: none; color: var(--ink); outline: none; }
 .edx-q .edx-b { min-height: 22px; padding: 0 6px; font-size: 11px; }
-/* both lists: one height, set by the grip under them */
-.edx-tree, .edx-txl { height: var(--edx-lh, min(38vh, 340px)); min-height: 90px; max-height: 80vh; }
+/* the tree's height is set by the grip under it */
+.edx-tree { height: var(--edx-lh, min(38vh, 340px)); min-height: 90px; max-height: 80vh; }
 .edx-tree { overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 6px 6px 0 0; background: var(--bg); font: 11.5px/1.2 var(--mono); }
 .lt-g { display: block; }
-.lt-r { position: relative; display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 4px 0 calc(4px + var(--d, 0) * 12px); color: var(--ink2); cursor: pointer; white-space: nowrap; }
+.lt-r { position: relative; display: flex; align-items: center; gap: 5px; height: 24px; scroll-margin-top: 30px; padding: 0 4px 0 calc(4px + var(--d, 0) * 12px); color: var(--ink2); cursor: pointer; white-space: nowrap; }
 .lt-r:hover { background: var(--band2); }
 #edx .lt-r:focus-visible { outline: 1px solid var(--cyan); outline-offset: -1px; }
 .lt-r.is-sel { background: color-mix(in srgb, var(--cyan) 18%, var(--bg)); color: var(--ink); box-shadow: inset 2px 0 var(--cyan); }
-.lt-r.is-off > :not(.lt-v, .lt-ed) { opacity: .45; }
 .lt-st { position: sticky; top: 0; z-index: 1; height: 26px; background: var(--band2); color: var(--ink); border-bottom: 1px solid var(--line); font-family: "Space Grotesk", system-ui, sans-serif; }
 .lt-st.is-sel { background: color-mix(in srgb, var(--cyan) 28%, var(--band2)); }
 .lt-c { flex: none; width: 10px; color: var(--muted); text-align: center; }
@@ -138,28 +137,33 @@
 .lt-r b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: inherit; }
 .lt-r small { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font: 11px "Space Grotesk", system-ui, sans-serif; }
 .lt-r em { flex: none; font: normal 10px var(--mono); color: var(--muted); }
+.lt-off { flex: none; padding: 0 4px; border: 1px dashed color-mix(in srgb, var(--warn) 60%, transparent); border-radius: 4px; color: var(--warn); font: normal 600 9.5px/15px var(--mono); }
 .lt-e { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); }
 .lt-v { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); opacity: 0; }
 .lt-r:hover .lt-v, .lt-r:focus .lt-v, .lt-v.is-hid { opacity: 1; }
 .lt-v:hover { color: var(--ink); background: var(--line); }
 .lt-v.is-hid { color: var(--warn); }
 .lt-more { padding-left: calc(18px + var(--d, 0) * 12px); }
+/* "Só textos" on the tree: a text row in colour, the rest dimmed but still usable; a part row is never dimmed */
+.lt-r.is-tx b { color: var(--cyan); }
+.lt-r.is-dim:not(.lt-st) > :not(.lt-v, .lt-ed) { opacity: .32; }
+.lt-r.is-dim:not(.lt-st):hover > :not(.lt-v, .lt-ed) { opacity: .75; }
+.lt-r.is-first { box-shadow: inset 0 0 0 1px var(--cyan); }
 
-/* "Só textos": the page's texts as a pruned tree, on the layers' rows. Row heights are the ones the windowed list assumes */
+/* "Só textos": its controls above the tree */
 #edx .ly-tx { display: inline-flex; flex: none; align-items: center; gap: 4px; height: 22px; padding: 0 8px 0 6px; border: 1px solid var(--line2); border-radius: 11px; background: var(--panel); color: var(--ink2); font: 600 11px/1 "Space Grotesk", system-ui, sans-serif; }
 #edx .ly-tx:hover { border-color: var(--cyan); color: var(--ink); }
 #edx .ly-tx i { font: normal 10px var(--mono); color: var(--muted); }
 #edx .ly-tx[aria-pressed=true] { background: var(--cyan); border-color: var(--cyan); color: #06201d; }
 #edx .ly-tx[aria-pressed=true] i { color: #06201d; }
-#edx-lyt[hidden] { display: none; }
-#edx-texts { padding-top: 6px; }
+.edx-q[hidden] { display: none; }
 /* the grip closes the visible list's box, so the bodies drop their bottom padding */
 #edx-lyt { padding-bottom: 0; }
 .edx-vgrip { position: relative; height: 12px; margin-bottom: 10px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 6px 6px; background: var(--panel); cursor: ns-resize; touch-action: none; }
 .edx-vgrip::after { content: ""; position: absolute; top: 4px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--line2); transition: background-color .15s; }
 .edx-vgrip:hover::after, .edx-vgrip:focus-visible::after, .edx-vgrip.is-dr::after { background: var(--cyan); }
 #edx .edx-vgrip:focus-visible { outline: none; }
-.edx-txbar { display: grid; gap: 6px; padding-bottom: 6px; }
+.edx-txbar { display: grid; gap: 6px; }
 .edx-txo { flex-wrap: nowrap; gap: 4px; }
 #edx-txlr { display: flex; flex: 1 1 auto; align-items: center; gap: 4px; }
 #edx .edx-txo button { flex: none; min-height: 22px; padding: 1px 6px; font-size: 11px; white-space: nowrap; }
@@ -177,7 +181,6 @@
 .edx-txf i { font: normal 10px var(--mono); margin-left: 2px; }
 #edx-txlr[hidden] { display: none; }
 .edx-txleg { margin: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11px; line-height: 1.5; white-space: nowrap; }
-.edx-txl { overflow: auto; overscroll-behavior: contain; scroll-padding-top: 26px; border: 1px solid var(--line); border-radius: 6px 6px 0 0; background: var(--bg); font: 11.5px/1.2 var(--mono); }
 .edx-txk { flex: none; width: 36px; font: 600 9.5px/16px var(--mono); text-align: center; border-radius: 4px; background: var(--band2); color: var(--ink2); }
 .edx-txk.is-attr { background: none; border: 1px dashed var(--line2); color: var(--muted); }
 .edx-txv { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; font: 12px "Space Grotesk", system-ui, sans-serif; color: var(--ink); }
@@ -188,6 +191,12 @@
 .edx-txs { font: 600 9.5px/15px var(--mono); padding: 0 4px; border: 1px solid var(--line2); border-radius: 4px; color: var(--muted); }
 .edx-txs.is-site { border-color: color-mix(in srgb, var(--gold) 60%, transparent); color: var(--gold); }
 .lt-r.is-q { flex-wrap: wrap; align-content: center; row-gap: 1px; height: 38px; }
+.lt-r:not(.lt-st, .is-ed) { content-visibility: auto; contain-intrinsic-size: auto 24px; }   /* rows out of view are not laid out */
+.lt-r.is-q:not(.is-ed) { contain-intrinsic-size: auto 38px; }
+/* content-visibility clips at the row box: a deep row grows by what cannot shrink (the tree scrolls sideways); the name and the text add nothing to it */
+#edx .lt-r:not(.is-ed, .is-q) { min-width: min-content; }
+.lt-r:not(.is-q) > :is(b, small, .edx-txv) { width: 0; }
+.lt-r:not(.is-q) > b { flex-basis: max-content; }
 .lt-r small.edx-txc { flex: 1 0 100%; padding-left: 41px; font: 10.5px var(--mono); }
 .edx-txe { display: grid; gap: 8px; padding: 14px 12px; font: 12px/1.45 "Space Grotesk", system-ui, sans-serif; color: var(--ink2); }
 .edx-txe b { color: var(--ink); }
@@ -200,8 +209,9 @@
 #edx .lt-ed:hover { color: var(--ink); background: var(--line); }
 /* drawn only where it shows: a 13px outline pencil, no url() for a host's CSP to block */
 #edx .lt-r:is(:hover, :focus, .is-sel) .lt-ed::before { content: ""; width: 13px; height: 13px; background: currentColor; clip-path: path(evenodd, "M8.53 1.17 11.83 4.47 4.72 11.58H1.42V8.28ZM8.53 2.89 10.11 4.47 9.75 4.83 8.17 3.25ZM7.31 4.11 8.89 5.69 4.22 10.36H2.64V8.78Z"); }
-.edx-txed { display: flow-root; font: 12px/1.35 "Space Grotesk", system-ui, sans-serif; }
+.edx-txed { display: flow-root; scroll-margin-top: 30px; font: 12px/1.35 "Space Grotesk", system-ui, sans-serif; }
 .lt-r.is-ed { margin: 2px 3px 0; border-radius: 6px 6px 0 0; background: #252c37; box-shadow: inset 2px 0 var(--cyan); font: 11.5px/1.2 var(--mono); cursor: default; }
+.lt-r.is-ed b { color: var(--ink); }
 .lt-r.is-ed .edx-txv { color: var(--ink2); }
 .lt-r.is-ed .edx-txv.is-miss { color: var(--warn); }
 .edx-txflds { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 5px 6px; margin: 0 3px 2px; padding: 4px 6px 8px 10px; border-radius: 0 0 6px 6px; background: #252c37; }
