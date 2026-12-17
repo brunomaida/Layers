@@ -150,7 +150,7 @@ test('Selecao_SoTextos_PainelRolado_VoltaParaALinha', async ({ page }) => {
   await open(page);
   await page.click('#edx [data-x="tx"]');
   await select(page, '#p2');
-  const line = page.locator('#edx-txl .lt-r.is-sel');
+  const line = page.locator('#edx-tree .lt-r.is-sel');
   expect(await scrollPanel(page, 1e6)).toBeGreaterThan(0);
   await expect(line).not.toBeInViewport();
   await page.click('#p1');
@@ -164,7 +164,7 @@ test('Selecao_SoTextos_SecaoFechada_AbreNaLinha', async ({ page }) => {
   await closeSection(page);
   await page.click('#p1');
   await expect(page.locator(LY)).toHaveJSProperty('open', true);
-  await expect(page.locator('#edx-txl .lt-r.is-sel')).toBeInViewport();
+  await expect(page.locator('#edx-tree .lt-r.is-sel')).toBeInViewport();
 });
 
 test('SoTextos_DesligarComSecaoFechada_ContinuaFechada', async ({ page }) => {

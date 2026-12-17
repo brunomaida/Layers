@@ -1,7 +1,7 @@
 /* Test host for site texts: a translation table in localStorage (ve.texts.copy, the durable value) rendered on [data-k],
  * with a preview layer over it that get() never reads. Query: ?owner (applies the draft), ?xo (export-only: publish false),
  * ?norev (host without published/publish), ?setdrop (set does not write), ?nokey (no text.key), ?noprev (no text.preview),
- * ?loadfail (store.load rejects), ?es (a third language).
+ * ?loadfail (store.load rejects), ?es (a third language), ?parts (a part engine: one section on screen; window.veGo(i) moves).
  * window.veCalls records set / preview / publish; window.veText is the host's text object; window.veRender() renders again
  * in window.veLang. The editor mounts on demand: window.veOpen(), also the #ve-open button. */
 (function () {
@@ -54,8 +54,13 @@
     store.publish = (st) => { calls.publish++; write(PUB, st); return Promise.resolve(); };
   }
   if (Q.has('xo')) { store.publish = false; store.consumed = () => localStorage.getItem('ve.texts.consumed'); }
+  let cur = 0;
+  const go = (i) => { cur = i; document.querySelectorAll('#page > section').forEach((s, n) => { s.style.display = n === i ? '' : 'none'; }); };
+  const pageNav = Q.has('parts') ? { current: () => cur, go } : undefined;
+  if (pageNav) go(0);
+  window.veGo = (i) => { go(i); render(); };
   window.veOpen = () => {
-    if (!window.veTexts) window.veTexts = VE.mount({ root: '#page', pages: '#page > section', scopes: SC, uiKey: 've.texts', own: '#ve-open', text, store, lang: () => window.veLang, onRender: (cb) => { subs.push(cb); }, canEdit: () => Promise.resolve(true) });
+    if (!window.veTexts) window.veTexts = VE.mount({ root: '#page', pages: '#page > section', scopes: SC, uiKey: 've.texts', own: '#ve-open', pageNav, text, store, lang: () => window.veLang, onRender: (cb) => { subs.push(cb); }, canEdit: () => Promise.resolve(true) });
     return window.veTexts.toggle(true);
   };
   document.getElementById('ve-open').addEventListener('click', () => window.veOpen());

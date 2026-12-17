@@ -145,6 +145,11 @@
 .lt-v:hover { color: var(--ink); background: var(--line); }
 .lt-v.is-hid { color: var(--warn); }
 .lt-more { padding-left: calc(18px + var(--d, 0) * 12px); }
+/* "Só textos" on the tree: a text row in colour, the rest dimmed but still usable; a part row is never dimmed */
+.lt-r.is-tx b { color: var(--cyan); }
+.lt-r.is-dim:not(.lt-st) > :not(.lt-v, .lt-ed) { opacity: .32; }
+.lt-r.is-dim:not(.lt-st):hover > :not(.lt-v, .lt-ed) { opacity: .75; }
+.lt-r.is-first { box-shadow: inset 0 0 0 1px var(--cyan); }
 
 /* "Só textos": the page's texts as a pruned tree, on the layers' rows. Row heights are the ones the windowed list assumes */
 #edx .ly-tx { display: inline-flex; flex: none; align-items: center; gap: 4px; height: 22px; padding: 0 8px 0 6px; border: 1px solid var(--line2); border-radius: 11px; background: var(--panel); color: var(--ink2); font: 600 11px/1 "Space Grotesk", system-ui, sans-serif; }
@@ -153,14 +158,14 @@
 #edx .ly-tx[aria-pressed=true] { background: var(--cyan); border-color: var(--cyan); color: #06201d; }
 #edx .ly-tx[aria-pressed=true] i { color: #06201d; }
 #edx-lyt[hidden] { display: none; }
-#edx-texts { padding-top: 6px; }
+.edx-q[hidden] { display: none; }
 /* the grip closes the visible list's box, so the bodies drop their bottom padding */
 #edx-lyt { padding-bottom: 0; }
 .edx-vgrip { position: relative; height: 12px; margin-bottom: 10px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 6px 6px; background: var(--panel); cursor: ns-resize; touch-action: none; }
 .edx-vgrip::after { content: ""; position: absolute; top: 4px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--line2); transition: background-color .15s; }
 .edx-vgrip:hover::after, .edx-vgrip:focus-visible::after, .edx-vgrip.is-dr::after { background: var(--cyan); }
 #edx .edx-vgrip:focus-visible { outline: none; }
-.edx-txbar { display: grid; gap: 6px; padding-bottom: 6px; }
+.edx-txbar { display: grid; gap: 6px; }
 .edx-txo { flex-wrap: nowrap; gap: 4px; }
 #edx-txlr { display: flex; flex: 1 1 auto; align-items: center; gap: 4px; }
 #edx .edx-txo button { flex: none; min-height: 22px; padding: 1px 6px; font-size: 11px; white-space: nowrap; }
