@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel do ve: Só textos na árvore de camadas (S11.3)</title>
+<style>
+/* Proposal mock. Tokens and row chrome copied from ve/ve-editor.css; the editor is always dark. */
+:root { color-scheme: dark; --bg:#14171c; --band2:#2c313c; --panel:#1b1f26; --line:#3a404d; --line2:#525a6c; --ink:#f1f2f6; --ink2:#c4c8d2; --muted:#8b909c; --gold:#f5c518; --cyan:#2ee6d6; --warn:#f5a524; --mono:"JetBrains Mono",ui-monospace,monospace; --sans:"Space Grotesk",system-ui,sans-serif; --dim:.32; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: #0c0e12; color: var(--ink); font: 13px/1.45 var(--sans); padding: 16px; }
+h1 { font-size: 18px; margin: 0 0 4px; }
+h2 { font-size: 14px; margin: 0 0 6px; }
+.sub { color: var(--muted); margin: 0 0 12px; }
+.ctl { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 14px; color: var(--ink2); }
+.ctl label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.wrap { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.notes { flex: 1 1 360px; max-width: 640px; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; vertical-align: top; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 1px solid var(--cyan); outline-offset: -1px; }
+
+.pn { width: 340px; flex: none; background: var(--panel); border: 1px solid var(--line); font: 12px/1.35 var(--sans); padding: 0 8px 8px; }
+.sec { display: flex; align-items: center; gap: 8px; height: 34px; font-weight: 700; font-size: 13px; }
+.sec em { margin-left: auto; font: normal 10px var(--mono); color: var(--muted); }
+.ly-tx { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 11px; background: var(--panel); color: var(--ink2); font: 600 11px/1 var(--sans); }
+.ly-tx[aria-pressed=true] { background: var(--cyan); border-color: var(--cyan); color: #06201d; }
+.bar { display: flex; gap: 4px; margin-bottom: 4px; align-items: center; }
+.bar input { flex: 1; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+.b { border: 1px solid var(--line2); background: var(--band2); border-radius: 6px; padding: 3px 8px; }
+.b[aria-pressed=true] { background: var(--cyan); border-color: var(--cyan); color: #06201d; }
+
+.tree { height: 440px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font: 11.5px/1.2 var(--mono); }
+.r { position: relative; display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 4px 0 calc(4px + var(--d,0)*12px); color: var(--ink2); white-space: nowrap; cursor: pointer; }
+.r:hover { background: var(--band2); }
+.r.st { position: sticky; top: 0; z-index: 1; height: 26px; background: var(--band2); color: var(--ink); border-bottom: 1px solid var(--line); font-family: var(--sans); }
+.r.sel { background: color-mix(in srgb, var(--cyan) 18%, var(--bg)); color: var(--ink); box-shadow: inset 2px 0 var(--cyan); }
+.r.first { box-shadow: inset 0 0 0 1px var(--cyan); }
+.c { flex: none; width: 10px; color: var(--muted); text-align: center; }
+.l { flex: none; font-size: 9.5px; color: var(--muted); }
+.r b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.r small { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font: 11px var(--sans); }
+.r em { flex: none; font: normal 10px var(--mono); color: var(--muted); }
+.i { flex: none; width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); opacity: 0; }
+.r:hover .i, .r:focus .i, .r.sel .i, .i.on { opacity: 1; }
+.i:hover { background: var(--line); color: var(--ink); }
+
+/* text mode: everything without a text is dimmed, a text row is coloured */
+.tx .r.dim:not(.st) > * { opacity: var(--dim); }
+.tx .r.dim:hover > * { opacity: .75; }
+.tx .r.has b { color: var(--cyan); }
+.tx .r.has small { color: var(--ink); font-size: 12px; }
+.tx .r.has small.miss { color: var(--warn); font-style: italic; }
+.k { flex: none; width: 36px; font: 600 9.5px/16px var(--mono); text-align: center; border-radius: 4px; background: var(--band2); color: var(--ink2); }
+.k.attr { background: none; border: 1px dashed var(--line2); color: var(--muted); }
+.nochip .k:not(.attr) { display: none; }
+.s { flex: none; font: 600 9.5px/15px var(--mono); padding: 0 4px; border: 1px solid var(--line2); border-radius: 4px; color: var(--muted); }
+.s.site { border-color: color-mix(in srgb, var(--gold) 60%, transparent); color: var(--gold); }
+.nobadge .s { display: none; }
+
+/* the open field: same shape as today's .edx-txed */
+.r.ed { margin: 2px 3px 0; border-radius: 6px 6px 0 0; background: #252c37; box-shadow: inset 2px 0 var(--cyan); cursor: default; }
+.r.ed .i { opacity: 1; }
+.flds { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 5px 6px; align-items: center; margin: 0 3px 2px; padding: 4px 6px 8px 10px; background: #252c37; border-radius: 0 0 6px 6px; font: 12px var(--sans); }
+.flds span { font: 600 9.5px var(--mono); color: var(--ink2); }
+.flds input { width: 100%; border: 0; border-bottom: 1px solid var(--line2); background: none; padding: 3px 2px; }
+.flds input:focus { outline: none; border-bottom-color: var(--cyan); }
+.st-line { margin: 6px 0 0; color: var(--muted); min-height: 32px; }
+</style>
+</head>
+<body>
+<h1>S11.3 · Só textos na árvore de camadas</h1>
+<p class="sub">Ligue e desligue a chave no painel. Lápis, duplo clique, Enter ou F2 editam. ✓ grava, ✕ ou Esc cancela.</p>
+<div class="ctl">
+  <label><input type="checkbox" id="oChip"> Chip de tipo na linha</label>
+  <label><input type="checkbox" id="oBadge" checked> Selo site / livre</label>
+  <label>Apagado <input type="range" id="oDim" min="15" max="60" value="32"> <output id="oDimV">32%</output></label>
+  <button type="button" class="b" id="oWrap">Simular clique no padding de span.ini-d</button>
+</div>
+<div class="wrap">
+  <div class="pn" id="pn">
+    <div class="sec">▾ Camadas <button type="button" class="ly-tx" id="tx" aria-pressed="true">T Só textos <span id="n"></span></button><em>12 etapas</em></div>
+    <div class="bar"><input id="q" placeholder="Buscar texto, chave ou elemento"><button type="button" class="b" id="fold">Recolher</button></div>
+    <div class="bar" id="txbar"><button type="button" class="b" id="fLnk" aria-pressed="true" title="Demonstra o filtro de tipos">Tipo LNK</button><button type="button" class="b" id="miss" aria-pressed="false">Sem tradução</button><button type="button" class="b" id="pt" aria-pressed="true">PT</button><button type="button" class="b" id="en" aria-pressed="false">EN</button></div>
+    <div class="tree" id="tree" role="tree"></div>
+    <p class="st-line" id="st" aria-live="polite"></p>
+  </div>
+  <div class="notes">
+    <h2>Regras propostas</h2>
+    <table>
+      <tr><th>Tema</th><th>Proposta</th></tr>
+      <tr><td>Linha com texto</td><td>Mesmo formato da árvore. Nome em ciano, texto em claro, selo <code>site</code>/<code>livre</code>. O lápis ocupa o lugar do olho.</td></tr>
+      <tr><td>Linha sem texto</td><td>Apagada. Continua clicável, expansível e com o olho.</td></tr>
+      <tr><td>Fechada com textos dentro</td><td>Mostra quantos textos tem, no lugar do número de filhos.</td></tr>
+      <tr><td>Atributos (aria-label, title, alt, placeholder)</td><td>Linha própria, com chip tracejado, abaixo do elemento.</td></tr>
+      <tr><td>Texto do site em <code>span</code> interno</td><td>O <code>span</code> de fora fica apagado; o de dentro, em cor.</td></tr>
+      <tr><td>Tipo desligado / Sem tradução</td><td>A linha fica apagada, não some. O selecionado fica sempre em cor.</td></tr>
+      <tr><td>Busca</td><td>Resultados planos com o caminho, como hoje.</td></tr>
+      <tr><td>Selecionar um contêiner</td><td>Ele fica selecionado, a árvore abre até o primeiro texto dentro dele e o contorna. Enter ou F2 editam esse texto.</td></tr>
+      <tr><td>Abertura</td><td>Ao ligar, a etapa atual abre até os textos (de 23 a 248 linhas no bm). Ao desligar, o que abriu continua aberto.</td></tr>
+      <tr><td>Sem mudança</td><td>Editor na linha, Tab / Shift+Tab, faixa "A confirmar", topo e inspetor.</td></tr>
+    </table>
+  </div>
+</div>
+<script>
+// node: [name, children] | {n:name, t:kind, pt, en, src} ; a:1 marks an attribute row
+const T = (n, k, pt, en, src, extra) => ({ n, k, pt, en: en === undefined ? pt : en, src: src || 'site', ...extra });
+const E = (n, ...c) => ({ n, c });
+const S = (n, id, ...c) => ({ n, id, c, stage: true });
+const card = (title, kick, desc, go) => E('li', E('a.ini',
+  E('span.ini-top', E('span.ini-m', T('span', 'LNK', title, title, 'livre'))),
+  E('span.kick', T('span', 'LNK', kick[0], kick[1])),
+  E('span.ini-d', T('span', 'LNK', desc[0], desc[1])),
+  E('span.ini-go', T('span', 'SÍM', '↗', '↗', 'livre'), T('span', 'LNK', go, go))));
+const DATA = [
+  S('Início', '#inicio', E('div#cv.st-in',
+    E('h1#h-inicio.cv-n', T('span', 'TÍT', 'BRUNO', 'BRUNO', 'livre'), T('span', 'TÍT', 'MAIDA', 'MAIDA', 'livre')),
+    E('p.cv-cta', T('a.b', 'LNK', 'Ver o perfil profissional', 'See the profile'), T('a.b', 'LNK', 'Ver os projetos', 'See the projects')),
+    E('p.cv-pic', E('img.ph', T('alt', 'ATR', 'Foto de Bruno Maida', 'Photo of Bruno Maida', 'livre', { attr: true }))),
+    E('section.cv-s', E('ul.cv-l',
+      card('Calendar Capital ↗', ['Consultoria / Gestão quantitativa · desde 2019', 'Consulting / Quant management · since 2019'], ['Gestão quantitativa na B3 com metodologia e disciplina', ''], 'calendar.capital'),
+      card('SportCore ↗', ['Projetos sociais e esportivos · desde 2023', 'Social and sports projects · since 2023'], ['Projetos esportivos do diagnóstico à entrega', 'Sports projects from diagnosis to delivery'], 'SportCore'))))),
+  S('Profissional', '#trajetoria', E('div.st-in', E('h2', T('span', 'TÍT', 'Profissional', 'Career')))),
+  S('Competências', '#competencias', E('div.st-in', E('h2', T('span', 'TÍT', 'Competências', 'Skills')))),
+];
+const DEPTH_OPEN = new Set(), PAR = new Map();
+let lang = 'pt', on = true, sel = null, ed = null, first = null, q = '', typeLnk = true, miss = false;
+const $ = (id) => document.getElementById(id);
+const tree = $('tree');
+const isText = (x) => !x.c;
+(function link(list, p) { for (const x of list) { PAR.set(x, p); if (x.c) link(x.c, x); } })(DATA, null);
+const texts = (x) => (isText(x) ? 1 : x.c.reduce((s, k) => s + texts(k), 0));
+const lit = (x) => isText(x) && (x === sel || ((typeLnk || x.k !== 'LNK') && (!miss || !x[lang === 'pt' ? 'en' : 'pt'])));
+function openTo(x) { if (x.c && texts(x)) { DEPTH_OPEN.add(x); x.c.forEach(openTo); } }
+const path = (x) => { const a = []; for (let p = PAR.get(x); p; p = PAR.get(p)) a.unshift(p.n); return a.join(' › '); };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const rows = [];
+function row(x, d, flat) {
+  if (ed === x) return editor(x, d);
+  const i = rows.push(x) - 1, leaf = isText(x), op = DEPTH_OPEN.has(x);
+  const cls = ['r'];
+  if (x.stage) cls.push('st');
+  if (x === sel) cls.push('sel');
+  if (x === first) cls.push('first');
+  cls.push(on && lit(x) ? 'has' : 'dim');
+  if (!on) cls.pop();
+  const val = leaf ? x[lang] : '';
+  const attr = leaf && x.attr;
+  let h = `<div class="${cls.join(' ')}" role="treeitem" tabindex="0" data-i="${i}" style="--d:${flat ? 0 : d}" title="${esc(path(x) + ' › ' + x.n)}">`;
+  h += `<span class="c">${x.c ? (op ? '▾' : '▸') : ''}</span><span class="l">L${d}</span>`;
+  if (leaf && on) h += `<span class="k${attr ? ' attr' : ''}">${attr ? 'ATR' : x.k}</span>`;
+  h += `<b>${esc(x.n)}</b>`;
+  h += `<small${on && leaf && !val ? ' class="miss"' : ''}>${x.stage ? esc(x.id) : leaf ? esc(val || 'sem ' + lang.toUpperCase()) : ''}</small>`;
+  if (x.c) h += `<em>${on && !op && texts(x) ? texts(x) + (texts(x) === 1 ? ' texto' : ' textos') : on && x.stage ? texts(x) : x.c.length}</em>`;
+  if (leaf && on) h += `<span class="s${x.src === 'site' ? ' site' : ''}">${x.src}</span><button type="button" class="i" data-a="edit" tabindex="-1" title="Editar (duplo clique, Enter ou F2)">✎</button>`;
+  else if (!x.stage) h += `<button type="button" class="i" data-a="eye" tabindex="-1" title="Ocultar">◉</button>`;
+  return h + '</div>';
+}
+function editor(x, d) {
+  rows.push(x);
+  const field = (l) => `<span>${l.toUpperCase()}</span><input data-l="${l}" value="${esc(x[l])}" aria-label="Texto ${l.toUpperCase()}">`;
+  const ls = x.src === 'site' ? [lang, lang === 'pt' ? 'en' : 'pt'].map(field).join('') : `<span></span><input data-l="${lang}" value="${esc(x[lang])}" aria-label="Texto deste elemento">`;
+  return `<div class="r ed" style="--d:${d}"><span class="c"></span><span class="l">L${d}</span><b>${esc(x.n)}</b><small>${esc(x[lang])}</small><span class="s${x.src === 'site' ? ' site' : ''}">${x.src}</span><button type="button" class="i" data-a="ok" title="Gravar (Enter)">✓</button><button type="button" class="i" data-a="no" title="Cancelar (Esc)">✕</button></div><div class="flds">${ls}</div>`;
+}
+function draw() {
+  rows.length = 0;
+  let h = '';
+  const walk = (x, d) => { h += row(x, d); if (x.c && DEPTH_OPEN.has(x)) x.c.forEach((k) => walk(k, d + 1)); };
+  if (q) {
+    const find = (x) => { if (isText(x) ? (x.pt + x.en + x.n).toLowerCase().includes(q) : !on && x.n.toLowerCase().includes(q)) h += row(x, path(x).split(' › ').length, true); if (x.c) x.c.forEach(find); };
+    DATA.forEach(find);
+  } else DATA.forEach((x) => walk(x, 0));
+  tree.innerHTML = h || '<p class="st-line">Nada encontrado.</p>';
+  tree.classList.toggle('tx', on);
+  $('tx').setAttribute('aria-pressed', on);
+  $('txbar').hidden = !on;
+  $('n').textContent = DATA.reduce((s, x) => s + texts(x), 0);
+}
+const say = (m) => { $('st').textContent = m; };
+function show() { const r = tree.querySelector('.r.first') || tree.querySelector('.r.sel'); if (r) r.scrollIntoView({ block: 'center' }); }
+function close(save) {
+  if (!ed) return;
+  const x = ed;
+  if (save) tree.querySelectorAll('.flds input').forEach((i) => { x[i.dataset.l] = i.value.trim(); });
+  ed = null; draw(); say(save ? 'Gravado no rascunho.' : 'Cancelado.');
+  const i = rows.indexOf(x); tree.querySelector(`[data-i="${i}"]`)?.focus();
+}
+function edit(x) { if (ed) close(true); ed = sel = x; first = null; draw(); tree.querySelector('.flds input').focus(); }
+const firstText = (x) => (isText(x) ? x : x.c.map(firstText).find(Boolean));
+tree.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-a]')?.dataset.a;
+  if (a === 'ok') return close(true);
+  if (a === 'no') return close(false);
+  const r = e.target.closest('[data-i]'); if (!r) return;
+  const x = rows[+r.dataset.i];
+  if (a === 'edit') return edit(x);
+  if (a === 'eye') return say('Ocultar, como hoje.');
+  if (e.target.classList.contains('c') && x.c) { DEPTH_OPEN.has(x) ? DEPTH_OPEN.delete(x) : DEPTH_OPEN.add(x); return draw(); }
+  sel = x; first = null; draw();
+});
+tree.addEventListener('dblclick', (e) => {
+  const r = e.target.closest('[data-i]'); if (!r || e.target.closest('[data-a]')) return;
+  const x = rows[+r.dataset.i];
+  if (on && isText(x)) return edit(x);
+  if (x.c) { DEPTH_OPEN.has(x) ? DEPTH_OPEN.delete(x) : DEPTH_OPEN.add(x); draw(); }
+});
+tree.addEventListener('keydown', (e) => {
+  if (ed && e.target.matches('input')) {
+    if (e.key === 'Enter') { e.preventDefault(); close(true); } else if (e.key === 'Escape') close(false);
+    return;
+  }
+  const r = e.target.closest('[data-i]'); if (!r || (e.key !== 'Enter' && e.key !== 'F2') || !on) return;
+  const x = rows[+r.dataset.i], t = firstText(x);
+  if (t) { e.preventDefault(); edit(t); }
+});
+$('tx').onclick = () => { if (ed) close(true); on = !on; if (on) openTo(DATA[0]); draw(); show(); };
+$('fold').onclick = () => { DEPTH_OPEN.clear(); draw(); };
+$('q').oninput = (e) => { q = e.target.value.trim().toLowerCase(); draw(); };
+$('fLnk').onclick = (e) => { typeLnk = !typeLnk; e.currentTarget.setAttribute('aria-pressed', typeLnk); draw(); };
+$('miss').onclick = (e) => { miss = !miss; e.currentTarget.setAttribute('aria-pressed', miss); draw(); };
+for (const l of ['pt', 'en']) $(l).onclick = () => { if (ed) close(true); lang = l; $('pt').setAttribute('aria-pressed', l === 'pt'); $('en').setAttribute('aria-pressed', l === 'en'); draw(); };
+$('oChip').onchange = (e) => $('pn').classList.toggle('nochip', !e.target.checked);
+$('oBadge').onchange = (e) => $('pn').classList.toggle('nobadge', !e.target.checked);
+$('oDim').oninput = (e) => { $('pn').style.setProperty('--dim', e.target.value / 100); $('oDimV').textContent = e.target.value + '%'; };
+$('oWrap').onclick = () => {
+  if (ed) close(true);
+  let w = null; (function find(x) { if (w) return; if (x.n === 'span.ini-d') w = x; else x.c?.forEach(find); })(DATA[0]);
+  sel = w; first = firstText(w);
+  for (let p = first; (p = PAR.get(p));) DEPTH_OPEN.add(p);
+  draw(); show(); say('Selecionado: span.ini-d (contêiner). O texto dentro dele está contornado.');
+};
+$('pn').classList.add('nochip');
+openTo(DATA[0]);
+draw();
+</script>
+</body>
+</html>
