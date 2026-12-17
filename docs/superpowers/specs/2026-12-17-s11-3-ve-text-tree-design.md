@@ -80,7 +80,7 @@ Vale nos dois modos e para qualquer origem de seleção fora da própria lista: 
 
 ## 3. Seleção: lista para a página
 
-Clicar na linha seleciona e chama `reveal`: troca de etapa, rola até o elemento e, se ele continua oculto, pede ao host que o mostre.
+Clicar na linha seleciona e chama `reveal`: troca de etapa, pede ao host que mostre o elemento (`pageNav.show`, em todo `reveal`) e rola até ele.
 
 ### `pageNav.show(el)` (novo, opcional)
 
@@ -88,14 +88,14 @@ Clicar na linha seleciona e chama `reveal`: troca de etapa, rola até o elemento
 |---|---|
 | `pageNav.show(el)` | Abre o que esconde `el` (slide, aba, grupo, diálogo, menu). Devolve `true`, `false` ou uma Promise disso. `false` = não sei mostrar |
 
-Obrigações do host: não mudar o estado salvo nem a ordem dos elementos; um diálogo aberto por `show` é **não modal** (`dialog.show()`), porque `showModal()` deixaria o painel do editor inerte; o que `show` abriu, a página fecha como fecha normalmente.
+Obrigações do host: não fazer nada quando `el` já está na tela; não mudar o estado salvo nem a ordem dos elementos; um diálogo aberto por `show` é **não modal** (`dialog.show()`), porque `showModal()` deixaria o painel do editor inerte; o que `show` abriu, a página fecha como fecha normalmente.
 
-O editor espera a Promise por no máximo 2 s e rola de novo. "Oculto" = `checkVisibility` com opacidade e visibilidade falso. Se continuar oculto:
+O editor espera a Promise por no máximo 2 s e então rola. "Oculto" = `checkVisibility` com opacidade e visibilidade falso. Se continuar oculto:
 
 - a linha leva o marcador "oculto" (distinto do apagado de "sem texto", e substitui o `is-off` de hoje);
 - o rodapé diz o que esconde: "Oculto na página por `div.gal-a`".
 
-O marcador aparece antes do clique, em toda linha de elemento oculto.
+O marcador aparece antes do clique, mas só dentro da etapa atual e em "Fora das etapas": as outras etapas estão fora da tela por serem outras, e não levam marcador.
 
 ## Testes
 
