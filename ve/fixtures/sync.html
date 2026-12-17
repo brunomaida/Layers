@@ -65,6 +65,14 @@
       return true;
     },
   };
+  if (new URLSearchParams(location.search).has('noshow')) {   // a host without show: the page reacts to scrolling on its own
+    delete pageNav.show;
+    document.getElementById('one').insertAdjacentHTML('afterbegin', '<div id="box" style="height:100px;overflow:auto"><div style="height:1200px"></div><div id="boxfade" style="opacity:0">aparece na caixa</div></div>');   // on screen: only the box scrolls
+    document.getElementById('one').insertAdjacentHTML('beforeend', '<div id="fade" style="opacity:0">aparece ao rolar</div><div id="dim" style="opacity:0">nunca aparece</div>');
+    const fade = document.getElementById('fade'), boxed = document.getElementById('boxfade');
+    addEventListener('scroll', () => { const r = fade.getBoundingClientRect(); if (r.top < innerHeight && r.bottom > 0) fade.style.opacity = 1; }, { passive: true });
+    new IntersectionObserver(([e]) => { if (e.isIntersecting) boxed.style.opacity = 1; }, { root: document.getElementById('box') }).observe(boxed);
+  }
   if (new URLSearchParams(location.search).has('parts')) {   // a part engine: one section on screen at a time
     let cur = 0;
     const go = (i) => { cur = i; document.querySelectorAll('#page > section').forEach((s, n) => { s.style.display = n === i ? '' : 'none'; }); };

@@ -338,3 +338,93 @@ test('Menu_CamadasNoJaSelecionado_AbreNaLinha', async ({ page }) => {
   await expect(row(page)).toBeInViewport();
   await expect(page.locator('#edx-cm')).toBeVisible();
 });
+
+// A host without pageNav.show (?noshow): the page may show the element only once the editor's scroll gets there.
+const settled = (page) => page.waitForTimeout(1900);   // past the 1.5 s cap on the scroll wait, and its two frames
+
+for (const [name, id, pick] of [
+  ['Viewport', 'fade', (page) => line(page, 'div#fade').click()],
+  ['RoladorInterno', 'boxfade', (page) => select(page, '#boxfade')],
+]) {
+  test(`Linha_SemShow_ApareceAoRolarNo${name}_SemAvisoNemMarcador`, async ({ page }) => {
+    await open(page, '?noshow');
+    await pick(page);
+    await expect(page.locator('#' + id)).toHaveCSS('opacity', '1');
+    await expect(page.locator('#' + id)).toBeInViewport();
+    await settled(page);
+    await expect(line(page, 'div#' + id)).toHaveClass(/is-sel/);
+    await expect(line(page, 'div#' + id).locator('.lt-off')).toHaveCount(0);
+    await expect(note(page)).not.toContainText('Oculto');
+  });
+}
+
+test('Linha_SemShow_ContinuaOculto_AvisaQuandoARolagemAssenta', async ({ page }) => {
+  await open(page, '?noshow');
+  await page.evaluate(() => {
+    addEventListener('scrollend', () => { window.ended = performance.now(); });
+    new MutationObserver(() => { if (!window.warned && document.querySelector('#edx-st').textContent.startsWith('Oculto na')) window.warned = performance.now(); }).observe(document.querySelector('#edx-st'), { childList: true, characterData: true, subtree: true });
+  });
+  await line(page, 'div#dim').click();
+  await expect(note(page)).toContainText('Oculto na página por div#dim');
+  await expect(line(page, 'div#dim').locator('.lt-off')).toHaveCount(1);
+  const [ended, warned] = await page.evaluate(() => [window.ended, window.warned]);
+  expect(warned - ended).toBeGreaterThanOrEqual(0);   // judged after the scroll, not as it starts
+  expect(warned - ended).toBeLessThan(300);   // by its end, not by the cap
+});
+
+test('Linha_SemShow_DisplayNone_AvisaNaHora', async ({ page }) => {
+  await open(page, '?noshow');
+  await line(page, 'div#never').click();
+  await page.waitForFunction(() => document.querySelector('#edx-st').textContent.includes('Oculto na página por div#never'), null, { timeout: 700 });
+});
+
+test('Linha_SemShow_SoTextos_ContinuaOculto_Avisa', async ({ page }) => {   // the click writes its own status first
+  await open(page, '?noshow');
+  await page.click('#edx [data-x="tx"]');
+  await line(page, 'nunca aparece').click();
+  await expect(note(page)).toContainText('Oculto na página por div#dim');
+});
+
+// clicks the row of `first`, then `then` while the scroll it started is still running
+const during = (page, first, then) => page.evaluate(async ([a, b]) => {
+  const rows = () => [...document.querySelectorAll('#edx-tree .lt-r')], find = (t) => rows().find((r) => r.textContent.includes(t));
+  find(a).click();
+  await new Promise((done) => setTimeout(done, 80));
+  const r = find(b.row);
+  (b.part ? r.querySelector(b.part) : r).click();
+}, [first, then]);
+
+test('Linha_SemShow_StatusEscritoNaEspera_NaoEhCoberto', async ({ page }) => {
+  await open(page, '?noshow');
+  await during(page, 'div#dim', { row: 'p#p1', part: '[data-lt="eye"]' });
+  await expect(note(page)).toContainText('Oculto (');
+  await settled(page);
+  await expect(note(page)).not.toContainText('Oculto na página');
+});
+
+test('Linha_SemShow_OutraLinhaNaEspera_SemAvisoDaAnterior', async ({ page }) => {
+  await open(page, '?noshow');
+  await during(page, 'div#dim', { row: 'p#p1' });
+  await settled(page);
+  await expect(row(page)).toContainText('p#p1');
+  await expect(note(page)).not.toContainText('Oculto');
+});
+
+test('Linha_ColarDuranteShow_NaoVoltaAoAnterior', async ({ page }) => {   // a paste sets the selection without a pick
+  await open(page);
+  await page.evaluate(() => {   // the slow element inside a list below the fold: a list takes the paste
+    const ul = document.createElement('ul'); ul.id = 'tail'; ul.innerHTML = '<li>cauda</li>';
+    ul.append(document.getElementById('late')); document.getElementById('one').append(ul);
+  });
+  await select(page, '#tail li');
+  await expect(row(page)).toContainText('cauda');
+  await page.keyboard.press('Control+c');
+  await page.evaluate(() => scrollTo(0, 0));
+  await line(page, 'div#late').click();
+  await page.waitForTimeout(100);   // into the 600 ms show
+  await page.keyboard.press('Control+v');
+  await expect(note(page)).toContainText('Colado em ul');
+  await expect(page.locator('#late')).toBeVisible();
+  await page.waitForTimeout(400);
+  await expect(page.locator('#late')).not.toBeInViewport();
+});

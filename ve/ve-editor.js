@@ -2008,27 +2008,45 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     const onScreen = (el) => (el.checkVisibility ? el.checkVisibility(SEEN) || (getComputedStyle(el).display === 'contents' && !!el.parentElement && onScreen(el.parentElement)) : shown(el));
     function hiderOf(el) { let h = null; for (let a = el; a && a !== D.body && !onScreen(a); a = a.parentElement) h = a; return h; }   // the outermost one that is off
     const hostShow = (el) => Promise.race([new Promise((done) => done(PN.show(el))), new Promise((done) => setTimeout(done, 2000))]).catch(() => {});
+    const settle = (at) => new Promise((done) => {   // the scroll of `at` has ended (1.5 s at most), then two frames for the page to answer it
+      const end = () => { at.removeEventListener('scrollend', end); clearTimeout(cap); requestAnimationFrame(() => requestAnimationFrame(done)); };
+      const cap = setTimeout(end, 1500);
+      at.addEventListener('scrollend', end);
+    });
     let revealN = 0;   // only the latest reveal scrolls
     function reveal(el) {   // its part in view (a part engine moves to it), the host shows what hides it, then the element itself
       unwarn();
       const st = stList(), i = stIdx(el), k = keyOf(el), n = ++revealN; let wait = 0;
       if (i >= 0 && PN.go && i !== stCur() && hiddenPart(st[i])) { PN.go(i); wait = 750; }
+      const stale = () => n !== revealN || !on || (!!k && !sel.includes(k));   // a newer pick, the editor closed, or a selection set without a pick
       setTimeout(async () => {
-        if (n !== revealN || !on) return;
+        if (stale()) return;
         if (wait) fill();
         const was = el.isConnected && onScreen(el);
-        if (PN.show && el.isConnected) { await hostShow(el); if (n !== revealN || !on) return; }
+        if (PN.show && el.isConnected) { await hostShow(el); if (stale()) return; }
         const t = el.isConnected || !k ? el : find(F, k) || el;   // the host may have drawn it again
         if (t !== el) {   // redrawn: open the way to it again, and a focused row stays focused
           const r = D.activeElement && D.activeElement.closest('#edx-tree .lt-r'); if (r && ltRowEl(r) === el) LT.foc = t;
           LT.selSig = '';
         }
-        if (t !== el || (t.isConnected && onScreen(t) !== was)) { LT.sig = ''; fill(); }   // its row and marker follow
+        const seen = t.isConnected && onScreen(t);
+        if (t !== el || (t.isConnected && seen !== was)) { LT.sig = ''; fill(); }   // its row and marker follow
+        let moving = null;
         if (t.isConnected && shown(t)) {
           const r = t.getBoundingClientRect(), a = area();
-          if (r.top < a.t || r.bottom > a.b) { const sc = scrollerOf(t); if (sc) { const b = sc.getBoundingClientRect(); sc.scrollTop += r.top - b.top - Math.max(16, Math.min(120, (b.height - r.height) / 2)); } else t.scrollIntoView({ block: r.height > a.b - a.t ? 'start' : 'center', behavior: 'smooth' }); }
+          if (r.top < a.t || r.bottom > a.b) {
+            const sc = scrollerOf(t); moving = settle(sc || D);   // listening before the scroll is asked for
+            if (sc) { const b = sc.getBoundingClientRect(); sc.scrollTop += r.top - b.top - Math.max(16, Math.min(120, (b.height - r.height) / 2)); } else t.scrollIntoView({ block: r.height > a.b - a.t ? 'start' : 'center', behavior: 'smooth' });
+          }
         }
         placeAll();
+        if (moving) {   // a page may show it only once the scroll gets there: judge it then
+          const said = $('#edx-st')?.textContent;
+          await moving;
+          if (stale()) return;
+          if (t.isConnected && onScreen(t) !== seen) { LT.sig = ''; fill(); placeAll(); }
+          if ($('#edx-st')?.textContent !== said) return;   // something newer was said meanwhile
+        }
         if (t.isConnected && !onScreen(t)) status(HIDDEN_BY + nameOf(hiderOf(t)));
       }, wait);
     }

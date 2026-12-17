@@ -76,7 +76,7 @@ O editor o chama sempre que leva a página até um elemento (linha da árvore, a
 - Não fazer nada quando `el` já está na tela.
 - Não mudar o estado salvo nem a ordem dos elementos.
 - Abrir diálogo como **não modal** (`dialog.show()`): `showModal()` deixaria o painel do editor inerte.
-- Com transição, devolver uma Promise que resolve quando ela termina: o editor confere `el` logo depois.
+- Com transição, devolver uma Promise que resolve quando ela termina. Quando o editor rola, ele só confere `el` depois que a rolagem assenta (`scrollend`, no máximo 1,5 s, mais dois quadros), também sem `show`; sem rolagem, confere logo depois.
 - O que `show` abriu, a página fecha como fecha normalmente.
 
 ## Rascunho e publicação
