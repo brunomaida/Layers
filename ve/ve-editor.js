@@ -2738,7 +2738,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       if (!tabOn() || !TAB.x) return;
       const t0 = performance.now(), g = tabLangs();
       tabBar(g); tabAlert(g); ltFill(els(refF())[0]);
-      void $('#edx-tree').scrollHeight;   // the measure includes the layout
+      void $('#edx-tree').scrollHeight;   // lays the tree out inside the measure; the rows in view (content-visibility) wait for the next frame
       performance.measure('ve:tx-draw', { start: t0, end: performance.now() });
     }
     function tabRefresh() {
