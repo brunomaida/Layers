@@ -1119,7 +1119,7 @@ test('toggle_On_InspectorTypingReadsOnceAfterIt', async ({ page }) => {
     return performance.getEntriesByName('ve:tx-extract').length;
   });
   expect(during).toBe(0);
-  await expect(rowOf(page, 'Veloz!!!!!!!!!!')).toHaveCount(1);
+  await expect(rowOf(page, 'Veloz!!!!!!!!!!')).toHaveCount(1);   // drawn by the one read after the typing, never before it
   expect(await page.evaluate(() => performance.getEntriesByName('ve:tx-extract').length)).toBe(1);
 });
 
