@@ -428,3 +428,39 @@ test('Linha_ColarDuranteShow_NaoVoltaAoAnterior', async ({ page }) => {   // a p
   await page.waitForTimeout(400);
   await expect(page.locator('#late')).not.toBeInViewport();
 });
+
+// Deep rows: what follows the name is fixed width, so past some indent it no longer fits the panel.
+const deepPage = (page) => page.evaluate(() => {   // a hidden element 15 levels down, with text, an attribute and children
+  let h = `<p id="leaf" title="dica" style="display:none">texto do fundo ${'<span>um</span>'.repeat(120)}</p>`;   // a three-digit count
+  for (let i = 0; i < 14; i++) h = `<div class="nivel">${h}</div>`;
+  document.getElementById('one').insertAdjacentHTML('afterbegin', h);
+});
+const reachable = (part) => part.evaluate((n) => {   // both ends on screen once the tree scrolls to it, not clipped by its row
+  n.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  const r = n.getBoundingClientRect();
+  return [r.left + 2, r.right - 2].every((x) => n.contains(document.elementFromPoint(x, r.y + r.height / 2)));
+});
+
+for (const [mode, parts] of [['Camadas', ['.lt-off', 'em', '.lt-e', '[data-lt="eye"]']], ['SoTextos', ['.lt-off', 'em:not(.edx-txm em)', '.edx-txs', '[data-lt="edit"]']]]) {
+  test(`Arvore_LinhaFunda_${mode}_MarcadorContagemEControleAlcancaveis`, async ({ page }) => {
+    await open(page);
+    await deepPage(page);
+    if (mode === 'SoTextos') await page.click('#edx [data-x="tx"]');
+    await select(page, '#leaf');
+    const deep = page.locator('#edx-tree .lt-r.is-sel').first();   // text mode: its attribute row is marked too
+    await expect(deep).toContainText('p#leaf');
+    if (mode === 'Camadas') await deep.locator('[data-lt="eye"]').evaluate((b) => b.click());   // an edit adds the draft dot
+    for (const part of parts) expect(await reachable(deep.locator(part)), part).toBe(true);
+  });
+}
+
+test('Arvore_NomesLongos_SemRolagemLateral', async ({ page }) => {   // the name and the text shrink: only what cannot shrink widens a row
+  await open(page);
+  await page.evaluate(() => { document.getElementById('p1').className = 'um-nome-de-classe-muito-comprido-que-nao-cabe-de-jeito-nenhum-na-largura-do-painel'; document.getElementById('p2').textContent = 'texto corrido '.repeat(30); });
+  for (const tx of [false, true]) {
+    if (tx) await page.click('#edx [data-x="tx"]');
+    await select(page, '#p2');
+    await expect(row(page)).toContainText('p#p2');
+    expect(await page.locator('#edx-tree').evaluate((t) => t.scrollWidth - t.clientWidth)).toBeLessThanOrEqual(0);
+  }
+});
