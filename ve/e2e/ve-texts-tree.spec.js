@@ -32,6 +32,7 @@ test('SoTextos_Ligar_AbreAEtapaAtualAteOsTextos', async ({ page }) => {
   await expect(page.locator(TREE)).toBeVisible();
   await expect(page.locator('#edx-txl')).toBeHidden();
   await expect(page.locator(ROWS + '.is-tx')).toHaveCount(4);   // the four texts of section#hero
+  await expect(page.locator(TEXTS)).toHaveCount(4);
   await expect(page.locator(ROWS + '.is-tx .edx-txv')).toHaveText(['Bem-vindo', 'Vamos falar?', 'Vamos falar?', 'Começar']);
   await expect(named(page, 'section#list')).toHaveAttribute('aria-expanded', 'false');
   await expect(named(page, 'section#form')).toHaveAttribute('aria-expanded', 'false');
@@ -96,6 +97,7 @@ test('SoTextos_Fechada_MostraContagem', async ({ page }) => {
 test('SoTextos_Atributo_LinhaFilhaComChip', async ({ page }) => {
   await openText(page, '&parts');
   await page.evaluate(() => window.veGo(2));
+  await expect(page.locator(TEXTS)).toHaveCount(6);   // every text of section#form: the kinds switched off are dim, not absent
   const input = named(page, 'input#em'), attr = valued(page, 'voce@empresa.com');
   await expect(attr.locator('.edx-txk.is-attr')).toHaveText('PH');
   await expect(input).not.toContainText('voce@empresa.com');
@@ -182,7 +184,9 @@ test('SoTextos_DuploCliqueNoConteinerFechado_FicaAberto', async ({ page }) => {
 test('SoTextos_HostTrocaOElementoFocado_FocoFicaNaArvore', async ({ page }) => {
   await openText(page);
   await named(page, 'h1').press('Enter');
+  const drawn = await named(page, 'h1').elementHandle();
   await page.evaluate(() => { const h = document.querySelector('#hero h1'); h.replaceWith(h.cloneNode(true)); window.veRender(); });
+  await page.waitForFunction((row) => !row.isConnected, drawn);   // the tree was drawn anew
   await expect(named(page, 'h1')).toHaveClass(/is-tx/);
   expect(await page.evaluate(() => !!document.activeElement.closest('#edx-tree'))).toBe(true);
 });
@@ -208,6 +212,7 @@ test('SoTextos_Desligar_MantemAbertos', async ({ page }) => {
 
 test('SoTextos_Recolher_FechaTudo', async ({ page }) => {
   await openText(page);
+  await expect(page.locator(TEXTS)).not.toHaveCount(0);
   await page.click('#edx [data-x="txcol"]');
   await expect(page.locator(TEXTS)).toHaveCount(0);
   await page.evaluate(() => window.veRender());
