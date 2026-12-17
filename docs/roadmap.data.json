@@ -3195,13 +3195,13 @@
     "name": "Textos e identificação no editor ve",
     "start": "2026-12-12",
     "end": "2026-12-19",
-    "status": "wip",
-    "statusLabel": "In Progress",
+    "status": "done",
+    "statusLabel": "Completed",
     "tags": [
       "bug",
       "scaffold"
     ],
-    "progress": 92,
+    "progress": 100,
     "docs": [],
     "children": [
       {
@@ -3345,18 +3345,24 @@
         "name": "Só textos na árvore de camadas",
         "start": "2026-12-17",
         "end": "2026-12-19",
-        "status": "wip",
-        "statusLabel": "In Progress",
+        "status": "done",
+        "statusLabel": "Completed",
         "tags": [
           "scaffold"
         ],
-        "progress": 60,
+        "progress": 100,
         "docs": [
           {
             "name": "2026-12-17-s11-3-ve-text-tree-design.md)",
             "type": "spec",
             "path": "/[](superpowers/specs/2026-12-17-s11-3-ve-text-tree-design.md)",
             "title": "2026-12-17-s11-3-ve-text-tree-design.md)"
+          },
+          {
+            "name": "feature-261217-0-s11-3-ve-text-tree.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/feature-261217-0-s11-3-ve-text-tree.md)",
+            "title": "feature-261217-0-s11-3-ve-text-tree.md)"
           }
         ],
         "reason": "Pedido do dono em 2026-12-17: a lista de textos repetia a cadeia DOM; a árvore normal apaga o que não tem texto e edita na linha",
