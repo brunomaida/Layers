@@ -48,6 +48,7 @@ Não é objetivo: mudar o estado salvo, o runtime, a revisão, o diff, a captura
 | Tipo desligado, "Sem tradução" | A linha fica apagada, não some. O selecionado fica sempre em cor |
 | Busca | Resultados planos dos textos, com o caminho, como hoje |
 | Ligar a chave | A etapa atual abre até todos os textos dela |
+| Mudar de etapa com a chave ligada | A nova etapa abre até os textos; fecha o que o modo abriu sozinho nas outras. O caminho do selecionado e o que o dono abriu à mão ficam. Sem isso os ramos se acumulam (cerca de 1.350 linhas no bm) e o desenho passa do orçamento |
 | Desligar a chave | Grava o campo aberto (`txLeave`); o que abriu continua aberto |
 | Recolher | Fecha tudo, como hoje |
 | Mantidos | Tipos, "Sem tradução", PT \| EN, legenda, faixa "A confirmar", aviso de prévia, mensagens de lista vazia |
@@ -62,13 +63,13 @@ O campo aberto nunca sai da árvore num redesenho: foco, cursor e desfazer nativ
 
 ## 2. Seleção: página para a lista
 
-Vale nos dois modos e para qualquer origem de seleção fora da própria lista: clique na página, teclas de navegação, `ed.select`, "iguais", 3D e caminho no topo.
+A linha é marcada nos dois modos para qualquer origem de seleção: clique na página, `ed.select`, teclas de navegação, "iguais", 3D e caminho no topo. Só o clique na página e o `ed.select` abrem a seção e rolam o painel. As outras origens rolam apenas dentro da árvore, para não tirar o inspetor da vista a cada tecla.
 
 | Situação | Regra |
 |---|---|
 | Momento | A linha é marcada no mesmo ciclo da seleção |
-| Seção Camadas fechada | Abre |
-| Painel rolado (ex.: no inspetor) | Rola até a linha ficar visível no painel e dentro da árvore. O dono perde a posição no inspetor, decisão dele em 2026-12-17 |
+| Seção Camadas fechada | Abre (clique na página e `ed.select`) |
+| Painel rolado (ex.: no inspetor) | No clique na página e no `ed.select`, rola até a linha ficar visível no painel e dentro da árvore. O dono perde a posição no inspetor, decisão dele em 2026-12-17 |
 | Teclado | O foco não sai de onde está |
 | Elemento sem linha própria (dentro de SVG ou de miniatura `whole`) | Marca o ancestral mais próximo que tem linha |
 | Fora das etapas | O grupo abre |
@@ -105,7 +106,7 @@ O marcador aparece antes do clique, mas só dentro da etapa atual e em "Fora das
 | E2E lista → página | Outra etapa; elemento oculto com `show`; sem `show`, marcador e mensagem; `show` que devolve `false` ou não resolve |
 | E2E árvore de textos | Apagado e destaque, contagem nas fechadas, atributo como filho, tipo desligado, "Sem tradução", contêiner |
 | E2E editor | Os de hoje em `ve-texts.spec.js`, sobre a árvore; o campo sobrevive a um redesenho do host |
-| Desenho | Ligar a chave e selecionar com 250 linhas: até 16 ms (medido em fixture) |
+| Desenho | Na maior etapa (cerca de 250 linhas), ligar a chave, selecionar e um `R.gen` novo: até 16 ms (medido em fixture) |
 | Gate | `npm test`, `npx vitest run --config ve/vitest.config.js`, `npx playwright test --config ve/playwright.config.js` |
 | Aceite no bm | Varredura manual dos dois sentidos numa cópia local, uma vez |
 
