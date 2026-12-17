@@ -4,8 +4,8 @@ import { test, expect } from '@playwright/test';
 const LY = '#edx [data-sec="ly"]';
 const row = (page) => page.locator('#edx-tree .lt-r.is-sel');
 
-async function open(page) {
-  await page.goto('/fixtures/sync.html');
+async function open(page, query = '') {
+  await page.goto('/fixtures/sync.html' + query);
   await page.evaluate(() => window.ve.toggle(true));
   await expect(page.locator('#edx')).toBeVisible();
 }
@@ -175,4 +175,136 @@ test('SoTextos_DesligarComSecaoFechada_ContinuaFechada', async ({ page }) => {
   await page.click('#edx [data-x="tx"]');   // in the summary: not a page pick, the section stays as the owner left it
   await expect(page.locator('#edx [data-x="tx"]')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator(LY)).toHaveJSProperty('open', false);
+});
+
+// Tree row to page (pageNav.show in the fixture; ?parts adds a part engine).
+const line = (page, name) => page.locator('#edx-tree .lt-r', { hasText: name });
+const note = (page) => page.locator('#edx-st');
+function watch(page) { const errors = []; page.on('pageerror', (e) => errors.push(e.message)); return errors; }
+
+test('Linha_ElementoOculto_ShowAbreEMostra', async ({ page }) => {
+  await open(page);
+  await expect(line(page, 'div#slide').locator('.lt-off')).toHaveText('oculto');
+  await line(page, 'div#slide').click();
+  await expect(page.locator('#slide')).toBeVisible();
+  await expect(page.locator('#slide')).toBeInViewport();
+  await expect(line(page, 'div#slide').locator('.lt-off')).toHaveCount(0);
+  await expect(note(page)).not.toContainText('Oculto');
+});
+
+test('Linha_ShowDevolveFalse_AvisaQuemEsconde', async ({ page }) => {
+  await open(page);
+  await line(page, 'div#never').click();
+  await expect(note(page)).toContainText('Oculto na página por div#never');
+});
+
+test('Linha_SelecaoSeguinte_LimpaOAviso', async ({ page }) => {
+  await open(page);
+  for (const next of [() => line(page, 'p#p1').click(), () => page.click('#p2')]) {   // a row, then a page click
+    await line(page, 'div#never').click();
+    await expect(note(page)).toContainText('Oculto na página por div#never');
+    await next();
+    await expect(note(page)).not.toContainText('Oculto');
+  }
+});
+
+test('Linha_OcultoPorAncestral_NomeiaOAncestral', async ({ page }) => {
+  await open(page);
+  await select(page, '#deep');
+  await expect(note(page)).toContainText('Oculto na página por div.gal-a');
+});
+
+test('Linha_ShowNuncaResolve_RolaEmAte2s', async ({ page }) => {
+  const errors = watch(page);
+  await open(page);
+  await line(page, 'div#hang').click();
+  // waitForFunction checks every frame; a locator assertion polls too coarsely to time a 2 s cap
+  await page.waitForFunction(() => document.querySelector('#edx-st').textContent.includes('Oculto na página por div#hang'), null, { timeout: 2500 });
+  expect(errors).toEqual([]);
+});
+
+test('Linha_ShowRejeita_SemErroNaoTratado', async ({ page }) => {
+  const errors = watch(page);
+  await open(page);
+  await line(page, 'div#rej').click();
+  await expect(note(page)).toContainText('Oculto na página por div#rej');
+  expect(errors).toEqual([]);
+});
+
+test('Linha_OcultaNaEtapaAtual_TemMarcador', async ({ page }) => {
+  await open(page, '?parts');
+  await expect(line(page, 'div#never').locator('.lt-off')).toHaveAttribute('title', 'Oculto na página');
+  await expect(line(page, 'p#p1').locator('.lt-off')).toHaveCount(0);
+  await line(page, 'Dois').locator('[data-lt="tog"]').click();
+  await expect(line(page, 'div#far')).toHaveCount(1);   // hidden like the others, but its part is not the current one
+  await expect(line(page, 'div#far').locator('.lt-off')).toHaveCount(0);
+  await expect(line(page, 'p#p3').locator('.lt-off')).toHaveCount(0);
+  await expect(line(page, 'Dois').locator('.lt-off')).toHaveCount(0);
+});
+
+test('Linha_VisibilidadeEOpacidade_ContamComoOculto', async ({ page }) => {
+  await open(page);
+  await expect(line(page, 'div#veil').locator('.lt-off')).toHaveCount(1);
+  await expect(line(page, 'div#ghost').locator('.lt-off')).toHaveCount(1);
+  await expect(line(page, 'div#flat').locator('.lt-off')).toHaveCount(0);   // no box of its own, its content is on screen
+});
+
+test('Linha_ShowTrocaOElemento_RolaAteONovo', async ({ page }) => {
+  const errors = watch(page);
+  await open(page);
+  await line(page, 'div#swap').click();
+  await expect(page.locator('#swap')).toBeInViewport();
+  await expect(line(page, 'div#swap').locator('.lt-off')).toHaveCount(0);
+  await line(page, 'p#p1').click();
+  await line(page, 'div#swap').click();   // the row holds the new element
+  await expect(line(page, 'div#swap')).toHaveClass(/is-sel/);
+  expect(errors).toEqual([]);
+});
+
+test('Linha_ShowTrocaOElemento_FocoFicaNaLinha', async ({ page }) => {
+  await open(page);
+  await line(page, 'div#swap').press('Enter');
+  await expect(page.locator('#swap')).toBeInViewport();
+  await expect(line(page, 'div#swap').locator('.lt-off')).toHaveCount(0);
+  await expect(line(page, 'div#swap')).toBeFocused();
+});
+
+test('Linha_ShowTrocaOContainer_MantemALinhaAberta', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {   // a host that redraws the whole group when it opens it
+    const g = document.querySelector('.gal-a'), c = g.cloneNode(true); c.style.display = 'block';
+    window.redraw = () => g.replaceWith(c);
+  });
+  await line(page, 'div.gal-a').locator('[data-lt="tog"]').click();
+  await line(page, 'p#deep').click();
+  await expect(page.locator('#deep')).toBeVisible();
+  await expect(line(page, 'p#deep')).toHaveClass(/is-sel/);
+  await expect(line(page, 'p#deep').locator('.lt-off')).toHaveCount(0);
+});
+
+test('Linha_CliqueNaPaginaDuranteShow_NaoVoltaAoAnterior', async ({ page }) => {
+  await open(page);
+  await line(page, 'div#late').click();
+  await page.click('#p1');
+  await expect(page.locator('#late')).toBeVisible();
+  await page.waitForTimeout(400);   // past the pending reveal and any smooth scroll it would start
+  await expect(page.locator('#p1')).toBeInViewport();
+  await expect(page.locator('#late')).not.toBeInViewport();
+});
+
+test('Linha_OutraEtapa_TrocaEMostra', async ({ page }) => {
+  await open(page, '?parts');
+  await line(page, 'Dois').locator('[data-lt="tog"]').click();
+  await line(page, 'p#p3').click();
+  await expect(page.locator('#p3')).toBeInViewport();
+});
+
+test('Menu_CamadasSobOCursor_AbreNaLinha', async ({ page }) => {
+  await open(page);
+  await closeSection(page);
+  await page.click('#p1', { button: 'right' });
+  await expect(page.locator(LY)).toHaveJSProperty('open', true);
+  await expect(row(page)).toContainText('p#p1');
+  await expect(row(page)).toBeInViewport();
+  await expect(page.locator('#edx-cm')).toBeVisible();   // the jump must not close the menu
 });

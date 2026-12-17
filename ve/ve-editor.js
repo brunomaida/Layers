@@ -9,6 +9,8 @@
  *     root: '#page',                       // the editable area: moves, copies and order stay inside it (default body)
  *     pages: '#page > section',            // optional: the page's parts, the roots of the layer tree (default: root's children)
  *     pageNav: { current: () => 0, go: (i) => {}, label: (i) => 'Intro', inner: '.inner' },   // optional: a part engine
+ *     // pageNav.show, optional: (el) => true | false | Promise opens what hides el (slide, tab, menu, non-modal dialog); false = it
+ *     // cannot. Asked on every pick in the tree: do nothing when el is on screen, never change the saved state or the element order
  *     scopes: { b: null, d: '(min-width: 981px)', m: '(max-width: 980px)' },   // "both", "desktop only", "phone only"
  *     own: '#my-toolbar',                  // the host's own UI: never selectable
  *     models: [['Title', 'h2'], ...],      // the page's text styles: right-click menu, toolbar, the Modelos list
@@ -1981,11 +1983,15 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       modelSel = null;
       if (!el) sel = [];
       else { const k = keyOf(el); if (!k) return; if (add) { const i = sel.indexOf(k); if (i >= 0) sel.splice(i, 1); else sel.push(k); } else sel = [k]; }
+      if (jump) revealN++;   // a pick on the page drops a reveal still waiting on the host
+      unwarn();
       LT.last = el; fill(); placeAll();
       if (!keepFocus) lySee(jump);   // a pick in the panel is on its row already: nothing may slide under the cursor
     }
     function sameAs() { const el = els(refF())[0]; if (!el) return; cancelDel(false); try { sel = [...new Set($$(patKey(el)).map(keyOf))]; } catch (e) { /* keep */ } fill(); placeAll(); status(`${sel.length} iguais selecionados.`); }
     function status(m) { const s = $('#edx-st'); if (s) s.textContent = m; }
+    const HIDDEN_BY = 'Oculto na página por ';
+    function unwarn() { if ($('#edx-st')?.textContent.startsWith(HIDDEN_BY)) status(''); }   // it speaks of the pick before
     const usable = (k) => k && k.nodeType === 1 && k.localName !== 'ccm-ph' && shown(k) && !!pickable(k);
     function selRel(rel) {   // Figma's keys: Enter the first child, Shift+Enter the parent, Tab the next sibling, Shift+Tab the one before
       const el = els(refF())[0]; if (!el) return;
@@ -1997,15 +2003,32 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     }
     const scrollerOf = (el) => { for (let a = el.parentElement; a && a !== D.body && a !== H; a = a.parentElement) { const c = getComputedStyle(a); if (/(auto|scroll)/.test(c.overflowY) && a.scrollHeight > a.clientHeight + 1) return a; } return null; };
     const hiddenPart = (s) => { const c = getComputedStyle(s); return c.display === 'none' || c.visibility === 'hidden' || !shown(s); };
-    function reveal(el) {   // its part in view (a part engine moves to it), then the element itself
-      const st = stList(), i = stIdx(el); let wait = 0;
+    const SEEN = { opacityProperty: true, checkOpacity: true, visibilityProperty: true, checkVisibilityCSS: true };   // old and new option names
+    const onScreen = (el) => (el.checkVisibility ? el.checkVisibility(SEEN) || (getComputedStyle(el).display === 'contents' && !!el.parentElement && onScreen(el.parentElement)) : shown(el));
+    function hiderOf(el) { let h = null; for (let a = el; a && a !== D.body && !onScreen(a); a = a.parentElement) h = a; return h; }   // the outermost one that is off
+    const hostShow = (el) => Promise.race([new Promise((done) => done(PN.show(el))), new Promise((done) => setTimeout(done, 2000))]).catch(() => {});
+    let revealN = 0;   // only the latest reveal scrolls
+    function reveal(el) {   // its part in view (a part engine moves to it), the host shows what hides it, then the element itself
+      unwarn();
+      const st = stList(), i = stIdx(el), k = keyOf(el), n = ++revealN; let wait = 0;
       if (i >= 0 && PN.go && i !== stCur() && hiddenPart(st[i])) { PN.go(i); wait = 750; }
-      setTimeout(() => {
+      setTimeout(async () => {
+        if (n !== revealN || !on) return;
         if (wait) fill();
-        if (!el.isConnected || !shown(el)) { placeAll(); return; }
-        const r = el.getBoundingClientRect(), a = area();
-        if (r.top < a.t || r.bottom > a.b) { const sc = scrollerOf(el); if (sc) { const b = sc.getBoundingClientRect(); sc.scrollTop += r.top - b.top - Math.max(16, Math.min(120, (b.height - r.height) / 2)); } else el.scrollIntoView({ block: r.height > a.b - a.t ? 'start' : 'center', behavior: 'smooth' }); }
+        const was = el.isConnected && onScreen(el);
+        if (PN.show && el.isConnected) { await hostShow(el); if (n !== revealN || !on) return; }
+        const t = el.isConnected || !k ? el : find(F, k) || el;   // the host may have drawn it again
+        if (t !== el) {   // redrawn: open the way to it again, and a focused row stays focused
+          const r = D.activeElement && D.activeElement.closest('#edx-tree .lt-r'); if (r && ltRowEl(r) === el) LT.foc = t;
+          LT.selSig = '';
+        }
+        if (t !== el || (t.isConnected && onScreen(t) !== was)) { LT.sig = ''; fill(); }   // its row and marker follow
+        if (t.isConnected && shown(t)) {
+          const r = t.getBoundingClientRect(), a = area();
+          if (r.top < a.t || r.bottom > a.b) { const sc = scrollerOf(t); if (sc) { const b = sc.getBoundingClientRect(); sc.scrollTop += r.top - b.top - Math.max(16, Math.min(120, (b.height - r.height) / 2)); } else t.scrollIntoView({ block: r.height > a.b - a.t ? 'start' : 'center', behavior: 'smooth' }); }
+        }
         placeAll();
+        if (t.isConnected && !onScreen(t)) status(HIDDEN_BY + nameOf(hiderOf(t)));
       }, wait);
     }
 
@@ -2132,7 +2155,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     const sizeOf = (el) => { const r = el.getBoundingClientRect(); return `${Math.round(r.width)}×${Math.round(r.height)}`; };
     function lyOpen(el, x, y) {
       const chain = lyChain(el); if (!chain.length) return;
-      const cur = els(F)[0]; if (!cur || !chain.includes(cur)) select(el, false);   // a selection on the way keeps; else the innermost
+      const cur = els(F)[0]; if (!cur || !chain.includes(cur)) select(el, false, false, true);   // a selection on the way keeps; else the innermost
       if (!cm.isConnected) D.body.appendChild(cm); if (!cms.isConnected) D.body.appendChild(cms);
       LY = { chain, x, y, st: stCur() }; cmFor = null; cms.hidden = true;
       cm.classList.remove('is-pp'); cm.classList.add('is-ly'); cm.setAttribute('role', 'menu'); cm.setAttribute('aria-label', 'Camadas sob o cursor');
@@ -2414,21 +2437,22 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     }
 
     // ---------- layer tree: the page by part, every element a row; hover shows it, a click selects it ----------
-    const LT = { open: new Set(), v: 0, q: '', sig: '', selSig: '', rows: [], out: false, foc: null, last: null, hit: null, first: null, finds: 0 };   // last: the latest pick; hit: the element whose row follows it
+    const LT = { open: new Set(), v: 0, q: '', sig: '', selSig: '', rows: [], out: false, foc: null, last: null, hit: null, first: null, finds: 0, live: true };   // last: the latest pick; hit: the element whose row follows it; live: rows being drawn may be marked hidden
     const NOTREE = /^(script|style|template|noscript|link|meta|br|wbr|ccm-ph)$/;
     const ltShut = (el) => isSvg(el) || !!(WHOLE && el.matches(WHOLE));   // its children get no rows
     const ltKids = (el) => (ltShut(el) ? [] : [...el.children].filter((k) => !NOTREE.test(k.localName)));
     function ltHost(el) { let h = el; for (let a = el; a && a !== D.body; a = a.parentElement) if (ltShut(a)) h = a; return h; }   // the row that stands for el
     function ltCur(el) { const l = LT.last, c = l && l.isConnected && sel.includes(keyOf(l)) ? l : el; return c ? ltHost(c) : null; }   // many selected: the latest pick leads
+    const ltLive = (i) => !PN.current || i < 0 || i === stCur();   // another part is off screen for being another one: no marker
     const ltOuter = () => { const rt = ROOT(), st = stList(); return [...D.body.children].filter((k) => !NOTREE.test(k.localName) && k !== rt && !k.contains(rt) && !st.some((s) => k === s || k.contains(s)) && !k.matches(OWN)); };
     const edOf = (k) => !!k && (SCS.some((sc) => E.els[sc][k] || E.mov[sc][k] || E.dup[sc][k] || E.del[sc][k]) || !!E.txt[k] || !!E.use[k]);
     const ownT = (e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join(' ').trim().replace(/\s+/g, ' ');
     const nameOf = (el) => tagOf(el) + (el.id ? '#' + el.id : '') + (cls(el)[0] ? '.' + cls(el)[0] : '');
     function ltRow(el, d, part, label, hint, ind) {
-      const i = LT.rows.push(el) - 1, kids = part === 'x' ? [] : ltKids(el), op = LT.open.has(el), k = keyOf(el), sl = sel.includes(k) || el === LT.hit, off = !shown(el), hid = !!(k && E.del[scope][k]);
+      const i = LT.rows.push(el) - 1, kids = part === 'x' ? [] : ltKids(el), op = LT.open.has(el), k = keyOf(el), sl = sel.includes(k) || el === LT.hit, off = LT.live && !onScreen(el), hid = !!(k && E.del[scope][k]);
       const t = label || nameOf(el), s = hint != null ? hint : part ? '#' + el.id : (ownT(el) || el.getAttribute('aria-label') || el.getAttribute('alt') || '').slice(0, 48);
-      return `<div class="lt-r${part ? ' lt-st' : ''}${sl ? ' is-sel' : ''}${off ? ' is-off' : ''}" role="treeitem" aria-level="${d + 1}" aria-selected="${sl}"${kids.length ? ` aria-expanded="${op}"` : ''} data-n="${i}" style="--d:${ind != null ? ind : Math.min(d, 14)}" tabindex="-1">` +
-        `<span class="lt-c" data-lt="tog" aria-hidden="true">${kids.length ? (op ? '▾' : '▸') : ''}</span><span class="lt-l">L${d}</span><b>${hx(t)}</b><small>${hx(s)}</small>${kids.length ? `<em>${kids.length}</em>` : ''}${edOf(k) ? '<i class="lt-e" title="Com edições"></i>' : ''}` +
+      return `<div class="lt-r${part ? ' lt-st' : ''}${sl ? ' is-sel' : ''}" role="treeitem" aria-level="${d + 1}" aria-selected="${sl}"${kids.length ? ` aria-expanded="${op}"` : ''} data-n="${i}" style="--d:${ind != null ? ind : Math.min(d, 14)}" tabindex="-1">` +
+        `<span class="lt-c" data-lt="tog" aria-hidden="true">${kids.length ? (op ? '▾' : '▸') : ''}</span><span class="lt-l">L${d}</span><b>${hx(t)}</b><small>${hx(s)}</small>${off ? '<i class="lt-off" title="Oculto na página">oculto</i>' : ''}${kids.length ? `<em>${kids.length}</em>` : ''}${edOf(k) ? '<i class="lt-e" title="Com edições"></i>' : ''}` +
         (!part ? `<button type="button" class="lt-v${hid ? ' is-hid' : ''}" data-lt="eye" tabindex="-1" title="${hid ? 'Mostrar' : 'Ocultar'} (${SCN[scope]})" aria-label="${hid ? 'Mostrar' : 'Ocultar'}">${hid ? IC.eyeOff : IC.eye}</button>` : '') + '</div>';
     }
     function ltSub(el, d) {
@@ -2444,7 +2468,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       out.sort((x, y) => shown(y) - shown(x));
       LT.finds = out.length; LT.first = out[0];
       if (LT.hit) { const i = out.indexOf(LT.hit); if (i >= 0) out.splice(i, 1); out.unshift(LT.hit); }   // the selection stays on top, found or not
-      return out.map((e) => { const i = stIdx(e); return ltRow(e, i >= 0 ? lvOf(e) : 0, '', '', `${i >= 0 ? (PN.label ? PN.label(i) : '#' + st[i].id) + ' · ' : ''}${(ownT(e) || '').slice(0, 40)}`, 0); }).join('') + (LT.finds ? '' : '<p class="edx-note">Nada encontrado.</p>');
+      return out.map((e) => { const i = stIdx(e); LT.live = ltLive(i); return ltRow(e, i >= 0 ? lvOf(e) : 0, '', '', `${i >= 0 ? (PN.label ? PN.label(i) : '#' + st[i].id) + ' · ' : ''}${(ownT(e) || '').slice(0, 40)}`, 0); }).join('') + (LT.finds ? '' : '<p class="edx-note">Nada encontrado.</p>');
     }
     const ltMain = (box) => box.querySelector('.lt-r.is-first') || box.querySelector(`.lt-r[data-n="${LT.rows.indexOf(LT.hit)}"]`);
     function ltInView(box, r) {   // inside the tree only: under the sticky part row counts as out of view
@@ -2464,7 +2488,8 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       LT.rows = []; let h = '';
       if (LT.q) h = ltSearch();
       else {
-        stList().forEach((s, i) => { h += `<div class="lt-g" role="group">${ltRow(s, 0, 'p', PN.label ? PN.label(i) : nameOf(s))}${ltSub(s, 1)}</div>`; });
+        stList().forEach((s, i) => { LT.live = ltLive(i); h += `<div class="lt-g" role="group">${ltRow(s, 0, 'p', PN.label ? PN.label(i) : nameOf(s))}${ltSub(s, 1)}</div>`; });
+        LT.live = true;
         const out = ltOuter(); if (out.length) h += `<div class="lt-g" role="group"><div class="lt-r lt-st lt-ox" data-lt="out" tabindex="-1" style="--d:0"><span class="lt-c">${LT.out ? '▾' : '▸'}</span><b>Fora das etapas</b><em>${out.length}</em></div>${LT.out ? out.map((k) => ltRow(k, 1, '') + ltSub(k, 2)).join('') : ''}</div>`;
       }
       box.innerHTML = h;

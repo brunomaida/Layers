@@ -12,7 +12,10 @@
   p { margin: 40px 0; }
   .mini { width: 200px; padding: 8px; border: 1px solid #999; }
   #long { font-size: 11px; line-height: 14px; }
-  #hid { display: none; }
+  #hid, #slide, #never, #hang, #rej, #swap, #late, #far, .gal-a { display: none; }
+  #veil { visibility: hidden; }
+  #ghost { opacity: 0; }
+  #flat { display: contents; }
 </style>
 </head>
 <body>
@@ -26,9 +29,21 @@
     <div class="mini"><span>dentro da miniatura</span></div>
     <ul id="alfas"><li>alfa um</li><li>alfa dois</li><li>alfa três</li></ul>
     <div id="hid">escondido</div>
+    <div id="slide">slide fechado</div>
+    <div id="never">nunca abre</div>
+    <div id="hang">sem resposta</div>
+    <div id="rej">recusado</div>
+    <div class="gal-a"><p id="deep">no fundo da galeria</p></div>
+    <div id="veil">velado</div>
+    <div id="ghost">transparente</div>
+    <div id="flat"><span>sem caixa</span></div>
+    <div style="height: 1500px"></div>
+    <div id="swap">trocado pelo host</div>
+    <div id="late">abre devagar</div>
   </section>
   <section id="two">
     <p id="p3">Terceiro parágrafo</p>
+    <div id="far">longe</div>
     <ul id="long"></ul>
   </section>
 </main>
@@ -38,7 +53,25 @@
 <script src="../ve-runtime.js"></script>   <!-- in <body>: the runtime observes document.body when it loads -->
 <script src="../ve-editor.js"></script>
 <script>
-  window.ve = VE.mount({ root: '#page', pages: '#page > section', whole: '.mini', uiKey: 've.sync', canEdit: () => Promise.resolve(true) });
+  const pageNav = {
+    show: (el) => {   // only what this page hides on purpose; anything else is left alone
+      if (el.id === 'never') return false;
+      if (el.id === 'hang') return new Promise(() => {});
+      if (el.id === 'rej') return Promise.reject(new Error('rej'));
+      if (el.id === 'slide') el.style.display = 'block';
+      if (el.id === 'swap') { const c = el.cloneNode(true); c.style.display = 'block'; el.replaceWith(c); }
+      if (el.id === 'late') return new Promise((done) => setTimeout(() => { el.style.display = 'block'; done(true); }, 600));
+      if (el.id === 'deep' && window.redraw) window.redraw();
+      return true;
+    },
+  };
+  if (new URLSearchParams(location.search).has('parts')) {   // a part engine: one section on screen at a time
+    let cur = 0;
+    const go = (i) => { cur = i; document.querySelectorAll('#page > section').forEach((s, n) => { s.style.display = n === i ? '' : 'none'; }); };
+    go(0);
+    Object.assign(pageNav, { current: () => cur, go, label: (i) => ['Um', 'Dois'][i] });
+  }
+  window.ve = VE.mount({ root: '#page', pages: '#page > section', whole: '.mini', pageNav, uiKey: 've.sync', canEdit: () => Promise.resolve(true) });
 </script>
 </body>
 </html>

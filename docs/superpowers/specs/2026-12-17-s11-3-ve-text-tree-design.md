@@ -63,7 +63,7 @@ O campo aberto nunca sai da árvore num redesenho: foco, cursor e desfazer nativ
 
 ## 2. Seleção: página para a lista
 
-A linha é marcada nos dois modos para qualquer origem de seleção: clique na página, `ed.select`, teclas de navegação, "iguais", 3D e caminho no topo. Só o clique na página e o `ed.select` abrem a seção e rolam o painel. As outras origens rolam apenas dentro da árvore, para não tirar o inspetor da vista a cada tecla.
+A linha é marcada nos dois modos para qualquer origem de seleção: clique na página, `ed.select`, teclas de navegação, "iguais", 3D e caminho no topo. Só o clique na página, o menu "Camadas sob o cursor" (botão direito) e o `ed.select` abrem a seção e rolam o painel. As outras origens rolam apenas dentro da árvore, para não tirar o inspetor da vista a cada tecla.
 
 | Situação | Regra |
 |---|---|

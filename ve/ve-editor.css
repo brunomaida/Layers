@@ -138,6 +138,7 @@
 .lt-r b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: inherit; }
 .lt-r small { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font: 11px "Space Grotesk", system-ui, sans-serif; }
 .lt-r em { flex: none; font: normal 10px var(--mono); color: var(--muted); }
+.lt-off { flex: none; padding: 0 4px; border: 1px dashed color-mix(in srgb, var(--warn) 60%, transparent); border-radius: 4px; color: var(--warn); font: normal 600 9.5px/15px var(--mono); }
 .lt-e { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); }
 .lt-v { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); opacity: 0; }
 .lt-r:hover .lt-v, .lt-r:focus .lt-v, .lt-v.is-hid { opacity: 1; }
