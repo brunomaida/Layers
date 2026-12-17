@@ -2018,7 +2018,8 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       unwarn();
       const st = stList(), i = stIdx(el), k = keyOf(el), n = ++revealN; let wait = 0;
       if (i >= 0 && PN.go && i !== stCur() && hiddenPart(st[i])) { PN.go(i); wait = 750; }
-      const stale = () => n !== revealN || !on || (!!k && !sel.includes(k));   // a newer pick, the editor closed, or a selection set without a pick
+      const mine = sel.includes(k);   // not every caller selects under the element's own key (a saved one may differ)
+      const stale = () => n !== revealN || !on || (mine && !sel.includes(k));   // a newer pick, the editor closed, or the key left the selection
       setTimeout(async () => {
         if (stale()) return;
         if (wait) fill();

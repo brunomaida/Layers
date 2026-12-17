@@ -433,3 +433,13 @@ test('paste_OtherScopeThenReload_CopyNotFlagged', async ({ page }) => {
   await openEditor(page);
   await expectOnlyOriginalFlagged(page);
 });
+
+test('stale_CardSelect_SavedKeyNotTheElementsOwn_StillScrolls', async ({ page }) => {   // the reveal stops for a key that left the selection, never for one that was not in it
+  await seed(page, fp(P2, 'p', 'outro texto'));
+  await page.evaluate((s) => { const el = document.querySelector(s); el.id = 'fundo'; el.style.marginTop = '2000px'; }, P2);   // its own key is #fundo now
+  await openEditor(page);
+  await showStale(page);
+  await expect(page.locator('#fundo')).not.toBeInViewport();
+  await stale(page).first().locator('[data-x="chsel"]').click();
+  await expect(page.locator('#fundo')).toBeInViewport();
+});
