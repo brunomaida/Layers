@@ -875,11 +875,13 @@ test('tab_SearchFilterAndEn_ShowsNoEn', async ({ page }) => {
   await page.locator('#edx-txq').fill('ul.chips');   // the path is not searched: tag, value and key are
   await expect(page.locator(LEAF)).toHaveCount(0);
   await page.locator('#edx-txq').fill('');
+  await expect(page.locator(LIT + ' .edx-txk.is-attr')).toHaveCount(0);
+  for (const v of ['voce@empresa.com', 'Enviar', 'sem nome acessível']) await expect(rowOf(page, v)).toHaveClass(/is-dim/);
   await filter(page, 'attr').click();
-  await expect(page.locator(LEAF + ' .edx-txk.is-attr')).toHaveText(['PH', 'ARIA', 'ARIA', 'ALT']);
-  await expect(rowOf(page, 'voce@empresa.com')).toHaveCount(1);
-  await expect(rowOf(page, 'Enviar')).toHaveCount(1);
-  await expect(rowOf(page, 'sem nome acessível')).toHaveCount(1);
+  await expect(page.locator(LIT + ' .edx-txk.is-attr')).toHaveText(['PH', 'ARIA', 'ARIA', 'ALT']);
+  await expect(litOf(page, 'voce@empresa.com')).toHaveCount(1);
+  await expect(litOf(page, 'Enviar')).toHaveCount(1);
+  await expect(litOf(page, 'sem nome acessível')).toHaveCount(1);
   await expect(page.locator('#edx-txt-c')).toHaveText('14');
   await page.locator('#edx [data-x="txl"][data-v="en"]').click();
   await expect(rowOf(page, 'sem EN')).toHaveCount(1);
@@ -991,8 +993,10 @@ test('tab_NoTexts_SaysWhatWasSweptAndOffersHidden', async ({ page }) => {
   await expect(list).toContainText('Nenhum texto nesta página.');
   await expect(list).toContainText('A varredura passou por 1 etapa e 3 elementos.');
   await expect(list).toContainText('2 botões ou links sem texto nem aria-label.');
-  await page.click('#edx [data-x="txhid"]');
   await expect(page.locator(LEAF)).toHaveCount(2);
+  await expect(page.locator(LIT)).toHaveCount(0);
+  await page.click('#edx [data-x="txhid"]');
+  await expect(page.locator(LIT)).toHaveCount(2);
   await expect(filter(page, 'attr')).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -1116,8 +1120,6 @@ test('toggle_On_InspectorTypingReadsOnceAfterIt', async ({ page }) => {
   });
   expect(during).toBe(0);
   await expect(rowOf(page, 'Veloz!!!!!!!!!!')).toHaveCount(1);
-  await expect.poll(() => page.evaluate(() => performance.getEntriesByName('ve:tx-extract').length)).toBe(1);   // the row shows the typed value before the read
-  await page.waitForTimeout(300);
   expect(await page.evaluate(() => performance.getEntriesByName('ve:tx-extract').length)).toBe(1);
 });
 

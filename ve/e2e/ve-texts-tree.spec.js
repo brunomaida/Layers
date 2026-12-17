@@ -389,6 +389,12 @@ test('SoTextos_Selecao_Varios_SegueOUltimoClicado', async ({ page }) => {
 const ED = TREE + ' .edx-txed', FIELD = ED + ' :is(input, textarea)';
 const field = (page) => page.locator(FIELD);
 const draft = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('ve.texts.draft')));
+// a draw with a field open writes around it: one 'afterend' per draw
+const spyPuts = (page) => page.evaluate(() => {
+    window.treeWrites = 0;
+    const put = Element.prototype.insertAdjacentHTML;
+    Element.prototype.insertAdjacentHTML = function (where, html) { if (where === 'afterend' && this.classList.contains('edx-txed')) window.treeWrites++; return put.call(this, where, html); };
+});
 const openChip = async (page, n) => { await openText(page); await select(page, `#list .chips li:nth-child(${n})`); };
 const pencil = async (page, text) => { const row = valued(page, text).first(); await row.hover(); await row.locator('[data-lt="edit"]').click(); };
 
@@ -433,13 +439,15 @@ test('Editor_HostRerenderiza_CampoEValorFicam', async ({ page }) => {
   await pencil(page, 'Seguro');
   await field(page).fill('Digitado');
   await field(page).evaluate((i) => { i.dataset.probe = '1'; i.setSelectionRange(2, 2); });
-  await spyDraws(page);
+  await spyPuts(page);
   await page.evaluate(() => { document.querySelector('.chips').prepend(Object.assign(document.createElement('li'), { textContent: 'Antes' })); window.veRender(); });
   await expect(valued(page, 'Antes')).toHaveCount(1);
   await expect(field(page)).toHaveValue('Digitado');
   await expect(field(page)).toHaveAttribute('data-probe', '1');   // the same node: focus, caret and native undo stay
   await expect(field(page)).toBeFocused();
   expect(await field(page).evaluate((i) => i.selectionStart)).toBe(2);
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => window.treeWrites)).toBe(1);   // one render, one draw
 });
 
 test('Editor_OutraSelecao_NaoGravaEMantemOCampo', async ({ page }) => {
@@ -517,6 +525,10 @@ test('SoTextos_TiposDesligados_OfereceTodos', async ({ page }) => {
   for (const k of ['btn', 'link', 'chip', 'label', 'head']) await page.click(`#edx [data-x="txf"][data-v="${k}"]`);
   await expect(page.locator(TREE)).toContainText('Nada com a busca e os filtros atuais.');
   await expect(page.locator(TREE)).toContainText('17 textos apagados pelos filtros de tipo.');
+  await select(page, '#hero h1');   // lit by the selection: nothing to apologize for
+  await expect(named(page, 'h1')).toHaveClass(/is-tx/);
+  await expect(page.locator(TREE + ' .edx-txe')).toHaveCount(0);
+  await select(page, '#hero');   // a container: no row of its own is lit, the message is back
   await page.click('#edx [data-x="txall"]');
   await expect(page.locator(TREE + ' .edx-txe')).toHaveCount(0);
   await expect(page.locator(ROWS + '.is-tx[data-tn]')).toHaveCount(4);
@@ -561,12 +573,46 @@ test('Editor_ConteinerComOCampoNoPrimeiroTexto_UmDesenho', async ({ page }) => {
   await openText(page);
   await pencil(page, 'Bem-vindo');
   await page.waitForTimeout(300);
-  await page.evaluate(() => {   // a draw with a field open writes around it: one 'afterend' per draw
-    window.treeWrites = 0;
-    const put = Element.prototype.insertAdjacentHTML;
-    Element.prototype.insertAdjacentHTML = function (where, html) { if (where === 'afterend' && this.classList.contains('edx-txed')) window.treeWrites++; return put.call(this, where, html); };
-  });
+  await spyPuts(page);
   await select(page, '#hero header');
   await expect(page.locator(ED + ' .is-ed')).toHaveClass(/is-first/);
   expect(await page.evaluate(() => window.treeWrites)).toBe(1);
+});
+
+test('Editor_TabEShiftTab_MesmaSequencia', async ({ page }) => {   // the filtered-out title of the edited label is no stop either way
+  await openText(page, '&parts');
+  await page.evaluate(() => { window.veGo(2); document.querySelector('#f label').title = 'Dica'; window.veRender(); });
+  await pencil(page, 'E-mail');
+  const step = async (key, value) => { await page.keyboard.press(key); await expect(field(page).first()).toBeFocused(); await expect(field(page).first()).toHaveValue(value); };
+  await step('Tab', '\u2709');
+  await step('Tab', 'Vamos falar?');
+  await page.keyboard.press('Shift+Tab');   // a site text: from its first field, the row before
+  await expect(field(page)).toHaveValue('\u2709');
+  await step('Shift+Tab', 'E-mail');
+});
+
+test('Editor_TabComLeituraPendente_EnxergaOElementoNovo', async ({ page }) => {
+  await openChip(page, 1);
+  await pencil(page, 'R\u00e1pido');
+  await field(page).evaluate((i) => {   // the render and the Tab in one task: the read it asked for is still a frame away
+    document.querySelector('.chips li').after(Object.assign(document.createElement('li'), { textContent: 'Novo' }));
+    window.veRender();
+    i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+  });
+  await expect(field(page)).toHaveValue('Novo');
+});
+
+test('Editor_TextoRemovidoForaDasEtapas_EscFocaQuemTomouOLugar', async ({ page }) => {
+  await openText(page);
+  await page.evaluate(() => { document.getElementById('foot').insertAdjacentHTML('beforeend', '<a href="#hero">Outro</a>'); window.veRender(); });
+  await select(page, '#foot > a');
+  const foot = valued(page, 'Vamos falar?').last();
+  await foot.hover();
+  await foot.locator('[data-lt="edit"]').click();
+  await expect(field(page)).toHaveCount(2);
+  await select(page, '#foot > a:nth-child(2)');
+  await page.evaluate(() => { document.querySelector('#foot > a').remove(); window.veRender(); });
+  await expect(valued(page, 'Outro')).toHaveCount(1);
+  await field(page).first().press('Escape');
+  await expect(valued(page, 'Outro')).toBeFocused();
 });

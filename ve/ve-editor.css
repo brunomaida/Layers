@@ -192,6 +192,8 @@
 .edx-txs { font: 600 9.5px/15px var(--mono); padding: 0 4px; border: 1px solid var(--line2); border-radius: 4px; color: var(--muted); }
 .edx-txs.is-site { border-color: color-mix(in srgb, var(--gold) 60%, transparent); color: var(--gold); }
 .lt-r.is-q { flex-wrap: wrap; align-content: center; row-gap: 1px; height: 38px; }
+.lt-r:not(.lt-st, .is-ed) { content-visibility: auto; contain-intrinsic-size: auto 24px; }   /* rows out of view are not laid out */
+.lt-r.is-q:not(.is-ed) { contain-intrinsic-size: auto 38px; }
 .lt-r small.edx-txc { flex: 1 0 100%; padding-left: 41px; font: 10.5px var(--mono); }
 .edx-txe { display: grid; gap: 8px; padding: 14px 12px; font: 12px/1.45 "Space Grotesk", system-ui, sans-serif; color: var(--ink2); }
 .edx-txe b { color: var(--ink); }

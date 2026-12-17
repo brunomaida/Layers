@@ -2438,7 +2438,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     }
 
     // ---------- layer tree: the page by part, every element a row; hover shows it, a click selects it ----------
-    const LT = { open: new Set(), v: 0, q: '', sig: '', selSig: '', rows: [], out: false, foc: null, last: null, hit: null, first: null, finds: 0, live: true, tx: false, auto: new Set(), seen: new WeakSet(), part: -1, need: null, tfirst: -1, jump: false, was: false, ed: -2, edBox: null, edAt: null, dbl: null };   // last: the latest pick; hit: the element whose row follows it; live: rows being drawn may be marked hidden; tx: the draw is the text mode's; auto: what that mode opened by itself; need: the first text of a picked container; ed: the node with the open field; edBox: the field the tree holds; dbl: the text of a double click's first click
+    const LT = { open: new Set(), v: 0, q: '', sig: '', selSig: '', rows: [], out: false, foc: null, last: null, hit: null, first: null, finds: 0, live: true, tx: false, auto: new Set(), seen: new WeakSet(), part: -1, need: null, tfirst: -1, jump: false, was: false, offs: new Map(), ed: -2, edBox: null, edAt: null, dbl: null };   // last: the latest pick; hit: the element whose row follows it; live: rows being drawn may be marked hidden; tx: the draw is the text mode's; auto: what that mode opened by itself; need: the first text of a picked container; ed: the node with the open field; edBox: the field the tree holds; dbl: the text of a double click's first click
     const NOTREE = /^(script|style|template|noscript|link|meta|br|wbr|ccm-ph)$/;
     const ltShut = (el) => isSvg(el) || !!(WHOLE && el.matches(WHOLE));   // its children get no rows
     const ltKids = (el) => (ltShut(el) ? [] : [...el.children].filter((k) => !NOTREE.test(k.localName)));
@@ -2461,8 +2461,9 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     const txPlaceLine = (place) => (place ? `<small class="edx-txc">${hx(place)}</small>` : '');
     const ltAttrs = (el) => txNodes(el).filter((i) => TAB.x.nodes[i].attr !== 't');
     const ltHas = (el) => ltKids(el).length + ltAttrs(el).length > 0;
+    const ltOff = (el) => { let v = LT.offs.get(el); if (v === undefined) LT.offs.set(el, v = LT.live && !onScreen(el)); return v; };   // asked once per draw: the element row and its attribute rows share it
     function ltRow(el, d, part, label, hint, ind, place) {
-      const i = LT.rows.push(el) - 1, kids = part === 'x' ? [] : ltKids(el), op = LT.open.has(el), k = keyOf(el), sl = sel.includes(k) || el === LT.hit, off = LT.live && !onScreen(el), hid = !!(k && E.del[scope][k]);
+      const i = LT.rows.push(el) - 1, kids = part === 'x' ? [] : ltKids(el), op = LT.open.has(el), k = keyOf(el), sl = sel.includes(k) || el === LT.hit, off = ltOff(el), hid = !!(k && E.del[scope][k]);
       const at = txNodes(el), tn = at.length && TAB.x.nodes[at[0]].attr === 't' ? at[0] : -1, n = tn < 0 ? null : TAB.x.nodes[tn];
       const has = kids.length + at.length - (n ? 1 : 0), under = (LT.tx && TAB.under.get(el)) || 0, inside = under - (n && !part ? 1 : 0);
       const num = !op && inside ? txCount(inside) : LT.tx && part ? under : has || '';
@@ -2475,7 +2476,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
           (!part ? `<button type="button" class="lt-v${hid ? ' is-hid' : ''}" data-lt="eye" tabindex="-1" title="${hid ? 'Mostrar' : 'Ocultar'} (${SCN[scope]})" aria-label="${hid ? 'Mostrar' : 'Ocultar'}">${hid ? IC.eyeOff : IC.eye}</button>` : '')) + txPlaceLine(place) + '</div>';
     }
     function ltAttr(tn, d, ind, place) {   // an attribute's text: a child row of its element
-      const n = TAB.x.nodes[tn], i = LT.rows.push(n.el) - 1, sl = sel.includes(n.sel) || n.el === LT.hit, off = LT.live && !onScreen(n.el);
+      const n = TAB.x.nodes[tn], i = LT.rows.push(n.el) - 1, sl = sel.includes(n.sel) || n.el === LT.hit, off = ltOff(n.el);
       if (tn === LT.ed) return txSlotAt(i, d, ind);
       return `<div class="lt-r ${txLit(tn) ? 'is-tx' : 'is-dim'}${sl ? ' is-sel' : ''}${txNeeds(n) ? ' is-first' : ''}${place ? ' is-q' : ''}" role="treeitem" aria-level="${d + 1}" aria-selected="${sl}" data-n="${i}" data-tn="${tn}" data-a="${n.attr}" title="${txTitle(n)}" style="--d:${ind != null ? ind : Math.min(d, 14)}" tabindex="-1">` +
         `<span class="lt-c" aria-hidden="true"></span><span class="lt-l">L${d}</span><span class="edx-txk is-attr">${ATTRN[n.attr]}</span>${txCell(n, LT.g)}${off ? '<i class="lt-off" title="Oculto na página">oculto</i>' : ''}${txTail(n, LT.g)}${txPlaceLine(place)}</div>`;
@@ -2501,6 +2502,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         const bare = nodes.length, parts = TAB.x.parts.length;
         return `<div class="edx-txe"><b>Nenhum texto nesta página.</b><p>A varredura passou por ${many(parts, 'etapa', 'etapas')} e ${many(TAB.seen, 'elemento', 'elementos')}.</p>${bare ? `<p class="is-warn">${many(bare, 'botão ou link', 'botões ou links')} sem texto nem aria-label.</p>${btn('txhid', 'Mostrar em Ocultos')}` : ''}</div>`;
       }
+      if (nodes.some((n, i) => txLit(i, LT.g))) return '';   // the selection keeps a row lit with its kind off
       const off = nodes.filter((n) => !TAB.on.has(n.kind)).length;
       return `<div class="edx-txe"><b>Nada com a busca e os filtros atuais.</b><p>${many(off, 'texto apagado', 'textos apagados')} pelos filtros de tipo.</p>${off ? btn('txall', 'Mostrar todos os tipos') : ''}</div>`;
     }
@@ -2597,7 +2599,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       LT.ed = at >= 0 ? at : -2; LT.edAt = null;
       const inEd = !!eb && eb.contains(D.activeElement);   // the field and its buttons keep their own focus
       const fr = !inEd && box.contains(D.activeElement) && D.activeElement.closest('.lt-r'), had = fr ? LT.rows[+fr.dataset.n] : null, fe = inEd ? null : (box.contains(D.activeElement) || D.activeElement === D.body ? LT.foc : null) || had, fa = fr && fe === had ? fr.dataset.a : null; LT.foc = null;   // fa: an attribute row keeps its own focus; a field elsewhere keeps its own
-      LT.rows = []; let h = '';
+      LT.rows = []; LT.offs.clear(); let h = '';
       const group = (rows) => (LT.tx ? rows : `<div class="lt-g" role="group">${rows}</div>`);   // flat in text mode: the open field's row stays put there
       if (q) h = LT.tx ? txSearch() : ltSearch();
       else {
@@ -2904,7 +2906,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function txClose() {   // the field goes, the focus returns to its row
       const e = TAB.ed; if (!e) return;
       TAB.ed = null; tabFlush(); tabDraw(); fill();
-      const box = $('#edx-tree'), i = tabFind(e), rows = $$('.lt-r', box), r = (i >= 0 && box.querySelector(`.lt-r[data-tn="${i}"]`)) || rows[Math.min(e.at, rows.length - 1)];
+      const box = $('#edx-tree'), i = tabFind(e), r = (i >= 0 && box.querySelector(`.lt-r[data-tn="${i}"]`)) || box.querySelector(`.lt-r[data-n="${e.at}"]`) || $$('.lt-r[data-n]', box).pop();
       if (r) { r.focus({ preventScroll: true }); r.scrollIntoView({ block: 'nearest' }); } else box.focus({ preventScroll: true });
     }
     function txOk() { if (TAB.ed && txSave()) txClose(); }
@@ -2914,11 +2916,12 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       TAB.ed = null; fill(); return true;
     }
     function txStep(d) {   // Tab / Shift+Tab: write, then open the next text that way, in document order
+      const due = TAB.raf || TAB.kt; tabFlush();   // choose over the page as it is now
       const g = LT.g || tabLangs(), q = TAB.q.toLowerCase(), nodes = TAB.x.nodes, at = tabFind(TAB.ed);
       let j = at >= 0 ? at + d : d > 0 ? TAB.ed.node : TAB.ed.node - 1;   // gone: what took its place comes next
-      while (nodes[j] && !(nodes[j].el.isConnected && txLit(j, g) && (!q || tabHas(nodes[j], g, q)))) j += d;
+      while (nodes[j] && !(nodes[j].el.isConnected && txOn(j, g) && (!q || tabHas(nodes[j], g, q)))) j += d;
       const next = nodes[j];
-      if (!txSave()) return;
+      if (!txSave()) { if (due) tabDraw(); return; }   // the read taken above still owes its draw
       if (next) txOpen(next); else txClose();
     }
     function txMarkSync() {   // the mark icon follows its field, as the inspector's buttons do
