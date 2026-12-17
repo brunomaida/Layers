@@ -1509,7 +1509,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       e.preventDefault(); e.stopImmediatePropagation();
       if (e.type === 'pointerdown') { swallow = false; const el = els(F)[0]; if (!drag && e.button === 0 && el && el.contains(t) && !e.shiftKey && !e.ctrlKey && !e.metaKey && !addMode && !canMove(el)) drag = { f: F, d: 'dd', win: true, el, x: e.clientX, y: e.clientY, moved: false, at: null }; }
       else if (e.type === 'pointerup' && drag && drag.win) hEnd(true);
-      else if (e.type === 'click') { if (swallow) { swallow = false; return; } const el = pickable(t); if (el) select(el, e.shiftKey || e.ctrlKey || e.metaKey || addMode); }
+      else if (e.type === 'click') { if (swallow) { swallow = false; return; } const el = pickable(t); if (el) select(el, e.shiftKey || e.ctrlKey || e.metaKey || addMode, false, true); }
     }, true));
     window.addEventListener('pointermove', (e) => { if (!on) return; if (drag) { if (drag.win) hMove(F, e); return; } if (e.target.closest && e.target.closest('#edx-tree, #edx-cm, #edx-cms')) return; const t = pickable(e.target); if (t) hovEl = t; if (t !== F.hov && !(e.target.closest && e.target.closest('#ccm-ov'))) { F.hov = t; place(F); } }, { passive: true });
     window.addEventListener('pointercancel', () => { if (drag && drag.win) hEnd(false); });
@@ -1975,13 +1975,14 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function colEq() { const el = els(refF())[0], gr = el && gridOf(el); if (!gr) { status('Colunas iguais: selecione uma grade ou um item dela.'); return; } const n = pxs(cs(F, gr).gridTemplateColumns).length; setProp('grid-template-columns', `repeat(${n}, minmax(0, 1fr))`, false, gr); status(`${n} colunas iguais (${SCN[scope]}).`); }
 
     // ---------- selection ----------
-    function select(el, add, keepFocus) {
+    function select(el, add, keepFocus, jump) {   // jump: a page click or ed.select, so the panel goes to the row too
       cancelDel(false); askDrop();
       if (!keepFocus && D.activeElement && D.activeElement.closest && D.activeElement.closest('#edx')) D.activeElement.blur();
       modelSel = null;
       if (!el) sel = [];
       else { const k = keyOf(el); if (!k) return; if (add) { const i = sel.indexOf(k); if (i >= 0) sel.splice(i, 1); else sel.push(k); } else sel = [k]; }
-      fill(); placeAll();
+      LT.last = el; fill(); placeAll();
+      if (!keepFocus) lySee(jump);   // a pick in the panel is on its row already: nothing may slide under the cursor
     }
     function sameAs() { const el = els(refF())[0]; if (!el) return; cancelDel(false); try { sel = [...new Set($$(patKey(el)).map(keyOf))]; } catch (e) { /* keep */ } fill(); placeAll(); status(`${sel.length} iguais selecionados.`); }
     function status(m) { const s = $('#edx-st'); if (s) s.textContent = m; }
@@ -2413,34 +2414,51 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     }
 
     // ---------- layer tree: the page by part, every element a row; hover shows it, a click selects it ----------
-    const LT = { open: new Set(), v: 0, q: '', sig: '', selSig: '', rows: [], out: false, foc: null };
+    const LT = { open: new Set(), v: 0, q: '', sig: '', selSig: '', rows: [], out: false, foc: null, last: null, hit: null, first: null, finds: 0 };   // last: the latest pick; hit: the element whose row follows it
     const NOTREE = /^(script|style|template|noscript|link|meta|br|wbr|ccm-ph)$/;
-    const ltKids = (el) => (isSvg(el) || (WHOLE && el.matches(WHOLE)) ? [] : [...el.children].filter((k) => !NOTREE.test(k.localName)));
+    const ltShut = (el) => isSvg(el) || !!(WHOLE && el.matches(WHOLE));   // its children get no rows
+    const ltKids = (el) => (ltShut(el) ? [] : [...el.children].filter((k) => !NOTREE.test(k.localName)));
+    function ltHost(el) { let h = el; for (let a = el; a && a !== D.body; a = a.parentElement) if (ltShut(a)) h = a; return h; }   // the row that stands for el
+    function ltCur(el) { const l = LT.last, c = l && l.isConnected && sel.includes(keyOf(l)) ? l : el; return c ? ltHost(c) : null; }   // many selected: the latest pick leads
     const ltOuter = () => { const rt = ROOT(), st = stList(); return [...D.body.children].filter((k) => !NOTREE.test(k.localName) && k !== rt && !k.contains(rt) && !st.some((s) => k === s || k.contains(s)) && !k.matches(OWN)); };
     const edOf = (k) => !!k && (SCS.some((sc) => E.els[sc][k] || E.mov[sc][k] || E.dup[sc][k] || E.del[sc][k]) || !!E.txt[k] || !!E.use[k]);
     const ownT = (e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join(' ').trim().replace(/\s+/g, ' ');
     const nameOf = (el) => tagOf(el) + (el.id ? '#' + el.id : '') + (cls(el)[0] ? '.' + cls(el)[0] : '');
     function ltRow(el, d, part, label, hint, ind) {
-      const i = LT.rows.push(el) - 1, kids = part === 'x' ? [] : ltKids(el), op = LT.open.has(el), k = keyOf(el), sl = sel.includes(k), off = !shown(el), hid = !!(k && E.del[scope][k]);
+      const i = LT.rows.push(el) - 1, kids = part === 'x' ? [] : ltKids(el), op = LT.open.has(el), k = keyOf(el), sl = sel.includes(k) || el === LT.hit, off = !shown(el), hid = !!(k && E.del[scope][k]);
       const t = label || nameOf(el), s = hint != null ? hint : part ? '#' + el.id : (ownT(el) || el.getAttribute('aria-label') || el.getAttribute('alt') || '').slice(0, 48);
       return `<div class="lt-r${part ? ' lt-st' : ''}${sl ? ' is-sel' : ''}${off ? ' is-off' : ''}" role="treeitem" aria-level="${d + 1}" aria-selected="${sl}"${kids.length ? ` aria-expanded="${op}"` : ''} data-n="${i}" style="--d:${ind != null ? ind : Math.min(d, 14)}" tabindex="-1">` +
         `<span class="lt-c" data-lt="tog" aria-hidden="true">${kids.length ? (op ? '▾' : '▸') : ''}</span><span class="lt-l">L${d}</span><b>${hx(t)}</b><small>${hx(s)}</small>${kids.length ? `<em>${kids.length}</em>` : ''}${edOf(k) ? '<i class="lt-e" title="Com edições"></i>' : ''}` +
         (!part ? `<button type="button" class="lt-v${hid ? ' is-hid' : ''}" data-lt="eye" tabindex="-1" title="${hid ? 'Mostrar' : 'Ocultar'} (${SCN[scope]})" aria-label="${hid ? 'Mostrar' : 'Ocultar'}">${hid ? IC.eyeOff : IC.eye}</button>` : '') + '</div>';
     }
-    function ltSub(el, d) { let h = ''; if (!LT.open.has(el)) return h; const ks = ltKids(el); for (const k of ks.slice(0, 400)) { h += ltRow(k, d, '') + ltSub(k, d + 1); } if (ks.length > 400) h += `<p class="edx-note lt-more" style="--d:${d}">+ ${ks.length - 400}</p>`; return h; }
+    function ltSub(el, d) {
+      if (!LT.open.has(el)) return '';
+      const ks = ltKids(el), one = (k) => ltRow(k, d, '') + ltSub(k, d + 1);
+      let h = ks.slice(0, 400).map(one).join(''), n = ks.length - 400;
+      if (n > 0) { const k = LT.hit && ks.slice(400).find((c) => c.contains(LT.hit)); if (k) { h += one(k); n--; } }   // the way to the selection is drawn past the limit
+      return n > 0 ? h + `<p class="edx-note lt-more" style="--d:${d}">+ ${n}</p>` : h;
+    }
     function ltSearch() {
       const q = LT.q.toLowerCase(), out = [], st = stList();
       for (const r of [...st, ...ltOuter()]) { for (const e of [r, ...r.querySelectorAll('*')]) { if (out.length >= 80) break; if (NOTREE.test(e.localName) || inWhole(e) || (e.closest && e.closest(OWN))) continue; const s = (nameOf(e) + ' ' + cls(e).join(' ') + ' ' + ownT(e) + ' ' + (e.getAttribute('aria-label') || '')).toLowerCase(); if (s.includes(q)) out.push(e); } }
-      if (!out.length) return '<p class="edx-note">Nada encontrado.</p>';
       out.sort((x, y) => shown(y) - shown(x));
-      return out.map((e) => { const i = stIdx(e); return ltRow(e, i >= 0 ? lvOf(e) : 0, '', '', `${i >= 0 ? (PN.label ? PN.label(i) : '#' + st[i].id) + ' · ' : ''}${(ownT(e) || '').slice(0, 40)}`, 0); }).join('');
+      LT.finds = out.length; LT.first = out[0];
+      if (LT.hit) { const i = out.indexOf(LT.hit); if (i >= 0) out.splice(i, 1); out.unshift(LT.hit); }   // the selection stays on top, found or not
+      return out.map((e) => { const i = stIdx(e); return ltRow(e, i >= 0 ? lvOf(e) : 0, '', '', `${i >= 0 ? (PN.label ? PN.label(i) : '#' + st[i].id) + ' · ' : ''}${(ownT(e) || '').slice(0, 40)}`, 0); }).join('') + (LT.finds ? '' : '<p class="edx-note">Nada encontrado.</p>');
+    }
+    const ltMain = (box) => box.querySelector('.lt-r.is-first') || box.querySelector(`.lt-r[data-n="${LT.rows.indexOf(LT.hit)}"]`);
+    function ltInView(box, r) {   // inside the tree only: under the sticky part row counts as out of view
+      if (!r) return;
+      const a = r.getBoundingClientRect(), b = box.getBoundingClientRect(); if (a.top < b.top + 30 || a.bottom > b.bottom) box.scrollTop += a.top - b.top - b.height / 3;
     }
     function ltFill(el) {
       const box = $('#edx-tree'); if (!box || !secOpen('ly')) return;
-      const ss = sel.join('|'), s0 = [ss, R.gen, LT.v, LT.q, scope, stCur(), LT.out].join('#');
-      if (s0 === LT.sig) return; LT.sig = s0;
-      const sc = LT.selSig !== ss; LT.selSig = ss;
-      if (el && sc) for (let a = el.parentElement; a && a !== D.body; a = a.parentElement) LT.open.add(a);   // the way down to the selection
+      const ss = sel.join('|'), sc = LT.selSig !== ss;
+      if (sc) { const c = ltCur(el); if (c && ltOuter().some((o) => o.contains(c))) LT.out = true; }
+      const s0 = [ss, R.gen, LT.v, LT.q, scope, stCur(), LT.out].join('#');
+      if (s0 === LT.sig) return; LT.sig = s0; LT.selSig = ss;
+      const cur = LT.hit = ltCur(el);
+      if (cur && sc) for (let a = cur.parentElement; a && a !== D.body; a = a.parentElement) LT.open.add(a);   // the way down to the selection
       if (!LT.v && !LT.open.size) { const s = stList()[stCur()]; if (s) LT.open.add(s); }
       const fr = box.contains(D.activeElement) && D.activeElement.closest('.lt-r'), fe = LT.foc || (fr ? LT.rows[+fr.dataset.n] : null); LT.foc = null;
       LT.rows = []; let h = '';
@@ -2450,9 +2468,9 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         const out = ltOuter(); if (out.length) h += `<div class="lt-g" role="group"><div class="lt-r lt-st lt-ox" data-lt="out" tabindex="-1" style="--d:0"><span class="lt-c">${LT.out ? '▾' : '▸'}</span><b>Fora das etapas</b><em>${out.length}</em></div>${LT.out ? out.map((k) => ltRow(k, 1, '') + ltSub(k, 2)).join('') : ''}</div>`;
       }
       box.innerHTML = h;
-      $('#edx-ly-n').textContent = LT.q ? `${box.querySelectorAll('.lt-r').length} achados` : `${stList().length} etapas`;
+      $('#edx-ly-n').textContent = LT.q ? `${LT.finds} achados` : `${stList().length} etapas`;
       const fi = fe ? LT.rows.indexOf(fe) : -1; if (fi >= 0) box.querySelector(`.lt-r[data-n="${fi}"]`).focus({ preventScroll: true });
-      if (sc && el) { const r = box.querySelector('.lt-r.is-sel'); if (r) { const a = r.getBoundingClientRect(), b = box.getBoundingClientRect(); if (a.top < b.top + 30 || a.bottom > b.bottom) box.scrollTop += a.top - b.top - b.height / 3; } }
+      if (sc) ltInView(box, ltMain(box));
     }
     function ltRowEl(r) { return r && r.dataset.n != null ? LT.rows[+r.dataset.n] : null; }
     function ltToggle(el) { if (LT.open.has(el)) LT.open.delete(el); else LT.open.add(el); LT.v++; }
@@ -2693,7 +2711,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     function txToggle() {   // turning on opens a closed section, whose toggle event then reads and scrolls
       if (!txSet(!UI.tx)) return;
       const sec = $('#edx [data-sec="ly"]');
-      if (UI.tx && !sec.open) sec.open = true; else lySeek();
+      if (UI.tx && !sec.open) sec.open = true; else if (sec.open) lySee(true);
     }
     function tabSeek() {   // a new selection: the list opens down to its text and brings the row into view, as the tree does
       const s = sel.join('|');
@@ -2715,15 +2733,18 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       const a = tabRowAt(i).getBoundingClientRect(), b = box.getBoundingClientRect();
       if (a.top < b.top + 30 || a.bottom > b.bottom) box.scrollTop += a.top - b.top - b.height / 3;
     }
-    function lySeek() {   // one selection for both lists: the one shown scrolls to it
+    function lySee(jump) {   // the selection's row in view in the list shown; jump also opens Camadas and scrolls the panel to it
+      const el = els(refF())[0], sec = $('#edx [data-sec="ly"]'); if (!el) return;
+      if (jump && sec && !rvOn) sec.open = true;
+      if (!secOpen('ly')) return;
       if (UI.tx) {
-        if (tabOn() && TAB.x) { TAB.selSig = null; tabSeek(); }
-        return;
+        if (!jump || !tabOn() || !TAB.x) return;   // fill() already brought the list's row
+        TAB.selSig = null; tabSeek(); $('#edx-txl .lt-r[data-tn].is-sel')?.scrollIntoView({ block: 'nearest' }); return;
       }
-      const el = els(refF())[0];
-      if (el && ltOuter().some((o) => o.contains(el))) LT.out = true;
-      LT.sig = LT.selSig = ''; ltFill(el);
-      $('#edx-tree .lt-r.is-sel')?.scrollIntoView({ block: 'nearest' });
+      if (!LT.rows.includes(ltCur(el))) LT.sig = LT.selSig = '';   // no row drawn for it (collapsed since): open the way again
+      ltFill(el);
+      const box = $('#edx-tree'), r = ltMain(box); ltInView(box, r);
+      if (jump) r?.scrollIntoView({ block: 'nearest' });
     }
     function tabKinds(set) {
       TAB.on = set;
@@ -3364,7 +3385,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       D.addEventListener('selectionchange', () => { const a = D.activeElement; if (!on || !a) return; if (a.id === 'edx-t0' || a.id === 'edx-t1') mkSync(); else if (TAB.ed && TAB.ed.box.contains(a)) txMarkSync(); });
       pane.addEventListener('click', onBtn);
       pane.addEventListener('keydown', onKey);
-      pane.addEventListener('toggle', (e) => { const d = e.target; if (d.dataset && d.dataset.sec) { const id = d.dataset.sec, was = UI.sec[id]; UI.sec[id] = d.open; uiSave(); if (d.open && /^(ly|sty|ch|md)$/.test(id)) { LT.sig = sySig = chSig = ''; fill(); } if (id === 'ly' && d.open && was === false) { tabRefresh(); tabCount(); lySeek(); } } else if (d.classList && d.classList.contains('sy')) { const x = SYL[+d.dataset.i]; if (x) { const k = x.t === 's' ? 's:' + x.id : `p:${x.sc}:${x.k}`; if (d.open) SYO.add(k); else SYO.delete(k); } } }, true);
+      pane.addEventListener('toggle', (e) => { const d = e.target; if (d.dataset && d.dataset.sec) { const id = d.dataset.sec, was = UI.sec[id]; UI.sec[id] = d.open; uiSave(); if (d.open && /^(ly|sty|ch|md)$/.test(id)) { LT.sig = sySig = chSig = ''; fill(); } if (id === 'ly' && d.open && was === false) { tabRefresh(); tabCount(); lySee(true); } } else if (d.classList && d.classList.contains('sy')) { const x = SYL[+d.dataset.i]; if (x) { const k = x.t === 's' ? 's:' + x.id : `p:${x.sc}:${x.k}`; if (d.open) SYO.add(k); else SYO.delete(k); } } }, true);
       pane.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });   // the panel scrolls itself: the page's stage wheel stays out
       scrubInit(); gripInit($('.edx-grip', pane)); ltInit($('#edx-tree')); tabInit($('#edx-txl')); lhInit($('.edx-vgrip', pane));
       bmInit($('#edx-bm'));
@@ -3454,7 +3475,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         return;
       }
       if (t.id === 'edx-q') {
-        if (e.key === 'Enter') { e.preventDefault(); const r = $('#edx-tree .lt-r:not([data-lt])'); if (r) r.click(); }
+        if (e.key === 'Enter') { e.preventDefault(); const r = $(LT.q ? `#edx-tree .lt-r[data-n="${LT.rows.indexOf(LT.first)}"]` : '#edx-tree .lt-r:not([data-lt])'); if (r) r.click(); }
         else if (e.key === 'ArrowDown') { e.preventDefault(); const r = $('#edx-tree .lt-r'); if (r) r.focus(); }
         else if (e.key === 'Escape' && t.value) { e.preventDefault(); e.stopPropagation(); t.value = ''; LT.q = ''; ltFill(els(refF())[0]); }
         return;
@@ -3766,7 +3787,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     }
     return (VE.ed = {
       toggle, on: () => on, count: () => summary(E).length, json: () => JSON.stringify(E), css: () => cssFor(E), capture,
-      refresh() { if (on) { placeAll(); fill(); } }, select(el) { if (on && el) { select(el, false); reveal(el); } }
+      refresh() { if (on) { placeAll(); fill(); } }, select(el) { if (on && el) { select(el, false, false, true); reveal(el); } }
     });
   };
 })(typeof window !== 'undefined' ? window : globalThis);

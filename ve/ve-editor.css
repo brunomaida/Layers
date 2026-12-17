@@ -126,7 +126,7 @@
 .edx-tree, .edx-txl { height: var(--edx-lh, min(38vh, 340px)); min-height: 90px; max-height: 80vh; }
 .edx-tree { overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 6px 6px 0 0; background: var(--bg); font: 11.5px/1.2 var(--mono); }
 .lt-g { display: block; }
-.lt-r { position: relative; display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 4px 0 calc(4px + var(--d, 0) * 12px); color: var(--ink2); cursor: pointer; white-space: nowrap; }
+.lt-r { position: relative; display: flex; align-items: center; gap: 5px; height: 24px; scroll-margin-top: 30px; padding: 0 4px 0 calc(4px + var(--d, 0) * 12px); color: var(--ink2); cursor: pointer; white-space: nowrap; }
 .lt-r:hover { background: var(--band2); }
 #edx .lt-r:focus-visible { outline: 1px solid var(--cyan); outline-offset: -1px; }
 .lt-r.is-sel { background: color-mix(in srgb, var(--cyan) 18%, var(--bg)); color: var(--ink); box-shadow: inset 2px 0 var(--cyan); }
