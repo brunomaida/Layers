@@ -3194,7 +3194,7 @@
     "type": "phase",
     "name": "Textos e identificação no editor ve",
     "start": "2026-12-12",
-    "end": "2026-12-18",
+    "end": "2026-12-19",
     "status": "wip",
     "statusLabel": "In Progress",
     "tags": [
@@ -3343,19 +3343,26 @@
         "id": "S11.3",
         "type": "spec",
         "name": "Só textos na árvore de camadas",
-        "start": "2026-12-16",
-        "end": "2026-12-18",
+        "start": "2026-12-17",
+        "end": "2026-12-19",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
           "scaffold"
         ],
         "progress": 0,
-        "docs": [],
+        "docs": [
+          {
+            "name": "2026-12-17-s11-3-ve-text-tree-design.md)",
+            "type": "spec",
+            "path": "/[](superpowers/specs/2026-12-17-s11-3-ve-text-tree-design.md)",
+            "title": "2026-12-17-s11-3-ve-text-tree-design.md)"
+          }
+        ],
         "reason": "Pedido do dono em 2026-12-17: a lista de textos repetia a cadeia DOM; a árvore normal apaga o que não tem texto e edita na linha",
         "is_branch": false,
-        "start_synthetic": true,
-        "end_synthetic": true,
+        "start_synthetic": false,
+        "end_synthetic": false,
         "version": "Unreleased"
       }
     ]
