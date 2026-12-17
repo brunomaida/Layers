@@ -292,6 +292,25 @@ test('Linha_CliqueNaPaginaDuranteShow_NaoVoltaAoAnterior', async ({ page }) => {
   await expect(page.locator('#late')).not.toBeInViewport();
 });
 
+test('Linha_CaminhoDuranteShow_NaoVoltaAoAnterior', async ({ page }) => {
+  await open(page);
+  await line(page, 'div#late').click();
+  await page.click('#edx-crumb [data-x="crumb"][data-n="1"]');   // the parent, from the path: a pick without a jump
+  await expect(row(page)).toContainText('section#one');
+  await expect(page.locator('#late')).toBeVisible();
+  await page.waitForTimeout(400);
+  await expect(page.locator('#late')).not.toBeInViewport();
+});
+
+test('Linha_DesmarcarDuranteShow_SemAvisoAtrasado', async ({ page }) => {
+  await open(page);
+  await line(page, 'div#hang').click();
+  await page.click('#edx [data-x="none"]');
+  await page.waitForTimeout(2300);   // past the 2 s cap
+  await expect(row(page)).toHaveCount(0);
+  await expect(note(page)).not.toContainText('Oculto');
+});
+
 test('Linha_OutraEtapa_TrocaEMostra', async ({ page }) => {
   await open(page, '?parts');
   await line(page, 'Dois').locator('[data-lt="tog"]').click();
@@ -307,4 +326,15 @@ test('Menu_CamadasSobOCursor_AbreNaLinha', async ({ page }) => {
   await expect(row(page)).toContainText('p#p1');
   await expect(row(page)).toBeInViewport();
   await expect(page.locator('#edx-cm')).toBeVisible();   // the jump must not close the menu
+});
+
+test('Menu_CamadasNoJaSelecionado_AbreNaLinha', async ({ page }) => {
+  await open(page);
+  await select(page, '#alfas');
+  await closeSection(page);
+  await page.click('#alfas li:first-child', { button: 'right' });   // the selection is on the way: it keeps
+  await expect(page.locator(LY)).toHaveJSProperty('open', true);
+  await expect(row(page)).toContainText('ul#alfas');
+  await expect(row(page)).toBeInViewport();
+  await expect(page.locator('#edx-cm')).toBeVisible();
 });

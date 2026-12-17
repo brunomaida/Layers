@@ -1983,7 +1983,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       modelSel = null;
       if (!el) sel = [];
       else { const k = keyOf(el); if (!k) return; if (add) { const i = sel.indexOf(k); if (i >= 0) sel.splice(i, 1); else sel.push(k); } else sel = [k]; }
-      if (jump) revealN++;   // a pick on the page drops a reveal still waiting on the host
+      revealN++;   // any new pick drops a reveal still waiting on the host
       unwarn();
       LT.last = el; fill(); placeAll();
       if (!keepFocus) lySee(jump);   // a pick in the panel is on its row already: nothing may slide under the cursor
@@ -2155,7 +2155,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     const sizeOf = (el) => { const r = el.getBoundingClientRect(); return `${Math.round(r.width)}×${Math.round(r.height)}`; };
     function lyOpen(el, x, y) {
       const chain = lyChain(el); if (!chain.length) return;
-      const cur = els(F)[0]; if (!cur || !chain.includes(cur)) select(el, false, false, true);   // a selection on the way keeps; else the innermost
+      const cur = els(F)[0]; if (!cur || !chain.includes(cur)) select(el, false, false, true); else lySee(true);   // a selection on the way keeps; else the innermost
       if (!cm.isConnected) D.body.appendChild(cm); if (!cms.isConnected) D.body.appendChild(cms);
       LY = { chain, x, y, st: stCur() }; cmFor = null; cms.hidden = true;
       cm.classList.remove('is-pp'); cm.classList.add('is-ly'); cm.setAttribute('role', 'menu'); cm.setAttribute('aria-label', 'Camadas sob o cursor');
