@@ -843,7 +843,7 @@
 
     // ---------- apply: the runtime's one stylesheet, structure and texts; the editor's view after ----------
     const cssFor = (e) => VE.css(e, MQ);
-    function applyAll() { R.applyAll(); txSync(); if (on) { placeAll(); fill(); tabSoon(); } }
+    function applyAll() { R.applyAll(); txSync(); if (on) { placeAll(); tabSoon(); fill(); } }   // tabSoon first: ltFill leaves the draw to the pending read
     R.hooks.push(() => { if (on) placeAll(); });   // the page rendered parts again (language, a stage, a drawer)
 
     // ---------- draft site texts (E.tx, only with review): text.set waits for the approval; the owner's page previews them ----------
@@ -1985,6 +1985,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       else { const k = keyOf(el); if (!k) return; if (add) { const i = sel.indexOf(k); if (i >= 0) sel.splice(i, 1); else sel.push(k); } else sel = [k]; }
       revealN++;   // any new pick drops a reveal still waiting on the host
       unwarn();
+      if (!keepFocus) LT.foc = null;   // a focus still owed to a row must not pull it from the page
       LT.last = el; fill(); placeAll();
       if (!keepFocus) lySee(jump);   // a pick in the panel is on its row already: nothing may slide under the cursor
     }
@@ -2539,7 +2540,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
       const ss = sel.join('|'), sc = LT.selSig !== ss;
       if (sc) { const c = ltCur(el); if (c && ltOuter().some((o) => o.contains(c))) LT.out = true; }
       LT.tx = UI.tx && !!TAB.x; LT.g = LT.tx ? tabLangs() : null;
-      if (LT.tx && TAB.raf && !sc) return;   // a read is one frame away: draw once, with it
+      if (LT.tx && (TAB.raf || TAB.kt) && !sc) return;   // a read is pending (a frame, or the pause after typing): draw once, with it
       const s0 = [ss, R.gen, LT.v, UI.tx ? TAB.q : LT.q, scope, stCur(), LT.out, UI.tx && [TAB.rev, ...TAB.on, TAB.miss, LT.g?.list, LT.g?.page]].join('#');
       if (s0 === LT.sig) return; LT.sig = s0; LT.selSig = ss;
       const cur = LT.hit = ltCur(el);

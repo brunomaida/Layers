@@ -268,6 +268,52 @@ test('SoTextos_AbrirCamadasAMao_NaoRolaOPainel', async ({ page }) => {
   expect(await rowScrolls(page)).toBeGreaterThan(0);
 });
 
+// counts the times the tree's rows are replaced
+const spyDraws = (page) => page.evaluate(() => {
+  window.treeDraws = 0;
+  if (window.treeSpy) window.treeSpy.disconnect();   // one observer, however often the test starts counting
+  window.treeSpy = new MutationObserver((list) => { window.treeDraws += list.length; });
+  window.treeSpy.observe(document.getElementById('edx-tree'), { childList: true });
+});
+const draws = (page) => page.evaluate(() => window.treeDraws);
+
+test('SoTextos_Olho_UmDesenho', async ({ page }) => {
+  await openText(page);
+  await spyDraws(page);
+  await named(page, 'header.hero').locator('[data-lt="eye"]').click();
+  await expect(page.locator('#hero header')).toBeHidden();
+  await page.waitForTimeout(300);   // past the read that follows the change
+  expect(await draws(page)).toBe(1);
+});
+
+test('SoTextos_DigitarNoInspetor_UmDesenhoDepoisDaLeitura', async ({ page }) => {
+  await openText(page);
+  await page.evaluate(() => { document.querySelector('#edx [data-sec="el"]').open = true; });
+  for (const [css, value] of [['#list .chips li:nth-child(1)', 'Veloz'], ['#hero h1', 'Titulo']]) {   // a free text, then a site text with a preview
+    await select(page, css);
+    await page.waitForTimeout(300);
+    await spyDraws(page);
+    const during = await page.evaluate(async (v) => {
+      const t = document.getElementById('edx-t0');
+      for (let i = 1; i <= 8; i++) { t.value = v + '!'.repeat(i); t.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); }
+      return window.treeDraws;
+    }, value);
+    expect(during).toBe(0);
+    await expect(valued(page, value + '!!!!!!!!')).toHaveCount(1);
+    await page.waitForTimeout(300);
+    expect(await draws(page)).toBe(1);
+  }
+});
+
+test('SoTextos_CliqueNaPaginaDepoisDoDuploClique_NaoTomaOFoco', async ({ page }) => {
+  await openText(page);
+  await named(page, 'section#list').dblclick();
+  await expect(named(page, 'section#list')).toHaveAttribute('aria-expanded', 'true');
+  await page.click('#hero h1');
+  await expect(picked(page)).toContainText('h1');
+  expect(await page.evaluate(() => !!document.activeElement.closest('#edx'))).toBe(false);
+});
+
 // counts the calls that scroll the panel to a tree row (the tree's own scroll is a scrollTop write)
 const spyRowScroll = (page) => page.evaluate(() => {
   window.rowScrolls = 0;
