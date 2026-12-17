@@ -2652,6 +2652,12 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
     const txAt = (r, el) => (!LT.tx ? null : r.dataset.tn != null ? TAB.x.nodes[+r.dataset.tn] : el && txFirst(el));   // the text a row opens: its own, else the first inside
     function ltInit(box) {
       const inField = (t) => !!TAB.ed?.box.contains(t);   // the open field and its buttons are not rows
+      let wide = 0;   // a row skipped by content-visibility remembers its last width, a floor under min-content: after the tree narrows, a new node has none
+      new ResizeObserver(() => {
+        const w = box.clientWidth; if (!w) return;   // the section is closed
+        if (w < wide) [...box.querySelectorAll('.lt-r:not(.is-ed)')].filter((r) => r.offsetWidth > w && r !== D.activeElement && !r.contains(D.activeElement)).forEach((r) => r.replaceWith(r.cloneNode(true)));
+        wide = w;
+      }).observe(box);
       box.addEventListener('click', (e) => {
         if (inField(e.target)) { LT.dbl = null; return; }
         if (e.detail > 1 && LT.dbl) return;   // a selection grows the header: the second click may land on another row

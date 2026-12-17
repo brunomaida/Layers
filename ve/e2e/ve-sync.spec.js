@@ -464,3 +464,61 @@ test('Arvore_NomesLongos_SemRolagemLateral', async ({ page }) => {   // the name
     expect(await page.locator('#edx-tree').evaluate((t) => t.scrollWidth - t.clientWidth)).toBeLessThanOrEqual(0);
   }
 });
+
+// A row skipped by content-visibility must not keep the tree as wide as when it was last drawn.
+const sideways = (page) => page.locator('#edx-tree').evaluate((t) => t.scrollWidth - t.clientWidth);
+const treeWidth = (page) => page.locator('#edx-tree').evaluate((t) => t.clientWidth);
+const scrollThrough = (page) => page.locator('#edx-tree').evaluate(async (t) => {   // every row drawn once at this width, then back to the top
+  const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  for (let y = 0; y < t.scrollHeight; y += t.clientHeight / 2) { t.scrollTop = y; await frame(); await frame(); }
+  t.scrollTop = 0; await frame(); await frame();
+});
+async function drawnThrough(page) {   // a long stage, drawn through
+  await open(page);
+  await page.evaluate(() => document.getElementById('p2').insertAdjacentHTML('afterend', '<p>mais um</p>'.repeat(150)));
+  await select(page, '#p1');
+  await expect(row(page)).toContainText('p#p1');
+  await scrollThrough(page);
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+}
+
+const treeTop = (page) => page.locator('#edx-tree').evaluate((t) => t.scrollTop);
+async function dragGrip(page, dx) {
+  const g = await page.locator('#edx .edx-grip').boundingBox(), x = g.x + g.width / 2, y = g.y + g.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y, { steps: 4 });
+  await page.mouse.up();
+}
+
+test('Arvore_PainelEstreitadoPelaAlca_SemRolagemLateral', async ({ page }) => {
+  await drawnThrough(page);
+  await page.locator('#edx-tree').evaluate((t) => new Promise((done) => { t.scrollTop = 1200; requestAnimationFrame(() => requestAnimationFrame(done)); }));
+  const was = await treeWidth(page), top = await treeTop(page);
+  await dragGrip(page, 40);
+  expect(await treeWidth(page)).toBe(was - 40);
+  await expect.poll(() => sideways(page)).toBeLessThanOrEqual(0);
+  expect(await treeTop(page)).toBe(top);
+});
+
+test('Arvore_JanelaEstreitada_SemRolagemLateral', async ({ page }) => {   // up to 900px wide the panel is a sheet, as wide as the window
+  await page.setViewportSize({ width: 800, height: 900 });
+  await drawnThrough(page);
+  const was = await treeWidth(page);
+  await page.setViewportSize({ width: 600, height: 900 });
+  await expect.poll(() => treeWidth(page)).toBeLessThan(was);
+  await expect.poll(() => sideways(page)).toBeLessThanOrEqual(0);
+});
+
+test('Arvore_PainelEstreitadoComCampoAberto_CampoFica', async ({ page }) => {
+  await drawnThrough(page);
+  await page.click('#edx [data-x="tx"]');
+  await line(page, 'Primeiro par').dblclick();
+  const field = page.locator('#edx-tree .edx-txed textarea, #edx-tree .edx-txed input').first();
+  await scrollThrough(page);
+  await field.fill('digitado');
+  await dragGrip(page, 40);
+  await expect.poll(() => sideways(page)).toBeLessThanOrEqual(0);
+  await expect(field).toHaveValue('digitado');
+  await expect(field).toBeFocused();
+});
