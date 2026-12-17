@@ -2553,7 +2553,7 @@ html.ccm-dd,html.ccm-dd *{cursor:grabbing!important}`;
         if (need && (sc || !txNeeds(need))) txOpenTo(need.attr === 't' ? need.el.parentElement : need.el);
         if (need || sc || q) LT.need = need && { el: need.el, attr: need.attr };
       } else LT.need = null;
-      const fr = box.contains(D.activeElement) && D.activeElement.closest('.lt-r'), had = fr ? LT.rows[+fr.dataset.n] : null, fe = LT.foc || had, fa = fr && fe === had ? fr.dataset.a : null; LT.foc = null;   // fa: an attribute row keeps its own focus
+      const fr = box.contains(D.activeElement) && D.activeElement.closest('.lt-r'), had = fr ? LT.rows[+fr.dataset.n] : null, fe = (box.contains(D.activeElement) || D.activeElement === D.body ? LT.foc : null) || had, fa = fr && fe === had ? fr.dataset.a : null; LT.foc = null;   // fa: an attribute row keeps its own focus; a field elsewhere keeps its own
       LT.rows = []; let h = '';
       const group = (rows) => (LT.tx ? rows : `<div class="lt-g" role="group">${rows}</div>`);   // flat in text mode: the open field's row stays put there
       if (q) h = LT.tx ? txSearch() : ltSearch();

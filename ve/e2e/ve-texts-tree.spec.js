@@ -314,6 +314,22 @@ test('SoTextos_CliqueNaPaginaDepoisDoDuploClique_NaoTomaOFoco', async ({ page })
   expect(await page.evaluate(() => !!document.activeElement.closest('#edx'))).toBe(false);
 });
 
+// a click on the selected row draws nothing; the next draw (after the typing pause, or on the keystroke) must leave the field alone
+for (const [name, field] of [['Inspetor', 'edx-t0'], ['Busca', 'edx-txq']]) {
+  test(`SoTextos_Campo${name}DepoisDeCliqueNaLinhaSelecionada_FicaComOFoco`, async ({ page }) => {
+    await openText(page);
+    await page.evaluate(() => { document.querySelector('#edx [data-sec="el"]').open = true; });
+    const h1 = named(page, 'h1');
+    await h1.click();
+    await page.waitForTimeout(600);   // apart from the next one: two single clicks
+    await h1.click();
+    await page.locator('#' + field).focus();
+    await page.keyboard.type('Ve');
+    await page.waitForTimeout(400);   // past the pause and its read
+    expect(await page.evaluate(() => document.activeElement.id)).toBe(field);
+  });
+}
+
 // counts the calls that scroll the panel to a tree row (the tree's own scroll is a scrollTop write)
 const spyRowScroll = (page) => page.evaluate(() => {
   window.rowScrolls = 0;
