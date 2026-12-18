@@ -3195,13 +3195,13 @@
     "name": "Textos e identificação no editor ve",
     "start": "2026-12-12",
     "end": "2026-12-19",
-    "status": "wip",
-    "statusLabel": "In Progress",
+    "status": "done",
+    "statusLabel": "Completed",
     "tags": [
       "bug",
       "scaffold"
     ],
-    "progress": 94,
+    "progress": 100,
     "docs": [],
     "children": [
       {
@@ -3415,18 +3415,30 @@
         "name": "Notas As-built nas seções da spec S11.3",
         "start": "2026-12-17",
         "end": "2026-12-19",
-        "status": "wip",
-        "statusLabel": "In Progress",
+        "status": "done",
+        "statusLabel": "Completed",
         "tags": [
           "scaffold"
         ],
-        "progress": 60,
+        "progress": 100,
         "docs": [
           {
             "name": "2026-12-17-s11-3-ve-text-tree-design.md)",
             "type": "spec",
             "path": "/[](superpowers/specs/2026-12-17-s11-3-ve-text-tree-design.md)",
             "title": "2026-12-17-s11-3-ve-text-tree-design.md)"
+          },
+          {
+            "name": "docs-261218-0-s11-3b-ve-as-built-notes.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/docs-261218-0-s11-3b-ve-as-built-notes.md)",
+            "title": "docs-261218-0-s11-3b-ve-as-built-notes.md)"
+          },
+          {
+            "name": "2026-12-18-s11-3b-ve-as-built-notes.md",
+            "type": "report",
+            "path": "/docs/superpowers/reports/2026-12-18-s11-3b-ve-as-built-notes.md",
+            "title": "Implementation Report — s11-3b-ve-as-built-notes"
           }
         ],
         "reason": "↳ Faltavam as notas que ligam cada seção aos desvios D1 a D10",
