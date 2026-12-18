@@ -2,7 +2,7 @@
 title: "S11.3 — Só textos na árvore de camadas — design"
 type: spec
 solution: Layers
-status: draft
+status: implemented
 created: 2026-12-17
 ---
 
@@ -125,3 +125,27 @@ No repositório `pws/bm`, depois do merge desta leaf: `ve_sync.py --update`, imp
 ## Não verificado
 
 O interior das miniaturas (`.frame`) do bm não foi testado: a regra do ancestral vem da leitura de `ltKids`.
+
+## As-built deviations
+
+| ID | Spec ref | Spec said | As built | Cause | Found by | Commit |
+|---|---|---|---|---|---|---|
+| D1 | Intenção | Página e lista andam juntas para qualquer elemento | A raiz e os filhos da raiz fora de `pages` seguem sem linha, como antes desta leaf; na varredura do bm, 0 de 785 seleções ficou sem linha | spec-error | review | — |
+| D2 | § 3 | "Oculto" é `checkVisibility` com opacidade e visibilidade falso | Elemento `display: contents` conta como na tela quando o pai está | env-constraint | impl | c53143c |
+| D3 | § 3 | Espera a Promise do `show` por até 2 s e então rola | Quando rola, espera o fim da rolagem (até 1,5 s) e dois quadros antes de avisar "Oculto na página por"; um status mais novo não é sobrescrito | review-finding | review | 0923525 |
+| D4 | § 3 | Não diz o que acontece com um `reveal` pendente | Uma nova seleção descarta o `reveal` que ainda espera o host | scope-add | review | c53143c, fd77336 |
+| D5 | § 3 | A linha leva o marcador "oculto"; o mock não o desenha | Selo tracejado na cor `--warn` | spec-error | impl | c53143c |
+| D6 | § 1 | As mesmas linhas e níveis da árvore das Camadas | Linha funda não encolhe abaixo do conteúdo fixo e a árvore rola na horizontal, porque `content-visibility` recorta na caixa da linha | env-constraint | review | f28481a, 7c4cfe8, 271ee89 |
+| D7 | § Testes, Desenho | Ligar a chave, selecionar e um `R.gen` novo em até 16 ms | Fixture de 256 linhas: desenho após `R.gen` de 6,9 a 11,1 ms, mais 5,8 a 9,6 ms no resto do quadro; seleção inteira, com o inspetor, de 13,1 a 20,6 ms; `perf_LargestPart_DrawWithinBudget` chega a 16,45 ms em poucas rodadas | env-constraint | impl | f8e011c |
+| D8 | § Testes, Aceite no bm | Varredura dos dois sentidos numa cópia local, uma vez | Página → lista sem falha. Lista → página antes das correções da revisão: 42/60 (Camadas) e 38/80 (Só textos), a maioria por elemento que o site esconde. Com o editor final e o `pageNav.show` do bm: 43/60 e 47/80, antes das correções da revisão do bm | env-constraint | impl | — |
+
+Pendências conhecidas, sem leaf:
+
+- `reveal` só desconta o painel da área visível: elemento sob um item fixo da página (barra do topo, seta "próximo" do bm) conta como à vista e a página não rola até ele. Já era assim antes desta leaf.
+- O limite de 400 filhos vale por elemento, não por etapa: uma etapa com muitos ramos pode abrir bem mais linhas que as cerca de 250 medidas, sem teste.
+- Em `perf_SyntheticPage_WithinBudget`, o `draw <= 16` mede poucas linhas e quase não pode falhar; o desenho é coberto por `perf_LargestPart_DrawWithinBudget`.
+- Elemento que o host redesenha em `pageNav.go` e que o editor não reencontra antes do `show` não chega ao `show`.
+- Elemento escondido pelo olho do editor também ganha o selo "oculto" e chama `show`.
+- Desligar o editor não descarta um `reveal` pendente: reabrir antes de o host responder pode deixá-lo rolar.
+
+Não verificado: navegadores além do Chromium, e o artefato publicado do bm aberto num navegador.
