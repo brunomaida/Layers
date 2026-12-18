@@ -130,22 +130,28 @@ O interior das miniaturas (`.frame`) do bm não foi testado: a regra do ancestra
 
 | ID | Spec ref | Spec said | As built | Cause | Found by | Commit |
 |---|---|---|---|---|---|---|
-| D1 | Intenção | Página e lista andam juntas para qualquer elemento | A raiz e os filhos da raiz fora de `pages` seguem sem linha, como antes desta leaf; na varredura do bm, 0 de 785 seleções ficou sem linha | spec-error | review | — |
+| D1 | Intenção | Página e lista andam juntas para qualquer elemento | A raiz e o que nela fica fora de `pages`, com os descendentes, seguem sem linha, como antes desta leaf; na varredura do bm, 0 de 785 seleções ficou sem linha | spec-error | review | — |
 | D2 | § 3 | "Oculto" é `checkVisibility` com opacidade e visibilidade falso | Elemento `display: contents` conta como na tela quando o pai está | env-constraint | impl | c53143c |
-| D3 | § 3 | Espera a Promise do `show` por até 2 s e então rola | Quando rola, espera o fim da rolagem (até 1,5 s) e dois quadros antes de avisar "Oculto na página por"; um status mais novo não é sobrescrito | review-finding | review | 0923525 |
+| D3 | § 3 | Espera a Promise do `show` por até 2 s e então rola | Quando rola, espera o fim da rolagem (até 1,5 s) e dois quadros antes de avisar "Oculto na página por"; um status mais novo não é sobrescrito | review-finding | impl | 0923525 |
 | D4 | § 3 | Não diz o que acontece com um `reveal` pendente | Uma nova seleção descarta o `reveal` que ainda espera o host | scope-add | review | c53143c, fd77336 |
 | D5 | § 3 | A linha leva o marcador "oculto"; o mock não o desenha | Selo tracejado na cor `--warn` | spec-error | impl | c53143c |
-| D6 | § 1 | As mesmas linhas e níveis da árvore das Camadas | Linha funda não encolhe abaixo do conteúdo fixo e a árvore rola na horizontal, porque `content-visibility` recorta na caixa da linha | env-constraint | review | f28481a, 7c4cfe8, 271ee89 |
-| D7 | § Testes, Desenho | Ligar a chave, selecionar e um `R.gen` novo em até 16 ms | Fixture de 256 linhas: desenho após `R.gen` de 6,9 a 11,1 ms, mais 5,8 a 9,6 ms no resto do quadro; seleção inteira, com o inspetor, de 13,1 a 20,6 ms; `perf_LargestPart_DrawWithinBudget` chega a 16,45 ms em poucas rodadas | env-constraint | impl | f8e011c |
-| D8 | § Testes, Aceite no bm | Varredura dos dois sentidos numa cópia local, uma vez | Página → lista sem falha. Lista → página antes das correções da revisão: 42/60 (Camadas) e 38/80 (Só textos), a maioria por elemento que o site esconde. Com o editor final e o `pageNav.show` do bm: 43/60 e 47/80, antes das correções da revisão do bm | env-constraint | impl | — |
+| D6 | § 1 | As mesmas linhas e níveis da árvore das Camadas | Linha funda não encolhe abaixo do conteúdo fixo e a árvore rola na horizontal, porque `content-visibility` recorta na caixa da linha | env-constraint | review | f8e011c, f28481a, 7c4cfe8, 271ee89 |
+| D7 | § Testes, Desenho | Ligar a chave, selecionar e um `R.gen` novo em até 16 ms | Fixture de 256 linhas: desenho após `R.gen` de 6,9 a 11,1 ms, mais 5,8 a 9,6 ms no resto do quadro; seleção inteira, com o inspetor, de 13,1 a 20,6 ms; `perf_LargestPart_DrawWithinBudget` passa de 16 ms em poucas rodadas (até 3 de 40; no máximo 16,45 ms) | env-constraint | impl | f8e011c |
+| D8 | § Testes, Aceite no bm | Varredura dos dois sentidos numa cópia local, uma vez | Página → lista sem falha (785 seleções por modo). Lista → página antes das correções da revisão: 42/60 (Camadas) e 38/80 (Só textos), a maioria por elemento escondido na página (CSS do site, inclusive o que só aparece no celular, ou removido pelo dono no `del` do estado). No bm, com o editor final: 41/60 e 40/80 sem `pageNav.show`, 43/60 e 47/80 com ele, antes das correções da revisão do bm; o resto vem sobretudo de remoções do dono e de itens só de celular | env-constraint | impl | — |
+| D9 | § 3 | O marcador "oculto" só na etapa atual e em "Fora das etapas" | Sem `pageNav.current`, todas as etapas podem levar o marcador, porque estão na mesma página rolável | env-constraint | impl | c53143c |
+| D10 | § Testes, fixtures | `ve/fixtures/host.html` ou a fixture de textos ganha os casos novos | Fixture nova, `ve/fixtures/sync.html` | scope-add | impl | c53143c, 0923525 |
 
 Pendências conhecidas, sem leaf:
 
 - `reveal` só desconta o painel da área visível: elemento sob um item fixo da página (barra do topo, seta "próximo" do bm) conta como à vista e a página não rola até ele. Já era assim antes desta leaf.
 - O limite de 400 filhos vale por elemento, não por etapa: uma etapa com muitos ramos pode abrir bem mais linhas que as cerca de 250 medidas, sem teste.
 - Em `perf_SyntheticPage_WithinBudget`, o `draw <= 16` mede poucas linhas e quase não pode falhar; o desenho é coberto por `perf_LargestPart_DrawWithinBudget`.
-- Elemento que o host redesenha em `pageNav.go` e que o editor não reencontra antes do `show` não chega ao `show`.
+- Elemento que o host redesenha em `pageNav.go` não chega ao `show`: o editor só o reencontra pela chave depois do `show`.
 - Elemento escondido pelo olho do editor também ganha o selo "oculto" e chama `show`.
-- Desligar o editor não descarta um `reveal` pendente: reabrir antes de o host responder pode deixá-lo rolar.
+- Desligar o editor não descarta um `reveal` pendente aberto pela Revisão sob uma chave salva diferente da do elemento (`goTo`): reabrir antes de o host responder pode deixá-lo rolar.
+- Um segundo clique na mesma linha durante a rolagem suave julga o elemento na hora e pode avisar "Oculto na página por" sem razão.
+- Se nenhum `scrollend` chega ao alvo (ancestral com `overflow: hidden`, ou rolagem que não move nada), o aviso e o redesenho esperam o teto de 1,5 s.
+- O marcador "oculto" é calculado a cada desenho: se a página muda sozinha, ele fica velho até o próximo.
+- Elemento que termina oculto sem aviso: visto 4 vezes na varredura no bm antes das correções da revisão, causa não provada.
 
 Não verificado: navegadores além do Chromium, e o artefato publicado do bm aberto num navegador.
