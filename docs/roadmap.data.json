@@ -3195,13 +3195,13 @@
     "name": "Textos e identificação no editor ve",
     "start": "2026-12-12",
     "end": "2026-12-19",
-    "status": "done",
-    "statusLabel": "Completed",
+    "status": "wip",
+    "statusLabel": "In Progress",
     "tags": [
       "bug",
       "scaffold"
     ],
-    "progress": 100,
+    "progress": 94,
     "docs": [],
     "children": [
       {
@@ -3404,6 +3404,32 @@
           }
         ],
         "reason": "↳ Desvios, itens não verificados e pendências da S11.3 gravados na spec",
+        "is_branch": true,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S11.3b",
+        "type": "spec",
+        "name": "Notas As-built nas seções da spec S11.3",
+        "start": "2026-12-17",
+        "end": "2026-12-19",
+        "status": "wip",
+        "statusLabel": "In Progress",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 60,
+        "docs": [
+          {
+            "name": "2026-12-17-s11-3-ve-text-tree-design.md)",
+            "type": "spec",
+            "path": "/[](superpowers/specs/2026-12-17-s11-3-ve-text-tree-design.md)",
+            "title": "2026-12-17-s11-3-ve-text-tree-design.md)"
+          }
+        ],
+        "reason": "↳ Faltavam as notas que ligam cada seção aos desvios D1 a D10",
         "is_branch": true,
         "start_synthetic": false,
         "end_synthetic": false,
