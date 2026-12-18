@@ -2494,8 +2494,8 @@
     "id": "S8",
     "type": "phase",
     "name": "Trilha MCP e plugin",
-    "start": "2026-12-18",
-    "end": "2026-12-25",
+    "start": "2026-12-19",
+    "end": "2026-12-26",
     "status": "todo",
     "statusLabel": "Registered",
     "tags": [
@@ -2515,8 +2515,8 @@
         "id": "S8.1",
         "type": "spec",
         "name": "Spike de servidor MCP stdio sobre o core",
-        "start": "2026-12-18",
-        "end": "2026-12-20",
+        "start": "2026-12-19",
+        "end": "2026-12-21",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2534,8 +2534,8 @@
         "id": "S8.2",
         "type": "spec",
         "name": "Spike Playwright: data-vite-dev-id sobrevive",
-        "start": "2026-12-19",
-        "end": "2026-12-21",
+        "start": "2026-12-20",
+        "end": "2026-12-22",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2553,8 +2553,8 @@
         "id": "S8.3",
         "type": "spec",
         "name": "Snapshot headless (slice 3)",
-        "start": "2026-12-20",
-        "end": "2026-12-22",
+        "start": "2026-12-21",
+        "end": "2026-12-23",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2572,8 +2572,8 @@
         "id": "S8.4",
         "type": "spec",
         "name": "apply_patch e porta Node de writeText",
-        "start": "2026-12-21",
-        "end": "2026-12-23",
+        "start": "2026-12-22",
+        "end": "2026-12-24",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2591,8 +2591,8 @@
         "id": "S8.5",
         "type": "spec",
         "name": "Proveniência SPA via data-vite-dev-id",
-        "start": "2026-12-22",
-        "end": "2026-12-24",
+        "start": "2026-12-23",
+        "end": "2026-12-25",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2610,8 +2610,8 @@
         "id": "S8.6",
         "type": "spec",
         "name": "Re-snapshot sem renovar mtimes com changes pendentes",
-        "start": "2026-12-23",
-        "end": "2026-12-25",
+        "start": "2026-12-24",
+        "end": "2026-12-26",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3370,6 +3370,44 @@
         "start_synthetic": false,
         "end_synthetic": false,
         "version": "Unreleased"
+      },
+      {
+        "id": "S11.3a",
+        "type": "spec",
+        "name": "As-built da spec da árvore de textos",
+        "start": "2026-12-17",
+        "end": "2026-12-19",
+        "status": "done",
+        "statusLabel": "Completed",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 100,
+        "docs": [
+          {
+            "name": "2026-12-17-s11-3-ve-text-tree-design.md)",
+            "type": "spec",
+            "path": "/[](superpowers/specs/2026-12-17-s11-3-ve-text-tree-design.md)",
+            "title": "2026-12-17-s11-3-ve-text-tree-design.md)"
+          },
+          {
+            "name": "docs-261218-0-s11-3a-ve-as-built.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/docs-261218-0-s11-3a-ve-as-built.md)",
+            "title": "docs-261218-0-s11-3a-ve-as-built.md)"
+          },
+          {
+            "name": "2026-12-18-s11-3a-ve-as-built.md",
+            "type": "report",
+            "path": "/docs/superpowers/reports/2026-12-18-s11-3a-ve-as-built.md",
+            "title": "Implementation Report — s11-3a-ve-as-built"
+          }
+        ],
+        "reason": "↳ Desvios, itens não verificados e pendências da S11.3 gravados na spec",
+        "is_branch": true,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
       }
     ]
   },
@@ -3378,7 +3416,7 @@
     "type": "phase",
     "name": "Project & Cross-cutting Docs",
     "start": "2026-09-12",
-    "end": "2026-12-25",
+    "end": "2026-12-26",
     "statusLabel": "Reference",
     "tags": [
       "bdn",
