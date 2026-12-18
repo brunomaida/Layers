@@ -12,6 +12,8 @@ Fonte visual: o mock [s11-3-tree-text.html](../../../ve/docs/mock/s11-3-tree-tex
 
 ## Intenção
 
+> As-built: see D1.
+
 Com "Só textos" ligado, a lista agrupa por caminho DOM e, numa página funda como a do site bm, os cabeçalhos repetem a cadeia inteira e saem cortados (193 de 203 medidos). O dono quer a mesma árvore das Camadas, com o que não tem texto apagado, e quer que página e lista andem juntas nos dois sentidos, para qualquer elemento.
 
 Não é objetivo: mudar o estado salvo, o runtime, a revisão, o diff, a captura `ve-texts/1`, o topo ou o inspetor. Sem ajuste para celular.
@@ -35,6 +37,8 @@ Não é objetivo: mudar o estado salvo, o runtime, a revisão, o diff, a captura
 ```
 
 ## 1. Modo "Só textos"
+
+> As-built: see D6.
 
 | Tema | Regra |
 |---|---|
@@ -81,9 +85,13 @@ A linha é marcada nos dois modos para qualquer origem de seleção: clique na p
 
 ## 3. Seleção: lista para a página
 
+> As-built: see D4.
+
 Clicar na linha seleciona e chama `reveal`: troca de etapa, pede ao host que mostre o elemento (`pageNav.show`, em todo `reveal`) e rola até ele.
 
 ### `pageNav.show(el)` (novo, opcional)
+
+> As-built: see D2, D3, D5 and D9.
 
 | Membro | Contrato |
 |---|---|
@@ -99,6 +107,8 @@ O editor espera a Promise por no máximo 2 s e então rola. "Oculto" = `checkVis
 O marcador aparece antes do clique, mas só dentro da etapa atual e em "Fora das etapas": as outras etapas estão fora da tela por serem outras, e não levam marcador.
 
 ## Testes
+
+> As-built: see D7, D8 and D10.
 
 | Teste | O que prova |
 |---|---|

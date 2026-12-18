@@ -3408,6 +3408,44 @@
         "start_synthetic": false,
         "end_synthetic": false,
         "version": "Unreleased"
+      },
+      {
+        "id": "S11.3b",
+        "type": "spec",
+        "name": "Notas As-built nas seções da spec S11.3",
+        "start": "2026-12-17",
+        "end": "2026-12-19",
+        "status": "done",
+        "statusLabel": "Completed",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 100,
+        "docs": [
+          {
+            "name": "2026-12-17-s11-3-ve-text-tree-design.md)",
+            "type": "spec",
+            "path": "/[](superpowers/specs/2026-12-17-s11-3-ve-text-tree-design.md)",
+            "title": "2026-12-17-s11-3-ve-text-tree-design.md)"
+          },
+          {
+            "name": "docs-261218-0-s11-3b-ve-as-built-notes.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/docs-261218-0-s11-3b-ve-as-built-notes.md)",
+            "title": "docs-261218-0-s11-3b-ve-as-built-notes.md)"
+          },
+          {
+            "name": "2026-12-18-s11-3b-ve-as-built-notes.md",
+            "type": "report",
+            "path": "/docs/superpowers/reports/2026-12-18-s11-3b-ve-as-built-notes.md",
+            "title": "Implementation Report — s11-3b-ve-as-built-notes"
+          }
+        ],
+        "reason": "↳ Faltavam as notas que ligam cada seção aos desvios D1 a D10",
+        "is_branch": true,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
       }
     ]
   },
