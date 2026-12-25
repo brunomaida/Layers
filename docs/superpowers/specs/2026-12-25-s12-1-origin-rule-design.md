@@ -26,7 +26,7 @@ O caso não é isolado. Medido no Chromium, a 1280 × 760:
 
 Testar todo seletor em todo elemento levou 7,9 s em plain-admin. O filtro pela parte final do seletor é obrigatório (orçamento de scan: 300 ms para 1.500 nós).
 
-- **Reuses:** `parseSheet`, `scopeAst`, `patchCssAt`, `findRule` (`lib/layers-core.js`); `buildProjectFromHtml`, `mountMockDom`, `sharedIds`, `scopedSelector`, `patchSel`, `applyEdit`, `approve`, `rollback` (`index.html`).
+- **Reuses:** `parseSheet`, `scopeAst`, `patchCssAt`, `mergeLayoutChanges` (`lib/layers-core.js`); `buildProjectFromHtml`, `mountMockDom`, `scopedSelector`, `patchSel`, `applyEdit`, `approve`, `rollback` (`index.html`).
 - **ADRs:** 2026-12-05 (JS puro) e uma nova: origem por propriedade resolvida pela cascata.
 - **Out of scope:** a lista das regras que perderam na interface (S12.4), a prova de efeito (S12.2), estado forçado (S12.4).
 
@@ -39,93 +39,112 @@ O core conhece o texto das folhas; o app conhece o DOM. O core não toca no DOM:
         │
         ▼
  ┌─ lib/layers-core.js ───────────────────────────────┐
- │ parseSheet  + match, conds, layerKey, props [EDIT] │
- │ buildOrigin(sheets) ─▶ regras + baldes       [NEW] │
- │ matchRules(origin, el, env) ─▶ ordem cascata [NEW] │
- │ resolveProp(matched, prop, env)              [NEW] │
- │     ─▶ { winner, losers[{rule, reason}] }          │
- │ patchCssAt(…, line) · remapLine              [EDIT]│
+ │ parseSheet  + ord, match, full, props        [EDIT]│
+ │ buildOrigin(sheets) ─▶ blocos + baldes        [NEW]│
+ │ matchBlocks(origin, facts, env)               [NEW]│
+ │ resolveProp ─▶ { winner, losers + motivo }    [NEW]│
+ │ patchCssAll(text, edits) por ord              [NEW]│
  └──────────▲────────────────────────────┬────────────┘
-            │ env: matches, cond, expand │
+            │ env: matches, active,      │
+            │      expand, valid         │
  ┌─ index.html ───────────────────────────▼───────────┐
  │ carga:  assignOrigins(rootEl) depois do mount [NEW]│
- │ edição: targetSrc(id, prop) ─▶ change.src     [NEW]│
- │         sharedIds(id, src, prop)             [EDIT]│
- │ grava:  patched() com linha · refreshOrigin   [NEW]│
+ │ edição: targetOf(id, prop) ─▶ src + ord       [NEW]│
+ │         groupOf(id, alvo, prop)               [NEW]│
+ │ grava:  patched() por ord · refreshOrigin     [NEW]│
  └────────────────────────────────────────────────────┘
 ```
 
-## 1. Leitura das folhas
+## 1. Identidade: o bloco
 
-`parseSheet` mantém os campos de hoje e ganha:
+A regra é o **bloco** `{ … }`, não o seletor. Dois fatos obrigam a isso:
+
+- Em CSS minificado, `arquivo|seletor|linha` se repete: 197 vezes em `bootstrap.min.css` e 339 em `app.css` do ecommerce-jsx, todo na linha 1.
+- Uma lista de seletores tem um corpo só. `main .subjects > div.mth span,main .subjects > div.cg span{…}` (L231): gravar por um muda os dois.
+
+Cada bloco tem `ord`, a sua posição na folha pela ordem do texto. As gravações do Layers só acrescentam declarações dentro de blocos ou regras no fim do arquivo, então `ord` continua valendo depois delas; a linha, não.
+
+- A mudança leva `ord` ao lado de `src`, também em `layers/v1/pending`. É um campo a mais: o formato `arquivo|seletor|linha` e os registros antigos continuam lidos.
+- `ord` salvo só é usado se o hash da fonte for igual, que já é a regra de hoje.
+- A linha passa a ser informação de tela e alternativa quando não há `ord`.
+
+## 2. Leitura das folhas
+
+`parseSheet` mantém os campos de hoje, sai na ordem do texto (hoje a regra aninhada sai fora de ordem) e ganha:
 
 | Campo | Conteúdo |
 |---|---|
-| `match` | Seletor a testar: já escopado como `scopeAst` faz, com o pai resolvido quando a regra é aninhada (`&` vira `:is(pai)`) |
-| `conds` | Lista de condições `{ kind, text }`, de fora para dentro: `media`, `supports`, `container` |
-| `layerKey` | Nome completo da camada; camada anônima recebe nome interno único |
+| `ord` | Posição do bloco; todos os seletores da mesma lista têm o mesmo |
+| `match` | Seletor a testar no shadow root: escopado, com o pai resolvido (`&` vira `:is(pai)`) |
+| `full` | O mesmo, sem escopo: é o que se pode escrever num arquivo |
+| `spec` | Especificidade `[a, b, c]` do seletor **original**, com `:is`, `:not`, `:has`, `:where` e `:nth-child(… of …)` pela norma |
+| `conds` | Condições `{ kind, text }`, de fora para dentro: `media`, `supports`, `other` |
+| `layerKey` | Nome completo da camada; a anônima recebe nome único por arquivo |
 | `props` | Declarações com nome, valor e `important` |
-| `spec` | Especificidade `[a, b, c]`, com `:is`, `:not`, `:has`, `:where` e `:nth-child(… of …)` pela norma |
 
-- Regras de `@keyframes`, `@font-face` e `@page` não entram: não casam com elemento.
-- `buildOrigin` recebe as folhas **na ordem em que o loader as cola no shadow root**. Hoje `css.concat(kept)` não segue essa ordem quando uma folha ocupa o lugar de um bloco de snapshot, então o loader passa a devolver a lista na ordem real.
-- A ordem das camadas segue a primeira aparição, incluindo `@layer a, b;`.
-- As regras são separadas pela parte final do seletor: id, classe, tag ou nenhuma. Só as do balde do elemento são testadas.
+- Regras de `@keyframes`, `@font-face` e `@page` não entram.
+- `@container`, `@scope` e `@starting-style` são `other`: o core não sabe avaliá-las. Contam como inativas, com aviso na carga.
+- `buildOrigin` recebe as folhas na ordem em que o loader as cola. Hoje `css.concat(kept)` não segue essa ordem quando uma folha ocupa o lugar de um bloco de snapshot.
+- A ordem das camadas segue a primeira aparição, incluindo `@layer a, b;`, e é hierárquica: as regras diretas de `a` vencem as de `a.b`.
+- Um seletor que o navegador recusa invalida o bloco inteiro, como no navegador. A checagem é `CSS.supports('selector(…)')`, feita uma vez por bloco que chega a ser testado.
+- Os blocos são separados pela parte final de cada seletor: id, classe, tag ou nenhuma. Só os do balde do elemento são testados.
 
 `buildIndex` continua, usado para os nomes da árvore e para corrigir `data-src` autoral velho.
 
-## 2. Regra que vence
+## 3. Regra que vence
 
-`matchRules` devolve as regras que casam, da mais fraca para a mais forte. Casar usa `el.matches` com o elemento já montado; `:host …` só casa depois do mount.
+Num elemento, a especificidade do bloco é a do seletor mais forte da lista que casa com ele. A precedência, da mais forte para a mais fraca:
 
-`resolveProp` compara as que declaram a propriedade. Atalhos e propriedades longas são comparados pelas longas (`border-radius` são quatro), com a expansão feita pelo próprio navegador. Declaração que o navegador recusa (`CSS.supports`) não conta.
+1. `!important` no `style=""` do autor.
+2. `!important` nas folhas, com a ordem das camadas invertida.
+3. `style=""` do autor.
+4. Declaração normal: sem camada, depois as camadas da última para a primeira.
+5. Empate: especificidade, e depois ordem.
 
-| Motivo de perder | Quando |
-|---|---|
-| `media` | Uma condição está inativa agora |
-| `inline` | O `style=""` do autor declara a propriedade |
-| `importante` | A outra é `!important` |
-| `camada` | A outra está em camada mais forte; com `!important` a ordem inverte |
-| `especificidade` | A outra é mais específica |
-| `ordem` | Empate; a outra vem depois |
+- Só conta declaração de condição ativa e que o navegador aceita (`CSS.supports`).
+- Atalhos e propriedades longas são comparados pelas longas, com a expansão feita pelo navegador. Num atalho com vencedoras diferentes por longa, vale a mais forte: escrita ali, a declaração cobre as outras.
+- Cada regra que perde leva o primeiro critério que a separa da vencedora: `media`, `inline`, `importante`, `camada`, `especificidade` ou `ordem`.
+- O `style=""` do autor é o de antes da prévia: `fromInline` quando há mudança, senão o do elemento.
 
-- O motivo é o primeiro critério que separa a regra da vencedora.
-- O `inline` autoral é o valor de antes da prévia: `fromInline` quando há mudança, senão `style` do elemento.
-- Quando a edição é num atalho e as longas têm vencedoras diferentes, vale a mais forte entre elas: escrita ali, a declaração cobre as outras.
-- `@container` do próprio projeto é tratado como inativo, com aviso no registro da carga: o core não sabe avaliá-lo.
+## 4. Onde a edição grava
 
-## 3. Onde a edição grava
+**Regra própria** de um elemento é um bloco ativo que casa com ele e não é universal. Universal é o seletor que termina em `*` puro e chega ali por descendência ou só por outros `*`: `*`, `body *`, `* + *`. `.card > *` não é universal.
 
-**Regra padrão (carga).** Depois do mount, `assignOrigins` dá `data-src` a cada elemento que ainda não tem um: a regra ativa mais forte que casa, fora `*`. Se só houver regra em condição inativa, vale a mais forte delas. Autoral, `rules` do manifesto e `tpl:` continuam vencendo. O nome na árvore continua vindo de `buildIndex`. A carga e a sonda dos outros layouts usam a mesma função.
+**Carga.** Depois do mount, `assignOrigins` dá `data-src` a cada elemento que não tem um: a regra própria mais forte. A raiz (L0) não recebe, como hoje; os testes de snapshot dependem disso. Autoral, `rules` do manifesto e `tpl:` continuam vencendo. O nome na árvore não muda. O palco e a sonda dos outros layouts usam a mesma função.
 
-**Regra da propriedade (edição).** `targetSrc(id, prop)`:
+**Edição.** `targetOf(id, prop)`, na ordem:
 
-| Situação | `change.src` |
-|---|---|
-| O `data-src` próprio aponta algo que não casa com o elemento (`.ts`, `tpl:`, mapa à mão como o do traval) | O próprio `data-src`: é uma ligação feita pelo autor |
-| Uma regra vence naquela propriedade | A vencedora |
-| A vencedora é `*` e o elemento tem regra própria | A regra padrão (ver decisão `regra-universal`) |
-| Nenhuma regra declara a propriedade | A regra padrão |
-| O elemento só casa com `*` ou com nada | O `data-src` herdado, como hoje |
+| # | Situação | Alvo |
+|---|---|---|
+| 1 | O `data-src` próprio não casa com o elemento (`.ts`, `tpl:`, mapa à mão como o do traval), ou é herdado de um assim | O `data-src`, como hoje: é uma ligação feita pelo autor |
+| 2 | A vencedora entre as folhas é uma regra própria | A vencedora |
+| 3 | Ninguém declara a propriedade, ou quem vence é universal | A regra própria mais forte que venceria se a declarasse |
+| 4 | Há regra própria, mas nenhuma venceria (`*` com `!important`, por exemplo) | A regra própria mais forte. Sem efeito no arquivo; a S12.2 recusa |
+| 5 | Não há regra própria | Regra nova, só para o elemento (decisão `sem-regra-propria`) |
 
-O último caso continua podendo gravar no ancestral. É o comportamento atual, e a S12.2 passa a recusar quando não houver efeito.
+O `style=""` do autor não muda o alvo: gravar na folha não o vence, e quem recusa é a S12.2.
 
-**Todos iguais.** `sharedIds(id, src, prop)` passa a ser: os nós que casam com a regra `src` e nos quais ela venceria se declarasse `prop`. Os que casam mas têm outra regra mais forte ficam fora, porque não mudariam. Tag e "tem filhos" deixam de filtrar, já que a regra não filtra por isso. Quando `src` não casa com o próprio elemento, vale o agrupamento de hoje. Sem propriedade (contagem do painel), vale a regra padrão.
+**Todos iguais.** `groupOf(id, alvo, prop)` são os nós que casam com qualquer seletor do bloco e nos quais ele venceria se declarasse `prop`, contando o `style=""` do autor. Tag e "tem filhos" deixam de filtrar, porque a regra não filtra por isso. No caso 1 vale o agrupamento de hoje; no caso 5, só o próprio elemento. `sharedIds` deixa de existir, para nenhuma chamada ficar com o critério antigo sem querer. Contagem sem propriedade (painel, seleção, requisição) usa a regra padrão, de propósito.
 
-**Outros layouts.** A sonda passa a contar por regra, isto é, quantos nós do layout casam com cada uma. A frase "também afeta" usa a regra em que a edição grava.
+**Só este.** Quando o grupo tem mais de um nó, a edição vai para uma regra nova no fim do arquivo:
 
-**Só este.** O seletor com `:nth-child` de hoje é mantido quando casa com o elemento, só com ele e com especificidade não menor que a da regra vencedora. Senão tenta-se a própria regra com `:nth-child(k)` nas mesmas condições. Se nenhum servir, fica o de hoje.
+1. O seletor de hoje (`pai > x:nth-child(k)`), se casar só com o elemento e tiver especificidade não menor que a da vencedora.
+2. Senão, o caminho completo: `… > div:nth-child(1) > :is(seletor da vencedora):nth-child(k)`. Ele sempre é único e sempre vence por especificidade.
 
-**Editor de código da regra.** Continua gravando na regra que mostra; os elementos da prévia passam a ser os de `sharedIds` para cada propriedade.
+A regra nova repete as condições `@media` e `@supports` da vencedora, e leva `!important` se a dela levar. O caso 5 da tabela usa o mesmo caminho, sem o `:is(…)`, no arquivo da regra do ancestral mais próximo que tenha uma.
 
-## 4. Gravação pela linha
+**Editor de código.** No painel da direita, cada propriedade passa por `targetOf`, como nos outros campos. Nas abas Elementos e Hierarquia, a edição continua na regra mostrada, e a prévia alcança `groupOf` daquela regra e propriedade.
 
-- `patchCssAt` ganha um argumento opcional `line`. Com ele, a regra é a de mesmo seletor naquela linha. Sem ele, ou se a linha não bater, vale a escolha de hoje; o teste `DentroDeMedia_AcertaOBloco` não muda.
-- Com várias edições no arquivo, a posição de cada uma é decidida no texto original, antes da primeira escrita. Guarda-se a posição da regra na lista, que não muda quando uma declaração entra.
-- `ruleText`, `declaredIn` e o cache `cssRules` também passam a usar a linha.
-- Depois de Aprovar ou Reverter, as linhas mudam sem recarga. `remapLine` acha a mesma ocorrência do seletor no texto novo, e o app atualiza `data-src`, os nós, as mudanças que restaram e o índice de origem.
+**Outros layouts.** A sonda conta, por bloco, os nós que casam. "Também afeta" usa o bloco em que a edição grava. É uma contagem de alcance da regra: pode incluir nós em que outra regra vence.
 
-O formato `arquivo|seletor|linha` e as mudanças salvas em `layers/v1/pending` não mudam. Uma mudança salva antes desta versão continua apontando a regra antiga.
+**Vários layouts num Salvar.** `mergeLayoutChanges` passa a separar por `arquivo + ord + propriedade`. Hoje a chave não tem linha, e uma edição em `.a` e outra em `.a` dentro de `@media` viram uma só.
+
+## 5. Gravação
+
+- `patchCssAll(text, edits)` acha todos os alvos no texto original antes de escrever: por `ord`, senão por seletor e linha, senão pela escolha de hoje. `patchCssAt` mantém assinatura e comportamento; `DentroDeMedia_AcertaOBloco` não muda.
+- `ruleText` e `declaredIn` aceitam `ord`. As chaves de `cssRules`, do grupo da aba Elementos e de `elOpen` passam a levar a linha.
+- Depois de Aprovar ou Reverter, `refreshOrigin` relê as folhas gravadas: refaz o índice de origem, atualiza a linha em `data-src`, nos nós, nas mudanças que restaram e nos passos de desfazer, e limpa `fileText` e `cssRules`. Roda antes de `pending` ser gravado.
+- Mudança salva por versão anterior não tem `ord` e pode apontar a regra errada. No layout ativo, ela é refeita na carga com `targetOf` e `groupOf`, e o aviso da carga diz quantas mudaram de regra. Nos outros layouts, Salvar a pula, com o motivo "salva por versão anterior: abra o layout".
 
 ## O que muda na tela atual
 
@@ -147,11 +166,11 @@ Baselines visuais que mudarem por isso são regeradas e listadas no relatório, 
 | O que | Como |
 |---|---|
 | Caso `.eg` | `e2e/origin-rule.spec.js`, que hoje falha, passa |
-| Mesma regra que o DevTools | 200 elementos de `student-dashboard`, `axai` e `plain-admin`: a vencedora de cada propriedade é igual à que `CSS.getMatchedStylesForNode` dá na página do projeto aberta direto, sem o escopo do Layers |
+| Mesma regra que o DevTools | 200 elementos de `student-dashboard`, `axai` e `plain-admin`: a vencedora de cada propriedade é igual à calculada sobre `CSS.getMatchedStylesForNode` na página do projeto aberta direto, sem o escopo do Layers |
 | Especificidade, camadas, `!important`, aninhamento, atalhos | Unit no core |
-| Dois blocos com o mesmo seletor; regra dentro de `@media` ativo | Unit de `patchCssAt` e E2E que grava |
-| Segunda edição depois de Aprovar, sem recarregar | E2E: grava na regra certa apesar da linha deslocada |
-| "Todos iguais" e "Só este" | E2E: cada elemento da prévia muda também no arquivo gravado |
+| Dois blocos com o mesmo seletor na mesma linha; lista de seletores; `@media` ativo | Unit de `patchCssAll` e E2E que grava |
+| Segunda edição depois de Aprovar ou Reverter, sem recarregar | E2E com o seletor repetido no arquivo, para que a escolha de hoje erre |
+| "Todos iguais" e "Só este" | E2E: depois de gravar e recarregar, muda exatamente quem a prévia mostrou, e mais ninguém |
 | Custo | `e2e/perf.spec.js`: scan de 1.500 nós continua abaixo de 300 ms; tempo de `assignOrigins` em plain-admin registrado |
 | Nada mais quebrou | `npm test` e E2E do Chromium comparados com a base de `develop` |
 
@@ -175,15 +194,22 @@ As diferenças que sobram têm outras causas e ficam fora desta folha. A origem 
 
 | # | Risco | Tratamento |
 |---|---|---|
-| R1 | `rootEl` e `:host`: regras de `html` e `body` são reescritas, e parte delas vai para o host, que não é um nó da árvore | Regra que só casa com o host não é atribuída a ninguém; o L0 fica com a de `body` |
-| R2 | O texto escopado difere do original (URL remota removida, `@font-face` retirado) | Linha e posição vêm sempre do texto original; só o `match` é escopado |
-| R3 | `body` também vira classe na prévia e ganha força sobre regras de tag no L0 | Sem correção equivalente simples; só afeta o próprio L0. Registrado como limite |
+| R1 | Parte das regras de `html` e `body` vai para o host, que não é nó da árvore | Regra que só casa com o host não é atribuída a ninguém |
+| R2 | O texto escopado difere do original (URL remota removida, `@font-face` retirado) | `ord` e linha vêm sempre do texto original; só o `match` é escopado |
+| R3 | `body` vira classe na prévia e ganha força sobre regras de tag no L0 | Só afeta o L0. Fica como limite |
 | R4 | "Todos iguais" alcança mais elementos que hoje | É o que a regra já fazia no arquivo; a prévia passa a mostrar |
+| R5 | A prévia escreve sem `!important`, então não cobre uma vencedora que o tenha: o arquivo muda e a tela não | Como hoje. Fica como limite até a S12.2 |
+| R6 | `:nth-child` é contado no mock sem `script`, `link` e `template`; se o projeto os tiver no meio dos irmãos, o índice muda | Já existe hoje. Fica como limite, citado na ajuda da S12.4 |
 
 > [!DECISION] regra-universal
-> `*{margin:0}` é comum. Se a pessoa edita a margem de um elemento e só `*` a declara, "gravar na regra que vence" mudaria a página inteira.
-> - **Opção A (recomendada)**: gravar na regra própria do elemento, que vence `*` por ser mais específica. A spec geral ganha essa exceção.
+> `*{margin:0}` é comum. Se a pessoa edita a margem de um elemento e só `*` a declara, gravar na regra que vence mudaria a página inteira.
+> - **Opção A (recomendada)**: gravar na regra própria do elemento, a mais forte que vença. A spec geral ganha essa exceção.
 > - **Opção B**: gravar em `*`, literalmente como a spec geral diz.
+
+> [!DECISION] sem-regra-propria
+> Em `student-dashboard`, 25 dos 151 elementos só casam com `*`. Hoje a edição deles cai na regra do ancestral, o mesmo erro do `.eg`.
+> - **Opção A (recomendada)**: criar no fim do arquivo uma regra só para aquele elemento, como "Só este" já faz.
+> - **Opção B**: manter a gravação no ancestral; a S12.2 recusa quando não houver efeito.
 
 > [!DECISION] forca-do-asterisco
 > Corrigir a força do `*` muda a aparência da prévia de projetos que usam `*`: ela fica igual à do navegador.
