@@ -432,6 +432,44 @@ describe('CascadeFacts', () => {
     expect(core.parseSheet('a.css', ':is(body > div) p{top:0}', 0, opts)[0].match).toBe(':is(div.__layers-root) p');
   });
 
+  it('parseSheet_PreludioMultilinha_LinhaDaAninhadaContaDoInicio', () => {
+    const lines = (src) => core.parseSheet('a.css', src).map((x) => [x.selector, x.line]);
+    expect(lines('.a,\n.b {\n  .c { top: 0 }\n}')).toEqual([['.a', 1], ['.b', 1], ['.c', 3]]);
+    expect(lines('.a {\n  .b,\n  .c {\n    & i { top: 0 }\n  }\n}')).toEqual([['.a', 1], ['.b', 2], ['.c', 2], ['& i', 4]]);
+    expect(lines('.a {\n  @media (min-width: 1px)\n    and (max-width: 9px) {\n    & i { top: 0 }\n  }\n}')).toEqual([['.a', 1], ['& i', 4]]);
+  });
+
+  it('parseSheet_DeclAt_OffsetAbsolutoDeCadaDeclaracao', () => {
+    const src = '.a{ @media (min-width:1px){color:red} color:blue }';
+    const [parent, media] = core.parseSheet('a.css', src, 40);
+    expect(parent.declAt).toEqual([src.indexOf('color:blue')]);
+    expect(media.declAt).toEqual([src.indexOf('color:red')]);
+    expect(parent.declAt[0]).toBeGreaterThan(media.declAt[0]);
+    const flat = '.z{}\n.b, .c {\n  top: 0;\n  left: 0\n}';
+    expect(core.parseSheet('a.css', flat).slice(1).map((x) => x.declAt)).toEqual([[flat.indexOf('top'), flat.indexOf('left')], [flat.indexOf('top'), flat.indexOf('left')]]);
+  });
+
+  it('parseSheet_BlocoSemFechar_BodyEndNoFimDoTexto', () => {
+    const body = (src) => core.parseSheet('a.css', src).map((x) => src.slice(x.bodyStart, x.bodyEnd));
+    expect(body('.a{ color:red')).toEqual([' color:red']);
+    expect(body('.a{ .b{x:1}')).toEqual([' .b{x:1}', 'x:1']);
+    expect(body('@media print { .a{ top:0 } .b{ left:0')).toEqual([' top:0 ', ' left:0']);
+    expect(body('.a{ content:"}"')).toEqual([' content:"}"']);
+  });
+
+  it('scopeAst_ArgumentoDentroDeHost_NaoRepeteHtml', () => {
+    const cases = [
+      ['html:not(html.dark) .x', ':host(:not(.dark)) .x'],
+      [':root:not(:root.dark, .b) .x', ':host(:not(.dark, .b)) .x'],
+      ['html:not(html) .x', ':host(:not(*)) .x'],
+      ['html.a:is(:not(html[data-t])) .x', ':host(.a:is(:not([data-t]))) .x']
+    ];
+    for (const [author, scoped] of cases) {
+      expect(core.scopeAst(author + '{top:0}').css).toBe(scoped + '{top:0}');
+      expect(core.parseSheet('a.css', author + '{top:0}')[0].match).toBe(scoped);
+    }
+  });
+
   it('layerNames_DeclaracaoVemAntes', () => {
     expect(core.layerNames('@layer x, y;\n@layer y { @layer z { .a { top: 0 } } }\n@layer { .b { top: 0 } }', 'a.css')).toEqual(['x', 'y', 'y.z', 'a.css#1']);
   });
