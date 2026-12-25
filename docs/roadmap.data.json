@@ -3646,7 +3646,7 @@
             "title": "2026-12-25-s12-light-table-redesign.md)"
           }
         ],
-        "reason": "A resposta volta como `layers-changes/1` no app e `ve-changes/1` no ve, sem chamada de rede; pede mock aprovado; depende de S12.5 e S12.8",
+        "reason": "A resposta volta como `layers-changes/1` no app e `ve-changes/1` no ve, sem chamada de rede; pede mock aprovado; depende de S12.5, S12.8 e, na ponte do Atlas, S12.3",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
@@ -3750,7 +3750,7 @@
             "title": "2026-12-25-s12-light-table-redesign.md)"
           }
         ],
-        "reason": "Três abas e alvos de 44 px; no ve, só ver, pedir, revisar e publicar; pede mock aprovado; depende de S12.5 e S12.8",
+        "reason": "Três abas e alvos de 44 px; no ve, só ver, pedir, revisar e publicar; pede mock aprovado; depende de S12.5, S12.7 e S12.8",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
