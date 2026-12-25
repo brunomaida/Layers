@@ -2,7 +2,7 @@
 title: "S12.1 — Regra de origem certa: design"
 type: spec
 solution: Layers
-status: draft
+status: approved
 created: 2026-12-25
 ---
 
@@ -211,16 +211,19 @@ As diferenças que sobram têm outras causas e ficam fora desta folha. A origem 
 | R8 | Com a raiz do mock como L0, `body .x` não casa com a própria raiz, e `:nth-child` do autor na raiz conta um a mais por causa do `<style>` | Já existe hoje e não muda o que o Layers grava. Fica como limite |
 
 > [!DECISION] regra-universal
+> **Decidido pelo dono em 2026-12-25: Opção A.**
 > `*{margin:0}` é comum. Se a pessoa edita a margem de um elemento e só `*` a declara, gravar na regra que vence mudaria a página inteira.
 > - **Opção A (recomendada)**: gravar na regra própria do elemento, a mais forte que vença. A spec geral ganha essa exceção.
 > - **Opção B**: gravar em `*`, literalmente como a spec geral diz.
 
 > [!DECISION] sem-regra-propria
+> **Decidido pelo dono em 2026-12-25: Opção A.**
 > Em `student-dashboard`, 25 dos 151 elementos só casam com `*`. Hoje a edição deles cai na regra do ancestral, o mesmo erro do `.eg`.
 > - **Opção A (recomendada)**: criar no fim do arquivo uma regra só para aquele elemento, como "Só este" já faz.
 > - **Opção B**: manter a gravação no ancestral; a S12.2 recusa quando não houver efeito.
 
 > [!DECISION] forca-do-asterisco
+> **Decidido pelo dono em 2026-12-25: Opção A.**
 > Corrigir a força do `*` muda a aparência da prévia de projetos que usam `*`: ela fica igual à do navegador.
 > - **Opção A (recomendada)**: corrigir nesta folha. Sem isso, a regra apontada e o que a tela mostra divergem nesses elementos.
 > - **Opção B**: deixar para uma folha própria. A origem fica certa para o arquivo, mas a prévia continua diferente.
