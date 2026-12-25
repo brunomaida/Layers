@@ -62,9 +62,10 @@ A regra é o **bloco** `{ … }`, não o seletor. Dois fatos obrigam a isso:
 - Em CSS minificado, `arquivo|seletor|linha` se repete: 197 vezes em `bootstrap.min.css` e 339 em `app.css` do ecommerce-jsx, todo na linha 1.
 - Uma lista de seletores tem um corpo só. `main .subjects > div.mth span,main .subjects > div.cg span{…}` (L231): gravar por um muda os dois.
 
-Cada bloco tem `ord`, a sua posição na folha pela ordem do texto. As gravações do Layers só acrescentam declarações dentro de blocos ou regras no fim do arquivo, então `ord` continua valendo depois delas; a linha, não.
+Cada bloco tem `ord`, a sua posição no arquivo pela ordem do texto (os vários `<style>` de um mock contam em sequência). As gravações do Layers só acrescentam declarações dentro de blocos ou regras no fim do arquivo, então `ord` continua valendo depois delas; a linha, não. Um rascunho editado à mão ou um Reverter podem mudar a sequência; a seção 5 trata disso.
 
-- A mudança leva `ord` ao lado de `src`, também em `layers/v1/pending`. É um campo a mais: o formato `arquivo|seletor|linha` e os registros antigos continuam lidos.
+- A mudança leva `ord` ao lado de `src`, também em `layers/v1/pending`. É um campo a mais, e o formato `arquivo|seletor|linha` não muda.
+- `ord` só vale se o bloco naquela posição ainda tiver o seletor que será gravado. É o que separa "Só este", cujo seletor é novo, da edição no bloco.
 - `ord` salvo só é usado se o hash da fonte for igual, que já é a regra de hoje.
 - A linha passa a ser informação de tela e alternativa quando não há `ord`.
 
@@ -86,7 +87,7 @@ Cada bloco tem `ord`, a sua posição na folha pela ordem do texto. As gravaçõ
 - `@container`, `@scope` e `@starting-style` são `other`: o core não sabe avaliá-las. Contam como inativas, com aviso na carga.
 - `buildOrigin` recebe as folhas na ordem em que o loader as cola. Hoje `css.concat(kept)` não segue essa ordem quando uma folha ocupa o lugar de um bloco de snapshot.
 - A ordem das camadas segue a primeira aparição, incluindo `@layer a, b;`, e é hierárquica: as regras diretas de `a` vencem as de `a.b`.
-- Um seletor que o navegador recusa invalida o bloco inteiro, como no navegador. A checagem é `CSS.supports('selector(…)')`, feita uma vez por bloco que chega a ser testado.
+- Um seletor que o navegador recusa invalida o bloco inteiro, como no navegador. Recusado é o seletor com que `el.matches` lança erro; `CSS.supports('selector(…)')` não serve, porque recusa listas `:is(…)` que a folha aceita. A checagem é feita uma vez por bloco que chega a ser testado.
 - Os blocos são separados pela parte final de cada seletor: id, classe, tag ou nenhuma. Só os do balde do elemento são testados.
 
 `buildIndex` continua, usado para os nomes da árvore e para corrigir `data-src` autoral velho.
@@ -124,14 +125,16 @@ Num elemento, a especificidade do bloco é a do seletor mais forte da lista que 
 
 O `style=""` do autor não muda o alvo: gravar na folha não o vence, e quem recusa é a S12.2.
 
-**Todos iguais.** `groupOf(id, alvo, prop)` são os nós que casam com qualquer seletor do bloco e nos quais ele venceria se declarasse `prop`, contando o `style=""` do autor. Tag e "tem filhos" deixam de filtrar, porque a regra não filtra por isso. No caso 1 vale o agrupamento de hoje; no caso 5, só o próprio elemento. `sharedIds` deixa de existir, para nenhuma chamada ficar com o critério antigo sem querer. Contagem sem propriedade (painel, seleção, requisição) usa a regra padrão, de propósito.
+**Todos iguais.** `groupOf(id, alvo, prop)` são os nós que casam com qualquer seletor do bloco e nos quais ele venceria se declarasse `prop`, contando o `style=""` do autor. Tag e "tem filhos" deixam de filtrar, porque a regra não filtra por isso. No caso 1 vale o agrupamento de hoje; no caso 5, só o próprio elemento. `sharedIds` deixa de existir, para nenhuma chamada ficar com o critério antigo sem querer. Contagem sem propriedade (painel, seleção, requisição) usa a regra padrão, de propósito: o número do cabeçalho pode diferir do de uma edição, que mostra o seu próprio.
 
 **Só este.** Quando o grupo tem mais de um nó, a edição vai para uma regra nova no fim do arquivo:
 
 1. O seletor de hoje (`pai > x:nth-child(k)`), se casar só com o elemento e tiver especificidade não menor que a da vencedora.
-2. Senão, o caminho completo: `… > div:nth-child(1) > :is(seletor da vencedora):nth-child(k)`. Ele sempre é único e sempre vence por especificidade.
+2. Senão, o caminho completo: `… > div:nth-child(1) > :is(seletor da vencedora):nth-child(k)`. Ele é sempre único e vence por especificidade.
 
-A regra nova repete as condições `@media` e `@supports` da vencedora, e leva `!important` se a dela levar. O caso 5 da tabela usa o mesmo caminho, sem o `:is(…)`, no arquivo da regra do ancestral mais próximo que tenha uma.
+A regra nova repete as condições `@media` e `@supports` da vencedora, e leva `!important` se a dela levar. Se a vencedora for `!important` dentro de uma camada, regra nenhuma fora dela a vence: "Só este" é recusado com aviso.
+
+O caso 5 da tabela usa o mesmo caminho, sem o `:is(…)`. O arquivo é o da regra do ancestral mais próximo que esteja num `.css`; senão, a última folha `.css` do layout; sem nenhuma, a edição é recusada com aviso.
 
 **Editor de código.** No painel da direita, cada propriedade passa por `targetOf`, como nos outros campos. Nas abas Elementos e Hierarquia, a edição continua na regra mostrada, e a prévia alcança `groupOf` daquela regra e propriedade.
 
@@ -141,10 +144,13 @@ A regra nova repete as condições `@media` e `@supports` da vencedora, e leva `
 
 ## 5. Gravação
 
-- `patchCssAll(text, edits)` acha todos os alvos no texto original antes de escrever: por `ord`, senão por seletor e linha, senão pela escolha de hoje. `patchCssAt` mantém assinatura e comportamento; `DentroDeMedia_AcertaOBloco` não muda.
-- `ruleText` e `declaredIn` aceitam `ord`. As chaves de `cssRules`, do grupo da aba Elementos e de `elOpen` passam a levar a linha.
-- Depois de Aprovar ou Reverter, `refreshOrigin` relê as folhas gravadas: refaz o índice de origem, atualiza a linha em `data-src`, nos nós, nas mudanças que restaram e nos passos de desfazer, e limpa `fileText` e `cssRules`. Roda antes de `pending` ser gravado.
-- Mudança salva por versão anterior não tem `ord` e pode apontar a regra errada. No layout ativo, ela é refeita na carga com `targetOf` e `groupOf`, e o aviso da carga diz quantas mudaram de regra. Nos outros layouts, Salvar a pula, com o motivo "salva por versão anterior: abra o layout".
+- `patchCssAll(text, edits)` acha todos os alvos no texto original antes de escrever: por `ord`, se o bloco tiver o seletor da edição; senão por seletor e linha; senão pela escolha de hoje. `patchCssAt` mantém assinatura e comportamento; `DentroDeMedia_AcertaOBloco` não muda.
+- `ruleText` e `declaredIn` aceitam `ord`. As chaves de `cssRules`, do grupo da aba Elementos e de `elOpen` passam a ser `arquivo#ord`; a ligação autoral, que não tem bloco, mantém a chave de hoje.
+- Depois de Aprovar ou Reverter, `refreshOrigin` relê as folhas gravadas, refaz o índice de origem e limpa `fileText` e `cssRules`. Roda antes de `pending` ser gravado. Para cada arquivo, compara a sequência de seletores por bloco de antes com a de agora:
+  - A de antes é o começo da de agora (o caso normal): todo `ord` continua valendo, e só as linhas são atualizadas.
+  - Não é (rascunho editado à mão, Reverter que tirou uma regra criada): os `data-src` derivados e as mudanças que restaram nesse arquivo são resolvidos de novo com `targetOf`, e os passos de desfazer e refazer que o tocam são descartados.
+- Mudança em `.css` salva por versão anterior não tem o campo `ord` e pode apontar a regra errada. Ela é descartada na carga, com aviso de quantas, como já acontece quando o arquivo muda; as requisições ficam. Nos outros layouts, Salvar a pula com o motivo "salva por versão anterior".
+- `layers/v1/pending` é dado de fora. `ord` precisa ser inteiro ≥ 0 ou `null`, `important` booleano, e `conds` só `media` ou `supports`, sem `{`, `}` nem `;` no texto. Fora disso, a entrada cai, como hoje. O seletor de regra nova é sempre recalculado, nunca lido do que foi salvo.
 
 ## O que muda na tela atual
 
@@ -196,10 +202,11 @@ As diferenças que sobram têm outras causas e ficam fora desta folha. A origem 
 |---|---|---|
 | R1 | Parte das regras de `html` e `body` vai para o host, que não é nó da árvore | Regra que só casa com o host não é atribuída a ninguém |
 | R2 | O texto escopado difere do original (URL remota removida, `@font-face` retirado) | `ord` e linha vêm sempre do texto original; só o `match` é escopado |
-| R3 | `body` vira classe na prévia e ganha força sobre regras de tag no L0 | Só afeta o L0. Fica como limite |
+| R3 | `body` e `html` viram classe na prévia: `body .x` ganha a força de uma classe a mais que no navegador | A resolução usa o seletor original e grava no lugar certo; só a prévia pode diferir. Não ocorre nas fixtures. Fica como limite |
 | R4 | "Todos iguais" alcança mais elementos que hoje | É o que a regra já fazia no arquivo; a prévia passa a mostrar |
 | R5 | A prévia escreve sem `!important`, então não cobre uma vencedora que o tenha: o arquivo muda e a tela não | Como hoje. Fica como limite até a S12.2 |
 | R6 | `:nth-child` é contado no mock sem `script`, `link` e `template`; se o projeto os tiver no meio dos irmãos, o índice muda | Já existe hoje. Fica como limite, citado na ajuda da S12.4 |
+| R7 | Regra aninhada em pai com seletor recusado: o navegador descarta as duas, a resolução pode aceitar a filha | Raro. Fica como limite |
 
 > [!DECISION] regra-universal
 > `*{margin:0}` é comum. Se a pessoa edita a margem de um elemento e só `*` a declara, gravar na regra que vence mudaria a página inteira.
