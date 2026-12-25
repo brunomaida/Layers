@@ -3620,7 +3620,7 @@
             "title": "2026-12-25-s12-light-table-redesign.md)"
           }
         ],
-        "reason": "Espaço, distância e cantos com ímã nas variáveis, no app e no ve; pede mock aprovado e decisão sobre código comum; depende de S12.1, S12.2 e S12.4",
+        "reason": "Espaço, distância e cantos com ímã nas variáveis, no app e no ve; conta copiada com teste de igualdade; pede mock aprovado; depende de S12.1, S12.2, S12.4 e, na parte do ve, S12.8",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
@@ -3646,7 +3646,7 @@
             "title": "2026-12-25-s12-light-table-redesign.md)"
           }
         ],
-        "reason": "A resposta volta como `ve-changes/1` para a pilha, sem chamada de rede; pede mock aprovado; depende de S12.5 e S12.8",
+        "reason": "A resposta volta como `layers-changes/1` no app e `ve-changes/1` no ve, sem chamada de rede; pede mock aprovado; depende de S12.5 e S12.8",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
@@ -3724,7 +3724,7 @@
             "title": "2026-12-25-s12-light-table-redesign.md)"
           }
         ],
-        "reason": "Cada layout na própria largura; esbarra na ADR de 2026-09-18 (iframe); pede mock aprovado; depende de S12.4 e S12.8",
+        "reason": "Cada layout na própria largura; no app por `@container`, sem iframe; no ve, spike primeiro; pede mock aprovado; depende de S12.4 e S12.8",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
@@ -3750,7 +3750,7 @@
             "title": "2026-12-25-s12-light-table-redesign.md)"
           }
         ],
-        "reason": "Três abas e alvos de 44 px; esbarra na regra do ve só em desktop; pede mock aprovado; depende de S12.5 e S12.8",
+        "reason": "Três abas e alvos de 44 px; no ve, só ver, pedir, revisar e publicar; pede mock aprovado; depende de S12.5 e S12.8",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
