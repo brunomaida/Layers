@@ -86,7 +86,7 @@ Cada bloco tem `ord`, a sua posição no arquivo pela ordem do texto (os vários
 - Regras de `@keyframes`, `@font-face` e `@page` não entram.
 - `@container`, `@scope` e `@starting-style` são `other`: o core não sabe avaliá-las. Contam como inativas, com aviso na carga.
 - `buildOrigin` recebe as folhas na ordem em que o loader as cola. Hoje `css.concat(kept)` não segue essa ordem quando uma folha ocupa o lugar de um bloco de snapshot.
-- Quando o `body` do mock tem um filho só, esse filho é a raiz do Layers (L0), e hoje `body > #app > .x` não casa com nada na prévia. Nesse caso, `scopeAst` e `match` passam a escrever `body > X` como `X.__layers-root`: a regra do autor e a de "Só este" valem na prévia como no navegador.
+- Quando o loader não cria o invólucro (o `body` tem um filho só, que não é `dialog`), esse filho é a raiz do Layers (L0), e hoje `body > #app > .x` não casa com nada na prévia. Nesse caso, `scopeAst` e `match` passam a escrever `body > X` como `X.__layers-root`: a regra do autor e a de "Só este" valem na prévia como no navegador.
 - A ordem das camadas segue a primeira aparição, incluindo `@layer a, b;`, e é hierárquica: as regras diretas de `a` vencem as de `a.b`.
 - Um seletor que o navegador recusa invalida o bloco inteiro, como no navegador. Recusado é o seletor com que `el.matches` lança erro; `CSS.supports('selector(…)')` não serve, porque recusa listas `:is(…)` que a folha aceita. A checagem é feita uma vez por bloco que chega a ser testado.
 - Os blocos são separados pela parte final de cada seletor: id, classe, tag ou nenhuma. Só os do balde do elemento são testados.
@@ -208,6 +208,7 @@ As diferenças que sobram têm outras causas e ficam fora desta folha. A origem 
 | R5 | A prévia escreve sem `!important`, então não cobre uma vencedora que o tenha: o arquivo muda e a tela não | Como hoje. Fica como limite até a S12.2 |
 | R6 | `:nth-child` é contado no mock sem `script`, `link` e `template`; se o projeto os tiver no meio dos irmãos, o índice muda | Já existe hoje. Fica como limite, citado na ajuda da S12.4 |
 | R7 | Regra aninhada em pai com seletor recusado: o navegador descarta as duas, a resolução pode aceitar a filha | Raro. Fica como limite |
+| R8 | Com a raiz do mock como L0, `body .x` não casa com a própria raiz, e `:nth-child` do autor na raiz conta um a mais por causa do `<style>` | Já existe hoje e não muda o que o Layers grava. Fica como limite |
 
 > [!DECISION] regra-universal
 > `*{margin:0}` é comum. Se a pessoa edita a margem de um elemento e só `*` a declara, gravar na regra que vence mudaria a página inteira.
