@@ -130,7 +130,7 @@ Wireframe do board `Main`, aberto no Chromium. A fonte visual é o canvas.
 | Código comum | Fonte em `lib/`, cópia em bloco no ve, teste de igualdade | ADR "Copiar a conta das alças" |
 | Larguras no app | `@container`, sem iframe; alvo 92 | ADR "Trocar `@media` de largura" |
 | Pedido ao Claude | Sem API; `layers-changes/1` no app e `ve-changes/1` no ve | ADR "Receber respostas do Claude por arquivo" |
-| ve no celular | Ver, pedir, revisar e publicar; sem edição direta | C8; `ve/CLAUDE.md` é ajustado na S12.11 |
+| ve no celular | Ver, pedir, revisar e publicar; sem edição direta | C8; `ve/CLAUDE.md` é ajustado na S12.8 |
 | `sessions.html` | Resolve no repositório do Atlas; não bloqueia a S12.3 | Pendência do Atlas |
 
 ## Contratos entre as folhas
@@ -142,16 +142,17 @@ Wireframe do board `Main`, aberto no Chromium. A fonte visual é o canvas.
 - Para cada par elemento e propriedade, o resultado lista as regras que casam, em ordem: a que vence e as que perderam. O motivo é um destes: `importante`, `inline` (só o autoral, nunca o que a prévia escreveu), `camada`, `especificidade`, `ordem` ou `media` (condição inativa).
 - `change.src` passa a ser a regra que vence **naquela propriedade**. Se nenhuma a declara, vale a regra padrão do elemento.
 - A regra padrão mantém a precedência de hoje: `rules` do manifesto, `tpl:` e `data-src` autoral vencem a derivada. Só a derivada muda: deixa de ser a primeira classe indexada e passa a ser a regra mais forte que casa.
-- "Todos iguais" reúne os elementos que casam com a regra. Aqueles em que outra regra vence são contados à parte, porque não vão mudar.
+- "Todos iguais" reúne os elementos que casam com a regra. Aqueles em que outra regra vence são contados à parte e não são alvo da mudança: nem a prévia nem a prova os incluem.
 - O patch localiza a regra pela linha do texto lido, e não só pelo seletor. Hoje `patchCssAt` ignora a linha, e dois blocos com o mesmo seletor caem no primeiro. Se a regra que vence está dentro de um `@media` ativo, a edição grava nela, e a interface mostra a condição; a regra base aparece na lista das que perderam e pode ser escolhida. `patchCssAt` chamado sem linha mantém o comportamento e o teste de hoje (`DentroDeMedia_AcertaOBloco`). Com várias edições no arquivo, todas as posições são calculadas antes de escrever.
 - Na tela atual, os nomes da árvore não mudam. A aba Elementos agrupa por regra, então seus grupos passam a refletir a origem corrigida: muda o dado, não o visual.
 - **Custo:** testar todas as regras em todos os elementos é inviável no scan (1.500 nós × 1.000 regras = 1,5 milhão de testes). As regras são separadas pela parte final do seletor (id, classe ou tag), e a lista completa por propriedade só é montada para a seleção. O orçamento de scan, menos de 300 ms para 1.500 nós, continua valendo.
 
-### C2 · Prova de efeito (S12.2 → 4, 5, 6, 7)
+### C2 · Prova de efeito (S12.2; estado forçado na S12.4 → 5, 6, 7)
 
-- Antes do rascunho, os patches são aplicados a cópias dos textos em memória. A árvore viva do layout ativo é clonada para um host temporário fora da tela, sem os estilos inline da prévia e com as folhas já alteradas. Clonar, em vez de remontar o mock, conserva o que "Usar a página" e as ações mudaram.
+- Antes do rascunho, os patches são aplicados a cópias dos textos em memória. A árvore viva do layout ativo é clonada para um host temporário fora da tela, sem os estilos inline da prévia e com as folhas já alteradas. Clonar, em vez de remontar o mock, conserva os atributos, as classes e os nós que "Usar a página" e as ações mudaram. `cloneNode` não copia o estado vivo, então a cópia recebe à mão `checked`, `indeterminate`, `value` e `selectedIndex`. Diálogo modal e popover abertos não são reproduzidos: a mudança que depende deles sai com o aviso "não provado", e o dono decide.
+- Depois da S12.10, a cópia fica dentro de um container igual ao do layout, com a mesma largura. Sem ele, as condições de largura dariam outro resultado.
 - Layout não montado é provado pelo caminho de `probeOne`, com o próprio mock.
-- Estado forçado (`:hover`, foco, clique) é reproduzido na cópia. A S12.4 o cria no CSS de exibição, trocando `:hover` por `:is(:hover, [data-layers-force~="hover"])`, que tem a mesma especificidade; a cópia leva o mesmo atributo.
+- Estado forçado (`:hover`, foco, clique) entra na S12.4, com o próprio teste; a S12.2 prova só o estado normal. A S12.4 o cria no CSS de exibição, trocando `:hover` por `:is(:hover, [data-layers-force~="hover"])`, que tem a mesma especificidade; a cópia leva o mesmo atributo. O teste de seletor de C1 também recebe o estado forçado: sem isso, a edição de um `:hover` iria para a regra base.
 - Para cada mudança e elemento compara-se o valor calculado na cópia com o da prévia. Transições e animações ficam desligadas nos dois lados; sem isso, um `transition: all` devolve valores intermediários.
 - Resultado por mudança: `ok`; `NO_EFFECT`, se ao menos um elemento alvo não chegou ao valor, com a lista deles e a regra que venceu; ou `SIDE_EFFECT`, com os elementos fora da mudança que também mudaram naquela propriedade.
 - `NO_EFFECT` tira a mudança do plano, com o motivo, e o restante é provado de novo. `SIDE_EFFECT` avisa e deixa o dono decidir.
@@ -174,7 +175,9 @@ Wireframe do board `Main`, aberto no Chromium. A fonte visual é o canvas.
 
 - Um grupo tem `id`, `origin` (`manual` ou `claude`), `title`, `on`, `createdAt` e `changes[]`. Cada mudança também tem `on`, para um item "a confirmar" ficar desligado dentro de um grupo ligado. Uma resposta do Claude vira um grupo; os ajustes manuais ficam em outro.
 - `state.changes` continua existindo, como resultado do que está ligado. Diff, Salvar, badge, prova e Exportar seguem lendo só essa lista.
-- Há choque quando dois grupos ligados mudam a mesma propriedade do **mesmo elemento**, ainda que por regras diferentes. Vence o grupo de cima. Todo choque aparece em Revisar, com os dois valores e a troca de ordem, antes de gravar.
+- Há choque quando dois grupos ligados mudam a mesma propriedade do **mesmo elemento**, ainda que por regras diferentes. Todo choque aparece em Revisar, com os dois valores, antes de gravar:
+  - **Mesma regra:** vence o grupo de cima, e o dono pode trocar a ordem.
+  - **Regras diferentes:** quem vence é a cascata, não a ordem dos grupos. Revisar mostra a regra que vence (C1), a prévia mostra o valor dela, e o dono desliga um dos itens. Enquanto os dois estiverem ligados, gravar fica bloqueado.
 - Os passos de desfazer guardam também os grupos. Ligar e desligar é um passo.
 - `layers/v1/pending` ganha `groups` ao lado de `changes`. `getPending` e `setPending` descartam campos desconhecidos hoje, então a S12.5 muda também o caminho da tela atual.
 - A tela atual aplica só `changes`. Ao gravar, uma função pura reconcilia os grupos com ela:
@@ -185,7 +188,9 @@ Wireframe do board `Main`, aberto no Chromium. A fonte visual é o canvas.
 | Valor alterado ou mudança nova | Vai para o grupo manual, no topo |
 | Item ou grupo desligado | Fica como está; nunca é aplicado |
 
-- Os limites de hoje continuam: 200 mudanças por entrada, contando as desligadas; 30 dias; e perda da entrada se o armazenamento encher. Resposta que passaria de 200 é recusada inteira, com aviso, e o arquivo continua em `inbox`.
+- Todo código que grava `layers/v1/pending` passa pela mesma reconciliação: `writePending`, `rewritePending`, `clearOtherPending` e a limpeza da carga.
+- Depois de gravar, só saem os itens que foram para o arquivo, no layout ativo e nos outros incluídos (`clearOtherPending`). Itens desligados e "a confirmar" ficam, e a entrada recebe o hash dos arquivos já gravados; com o hash antigo, a próxima carga os descartaria.
+- Os limites de hoje continuam: 200 mudanças por entrada, contando as desligadas; 30 dias; perda da entrada se o armazenamento encher; e perda de todas as mudanças, ligadas ou não, se um arquivo do layout for editado fora do Layers (`restorePlan` compara o hash). A interface avisa quantas foram perdidas. Resposta que passaria de 200 é recusada inteira, com aviso, e o arquivo continua em `inbox`.
 
 ### C5 · Conta das alças (S12.6)
 
@@ -226,10 +231,20 @@ Wireframe do board `Main`, aberto no Chromium. A fonte visual é o canvas.
 | `replyTo`, `layoutId` | Iguais ao pedido e ao layout dele | Recusa a resposta |
 | `file`, `selector`, `line`, `media` | Apontam uma regra **já existente** numa folha que o layout carregou | Recusa o item. Nunca cria regra: hoje `patchCssAt` acrescenta ao arquivo um seletor que não encontra, e um seletor forjado escreveria CSS qualquer |
 | `prop`, `to` | Uma propriedade e um valor aceitos por `CSS.supports`, sem `;`, `{`, `}` nem comentário | Recusa o item |
-| `from` | Igual ao valor atual no arquivo | Item "a confirmar", desligado |
+| `from` | Igual ao valor atual no arquivo; vazio (`""`) se a regra não declara a propriedade | Item "a confirmar", desligado |
 | `title`, `why` | Mostrados como texto | — |
 
 **Embutido no Atlas.** O pedido sai como `layers:request`, e as mudanças aprovadas saem como `layers:apply`, para a sessão ao lado aplicar no fonte. As duas seguem a regra de origem exata do text-spec de 19/10, nunca `*`. O Atlas precisa tratar as duas, o que é pendência do repositório dele. Até lá, "Copiar texto" cobre os dois casos.
+
+`layers:apply` leva um `id` e a lista de mudanças. O ciclo de cada item enviado:
+
+| Momento | Item na pilha |
+|---|---|
+| Enviado | Fica marcado "enviado", continua na prévia e não pode ser editado nem reenviado |
+| Chega `layers:applied`, com o mesmo `id` e o resultado por item | Aplicado sai da pilha, e o Layers relê os arquivos. Recusado volta a ligado, com o motivo |
+| Nenhuma resposta | Continua "enviado". O dono pode marcar como aplicado ou cancelar o envio |
+
+No modo embutido, a sessão ao lado muda os arquivos de propósito, então o hash diferente não descarta a pilha. Cada item restante, de todos os layouts, é conferido na releitura: se a regra existe e o valor atual é o `from`, ele fica como estava; se o valor atual já é o `to`, um item enviado sai como aplicado; nos outros casos, vira "a confirmar", desligado.
 
 **ve.** O formato `ve-changes/1` e o estado v4 não mudam.
 
@@ -239,20 +254,22 @@ Wireframe do board `Main`, aberto no Chromium. A fonte visual é o canvas.
 | `kind` | Na importação |
 |---|---|
 | `css`, `css-todos-iguais` | Aceito, com `VE.PROPS` e `VE.clean`; o que `VE.clean` alteraria é recusado |
-| `hide`, `order`, `text`, `site-text` | Aceito, pelas regras de escrita de `aplicar-no-fonte.md`, sempre como texto puro |
+| `hide`, `order`, `text`, `site-text` | Aceito, pelas regras de escrita de `aplicar-no-fonte.md`. `text` e `site-text` entram sempre como texto puro; `order` é validado como `{n, order, disp}` |
 | `move`, `copy`, `style`, `style-def`, `style-name` | Recusado e listado, porque depende de ids que só o editor cria |
+| Qualquer um, com chave de cópia (`[data-ccm-d=…]`) | Recusado e listado, pelo mesmo motivo |
 
 - `op: remove` tira do rascunho a edição correspondente, se existir; senão é listado como sem efeito.
 - O editor guarda a impressão (`fp`) do elemento ao pedir. Se ela mudou, ou se não há pedido para aquela chave, o item entra "a confirmar". `from` não serve para isso: é só texto de tela.
 
 ### C7 · Largura por layout (S12.10)
 
+- Vale só com `?ui=mesa`. Sem o parâmetro, a tela atual não ganha o elemento novo nem converte `@media`, e o DOM continua o mesmo.
 - Só o CSS de exibição muda: condições de largura em `@media` viram `@container layers-page (…)`. O texto do arquivo e os patches não mudam.
 - O container é um elemento novo **acima** do host do layout, com `container: layers-page / inline-size` e a largura do layout. Não pode ser o próprio host: um elemento não consulta a si mesmo, e as regras que `scopeAst` leva para `:host` (`:root`, `html[…]`) deixariam de valer em silêncio.
 - `em` e `rem` viram px a 16 px por unidade. Em `@media` elas usam o tamanho inicial; em `@container` seguem a fonte da página, e o limite mudaria (confirmado no teste).
 - Condição mista por `and` é dividida: o resto fica em `@media`, e a largura vai para dentro. Lista com vírgula só é convertida se todas as partes forem de largura, repetindo o nome em cada parte; senão fica como está, com aviso.
 - C1 e C7 usam a mesma função para decidir se uma condição está ativa. Assim, a regra apontada é a que aparece na tela.
-- **Limites:** `vw`, `vh` e condições de altura, orientação e ponteiro continuam presos à janela. `@container` sem nome do próprio projeto, que no navegador não acharia container, passa a achar o nosso. A interface avisa quando o projeto usa um desses casos. `position: fixed` já acompanha o layout, porque o host tem `transform`.
+- **Limites:** `vw`, `vh` e condições de altura, orientação e ponteiro continuam presos à janela. `@container` sem nome do próprio projeto, que no navegador não acharia container, passa a achar o nosso. As unidades `cqw`, `cqi` e semelhantes do projeto, que sem container usariam a janela, também passam a usar o nosso. A interface avisa quando o projeto usa um desses casos. `position: fixed` já acompanha o layout, porque o host tem `transform`.
 - No ve a página é o próprio documento, e isto não se aplica. A S12.10 começa por um spike do ve, e o dono decide a abordagem com o resultado.
 
 ### C8 · Telas do ve (S12.8 → 6, 7, 9, 10, 11, 12)
@@ -260,7 +277,7 @@ Wireframe do board `Main`, aberto no Chromium. A fonte visual é o canvas.
 - `VE.mount({ ui: 'bar' })` liga a barra e as gavetas. Sem a opção, o editor é o de hoje, até a S12.12. Assim, nenhum host muda sozinho.
 - Estado v2, v3 e v4, `keyOf`, `fp` e a baseline de 9.671 bytes do site bm não mudam.
 - O runtime dos visitantes não muda por causa da interface.
-- Na barra nova, a largura de celular mostra ver, pedir, revisar e publicar, sem alças nem gavetas. O editor atual já edita no celular, pelo painel que sobe da base; ele fica intacto enquanto existir (ver a decisão `ve-celular-apos-troca`).
+- Na barra nova, a largura de celular mostra ver, pedir, revisar e publicar, sem alças nem gavetas. O editor atual já edita no celular, pelo painel que sobe da base; ele fica intacto enquanto existir (ver a decisão `ve-celular-apos-troca`). `ve/CLAUDE.md` recebe essa regra na S12.8, a primeira folha com código novo de celular.
 - O ve não carrega fontes. Os boards usam Archivo e Spline Sans Mono; o editor pede essas famílias e cai na fonte do sistema quando a página não as tem. O mock da S12.8 mostra o resultado com a fonte do sistema.
 - Publicar (S12.9) usa o contrato `store` atual e acrescenta dois métodos opcionais, `history()` e `restore(id)`. O ve continua sem rede própria; quem publica é o host.
 
@@ -271,10 +288,10 @@ Wireframe do board `Main`, aberto no Chromium. A fonte visual é o canvas.
 | S12.1 | — | Tela atual |
 | S12.2 | 1 | Tela atual |
 | S12.3 | — | Entrega cedo; o critério "Dentro do Atlas" fecha depois da 7 |
-| S12.4 | 1 | O estado forçado usa a prova da 2 |
+| S12.4 | 1, 2 | O estado forçado estende a prova da 2 |
 | S12.8 | — | Só o ve |
 | S12.5 | 2, 4 | |
-| S12.6 | 1, 2, 4; 8 no ve | |
+| S12.6 | 1, 2, 4, 5; 8 no ve | |
 | S12.7 | 5, 8; 3 no Atlas | |
 | S12.9 | 8 | |
 | S12.10 | 4, 8 | |
@@ -288,10 +305,10 @@ Ordem proposta, uma folha por vez: 1, 2, 3, 4, 8, 5, 6, 7, 9, 10, 11, 12.
 | S12.1 | C1 na tela atual | Teste que reproduz `.eg` primeiro: cantos com "Todos iguais" gravam em `main .subjects > div` (L213), e `.container` fica intacto. Depois, 200 elementos de três fixtures comparados com `CSS.getMatchedStylesForNode` do Chromium |
 | S12.2 | C2 na tela atual | Uma mudança sem efeito é recusada e o arquivo não muda. Falha injetada em 50 pontos da gravação: cada arquivo fica inteiro, na versão antiga ou na nova |
 | S12.3 | [Text-spec de 19/10](../../text-specs/2026-10-19-atlas-embed-mode.md), com ADR própria | Os critérios do text-spec; sem o parâmetro, DOM idêntico |
-| S12.4 | C3 e a tela nova | Até 50 controles na abertura, ainda sem alças; contraste de 4,5 ou mais nos sete temas; órbita no máximo 1,1 × a da tela atual, medidas na mesma execução; editar um `:hover` e gravar na regra certa; sem `?ui`, E2E de hoje verde |
-| S12.5 | C4 e Revisar | 30 casos de choque, inclusive por regras diferentes; ida e volta de `pending` entre as duas telas, com reverter, descartar tudo e grupo desligado |
+| S12.4 | C3 e a tela nova | Até 50 controles na abertura, ainda sem alças; contraste de 4,5 ou mais nos sete temas; órbita no máximo 1,1 × a da tela atual, medidas na mesma execução; editar um `:hover`, provar com o estado forçado e gravar na regra certa; sem `?ui`, E2E de hoje verde |
+| S12.5 | C4 e Revisar | 30 casos de choque, inclusive por regras diferentes, em que a cascata contraria a ordem dos grupos; gravar dois layouts com itens desligados nos dois, que continuam lá depois de recarregar; ida e volta de `pending` entre as duas telas, com reverter, descartar tudo e grupo desligado |
 | S12.6 | C5 no app e no ve | Igualdade dos blocos; recontagem com alças (até 50 no app e 32 no ve); valor gravado igual ao mostrado nas 78 propriedades do app e nas 51 do ve |
-| S12.7 | C6 | Recusa de resposta malformada, repetida, de outro pedido ou layout, com caminho fora da pasta, seletor inexistente ou forjado; cada `kind` do ve aceito ou recusado conforme a tabela; nenhuma requisição externa |
+| S12.7 | C6 | Recusa de resposta malformada, repetida, de outro pedido ou layout, com caminho fora da pasta, seletor inexistente ou forjado; cada `kind` do ve aceito ou recusado conforme a tabela; `layers:apply` com resposta, com recusa parcial e sem resposta; nenhuma requisição externa |
 | S12.8 | C8, barra, gavetas, esqueleto e 3D | Baseline do bm; unit e E2E do ve verdes sem a opção; até 32 controles na abertura, ainda sem alças |
 | S12.9 | `history` e `restore` num adaptador | Publicar e voltar 20 vezes, com o mesmo arquivo no fim |
 | S12.10 | C7 no app; spike no ve | Cada layout igual ao navegador em cinco larguras, fora os limites de C7 |

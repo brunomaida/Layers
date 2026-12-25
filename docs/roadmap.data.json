@@ -3568,7 +3568,7 @@
             "title": "2026-12-25-s12-light-table-redesign.md)"
           }
         ],
-        "reason": "Atrás de uma chave, com a atual como padrão; pede mock aprovado e exceção ao visual congelado; depende da S12.1",
+        "reason": "Atrás de uma chave, com a atual como padrão; pede mock aprovado e exceção ao visual congelado; depende de S12.1 e S12.2",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
@@ -3620,7 +3620,7 @@
             "title": "2026-12-25-s12-light-table-redesign.md)"
           }
         ],
-        "reason": "Espaço, distância e cantos com ímã nas variáveis, no app e no ve; conta copiada com teste de igualdade; pede mock aprovado; depende de S12.1, S12.2, S12.4 e, na parte do ve, S12.8",
+        "reason": "Espaço, distância e cantos com ímã nas variáveis, no app e no ve; conta copiada com teste de igualdade; pede mock aprovado; depende de S12.1, S12.2, S12.4, S12.5 e, na parte do ve, S12.8",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,

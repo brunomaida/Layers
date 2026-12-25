@@ -98,6 +98,8 @@ GitHub. O `ve-changes/1` identifica o alvo por caminho do DOM; o app grava por a
 
 - Nenhuma chamada de API. O pedido sai por arquivo na pasta conectada, pela ponte do Atlas ou pela área
   de transferência.
+- Embutido no Atlas, as mudanças aprovadas saem como `layers:apply`; a sessão ao lado grava e responde
+  `layers:applied`, item por item. Até a resposta, o item fica marcado "enviado".
 - O app lê `layers-changes/1` da pasta do projeto (conectada ou aberta por `?project=`) ou colado. A resposta entra como proposta na pilha.
 - O ve passa a importar `ve-changes/1` como rascunho, sem mudar o formato.
 - A resposta é dado: é validada, só altera regra que já existe e nunca grava direto.
