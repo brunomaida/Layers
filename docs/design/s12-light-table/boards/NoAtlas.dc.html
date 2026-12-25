@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Layers dentro do Atlas</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Poppins:wght@400;500;600;800&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+.at button{font:inherit;color:inherit;cursor:pointer}
+.at .mono{font-family:'JetBrains Mono',Menlo,monospace}
+.at .t>:focus-visible,.at .t button:focus-visible,.at .t input:focus-visible{outline:2px solid #2B6CC4;outline-offset:2px}
+</style>
+</helmet>
+<div class="at" style="box-sizing: border-box; min-height: 900px; height: 100vh; background: #DDE1E6; color: #1F252C; font-family: Inter, 'Helvetica Neue', Arial, sans-serif; font-size: 13px; line-height: 1.4; padding: 9px 11px 8px; display: flex; flex-direction: column; gap: 8px">
+  <div class="t" style="display: flex; gap: 8px; align-items: stretch; flex: none">
+    <div style="flex: 1 1 0; min-width: 0; background: #F3F4F6; border: 1px solid #CBD0D7; border-radius: 6px; min-height: 44px; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 12px; white-space: nowrap; overflow: hidden">
+      <span style="line-height: 1.25; padding-right: 10px"><span style="font-size: 12px; color: #5A646F">Repo</span><br><b style="font-weight: 600; color: #1F5FB8">Student Dashboard</b></span>
+      <span style="line-height: 1.25; padding: 0 14px 0 10px; border-right: 1px solid #CBD0D7"><span style="font-size: 12px; color: #5A646F">Leaf S2.3</span><br>Cartões de presença</span>
+      <sc-for list="{{ leituras }}" as="l" hint-placeholder-count="4"><button type="button" aria-pressed="{{ l.on }}" onClick="{{ l.go }}" style="border: 0; border-radius: 5px; background: {{ l.bg }}; font-weight: 600; padding: 9px 11px">{{ l.t }}</button></sc-for>
+    </div>
+    <div style="display: flex; gap: 6px"><span style="background: #F3F4F6; border: 1px solid #CBD0D7; border-radius: 6px; padding: 0 14px; display: flex; align-items: center; gap: 8px">Pendências<b style="background: #8A5A12; color: #FFFFFF; border-radius: 10px; padding: 0 7px; font-weight: 600">1</b></span><span style="background: #F3F4F6; border: 1px solid #CBD0D7; border-radius: 6px; padding: 0 14px; display: flex; align-items: center; font-weight: 600">Nova sessão</span></div>
+  </div>
+  <div style="flex: 1 1 0; min-height: 0; display: flex; gap: 9px">
+    <section aria-label="Palco" style="flex: 1 1 0; min-width: 0; background: #FCFCFD; border: 1px solid #CBD0D7; border-radius: 6px; overflow: hidden; display: flex; flex-direction: column">
+      <div class="t" style="flex: none; height: 44px; box-sizing: border-box; border-bottom: 1px solid #CBD0D7; background: #F3F4F6; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 16px"><b style="font-weight: 600">{{ titulo }}</b><sc-if value="{{ selo }}" hint-placeholder-val="{{ true }}"><span class="mono" style="background: #F5E8D2; color: #6B430A; border-radius: 4px; padding: 2px 8px; font-size: 12px">{{ selo }}</span></sc-if><span style="flex: 1 1 0"></span><sc-if value="{{ layers }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ cheia }}" style="border: 0; background: transparent; color: #1F5FB8; font-weight: 600; padding: 8px 10px">{{ cheiaT }}</button><button type="button" onClick="{{ volta }}" style="border: 0; background: transparent; color: #1F5FB8; font-weight: 600; padding: 8px 10px">Voltar aos terminais</button></sc-if></div>
+      <sc-if value="{{ layers }}" hint-placeholder-val="{{ true }}"><div style="flex: 1 1 0; min-height: 0; position: relative"><div style="position: absolute; inset: 0; display: flex; flex-direction: column"><dc-import name="Main" embutido="{{ sim }}" inicio="separado" ponte="{{ ponte }}" hint-size="100%,100%" style="height: 100%"></dc-import></div></div></sc-if>
+      <sc-if value="{{ outra }}" hint-placeholder-val="{{ false }}"><sc-if value="{{ temReq }}" hint-placeholder-val="{{ false }}"><div class="t" style="flex: 1 1 0; padding: 22px 26px; display: flex; flex-direction: column; gap: 14px; max-width: 720px"><p style="margin: 0; color: #48515B">Veio do Layers e já é rascunho. O arquivo só nasce no repositório quando você criar.</p><label style="display: flex; flex-direction: column; gap: 5px; font-weight: 600">Título<input type="text" readonly value="{{ reqT }}" style="border: 1px solid #CBD0D7; border-radius: 6px; padding: 9px 11px; font: inherit; font-weight: 400; background: #FFFFFF"></label><label style="display: flex; flex-direction: column; gap: 5px; font-weight: 600">Texto<textarea readonly rows="11" class="mono" style="border: 1px solid #CBD0D7; border-radius: 6px; padding: 10px 11px; font-size: 12.5px; font-weight: 400; line-height: 1.6; background: #FFFFFF; resize: vertical" value="{{ reqX }}"></textarea></label><div style="display: flex; gap: 8px"><button type="button" onClick="{{ abre }}" style="border: 1px solid #CBD0D7; border-radius: 6px; background: transparent; padding: 9px 14px">Voltar ao Layers</button></div></div></sc-if><sc-if value="{{ semReq }}" hint-placeholder-val="{{ true }}"><div class="t" style="flex: 1 1 0; display: grid; place-items: center"><div style="text-align: center; max-width: 40ch"><p style="margin: 0 0 14px; font-size: 15px">Nesta maquete, só a leitura Layers está desenhada.</p><button type="button" onClick="{{ abre }}" style="border: 0; border-radius: 6px; background: #2B6CC4; color: #FFFFFF; font-weight: 600; padding: 11px 16px">Abrir Layers</button></div></div></sc-if></sc-if>
+    </section>
+    <sc-if value="{{ coluna }}" hint-placeholder-val="{{ true }}">
+    <section class="t" aria-label="Terminal da sessão" style="flex: none; width: 388px; background: #FCFCFD; border: 1px solid #CBD0D7; border-radius: 6px; overflow: hidden; display: flex; flex-direction: column">
+      <div style="flex: none; height: 44px; box-sizing: border-box; border-bottom: 1px solid #CBD0D7; background: #F3F4F6; display: flex; align-items: center; padding: 0 14px; gap: 10px"><b style="font-weight: 600; color: #1F5FB8; flex: 1 1 0">Student Dashboard S2.3</b><span style="display: flex; align-items: center; gap: 7px; font-weight: 600"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: {{ estC }}"></span>{{ est }}</span></div>
+      <div aria-live="polite" style="flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 14px 14px; display: flex; flex-direction: column; gap: 13px">
+        <sc-for list="{{ linhas }}" as="l" hint-placeholder-count="4"><div style="display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 8px"><span class="mono" style="font-size: 12px; color: #5A646F">{{ l.h }}</span><div style="{{ l.cx }}"><span class="mono" style="font-size: 12.5px; font-weight: {{ l.fw }}; white-space: pre-wrap; overflow-wrap: anywhere">{{ l.t }}</span><sc-if value="{{ l.d }}" hint-placeholder-val="{{ true }}"><br><span style="color: #48515B">{{ l.d }}</span></sc-if></div></div></sc-for>
+      </div>
+      <form onSubmit="{{ envia }}" style="flex: none; margin: 0; border-top: 1px solid #CBD0D7; background: {{ caixaBg }}; padding: 10px 10px 10px 14px; display: flex; flex-direction: column; gap: 8px"><sc-if value="{{ veio }}" hint-placeholder-val="{{ false }}"><span style="font-weight: 600; color: #1F5FB8">Pedido vindo do Layers. Confira e envie.</span></sc-if><textarea aria-label="Mensagem para a sessão" rows="{{ rows }}" value="{{ msg }}" onInput="{{ digita }}" onChange="{{ digita }}" placeholder="Escreva para a sessão" style="border: 0; background: transparent; font: inherit; color: inherit; resize: none; padding: 0; width: 100%; box-sizing: border-box"></textarea><div style="display: flex; justify-content: flex-end; gap: 8px"><sc-if value="{{ veio }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ limpa }}" style="border: 1px solid #CBD0D7; border-radius: 6px; background: transparent; padding: 8px 13px">Limpar</button></sc-if><button type="submit" disabled="{{ semMsg }}" style="border: 0; border-radius: 6px; background: #2B6CC4; color: #FFFFFF; font-weight: 600; padding: 9px 16px; opacity: {{ envOp }}">Enviar</button></div></form>
+    </section>
+    </sc-if>
+  </div>
+  <div style="flex: none; display: flex; align-items: center; gap: 22px; padding: 2px 10px 0; font-size: 12.5px"><b style="font-weight: 600; color: #1F5FB8">Student Dashboard S2.3</b><span>Atlas A6.1</span><span>Metron S0.3</span><span style="flex: 1 1 0"></span><span class="mono" style="font-size: 12px">CTX 41%</span></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { nAj: 4, req: null, leit: 'Layers', full: false, msg: '', de: false, roda: false, ln: [['18:02', 'Read(style.css)', '418 linhas'], ['18:03', 'Task S2.3, cartões', 'Regra dos cinco cartões em main .subjects > div, linhas 213 a 219.'], ['18:04', 'Pronto', 'Os cartões leem o espaço de --card-padding. Ajuste no Layers ou peça por aqui.']] };
+    this.ponte = { pede: (q) => { this.cb = q.chegou; this.tipo = 0; this.setState({ msg: q.txt + '\n\nElemento ' + q.el + ', regra ' + q.regra + '. Responda em .layers/propostas/ no formato ve-changes/1, sem gravar no CSS.', de: true, full: false }); }, sai: () => this.setState({ leit: 'Terminais' }), estado: (k) => { if (k !== this.state.nAj) this.setState({ nAj: k }); }, grava: (q) => { this.cb = q.chegou; this.tipo = 1; this.setState({ msg: 'Grave em style.css o que revisei no Layers\n\n' + q.txt, de: true, full: false }); }, req: (q) => this.setState({ req: q, leit: 'Nova requisição', full: false }) };
+  }
+  componentWillUnmount() { (this.tms || []).forEach(clearTimeout); }
+  envia() {
+    const m = this.state.msg; if (!m.trim() || this.state.roda) return; const do_ = this.state.de; this.setState((s) => ({ msg: '', de: false, roda: true, ln: s.ln.concat([['18:06', '> ' + m.split('\n')[0], '', 1]]) }));
+    const passo = do_ && this.tipo ? [['18:09', 'Read(style.css:60-236)', '177 linhas'], ['18:09', 'Edit(style.css)', 'Você permitiu a edição'], ['18:09', 'Gravado', 'As mudanças saíram da pilha do Layers.']] : do_ ? [['18:06', 'Read(style.css:207-236)', '30 linhas'], ['18:06', 'Write(.layers/propostas/0007.json)', 'Proposta em ve-changes/1'], ['18:07', 'Proposta na pilha do Layers', 'Nada foi gravado no CSS. Revise ao lado.']] : [['18:06', 'Pronto', 'Resposta simulada nesta maquete.']];
+    this.tms = passo.map((l, i) => setTimeout(() => { this.setState((s) => ({ ln: s.ln.concat([l]), roda: i < passo.length - 1 })); if (do_ && i === 1 && this.cb) { const c = this.cb; this.cb = null; c(); } }, 800 * (i + 1)));
+  }
+  renderVals() {
+    const s = this.state, ly = s.leit === 'Layers';
+    return {
+      sim: true, ponte: this.ponte, layers: ly, outra: !ly, titulo: ly ? 'Layers' : s.leit, selo: ly && s.nAj ? s.nAj + (s.nAj === 1 ? ' ajuste' : ' ajustes') : '', temReq: !!s.req && s.leit === 'Nova requisição', reqT: s.req ? s.req.titulo : '', reqX: s.req ? '## Mudanças no editor\n\n' + s.req.txt : '', semReq: !(s.req && s.leit === 'Nova requisição'), coluna: !(s.full && ly), cheia: () => this.setState({ full: !s.full }), cheiaT: s.full ? 'Mostrar o terminal' : 'Tela inteira', volta: () => this.setState({ leit: 'Terminais', full: false }), abre: () => this.setState({ leit: 'Layers' }),
+      leituras: ['Roadmap', 'Documentos', 'Swan', 'Layers', 'Linha do tempo'].map((t) => ({ t, on: s.leit === t, bg: s.leit === t ? '#C9D9EE' : 'transparent', go: () => this.setState({ leit: t }) })),
+      est: s.roda ? 'Trabalhando' : 'Livre', estC: s.roda ? '#2B6CC4' : '#2A8A57', linhas: s.ln.map(([h, t, d, eu]) => ({ h, t, d, fw: eu ? 600 : 500, cx: eu ? 'background:#E3ECF8;border-radius:5px;padding:7px 9px;margin:-3px 0' : '' })),
+      msg: s.msg, veio: s.de, rows: s.de ? 6 : 2, caixaBg: s.de ? '#E3ECF8' : '#F3F4F6', digita: (e) => { const v = e.target.value; if (v !== s.msg) this.setState({ msg: v }); }, limpa: () => this.setState({ msg: '', de: false }), semMsg: !s.msg.trim() || s.roda, envOp: s.msg.trim() && !s.roda ? 1 : .5, envia: (e) => { e.preventDefault(); this.envia(); }
+    };
+  }
+}
+</script>
+</body>
+</html>

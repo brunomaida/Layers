@@ -2494,8 +2494,8 @@
     "id": "S8",
     "type": "phase",
     "name": "Trilha MCP e plugin",
-    "start": "2026-12-19",
-    "end": "2026-12-26",
+    "start": "2026-12-26",
+    "end": "2027-01-02",
     "status": "todo",
     "statusLabel": "Registered",
     "tags": [
@@ -2515,8 +2515,8 @@
         "id": "S8.1",
         "type": "spec",
         "name": "Spike de servidor MCP stdio sobre o core",
-        "start": "2026-12-19",
-        "end": "2026-12-21",
+        "start": "2026-12-26",
+        "end": "2026-12-28",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2534,8 +2534,8 @@
         "id": "S8.2",
         "type": "spec",
         "name": "Spike Playwright: data-vite-dev-id sobrevive",
-        "start": "2026-12-20",
-        "end": "2026-12-22",
+        "start": "2026-12-27",
+        "end": "2026-12-29",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2553,8 +2553,8 @@
         "id": "S8.3",
         "type": "spec",
         "name": "Snapshot headless (slice 3)",
-        "start": "2026-12-21",
-        "end": "2026-12-23",
+        "start": "2026-12-28",
+        "end": "2026-12-30",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2572,8 +2572,8 @@
         "id": "S8.4",
         "type": "spec",
         "name": "apply_patch e porta Node de writeText",
-        "start": "2026-12-22",
-        "end": "2026-12-24",
+        "start": "2026-12-29",
+        "end": "2026-12-31",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2591,8 +2591,8 @@
         "id": "S8.5",
         "type": "spec",
         "name": "Proveniência SPA via data-vite-dev-id",
-        "start": "2026-12-23",
-        "end": "2026-12-25",
+        "start": "2026-12-30",
+        "end": "2027-01-01",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2610,8 +2610,8 @@
         "id": "S8.6",
         "type": "spec",
         "name": "Re-snapshot sem renovar mtimes com changes pendentes",
-        "start": "2026-12-24",
-        "end": "2026-12-26",
+        "start": "2026-12-31",
+        "end": "2027-01-02",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3450,11 +3450,346 @@
     ]
   },
   {
+    "id": "S12",
+    "type": "phase",
+    "name": "Mesa de luz: nova interface do Layers e do ve",
+    "start": "2026-10-19",
+    "end": "2026-12-27",
+    "status": "todo",
+    "statusLabel": "Registered",
+    "tags": [
+      "scaffold"
+    ],
+    "progress": 0,
+    "docs": [
+      {
+        "name": "docs-261225-0-s12-light-table-redesign.md",
+        "type": "report",
+        "path": "/changelog.d/docs-261225-0-s12-light-table-redesign.md",
+        "title": "Added"
+      }
+    ],
+    "children": [
+      {
+        "id": "S12.1",
+        "type": "spec",
+        "name": "Regra de origem certa",
+        "start": "2026-12-25",
+        "end": "2026-12-27",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [
+          {
+            "name": "2026-12-25-s12-light-table-redesign.md)",
+            "type": "spec",
+            "path": "/[](text-specs/2026-12-25-s12-light-table-redesign.md)",
+            "title": "2026-12-25-s12-light-table-redesign.md)"
+          }
+        ],
+        "reason": "O índice só guarda seletores que começam por uma classe do elemento; `main .subjects > div` fica de fora e a edição cai em `.container`",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.2",
+        "type": "spec",
+        "name": "Prova de efeito antes de gravar",
+        "start": "2026-12-25",
+        "end": "2026-12-27",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [
+          {
+            "name": "2026-12-25-s12-light-table-redesign.md)",
+            "type": "spec",
+            "path": "/[](text-specs/2026-12-25-s12-light-table-redesign.md)",
+            "title": "2026-12-25-s12-light-table-redesign.md)"
+          }
+        ],
+        "reason": "A prévia é estilo direto no elemento e pode mostrar o que o arquivo não vai produzir; depende da S12.1",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.3",
+        "type": "spec",
+        "name": "Layers embutido no Atlas",
+        "start": "2026-10-19",
+        "end": "2026-10-21",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [
+          {
+            "name": "2026-10-19-atlas-embed-mode.md)",
+            "type": "spec",
+            "path": "/[](text-specs/2026-10-19-atlas-embed-mode.md)",
+            "title": "2026-10-19-atlas-embed-mode.md)"
+          }
+        ],
+        "reason": "`?embed=atlas` e ponte postMessage; pedido de 2026-10-19 que estava sem folha",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.4",
+        "type": "spec",
+        "name": "Tela nova do Layers",
+        "start": "2026-12-25",
+        "end": "2026-12-27",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [
+          {
+            "name": "2026-12-25-s12-light-table-redesign.md)",
+            "type": "spec",
+            "path": "/[](text-specs/2026-12-25-s12-light-table-redesign.md)",
+            "title": "2026-12-25-s12-light-table-redesign.md)"
+          }
+        ],
+        "reason": "Atrás de uma chave, com a atual como padrão; pede mock aprovado e exceção ao visual congelado; depende de S12.1 e S12.2",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.5",
+        "type": "spec",
+        "name": "Pilha de mudanças e revisão",
+        "start": "2026-12-25",
+        "end": "2026-12-27",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [
+          {
+            "name": "2026-12-25-s12-light-table-redesign.md)",
+            "type": "spec",
+            "path": "/[](text-specs/2026-12-25-s12-light-table-redesign.md)",
+            "title": "2026-12-25-s12-light-table-redesign.md)"
+          }
+        ],
+        "reason": "Grupos que ligam e desligam, choque entre grupos, contraste e texto cortado; pede mock aprovado; depende de S12.2 e S12.4",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.6",
+        "type": "spec",
+        "name": "Alças na página",
+        "start": "2026-12-25",
+        "end": "2026-12-27",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [
+          {
+            "name": "2026-12-25-s12-light-table-redesign.md)",
+            "type": "spec",
+            "path": "/[](text-specs/2026-12-25-s12-light-table-redesign.md)",
+            "title": "2026-12-25-s12-light-table-redesign.md)"
+          }
+        ],
+        "reason": "Espaço, distância e cantos com ímã nas variáveis, no app e no ve; conta copiada com teste de igualdade; pede mock aprovado; depende de S12.1, S12.2, S12.4, S12.5 e, na parte do ve, S12.8",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.7",
+        "type": "spec",
+        "name": "Pedido ao Claude e resposta",
+        "start": "2026-12-25",
+        "end": "2026-12-27",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [
+          {
+            "name": "2026-12-25-s12-light-table-redesign.md)",
+            "type": "spec",
+            "path": "/[](text-specs/2026-12-25-s12-light-table-redesign.md)",
+            "title": "2026-12-25-s12-light-table-redesign.md)"
+          }
+        ],
+        "reason": "A resposta volta como `layers-changes/1` no app e `ve-changes/1` no ve, sem chamada de rede; pede mock aprovado; depende de S12.5, S12.8 e, na ponte do Atlas, S12.3",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.8",
+        "type": "spec",
+        "name": "ve com barra e gavetas",
+        "start": "2026-12-25",
+        "end": "2026-12-27",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [
+          {
+            "name": "2026-12-25-s12-light-table-redesign.md)",
+            "type": "spec",
+            "path": "/[](text-specs/2026-12-25-s12-light-table-redesign.md)",
+            "title": "2026-12-25-s12-light-table-redesign.md)"
+          }
+        ],
+        "reason": "Barra junto da seleção, gavetas, esqueleto e 3D da página inteira; pede mock aprovado",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.9",
+        "type": "spec",
+        "name": "Publicar pelo ve",
+        "start": "2026-12-25",
+        "end": "2026-12-27",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [
+          {
+            "name": "2026-12-25-s12-light-table-redesign.md)",
+            "type": "spec",
+            "path": "/[](text-specs/2026-12-25-s12-light-table-redesign.md)",
+            "title": "2026-12-25-s12-light-table-redesign.md)"
+          }
+        ],
+        "reason": "Adaptador que publica, com volta à versão anterior; depende da S12.8",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.10",
+        "type": "spec",
+        "name": "Vários layouts e larguras",
+        "start": "2026-12-25",
+        "end": "2026-12-27",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [
+          {
+            "name": "2026-12-25-s12-light-table-redesign.md)",
+            "type": "spec",
+            "path": "/[](text-specs/2026-12-25-s12-light-table-redesign.md)",
+            "title": "2026-12-25-s12-light-table-redesign.md)"
+          }
+        ],
+        "reason": "Cada layout na própria largura; no app por `@container`, sem iframe; no ve, spike primeiro; pede mock aprovado; depende de S12.4 e S12.8",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.11",
+        "type": "spec",
+        "name": "Celular",
+        "start": "2026-12-25",
+        "end": "2026-12-27",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [
+          {
+            "name": "2026-12-25-s12-light-table-redesign.md)",
+            "type": "spec",
+            "path": "/[](text-specs/2026-12-25-s12-light-table-redesign.md)",
+            "title": "2026-12-25-s12-light-table-redesign.md)"
+          }
+        ],
+        "reason": "Três abas e alvos de 44 px; no ve, só ver, pedir, revisar e publicar; pede mock aprovado; depende de S12.5, S12.7 e S12.8",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.12",
+        "type": "spec",
+        "name": "Paridade e troca da tela padrão",
+        "start": "2026-12-25",
+        "end": "2026-12-27",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [
+          {
+            "name": "2026-12-25-s12-light-table-redesign.md)",
+            "type": "spec",
+            "path": "/[](text-specs/2026-12-25-s12-light-table-redesign.md)",
+            "title": "2026-12-25-s12-light-table-redesign.md)"
+          }
+        ],
+        "reason": "Régua e inventário conferidos na tela nova antes de remover a atual; depende de todas",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      }
+    ]
+  },
+  {
     "id": "PRJ",
     "type": "phase",
     "name": "Project & Cross-cutting Docs",
     "start": "2026-09-12",
-    "end": "2026-12-26",
+    "end": "2027-01-02",
     "statusLabel": "Reference",
     "tags": [
       "bdn",
@@ -3463,12 +3798,6 @@
     ],
     "progress": 0,
     "docs": [
-      {
-        "name": "2026-10-19-atlas-embed-mode.md",
-        "type": "spec",
-        "path": "/docs/text-specs/2026-10-19-atlas-embed-mode.md",
-        "title": "Text spec — Atlas embed mode (Layers dentro do Atlas)"
-      },
       {
         "name": "layers-specs.md",
         "type": "spec",

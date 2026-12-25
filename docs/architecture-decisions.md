@@ -10,6 +10,115 @@ Registrar o que foi **descartado** e por quê — é o que evita refazer a anál
 
 ---
 
+## 2026-12-25 · Pôr a Mesa de luz atrás de uma chave, com a tela atual congelada
+
+**Contexto.** A S12 refaz cores, tipografia e painéis, e o `CLAUDE.md` congela o visual do app. O
+protótipo nasceu num canvas diferente do que a skill `layers-ui-mock` usa. O modo embutido no Atlas
+(S12.3) também esconde partes da tela atual.
+
+**Decisão.**
+
+- A exceção ao visual congelado vale só para a tela aberta por `?ui=mesa` e para `?embed=atlas`.
+- A tela atual continua congelada e é a padrão até a S12.12. A chave não é salva.
+- O canvas `TMb683EkXdmuLXLHqCvcLm` é a fonte visual da S12. O `YAjnzs8CsEDpSbwpn5CCuJ` descreve a
+  tela atual e é aposentado na S12.12.
+
+**Alternativas descartadas.**
+
+| Opção | Por que não |
+|---|---|
+| Descongelar o app todo | Perde a referência estável para conferir a paridade |
+| Exceção só para a tela nova | Bloqueia a S12.3, que muda a tela atual quando embutida |
+| Um canvas só | Mistura a tela atual com a nova, ou deixa a padrão sem mock |
+
+**Consequências.**
+
+- `index.html` carrega duas telas até a S12.12, sobre o mesmo estado e o mesmo motor.
+- O `CLAUDE.md` recebe a exceção na S12.3, a primeira folha que a usa; a skill `layers-ui-mock`, na S12.4.
+- Os avisos da S12.2 usam o modal e o toast atuais, sem elemento visual novo.
+
+---
+
+## 2026-12-25 · Copiar a conta das alças para o ve, com teste de igualdade
+
+**Contexto.** As alças da S12.6 fazem a mesma conta no app e no ve (espaço, distância, cantos, ímã). A
+entrada **2026-12-05 · Hospedar o editor visual embutível** dizia que não há código a unificar e pedia
+reavaliação quando o ve precisasse de lógica pura do núcleo. Esta decisão revê só esse ponto.
+
+**Decisão.** A fonte é `lib/layers-handles.js`, puro e em ES5. O trecho entre marcadores é copiado para
+dentro de `ve-editor.js`, e um teste da raiz exige igualdade byte a byte. Nenhum lado carrega o outro.
+
+**Alternativas descartadas.**
+
+| Opção | Por que não |
+|---|---|
+| Cópia em arquivo separado no ve | `ve-inject` e cada host teriam de carregar mais um arquivo |
+| Duas implementações | A mesma alça pode dar valores diferentes, e cada correção é feita duas vezes |
+
+**Consequências.**
+
+- O bloco copiado segue ES5 dentro de um arquivo ES2020.
+- Mudar a conta exige atualizar os dois arquivos no mesmo commit; o teste acusa o esquecimento. Isso
+  pede uma exceção ao escopo de `ve/CLAUDE.md`, que o dono decide na spec geral da S12.
+
+---
+
+## 2026-12-25 · Trocar `@media` de largura por `@container` na exibição
+
+**Contexto.** Na S12.10 cada layout aparece na própria largura, mas `@media` responde à janela. A entrada
+de **2026-09-18** proíbe pôr o projeto-alvo em iframe.
+
+**Decisão.** Só no CSS de exibição do shadow root, as condições de largura de `@media` viram
+`@container`. O container é um elemento acima do host do layout, porque as regras de `:host`
+não podem consultar o próprio host. O arquivo do projeto e os patches não mudam. A decisão
+de 2026-09-18 continua inteira. Vale só para o app; o ve decide à parte, depois de um spike.
+
+**Alternativas descartadas.**
+
+| Opção | Por que não |
+|---|---|
+| Aceitar o limite atual | Todos os layouts respondem à largura da janela |
+| Reabrir a ADR do iframe | Volta a pôr código do projeto perto do handle de pasta gravável |
+
+**Consequências.**
+
+- `vw`, `vh` e condições de altura, orientação e ponteiro continuam presos à janela.
+- `@container` sem nome do próprio projeto pode passar a casar com o nosso container.
+- `em` e `rem` precisam virar px na conversão, porque têm outra base em `@container`.
+- O alvo de "Comparar vários layouts" fica em 92.
+
+---
+
+## 2026-12-25 · Receber respostas do Claude por arquivo ou colagem, com um formato por editor
+
+**Contexto.** A S12.7 manda pedidos ao Claude e recebe propostas. O `CLAUDE.md` só permite rede para o
+GitHub. O `ve-changes/1` identifica o alvo por caminho do DOM; o app grava por arquivo, seletor e linha.
+
+**Decisão.**
+
+- Nenhuma chamada de API. O pedido sai por arquivo na pasta conectada, pela ponte do Atlas ou pela área
+  de transferência.
+- Embutido no Atlas, as mudanças aprovadas saem como `layers:apply`; a sessão ao lado grava e responde
+  `layers:applied`, item por item. Até a resposta, o item fica marcado "enviado".
+- O app lê `layers-changes/1` da pasta do projeto (conectada ou aberta por `?project=`) ou colado. A resposta entra como proposta na pilha.
+- O ve passa a importar `ve-changes/1` como rascunho, sem mudar o formato.
+- A resposta é dado: é validada, só altera regra que já existe e nunca grava direto.
+- Gravar no fonte do mock do ve continua com o Claude Code (**2026-12-07**).
+
+**Alternativas descartadas.**
+
+| Opção | Por que não |
+|---|---|
+| Estender `ve-changes/1` para os dois | Mexe no contrato de `ve-trim`, `ve-inject` e do procedimento de aplicar |
+| Chamar a API do Claude | Nova saída de rede e chave de API no navegador |
+
+**Consequências.**
+
+- São dois formatos para manter, cada um com o alvo do seu editor.
+- Há um passo manual fora da pasta conectada: colar a resposta.
+
+---
+
 ## 2026-12-07 · Gravar no fonte passa pelo Claude Code, não pelo Layers
 
 **Contexto.** O editor do `ve/` grava numa camada de estilo (`style.json`) e as edições nunca chegavam
@@ -81,7 +190,8 @@ ao vivo dentro da página, em vez de ler o projeto de fora. O `CLAUDE.md` da rai
   `npm test` e do `testDir` da raiz. O commit que toca `ve/` roda também o unit de VE.
 - **Visual:** a regra de visual congelado vale para o app, não para `ve/`.
 - **Rede:** VE não faz requisição externa; o host fornece o `store`.
-- **Lógica compartilhada (revisto na S10.2):** não há código a unificar. VE e o núcleo aplicam
+- **Lógica compartilhada (revisto na S10.2):** não há código a unificar, salvo a conta das alças
+  (ver a entrada de 2026-12-25). VE e o núcleo aplicam
   ideias parecidas a dados diferentes: VE lê o DOM vivo (`usesOf`, `lyChain`, `lyRender`); o
   núcleo lê a árvore de nós do Layers (`countUses`, `ancestorAt`, `ctxMenuModel`). O VE não
   carrega `lib/layers-core.js`: ele é embutido em hosts onde `lib/` não existe.
