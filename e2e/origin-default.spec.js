@@ -155,6 +155,47 @@ test('Origem_ControleChamadoMatches_NaoDerrubaARegra', async ({ page }) => {
   expect(await srcOf(page, 'form')).toBe('style.css|.i|1');
 });
 
+test('Origem_ClasseComEspacoInseparavel_CasaComARegra', async ({ page }) => {
+  await project(page, { body: '<p class="a\u00a0b">a</p><p>b</p>', css: '.a\u00a0b { color: red }' });
+  expect(await srcOf(page, 'p')).toBe('style.css|.a\u00a0b|1');
+});
+
+test('Origem_DataSrcObsoletoComQuebraDeLinha_EDescartado', async ({ page }) => {
+  await project(page, { body: '<p class="k" data-src="style.css|.a\n.b|1">a</p><p>b</p>', css: '.x { color: red }\n.k { color: red }' });
+  expect(await srcOf(page, 'p')).toBe('style.css|.k|2');
+});
+
+// 'all' sets every property but direction and unicode-bidi.
+test('Origem_DeclaracaoAll_CompetePorPropriedade', async ({ page }) => {
+  await project(page, { body: '<p class="a b">a</p><p>b</p>', css: '.a.b { all: initial }\n.a { color: red; background-position: 0 0; direction: rtl }' });
+  const winners = await page.evaluate(() => {
+    const l = window.__logic, el = l.mockRoot.querySelector('.a'), match = LayersCore.matchBlocks;
+    let env, hits;
+    LayersCore.matchBlocks = (o, f, e) => { const h = match(o, f, e); if (f.classes.includes('a')) { hits = h; env = e; } return h; };
+    l.assignOrigins(l.mockRoot, l.origin);
+    LayersCore.matchBlocks = match;
+    return ['color', 'background-position', 'direction'].map((p) => LayersCore.resolveProp(hits, p, env).winner.sel.selector);
+  });
+  expect(winners).toEqual(['.a.b', '.a.b', '.a']);
+});
+
+test('Origem_RetratoDoEspalhar_NaoMontaOIndice', async ({ page }) => {
+  await project(page, {
+    body: '<p>a</p><p>b</p>', css: 'p { color: red }',
+    man: { mock: undefined, layouts: [{ id: 'main', name: 'Main', mock: 'index.html' }, { id: 'other', name: 'Other', mock: 'other.html' }] },
+    files: [['other.html', '<!doctype html><html><body><p>a</p><p>b</p></body></html>']],
+  });
+  const calls = await page.evaluate(async () => {
+    const l = window.__logic, build = LayersCore.buildOrigin, man = l.state.project.man; let n = 0;
+    LayersCore.buildOrigin = (...a) => { n++; return build(...a); };
+    const lod = await l.lodSnapshot(man, man.layouts[1], 600, 400, () => true), afterLod = n;
+    await l.ensureProbe();
+    LayersCore.buildOrigin = build;
+    return [lod.nodes.length > 1, afterLod, n];
+  });
+  expect(calls).toEqual([true, 0, 1]);
+});
+
 // The DOM members the origin code reads, each shadowed by a form control of that name.
 test('Origem_ControlesComNomeDeMembroDoDom_NaoQuebramARegra', async ({ page }) => {
   const controls = ['localName', 'getAttribute', 'setAttribute', 'hasAttribute', 'removeAttribute'].map((n) => `<input name="${n}">`).join('');

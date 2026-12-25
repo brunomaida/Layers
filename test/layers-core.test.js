@@ -5114,6 +5114,15 @@ describe('PipeInSelector', () => {
     expect(core.citedSources(['src/a.ts|p[lang|="en"]|1'], [])).toEqual(['src/a.ts']);
   });
 
+  it('CheckOrigin_SeletorComQuebraDeLinha_LeArquivoESeletorInteiros', () => {
+    expect(core.checkOrigin('a.css|.a\n.b|1', { 'a.css': '.x {}\n.a\n.b { color: red }' }, [], '')).toBe('stale');
+    expect(core.checkOrigin('a.css|.a\n.b|2', { 'a.css': '.x {}\n.a\n.b { color: red }' }, [], '')).toBe('ok');
+  });
+
+  it('CitedSources_SeletorComQuebraDeLinha_DevolveOArquivo', () => {
+    expect(core.citedSources(['src/a.ts|.a\n.b|1'], [])).toEqual(['src/a.ts']);
+  });
+
   it('MergeLayoutChanges_SeletorComBarra_UneNoMesmoBloco', () => {
     const change = (to) => ({ src, ord: 0, scope: 'one', prop: 'color', to });
     const out = core.mergeLayoutChanges({ other: [change('blue')], main: [{ ...change('red'), scope: 'all' }] }, 'main', ['main', 'other'], () => 'p[lang|="en"]');

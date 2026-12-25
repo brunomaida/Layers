@@ -1247,7 +1247,11 @@ const physicalProp = p => p
 const expandDecl = (name, value) => {
   if (name.startsWith('--')) return [name];
   const key = name + ':' + value; let longs = expandCache.get(key);
-  if (!longs) { scratchStyle.cssText = ''; scratchStyle.setProperty(name, value); expandCache.set(key, longs = [...scratchStyle].map(physicalProp)); }
+  if (!longs) {
+    if (name === 'all' && CSS.supports(name, value)) longs = [...getComputedStyle(document.documentElement)].filter(p => !/^(--|direction$|unicode-bidi$)/.test(p)).flatMap(p => expandDecl(p, 'initial'));
+    else { scratchStyle.cssText = ''; scratchStyle.setProperty(name, value); longs = [...scratchStyle].map(physicalProp); }
+    expandCache.set(key, longs);
+  }
   return longs;
 };
 const condActive = c => {
@@ -1259,11 +1263,11 @@ const condActive = c => {
 // a form control named 'id', 'matches', etc. shadows that member of its <form>, so elements are read through the prototype
 const elProto = Element.prototype, localNameOf = Object.getOwnPropertyDescriptor(elProto, 'localName').get;
 const attrOf = (el, name) => elProto.getAttribute.call(el, name) || '';
-const factsOf = el => ({ id: attrOf(el, 'id'), classes: attrOf(el, 'class').split(/\s+/).filter(Boolean), tag: localNameOf.call(el) });
+const factsOf = el => ({ id: attrOf(el, 'id'), classes: attrOf(el, 'class').split(/[\t\n\f\r ]+/).filter(Boolean), tag: localNameOf.call(el) });
 const envOf = el => ({ matches: sel => elProto.matches.call(el, sel), active: condActive, expand: expandDecl, valid: sel => { try { elProto.matches.call(el, sel); return true; } catch (e) { return false; } } });
 // Seam do loader: sanitiza o mock ja parseado, escopa as folhas e monta a raiz com data-src.
 // So devolve dados; o hoist de @font-face e o mount no shadow root ficam com o chamador.
-const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, mockDir, warn }) => {
+const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, mockDir, warn, noOrigin }) => {
   doc.querySelectorAll('script, link, iframe, object, embed, base, meta, noscript, template').forEach(e => e.remove());
   // Nenhuma requisicao sai do editor: alem de on* e javascript:, todo atributo que carrega
   // URL remota e removido. data: e blob: ficam (nao vao a rede); <use href> so aceita fragmento.
@@ -1308,7 +1312,7 @@ const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, m
   });
   // S12.1: the sheets in the order they are pasted, original text: cascade order for the origin index
   const sheets = scoped.map(x => ({ file: x.file, text: x.text })).concat(inlineSheets);
-  const origin = LayersCore.buildOrigin(sheets, { soloRoot });
+  const origin = noOrigin ? null : LayersCore.buildOrigin(sheets, { soloRoot });
   // raiz = único filho do <body> (ou um wrapper sintético quando há vários): recebe as regras html/body reescritas e vira L0
   let rootEl; if (soloRoot) { rootEl = kids[0]; rootEl.classList.add('__layers-root'); } else { rootEl = doc.createElement('div'); rootEl.className = '__layers-root'; rootEl.setAttribute('style', 'position:relative;width:100%;min-height:100%;box-sizing:border-box'); kids.forEach(k => rootEl.appendChild(k)); [...doc.body.attributes].forEach(a => { if (a.name === 'class') rootEl.className += ' ' + a.value; }); }
   // S2.22c: mock de snapshot rotula L0 como "<nome> · snapshot"; root.name/root.src (nomeados contra o app vivo) vao para o descendente que casa o seletor
@@ -1327,7 +1331,7 @@ const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, m
   let srcFixed = 0, srcDropped = 0;
   [rootEl, ...rootEl.querySelectorAll('[data-src]')].forEach(e => {
     if (!e.dataset.src || LayersCore.checkOrigin(e.dataset.src, srcFiles, [...e.classList], e.id) !== 'stale') return;
-    const m = /^([^|]*)\|(.*)\|\d+$/.exec(e.dataset.src); const hit = m && idx[m[2]];
+    const m = /^([^|]*)\|([\s\S]*)\|\d+$/.exec(e.dataset.src); const hit = m && idx[m[2]];
     if (hit && hit.file === m[1]) { e.dataset.src = hit.file + '|' + hit.selector + '|' + hit.line; srcFixed++; } else { delete e.dataset.src; srcDropped++; }
   });
   if (srcFixed || srcDropped) warn.push('data-src autoral obsoleto: ' + srcFixed + ' corrigido(s) pela linha atual da regra, ' + srcDropped + ' descartado(s)');
@@ -1354,7 +1358,7 @@ const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, m
   rootEl.querySelectorAll('*').forEach(e => { if (e.dataset.src || !e.classList) return; for (const c of e.classList) { const hit = idx['.' + c]; if (hit) { if (!e.dataset.name) e.dataset.name = hit.selector.length <= 40 ? hit.selector : '.' + c; break; } } if (!e.dataset.name && e.id) e.dataset.name = '#' + e.id; });
   Object.entries(man.rules || {}).forEach(([sel, src]) => { try { [rootEl, ...rootEl.querySelectorAll(sel)].forEach(e => { if (!e.matches(sel)) return; e.dataset.src = String(src); if (!e.dataset.name || e.dataset.name === 'body') e.dataset.name = sel; }); } catch (e) { warn.push('seletor inválido em rules: ' + sel); } });
   if (snapMock) rootEl.dataset.name = (rootEl.dataset.name || autoName) + ' · snapshot';
-  const unread = new Set(Object.values(origin.buckets).flat().filter(c => c.block.conds.some(k => /^@(container|scope|starting-style)\b/.test(k.text))).map(c => c.block.file));
+  const unread = new Set(Object.values(origin ? origin.buckets : {}).flat().filter(c => c.block.conds.some(k => /^@(container|scope|starting-style)\b/.test(k.text))).map(c => c.block.file));
   if (unread.size) warn.push('regras em @container, @scope ou @starting-style não são avaliadas, a origem pode não ser a regra que vence: ' + [...unread].join(', '));
   return { empty: false, rootEl, scoped, inlineScoped, sheets, origin, faces, varIdx, utility, snapMock, dc, hostAttrs: LayersCore.hostAttrsFromHtml([...doc.documentElement.attributes].map(a => ({ name: a.name, value: a.value }))), maskedCss: LayersCore.maskedSheets(snapMock, inlineCss, css.map(x => x.file)) };
 };
@@ -1703,7 +1707,7 @@ class Component extends DCLogic {
     let dcFile = man.dcSource ? P(man.dcSource) : null; let dcText = null;
     if (dcFile && !/\.html?$/i.test(dcFile)) { warn.push('dcSource deve ser um .html: ' + dcFile); dcFile = null; }
     if (dcFile) { try { dcText = await rd(dcFile); } catch (e) { warn.push('dcSource não lido: ' + dcFile); } }
-    const built = buildProjectFromHtml({ doc, html, man, css, dcFile, dcText, mockPath, mockDir, warn });
+    const built = buildProjectFromHtml({ doc, html, man, css, dcFile, dcText, mockPath, mockDir, warn, noOrigin: opts.noOrigin });
     if (built.empty) return { empty: true, mockPath };
     if (opts.active) { if (opts.isStale()) return { stale: true }; await this.hoistFaces(built.faces, warn); if (opts.isStale()) return { stale: true }; } // warnings written by the hoist land after the build's (utility sheet, dc map, rules): a write-disabling one outranks a missing project font for warn[0]
     const { rootEl, scoped, inlineScoped, hostAttrs } = built;
@@ -2287,7 +2291,7 @@ class Component extends DCLogic {
   }
   // One layout in LOD: read+build, mount on a temporary offscreen host, shallow scan, drop the host. No await between creating and removing the host. Fonts are not hoisted (R8); null = superseded.
   async lodSnapshot(man, layout, W, H, live) {
-    let mb; try { mb = await this.buildMockDom(man, layout, { active: false, state: LayersCore.pickState(layout.states, this.stateMap[LayersCore.stateMapKey(this.baseKey, layout.id)]) }); } catch (e) { return live() ? { unavailable: true } : null; }
+    let mb; try { mb = await this.buildMockDom(man, layout, { active: false, noOrigin: true, state: LayersCore.pickState(layout.states, this.stateMap[LayersCore.stateMapKey(this.baseKey, layout.id)]) }); } catch (e) { return live() ? { unavailable: true } : null; }
     if (!live()) return null;
     if (mb.missing || mb.empty || mb.stale || !mb.rootEl) return { unavailable: true };
     const tmp = document.createElement('div'); tmp.setAttribute('data-lod-host', ''); tmp.style.cssText = 'position:fixed;left:-20000px;top:0;width:' + W + 'px;height:' + H + 'px;transform:translate(0,0);contain:layout;pointer-events:none'; document.body.appendChild(tmp);
