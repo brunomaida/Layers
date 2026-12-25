@@ -104,7 +104,7 @@ Num elemento, a especificidade do bloco é a do seletor mais forte da lista que 
 5. Empate: especificidade, e depois ordem.
 
 - Só conta declaração de condição ativa e que o navegador aceita (`CSS.supports`).
-- Atalhos e propriedades longas são comparados pelas longas, com a expansão feita pelo navegador. Num atalho com vencedoras diferentes por longa, vale a mais forte: escrita ali, a declaração cobre as outras.
+- Atalhos e propriedades longas são comparados pelas longas, com a expansão feita pelo navegador. Num atalho com vencedoras diferentes por longa, vale a regra mais forte, mas o `!important` só conta se cobrir todas as longas do atalho. `margin-bottom: 8px !important` sozinho não faz a regra vencer em `margin`.
 - Cada regra que perde leva o primeiro critério que a separa da vencedora: `media`, `inline`, `importante`, `camada`, `especificidade` ou `ordem`.
 - O `style=""` do autor é o de antes da prévia: `fromInline` quando há mudança, senão o do elemento.
 

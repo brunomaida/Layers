@@ -634,6 +634,42 @@ describe('OriginRule', () => {
     expect(core.wouldWin(h, core.resolveProp(h, 'padding-top', e).winner.block, 'padding-top', e)).toBe(true);
   });
 
+  const SIDES = { margin: ['mt', 'mr', 'mb', 'ml'], 'margin-top': ['mt'], 'margin-right': ['mr'], 'margin-bottom': ['mb'], 'margin-left': ['ml'] };
+  const sided = (hits) => ({ ...env(hits), expand: (n) => SIDES[n] || [n] });
+
+  it('resolveProp_LongaImportanteSozinha_NaoVenceOAtalho', () => {
+    const e = sided(['.a', '.a.b']), css = '.a{margin-bottom:8px!important}\n.a.b{margin:4px}', h = hitsOf(css, e);
+    const r = core.resolveProp(h, 'margin', e);
+    expect([name(r.winner), r.losers[0].reason]).toEqual(['.a.b', 'especificidade']);
+    expect(h.map((x) => core.wouldWin(h, x.block, 'margin', e))).toEqual([false, true]);
+    expect(name(core.resolveProp(h, 'margin-bottom', e).winner)).toBe('.a');
+    const alone = hitsOf('.a{margin-bottom:8px!important}', e);
+    expect(name(core.resolveProp(alone, 'margin', e).winner)).toBe('.a');
+    expect(core.wouldWin(alone, alone[0].block, 'margin', e)).toBe(true);
+  });
+
+  it('resolveProp_LongasImportantesCobremOAtalho_Vencem', () => {
+    const e = sided(['.a', '.a.b']), all = 'margin-top:1px!important;margin-right:1px!important;margin-bottom:1px!important';
+    const at = (decls) => { const h = hitsOf('.a{' + decls + '}\n.a.b{margin:4px}', e); return [name(core.resolveProp(h, 'margin', e).winner), core.wouldWin(h, h[0].block, 'margin', e)]; };
+    expect(at(all + ';margin-left:1px!important')).toEqual(['.a', true]);
+    expect(at(all + ';margin-left:1px')).toEqual(['.a.b', false]);
+    expect(at('margin:1px!important;margin-left:2px')).toEqual(['.a', true]);
+  });
+
+  it('resolveProp_InlineComLongaImportante_NaoVenceOAtalhoImportante', () => {
+    const e = sided(['.a']), h = hitsOf('.a{margin:0!important}', e), inline = [{ name: 'margin-bottom', value: '8px', important: true }];
+    expect(name(core.resolveProp(h, 'margin', e, inline).winner)).toBe('.a');
+    expect(core.wouldWin(h, h[0].block, 'margin', e, inline)).toBe(true);
+    expect(core.resolveProp(h, 'margin-bottom', e, inline).inline).toBe(true);
+  });
+
+  it('ownRule_BlocoAninhadoNaPropriaRegra_EmpateFicaComODeFora', () => {
+    const e = env(['.a']), h = hitsOf('.a{left:0; @media (min-width:1px){top:0}}', e);
+    expect(core.ownRule(h).block.ord).toBe(0);
+    expect(core.ownRule(h, 'width', e).block.ord).toBe(0);
+    expect(core.ownRule(hitsOf('.a{left:0}\n.a{top:0}', e)).block.ord).toBe(1);
+  });
+
   it('buildOrigin_CamadasAnonimasNoMesmoArquivo_NomesDiferentes', () => {
     const css = '@layer m{.a{left:0}} @layer{.a{top:0}}', e = env(['.a']);
     const o = core.buildOrigin([{ file: 'm.html', text: css }, { file: 'm.html', text: css }]);
