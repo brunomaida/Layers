@@ -1235,6 +1235,28 @@ const COV_LOADING = 'projeto ainda carregando';
 const COV_CLOSED = Object.freeze({ covOpen: false, covRunning: false, covError: false, covDone: false, covErrorMsg: '', covSub: '', covPartial: false, covLowConf: false,
   covRunBars: Object.freeze(['Monovisual', 'Monovisual + states', 'Múltiplos layouts'].map(label => Object.freeze({ label }))), covBars: Object.freeze([]), covWarns: Object.freeze([]), covRows: Object.freeze([]), closeCoverage: () => {}, copySnippet: () => {} });
 const scanKind = n => /\.html?$/i.test(n) ? 'html' : /\.css$/i.test(n) ? 'css' : /\.(tsx?|jsx?|mjs)$/i.test(n) && !/\.d\.ts$/i.test(n) ? 'script' : null;
+// S12.1: what LayersCore.matchBlocks needs from an element and the browser; the caches hold nothing element-specific.
+const scratchStyle = document.createElement('i').style, expandCache = new Map(), mediaCache = new Map(), supportsCache = new Map();
+// logical longhands as in a left-to-right horizontal page (right-to-left and vertical writing modes are not covered)
+const LOGICAL_SIDE = { 'inline-start': 'left', 'inline-end': 'right', 'block-start': 'top', 'block-end': 'bottom' };
+const physicalProp = p => p
+  .replace(/^(margin|padding|inset|border)-((?:inline|block)-(?:start|end))(-width|-style|-color)?$/, (m, box, side, part) => (box === 'inset' ? '' : box + '-') + LOGICAL_SIDE[side] + (part || ''))
+  .replace(/^(min-|max-)?(inline|block)-size$/, (m, limit, axis) => (limit || '') + (axis === 'inline' ? 'width' : 'height'))
+  .replace(/^border-(start|end)-(start|end)-radius$/, (m, block, inline) => 'border-' + (block === 'start' ? 'top' : 'bottom') + '-' + (inline === 'start' ? 'left' : 'right') + '-radius');
+const expandDecl = (name, value) => {
+  if (name.startsWith('--')) return [name];
+  const key = name + ':' + value; let longs = expandCache.get(key);
+  if (!longs) { scratchStyle.cssText = ''; scratchStyle.setProperty(name, value); expandCache.set(key, longs = [...scratchStyle].map(physicalProp)); }
+  return longs;
+};
+const condActive = c => {
+  if (c.kind === 'media') { let q = mediaCache.get(c.text); if (!q) mediaCache.set(c.text, q = window.matchMedia(c.text)); return q.matches; }
+  if (c.kind !== 'supports') return false;
+  let ok = supportsCache.get(c.text); if (ok === undefined) supportsCache.set(c.text, ok = CSS.supports(c.text));
+  return ok;
+};
+const factsOf = el => ({ id: el.id, classes: [...el.classList], tag: el.localName });
+const envOf = el => ({ matches: sel => el.matches(sel), active: condActive, expand: expandDecl, valid: sel => { try { el.matches(sel); return true; } catch (e) { return false; } } });
 // Seam do loader: sanitiza o mock ja parseado, escopa as folhas e monta a raiz com data-src.
 // So devolve dados; o hoist de @font-face e o mount no shadow root ficam com o chamador.
 const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, mockDir, warn }) => {
@@ -1264,34 +1286,38 @@ const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, m
   const coverOf = c => c.origin ? css.find(x => LayersCore.snapshotOriginCovered(c.origin, baseDir && x.file.startsWith(baseDir) ? [x.file, x.file.slice(baseDir.length)] : [x.file])) : undefined;
   const kept = inlineCss.filter(c => !coverOf(c));
   doc.querySelectorAll('style').forEach(el => el.remove());
+  const kids = [...doc.body.children]; if (!kids.length) return { empty: true };
+  const soloRoot = kids.length === 1 && kids[0].tagName !== 'DIALOG'; // no wrapper: the only child is the root
   // @font-face sai do texto que vai para o shadow root e sobe para o documento (ver hoistFaces)
   const faces = []; const scoped = [];
-  const scopeOne = (text, dir) => { const r = LayersCore.scopeAst(dropRemoteUrls(text, warn)); r.faces.forEach(rule => faces.push({ dir, rule })); return r.css; };
-  css.forEach(c => scoped.push({ file: c.file, css: scopeOne(c.text, c.file.replace(/[^/]*$/, '')) }));
+  const scopeOne = (text, dir) => { const r = LayersCore.scopeAst(dropRemoteUrls(text, warn), undefined, { soloRoot }); r.faces.forEach(rule => faces.push({ dir, rule })); return r.css; };
+  css.forEach(c => scoped.push({ file: c.file, text: c.text, css: scopeOne(c.text, c.file.replace(/[^/]*$/, '')) }));
   const keptScoped = kept.map(c => scopeOne(c.text, mockDir));
   // S2.22a: a folha real ocupa a posicao do 1o bloco que a copiava, preservando a ordem de cascata do mock
-  const inlineScoped = []; const placed = new Set(); let ki = 0;
+  const inlineScoped = []; const inlineSheets = []; const placed = new Set(); let ki = 0;
   inlineCss.forEach(c => {
     const sheet = coverOf(c);
-    if (!sheet) { inlineScoped.push(keptScoped[ki++]); return; }
+    if (!sheet) { inlineScoped.push(keptScoped[ki++]); inlineSheets.push({ file: c.file, text: c.text, lineOffset: c.lineOffset }); return; }
     if (placed.has(sheet.file)) return;
     placed.add(sheet.file); const at = scoped.findIndex(x => x.file === sheet.file);
-    inlineScoped.push('/* ' + sheet.file + ' */\n' + scoped[at].css); scoped.splice(at, 1);
+    inlineScoped.push('/* ' + sheet.file + ' */\n' + scoped[at].css); inlineSheets.push({ file: sheet.file, text: sheet.text }); scoped.splice(at, 1);
   });
-  const kids = [...doc.body.children]; if (!kids.length) return { empty: true };
+  // S12.1: the sheets in the order they are pasted, original text: cascade order for the origin index
+  const sheets = scoped.map(x => ({ file: x.file, text: x.text })).concat(inlineSheets);
+  const origin = LayersCore.buildOrigin(sheets, { soloRoot });
   // raiz = único filho do <body> (ou um wrapper sintético quando há vários): recebe as regras html/body reescritas e vira L0
-  let rootEl; if (kids.length === 1 && kids[0].tagName !== 'DIALOG') { rootEl = kids[0]; rootEl.classList.add('__layers-root'); } else { rootEl = doc.createElement('div'); rootEl.className = '__layers-root'; rootEl.setAttribute('style', 'position:relative;width:100%;min-height:100%;box-sizing:border-box'); kids.forEach(k => rootEl.appendChild(k)); [...doc.body.attributes].forEach(a => { if (a.name === 'class') rootEl.className += ' ' + a.value; }); }
+  let rootEl; if (soloRoot) { rootEl = kids[0]; rootEl.classList.add('__layers-root'); } else { rootEl = doc.createElement('div'); rootEl.className = '__layers-root'; rootEl.setAttribute('style', 'position:relative;width:100%;min-height:100%;box-sizing:border-box'); kids.forEach(k => rootEl.appendChild(k)); [...doc.body.attributes].forEach(a => { if (a.name === 'class') rootEl.className += ' ' + a.value; }); }
   // S2.22c: mock de snapshot rotula L0 como "<nome> · snapshot"; root.name/root.src (nomeados contra o app vivo) vao para o descendente que casa o seletor
   const snapInfo = LayersCore.snapshotCapture(html), snapMock = snapInfo.snapshot;
   const autoName = kids.length === 1 ? (rootEl.id ? '#' + rootEl.id : rootEl.classList.length > 1 ? '.' + [...rootEl.classList].find(c => c !== '__layers-root') : rootEl.tagName.toLowerCase()) : 'body';
   let nameEl = rootEl; if (snapMock && man.root && man.root.name) { try { nameEl = rootEl.matches(man.root.name) ? rootEl : rootEl.querySelector(man.root.name) || rootEl; } catch (e) { nameEl = rootEl; } }
   if (man.root && man.root.name) nameEl.dataset.name = man.root.name; else if (!rootEl.dataset.name) rootEl.dataset.name = autoName; if (man.root && man.root.src) nameEl.dataset.src = man.root.src;
   if (snapMock && snapInfo.capture) rootEl.dataset.layersCapture = snapInfo.capture; // o sufixo " · snapshot" entra depois de rules (abaixo)
-  // data-src: mapa explícito (rules) > heurística por classe nas folhas carregadas
+  // data-src: mapa explícito (rules) > autoral/dc > regra derivada após o mount (assignOrigins)
   // indice por AST: enxerga @media, @layer e nesting, que a varredura por chaves descartava
   const idx = LayersCore.buildIndex(css.concat(kept)).byClass;
   // data-src autoral que a folha carregada nao mostra mais naquela linha: se o seletor ainda existe
-  // no mesmo arquivo, a linha e corrigida; senao o atributo cai e o derivado (abaixo) assume, em vez
+  // no mesmo arquivo, a linha e corrigida; senao o atributo cai e o derivado (assignOrigins) assume, em vez
   // de o patch mirar a regra errada. Arquivo fora das folhas (.ts) fica como esta.
   const srcFiles = {}; css.forEach(c => { srcFiles[c.file] = c.text; }); if (kept.length) srcFiles[mockPath] = html;
   let srcFixed = 0, srcDropped = 0;
@@ -1321,10 +1347,12 @@ const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, m
       else dcEls.forEach(e => { const m = dcMap[+e.getAttribute('data-dc-tpl')]; e.dataset.src = dcFile + '|tpl:' + m.tplId + '|' + m.line; });
     }
   }
-  rootEl.querySelectorAll('*').forEach(e => { if (e.dataset.src || !e.classList) return; for (const c of e.classList) { const hit = idx['.' + c]; if (hit) { e.dataset.src = hit.file + '|' + hit.selector + '|' + hit.line; if (!e.dataset.name) e.dataset.name = hit.selector.length <= 40 ? hit.selector : '.' + c; break; } } if (!e.dataset.name && e.id) e.dataset.name = '#' + e.id; });
+  rootEl.querySelectorAll('*').forEach(e => { if (e.dataset.src || !e.classList) return; for (const c of e.classList) { const hit = idx['.' + c]; if (hit) { if (!e.dataset.name) e.dataset.name = hit.selector.length <= 40 ? hit.selector : '.' + c; break; } } if (!e.dataset.name && e.id) e.dataset.name = '#' + e.id; });
   Object.entries(man.rules || {}).forEach(([sel, src]) => { try { [rootEl, ...rootEl.querySelectorAll(sel)].forEach(e => { if (!e.matches(sel)) return; e.dataset.src = String(src); if (!e.dataset.name || e.dataset.name === 'body') e.dataset.name = sel; }); } catch (e) { warn.push('seletor inválido em rules: ' + sel); } });
   if (snapMock) rootEl.dataset.name = (rootEl.dataset.name || autoName) + ' · snapshot';
-  return { empty: false, rootEl, scoped, inlineScoped, faces, varIdx, utility, snapMock, dc, hostAttrs: LayersCore.hostAttrsFromHtml([...doc.documentElement.attributes].map(a => ({ name: a.name, value: a.value }))), maskedCss: LayersCore.maskedSheets(snapMock, inlineCss, css.map(x => x.file)) };
+  const unread = new Set(Object.values(origin.buckets).flat().filter(c => c.block.conds.some(k => /^@(container|scope|starting-style)\b/.test(k.text))).map(c => c.block.file));
+  if (unread.size) warn.push('regras em @container, @scope ou @starting-style não são avaliadas, a origem pode não ser a regra que vence: ' + [...unread].join(', '));
+  return { empty: false, rootEl, scoped, inlineScoped, sheets, origin, faces, varIdx, utility, snapMock, dc, hostAttrs: LayersCore.hostAttrsFromHtml([...doc.documentElement.attributes].map(a => ({ name: a.name, value: a.value }))), maskedCss: LayersCore.maskedSheets(snapMock, inlineCss, css.map(x => x.file)) };
 };
 // Fontes do projeto sem rede. Uma folha externa NUNCA é buscada: se a URL parece pedido de
 // webfont (traz family=), as famílias são resolvidas contra fonts/projects.css, versionado e
@@ -1583,7 +1611,8 @@ class Component extends DCLogic {
     if (seq !== this.loadSeq) return; // o await acima devolve o controle: ultima checagem, seguida SINCRONAMENTE do mount e das escritas de singleton
     this.varIdx = mb.built.varIdx; const host = this.pageRef.current; if (!host) { this.loadedSeq = seq; return; }
     const { built, html, css, mockPath, dcFile, dcText, warn, dc } = mb; const { utility, snapMock, hostAttrs } = built; const { sh, rootEl } = this.mountMockDom(host, mb, true);
-    this.applyHostAttrs(host, hostAttrs); this.mockRoot = rootEl;
+    this.applyHostAttrs(host, hostAttrs); this.mockRoot = rootEl; // host attributes first: ':host(...)' selectors depend on them
+    this.sheets = built.sheets; this.origin = built.origin; this.assignOrigins(rootEl, this.origin);
     if (!this.mo) this.mo = new ResizeObserver(() => this.scanSoon()); this.mo.disconnect(); this.mo.observe(rootEl);
     // interactions escritas contra o app real costumam mirar classes que o mock nao tem (S2.12)
     const inter = LayersCore.interactionsFor(man.interactions, curLayout.id); // S9.1a: filtered once per load; the Interagir menu keeps the ORIGINAL index for its keys
@@ -1741,7 +1770,7 @@ class Component extends DCLogic {
     prev.forEach(n => host.removeAttribute(n));
     this.hostApplied = hostAttrs.attrs.filter(a => !host.hasAttribute(a.name)).map(a => { host.setAttribute(a.name, a.value); return a.name; });
   }
-  unloadProject(why) { this.clearSpread(); this.clearProbe(); this.watchLayouts = {}; this.setState({ spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadMenu: false, lodHover: null, ...this.normalCam }); this.normalCam = null; this.normalCamOwner = null; this.pendingSpread = null; this.viewCache = Object.create(null); this.resetUndo(); this.pendingReady = false; this.pendingReqOnly = false; this.reqFloor = 0; this.otherRequests = Object.create(null); this.loadedSeq = this.loadSeq; this.dc = null; const host = this.pageRef.current; if (host && host.shadowRoot) host.shadowRoot.innerHTML = ''; this.applyHostAttrs(host, { attrs: [], vars: [] }); this.dropFaces(); if (this.mo) this.mo.disconnect(); this.mockRoot = null; this.loaded = null; this.structural = []; this.maskedCss = []; this.driftAck = {}; this.els = {}; this.varIdx = {}; this.setState({ project: null, coverage: null, layoutBadges: Object.create(null), layoutPend: Object.create(null), drift: null, loadError: why || null, nodes: [], byId: {}, maxDepth: 0, selId: '0', isoId: null, changes: [], requests: [], reqSel: null, mdOpen: false, buf: {}, units: {}, focus: null, active: 0, solo: false, explodeFrom: null, collapseAt: null, ctx: null }); }
+  unloadProject(why) { this.clearSpread(); this.clearProbe(); this.watchLayouts = {}; this.setState({ spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadMenu: false, lodHover: null, ...this.normalCam }); this.normalCam = null; this.normalCamOwner = null; this.pendingSpread = null; this.viewCache = Object.create(null); this.resetUndo(); this.pendingReady = false; this.pendingReqOnly = false; this.reqFloor = 0; this.otherRequests = Object.create(null); this.loadedSeq = this.loadSeq; this.dc = null; const host = this.pageRef.current; if (host && host.shadowRoot) host.shadowRoot.innerHTML = ''; this.applyHostAttrs(host, { attrs: [], vars: [] }); this.dropFaces(); if (this.mo) this.mo.disconnect(); this.mockRoot = null; this.sheets = null; this.origin = null; this.loaded = null; this.structural = []; this.maskedCss = []; this.driftAck = {}; this.els = {}; this.varIdx = {}; this.setState({ project: null, coverage: null, layoutBadges: Object.create(null), layoutPend: Object.create(null), drift: null, loadError: why || null, nodes: [], byId: {}, maxDepth: 0, selId: '0', isoId: null, changes: [], requests: [], reqSel: null, mdOpen: false, buf: {}, units: {}, focus: null, active: 0, solo: false, explodeFrom: null, collapseAt: null, ctx: null }); }
   // Varre a pasta conectada e devolve o texto dos arquivos dos `kinds` pedidos ('html'|'css'|'script'); `exclude` = nomes de pasta extras a pular; `base` = subpasta onde a varredura comeca (caminhos seguem relativos a raiz).
   async collectProjectFiles(dir, kinds, exclude, base) {
     const { depth: MAX_DEPTH, entries: MAX_ENTRIES, fileBytes: MAX_FILE_BYTES, totalBytes: MAX_TOTAL_BYTES, scriptBytes: MAX_SCRIPT_BYTES } = SCAN_MAX;
@@ -2298,6 +2327,7 @@ class Component extends DCLogic {
     try {
       const { rootEl } = this.mountMockDom(tmp, mb);
       mb.built.hostAttrs.attrs.forEach(a => { if (!tmp.hasAttribute(a.name)) tmp.setAttribute(a.name, a.value); }); // not applyHostAttrs: it writes this.hostApplied (the stage's)
+      this.assignOrigins(rootEl, mb.built.origin);
       const nodes = this.scanRoot(tmp, rootEl).nodes;
       for (let i = 0; i < nodes.length; i++) { const n = nodes[i]; if (!n.src) continue; const k = LayersCore.useKey(n.src, n.tag, !(n.kids > 0)); uses.set(k, (uses.get(k) || 0) + 1); }
     } catch (e) { return { unavailable: true }; } finally { tmp.remove(); }
@@ -2399,6 +2429,19 @@ class Component extends DCLogic {
     window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
   }
 
+  // S12.1: data-src of every element below the root = its strongest own rule; authored, rules and tpl: ones stay.
+  // Only the marked (derived) ones are cleared and recomputed. Returns Map<Element, hit[]>; the root gets no rule.
+  assignOrigins(rootEl, origin) {
+    const hits = new Map();
+    rootEl.querySelectorAll('*').forEach(e => {
+      if (e.hasAttribute('data-layers-derived')) { e.removeAttribute('data-src'); e.removeAttribute('data-layers-derived'); }
+      const found = LayersCore.matchBlocks(origin, factsOf(e), envOf(e)); hits.set(e, found);
+      if (e.dataset.src) return;
+      const own = LayersCore.ownRule(found);
+      if (own) { e.dataset.src = own.block.file + '|' + own.sel.selector + '|' + own.block.line; e.dataset.layersDerived = '1'; }
+    });
+    return hits;
+  }
   // Pure walk of root (measured against host): returns {nodes, byId, els, maxDepth}; opts.maxDepth caps the depth (default unlimited); no state writes.
   scanRoot(host, root, opts = {}) {
     const rr = host.getBoundingClientRect(); const nodes = []; const byId = {}; const els = {}; let maxDepth = 0; const maxDepthCap = opts.maxDepth === undefined ? Infinity : opts.maxDepth;
