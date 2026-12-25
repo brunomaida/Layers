@@ -130,7 +130,7 @@ O `style=""` do autor não muda o alvo: gravar na folha não o vence, e quem rec
 **Só este.** Quando o grupo tem mais de um nó, a edição vai para uma regra nova no fim do arquivo:
 
 1. O seletor de hoje (`pai > x:nth-child(k)`), se casar só com o elemento e tiver especificidade não menor que a da vencedora.
-2. Senão, o caminho completo: `… > div:nth-child(1) > :is(seletor da vencedora):nth-child(k)`. Ele é sempre único e vence por especificidade.
+2. Senão, o caminho completo: `… > div:nth-child(1) > :is(seletor da vencedora):nth-child(k)`. Ele é sempre único e vence por especificidade. Começa em `body >`, usa os seletores sem escopo (`full`) e pula o invólucro que o loader cria quando o `body` tem vários filhos.
 
 A regra nova repete as condições `@media` e `@supports` da vencedora, e leva `!important` se a dela levar. Se a vencedora for `!important` dentro de uma camada, regra nenhuma fora dela a vence: "Só este" é recusado com aviso.
 
@@ -144,13 +144,13 @@ O caso 5 da tabela usa o mesmo caminho, sem o `:is(…)`. O arquivo é o da regr
 
 ## 5. Gravação
 
-- `patchCssAll(text, edits)` acha todos os alvos no texto original antes de escrever: por `ord`, se o bloco tiver o seletor da edição; senão por seletor e linha; senão pela escolha de hoje. `patchCssAt` mantém assinatura e comportamento; `DentroDeMedia_AcertaOBloco` não muda.
+- `patchCssAll(text, edits)` acha todos os alvos no texto original antes de escrever: por `ord`, se o bloco tiver o seletor da edição; senão por seletor e linha; senão pela escolha de hoje. Uma edição que cria regra só reaproveita uma existente com o mesmo seletor e as mesmas condições. `patchCssAt` mantém assinatura e comportamento; `DentroDeMedia_AcertaOBloco` não muda.
 - `ruleText` e `declaredIn` aceitam `ord`. As chaves de `cssRules`, do grupo da aba Elementos e de `elOpen` passam a ser `arquivo#ord`; a ligação autoral, que não tem bloco, mantém a chave de hoje.
-- Depois de Aprovar ou Reverter, `refreshOrigin` relê as folhas gravadas, refaz o índice de origem e limpa `fileText` e `cssRules`. Roda antes de `pending` ser gravado. Para cada arquivo, compara a sequência de seletores por bloco de antes com a de agora:
-  - A de antes é o começo da de agora (o caso normal): todo `ord` continua valendo, e só as linhas são atualizadas.
-  - Não é (rascunho editado à mão, Reverter que tirou uma regra criada): os `data-src` derivados e as mudanças que restaram nesse arquivo são resolvidos de novo com `targetOf`, e os passos de desfazer e refazer que o tocam são descartados.
-- Mudança em `.css` salva por versão anterior não tem o campo `ord` e pode apontar a regra errada. Ela é descartada na carga, com aviso de quantas, como já acontece quando o arquivo muda; as requisições ficam. Nos outros layouts, Salvar a pula com o motivo "salva por versão anterior".
-- `layers/v1/pending` é dado de fora. `ord` precisa ser inteiro ≥ 0 ou `null`, `important` booleano, e `conds` só `media` ou `supports`, sem `{`, `}` nem `;` no texto. Fora disso, a entrada cai, como hoje. O seletor de regra nova é sempre recalculado, nunca lido do que foi salvo.
+- Depois de Aprovar ou Reverter, `refreshOrigin` relê as folhas gravadas, refaz o índice de origem e limpa `fileText` e `cssRules`. Roda antes de `pending` ser gravado. Os `data-src` derivados são sempre recalculados por `assignOrigins`. Para cada arquivo, os blocos de antes e de agora são comparados do começo, por seletores, condições e camada:
+  - `ord` dentro do trecho igual continua valendo. É o caso normal, em que tudo é igual e só há acréscimo no fim.
+  - Depois do primeiro bloco diferente (rascunho editado à mão, Reverter que tirou uma regra criada), as mudanças que restaram são retiradas da prévia, com aviso de quantas, e os passos de desfazer e refazer que usam esses blocos são descartados.
+- A entrada de `layers/v1/pending` ganha `v: 2`. As mudanças em `.css` de uma entrada sem `v` são descartadas na carga, com aviso de quantas, porque podem apontar a regra errada; as requisições ficam. Nos outros layouts, Salvar as pula com o motivo "salva por versão anterior".
+- `layers/v1/pending` é dado de fora. `ord` precisa ser inteiro ≥ 0 ou `null`, `important` booleano, e `conds` só `media` ou `supports`, sem `{`, `}` nem `;` no texto. Fora disso, a entrada cai, como hoje. O seletor de regra nova é salvo (`scopedSel`, como hoje), porque Salvar grava também layouts que não estão montados. Ele só é aceito se o css-tree o ler como um único seletor, sem `{`, `}` nem `;`. No layout ativo, `patchSel` o recalcula ao gravar.
 
 ## O que muda na tela atual
 
