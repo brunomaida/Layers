@@ -86,6 +86,7 @@ Cada bloco tem `ord`, a sua posição no arquivo pela ordem do texto (os vários
 - Regras de `@keyframes`, `@font-face` e `@page` não entram.
 - `@container`, `@scope` e `@starting-style` são `other`: o core não sabe avaliá-las. Contam como inativas, com aviso na carga.
 - `buildOrigin` recebe as folhas na ordem em que o loader as cola. Hoje `css.concat(kept)` não segue essa ordem quando uma folha ocupa o lugar de um bloco de snapshot.
+- Quando o `body` do mock tem um filho só, esse filho é a raiz do Layers (L0), e hoje `body > #app > .x` não casa com nada na prévia. Nesse caso, `scopeAst` e `match` passam a escrever `body > X` como `X.__layers-root`: a regra do autor e a de "Só este" valem na prévia como no navegador.
 - A ordem das camadas segue a primeira aparição, incluindo `@layer a, b;`, e é hierárquica: as regras diretas de `a` vencem as de `a.b`.
 - Um seletor que o navegador recusa invalida o bloco inteiro, como no navegador. Recusado é o seletor com que `el.matches` lança erro; `CSS.supports('selector(…)')` não serve, porque recusa listas `:is(…)` que a folha aceita. A checagem é feita uma vez por bloco que chega a ser testado.
 - Os blocos são separados pela parte final de cada seletor: id, classe, tag ou nenhuma. Só os do balde do elemento são testados.
@@ -130,7 +131,7 @@ O `style=""` do autor não muda o alvo: gravar na folha não o vence, e quem rec
 **Só este.** Quando o grupo tem mais de um nó, a edição vai para uma regra nova no fim do arquivo:
 
 1. O seletor de hoje (`pai > x:nth-child(k)`), se casar só com o elemento e tiver especificidade não menor que a da vencedora.
-2. Senão, o caminho completo: `… > div:nth-child(1) > :is(seletor da vencedora):nth-child(k)`. Ele é sempre único e vence por especificidade. Começa em `body >`, usa os seletores sem escopo (`full`) e pula o invólucro que o loader cria quando o `body` tem vários filhos.
+2. Senão, o caminho completo: `… > div:nth-child(1) > :is(seletor da vencedora):nth-child(k)`. Ele é sempre único e vence por especificidade. Começa em `body >`, usa os seletores sem escopo (`full`) e pula o invólucro que o loader cria quando o `body` tem vários filhos. Quando o filho é um só, o trecho dele vai sem `:nth-child`: `body > div > p:nth-child(2)`.
 
 A regra nova repete as condições `@media` e `@supports` da vencedora, e leva `!important` se a dela levar. Se a vencedora for `!important` dentro de uma camada, regra nenhuma fora dela a vence: "Só este" é recusado com aviso.
 
@@ -146,11 +147,11 @@ O caso 5 da tabela usa o mesmo caminho, sem o `:is(…)`. O arquivo é o da regr
 
 - `patchCssAll(text, edits)` acha todos os alvos no texto original antes de escrever: por `ord`, se o bloco tiver o seletor da edição; senão por seletor e linha; senão pela escolha de hoje. Uma edição que cria regra só reaproveita uma existente com o mesmo seletor e as mesmas condições. `patchCssAt` mantém assinatura e comportamento; `DentroDeMedia_AcertaOBloco` não muda.
 - `ruleText` e `declaredIn` aceitam `ord`. As chaves de `cssRules`, do grupo da aba Elementos e de `elOpen` passam a ser `arquivo#ord`; a ligação autoral, que não tem bloco, mantém a chave de hoje.
-- Depois de Aprovar ou Reverter, `refreshOrigin` relê as folhas gravadas, refaz o índice de origem e limpa `fileText` e `cssRules`. Roda antes de `pending` ser gravado. Os `data-src` derivados são sempre recalculados por `assignOrigins`. Para cada arquivo, os blocos de antes e de agora são comparados do começo, por seletores, condições e camada:
+- Depois de Aprovar ou Reverter, `refreshOrigin` relê as folhas gravadas, refaz o índice de origem e limpa `fileText` e `cssRules`. Roda antes de `pending` ser gravado. Os `data-src` derivados levam a marca `data-layers-derived`; `assignOrigins` apaga e recalcula só os marcados. Para cada arquivo, os blocos de antes e de agora são comparados do começo, por seletores, condições e camada:
   - `ord` dentro do trecho igual continua valendo. É o caso normal, em que tudo é igual e só há acréscimo no fim.
   - Depois do primeiro bloco diferente (rascunho editado à mão, Reverter que tirou uma regra criada), as mudanças que restaram são retiradas da prévia, com aviso de quantas, e os passos de desfazer e refazer que usam esses blocos são descartados.
-- A entrada de `layers/v1/pending` ganha `v: 2`. As mudanças em `.css` de uma entrada sem `v` são descartadas na carga, com aviso de quantas, porque podem apontar a regra errada; as requisições ficam. Nos outros layouts, Salvar as pula com o motivo "salva por versão anterior".
-- `layers/v1/pending` é dado de fora. `ord` precisa ser inteiro ≥ 0 ou `null`, `important` booleano, e `conds` só `media` ou `supports`, sem `{`, `}` nem `;` no texto. Fora disso, a entrada cai, como hoje. O seletor de regra nova é salvo (`scopedSel`, como hoje), porque Salvar grava também layouts que não estão montados. Ele só é aceito se o css-tree o ler como um único seletor, sem `{`, `}` nem `;`. No layout ativo, `patchSel` o recalcula ao gravar.
+- A entrada de `layers/v1/pending` ganha `v: 2`. `getPending` já devolve uma entrada sem `v` sem as mudanças em `.css` e com a contagem delas para o aviso, então nenhum caminho as grava de novo, porque podem apontar a regra errada; as requisições ficam. Nos outros layouts, Salvar as pula com o motivo "salva por versão anterior".
+- `layers/v1/pending` é dado de fora. `ord` precisa ser inteiro ≥ 0 ou `null`, `important` booleano, e `conds` só `media` ou `supports`, sem `{`, `}` nem `;` no texto. Fora disso, a entrada cai, como hoje. O seletor de regra nova é salvo (`scopedSel`, como hoje), porque Salvar grava também layouts que não estão montados. Ele só é aceito se o css-tree o ler como um único seletor, sem erro nem trecho cru (`Raw`), e sem `{`, `}`, `;`, `\` ou `/*`.
 
 ## O que muda na tela atual
 
