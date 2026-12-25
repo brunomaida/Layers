@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { readNodes } from './tree-helpers.js';
-import { connectFixture } from './folder-helpers.js';
+import { connectEntries, connectFixture } from './folder-helpers.js';
 
 // Shared by context-menu.spec.js and request.spec.js: the connected-folder harness (axai in OPFS, session restored on
 // reload), the `act` fiber reader and the real right-click helpers. Moved verbatim out of context-menu.spec.js (S3.5 Task 6).
@@ -18,6 +18,17 @@ export async function act(page, method, ...args) {
   }, { method, args });
   await page.waitForTimeout(150);
   return page.evaluate(() => ({ explodeFrom: window.__logic.state.explodeFrom, collapseAt: window.__logic.state.collapseAt }));
+}
+
+// A folder project built in the test: one mock, one sheet, optionally more layouts.
+export async function project(page, { body, css, man = {}, files = [] }) {
+  await connectEntries(page, [
+    ['layers.json', JSON.stringify({ name: 'Origin', viewport: { width: 600, height: 400 }, mock: 'index.html', styles: ['style.css'], ...man })],
+    ['index.html', `<!doctype html><html><body>${body}</body></html>`],
+    ['style.css', css],
+    ...files,
+  ]);
+  await act(page);
 }
 
 // On the next load, patches layers/v1/session (camera merged). A plain localStorage write would be

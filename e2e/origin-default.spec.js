@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
-import { act } from './ctx-helpers.js';
-import { connectEntries, readDisk, selectLayer } from './folder-helpers.js';
+import { act, project } from './ctx-helpers.js';
+import { readDisk, selectLayer } from './folder-helpers.js';
 import { readNodes } from './tree-helpers.js';
 
 // S12.1: on load every element gets its strongest own rule. The base file holds name and src of each node on `develop`.
@@ -24,17 +24,6 @@ const srcOf = (page, selector) => page.evaluate((sel) => {
   const l = window.__logic;
   return l.state.nodes.find((n) => Element.prototype.matches.call(l.els[n.id], sel)).src;
 }, selector);
-
-// A folder project built in the test: one mock, one sheet, optionally more layouts.
-async function project(page, { body, css, man = {}, files = [] }) {
-  await connectEntries(page, [
-    ['layers.json', JSON.stringify({ name: 'Origin', viewport: { width: 600, height: 400 }, mock: 'index.html', styles: ['style.css'], ...man })],
-    ['index.html', `<!doctype html><html><body>${body}</body></html>`],
-    ['style.css', css],
-    ...files,
-  ]);
-  await act(page);
-}
 
 test('Origem_StudentDashboard_EgApontaARegraDosCartoes', async ({ page }) => {
   await loaded(page, 'student-dashboard');
@@ -116,6 +105,7 @@ test('Origem_LonghandLogico_VenceOAtalhoFisicoMaisFraco', async ({ page }) => {
   expect(winner).toBe('.box.a');
 });
 
+// by block (file#ord), not by selector text
 test('Origem_Sonda_ContaARegraDerivada', async ({ page }) => {
   await project(page, {
     body: '<main><p>a</p></main><i>i</i>',
@@ -127,7 +117,7 @@ test('Origem_Sonda_ContaARegraDerivada', async ({ page }) => {
     await window.__logic.ensureProbe();
     return [...window.__logic.layoutProbe.get('other').uses];
   });
-  expect(uses.filter(([k]) => k.includes('style.css|main p|1')).map(([, n]) => n)).toEqual([2]);
+  expect(uses).toEqual([['style.css#0', 2]]);
 });
 
 test('Origem_SeletorComBarra_GravaNaRegraInteira', async ({ page }) => {

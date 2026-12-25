@@ -763,7 +763,7 @@ describe('OriginRule', () => {
   it('resolveProp_InlineEmLonga_VenceOAtalho', () => {
     const inline = [{ name: 'padding-top', value: '1px', important: false }];
     expect(run('.a{padding:0}', ['.a'], 'padding', [], inline)).toMatchObject({ winner: null, inline: true });
-    expect(run('.a{padding:0}', ['.a'], 'left', [], inline)).toEqual({ winner: null, inline: false, losers: [] });
+    expect(run('.a{padding:0}', ['.a'], 'left', [], inline)).toEqual({ winner: null, important: false, inline: false, losers: [] });
   });
 
   it('resolveProp_DeclaracaoInvalidaOuSoInativa_NaoVence', () => {
@@ -806,6 +806,13 @@ describe('OriginRule', () => {
     const alone = hitsOf('.a{margin-bottom:8px!important}', e);
     expect(name(core.resolveProp(alone, 'margin', e).winner)).toBe('.a');
     expect(core.wouldWin(alone, alone[0].block, 'margin', e)).toBe(true);
+  });
+
+  it('resolveProp_VencedoraImportante_DizQueE', () => {
+    const e = env(['.a', '.b']);
+    expect(core.resolveProp(hitsOf('.a{top:0 !important}\n.b{top:1px}', e), 'top', e).important).toBe(true);
+    expect(core.resolveProp(hitsOf('.a{margin-top:0 !important;margin:1px}', e), 'margin', e).important).toBe(false);
+    expect(core.resolveProp(hitsOf('.a{left:0}', e), 'top', e).important).toBe(false);
   });
 
   it('resolveProp_LongasImportantesCobremOAtalho_Vencem', () => {

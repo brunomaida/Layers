@@ -706,7 +706,7 @@ test('Apply_ActiveContributedNothing_KeepsItsRedoStack', async ({ page }) => {
 });
 
 test('Rollback_TwoActiveChangesSameRule_RestoresBothInlineStyles', async ({ page }) => {
-  // `.title` on a leaf and on a container: two changes (different use groups) that collide on file|selector|prop in the merged plan
+  // S12.1: both `.title` nodes are one group now, so two changes that collide on file|selector|prop in the merged plan only come from an older saved session (no ord)
   const html = '<!doctype html>\n<html><head><meta charset="utf-8"><link rel="stylesheet" href="main.css"></head>\n<body><div class="title" id="main-title">Main</div><div class="title" id="main-title2"><span>in</span></div><div class="box" id="main-a">empty</div></body></html>\n';
   await open(page, 'multi-layout');
   await act(page);
@@ -718,9 +718,11 @@ test('Rollback_TwoActiveChangesSameRule_RestoresBothInlineStyles', async ({ page
   await editNode(page, '0.0', SHADOW_A); // config `.title`: another layout is included
   await act(page, 'switchLayout', 'main');
   await settled(page, 'main');
+  await page.evaluate(() => new Promise((r) => window.__logic.setState({ scope: 'one' }, r)));
   await editNode(page, '0.0', SHADOW_A);
   await editNode(page, '0.1', SHADOW_B);
-  expect(await page.evaluate(() => window.__logic.state.changes.length)).toBe(2);
+  await page.evaluate(() => new Promise((r) => { const l = window.__logic; l.setState({ changes: l.state.changes.map(({ ord, conds, important, ...c }) => ({ ...c, scope: 'all', scopedSel: null })) }, r); }));
+  expect(await page.evaluate(() => window.__logic.state.changes.map((c) => c.ids.length))).toEqual([1, 1]);
   await openPlan(page);
   await draftAndApprove(page);
   await page.getByRole('button', { name: 'Fechar' }).first().click();
