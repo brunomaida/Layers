@@ -233,12 +233,33 @@ test('Origin_Render_TestsNoSelector', async ({ page }) => {
   await student(page);
   await edit(page, '.eg', 'borderRadius', '5px', 'all');
   const calls = await page.evaluate(async () => {
-    const l = window.__logic, matches = Element.prototype.matches; let n = 0;
-    Element.prototype.matches = function (...a) { n++; return matches.apply(this, a); };
+    const l = window.__logic, names = ['matches', 'closest'], own = names.map((k) => Element.prototype[k]); let n = 0;
+    names.forEach((k, i) => { Element.prototype[k] = function (...a) { if (l.mockRoot.contains(this)) n++; return own[i].apply(this, a); }; });
     l._grp = null; // as after a scan: no group remembered
     l.renderVals();
-    Element.prototype.matches = matches;
+    names.forEach((k, i) => { Element.prototype[k] = own[i]; });
     return n;
   });
   expect(calls).toBe(0);
 });
+
+for (const fixture of ['student-dashboard', 'plain-admin', 'axai']) { // traval has only authored links
+  test(`Origin_OnlyThis_SelectorMatchesOneNode_${fixture}`, async ({ page }) => {
+    await page.goto(`/?layers=fixtures/${fixture}/`);
+    await readNodes(page);
+    await act(page);
+    const { tried, wrong } = await page.evaluate(() => {
+      const l = window.__logic, all = [l.mockRoot, ...l.mockRoot.querySelectorAll('*')], wrong = []; let tried = 0;
+      for (const { id } of l.state.nodes) {
+        const target = l.targetOf(id, 'color'); if (!target.hit && !target.newSel) continue; // an authored link
+        tried++;
+        const sel = l.soloSelector(id, target).newSel, rules = LayersCore.parseSheet('', sel + '{}', 0, { soloRoot: l.soloRoot });
+        const found = rules.length === 1 ? all.filter((e) => e.matches(rules[0].match)) : [];
+        if (found.length !== 1 || found[0] !== l.els[id]) wrong.push([id, sel]);
+      }
+      return { tried, wrong };
+    });
+    expect(tried).toBeGreaterThan(0);
+    expect(wrong).toEqual([]);
+  });
+}

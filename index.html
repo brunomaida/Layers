@@ -2471,7 +2471,7 @@ class Component extends DCLogic {
   }
   // The rule named by the data-src an element carries or inherits: {src, ord, hit, own}; hit null = the author's link to something that is not a rule of its element.
   shownRule(el, hitsOf = e => this.hitsOf(e)) {
-    const from = el && elProto.closest.call(el, '[data-src]:not([data-src=""])'); if (!from) return null;
+    let from = el; while (from && !attrOf(from, 'data-src')) from = from.parentElement; if (!from) return null;
     const src = attrOf(from, 'data-src'), hit = namedHit(hitsOf(from), src); return { src, ord: hit ? hit.block.ord : null, hit, own: from === el };
   }
   // Where an edit of prop is written: {src, ord, hit, newSel, refuse}, plus conds and important of a new rule and the winner among the sheets. `hit` given: that rule, whoever wins.
