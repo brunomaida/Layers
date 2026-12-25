@@ -3455,12 +3455,12 @@
     "name": "Mesa de luz: nova interface do Layers e do ve",
     "start": "2026-10-19",
     "end": "2026-12-27",
-    "status": "todo",
-    "statusLabel": "Registered",
+    "status": "wip",
+    "statusLabel": "In Progress",
     "tags": [
       "scaffold"
     ],
-    "progress": 0,
+    "progress": 5,
     "docs": [
       {
         "name": "docs-261225-0-s12-light-table-redesign.md",
@@ -3476,18 +3476,18 @@
         "name": "Regra de origem certa",
         "start": "2026-12-25",
         "end": "2026-12-27",
-        "status": "todo",
-        "statusLabel": "Registered",
+        "status": "wip",
+        "statusLabel": "In Progress",
         "tags": [
           "scaffold"
         ],
-        "progress": 0,
+        "progress": 60,
         "docs": [
           {
-            "name": "2026-12-25-s12-light-table-redesign.md)",
+            "name": "2026-12-25-s12-1-origin-rule-design.md)",
             "type": "spec",
-            "path": "/[](text-specs/2026-12-25-s12-light-table-redesign.md)",
-            "title": "2026-12-25-s12-light-table-redesign.md)"
+            "path": "/[](superpowers/specs/2026-12-25-s12-1-origin-rule-design.md)",
+            "title": "2026-12-25-s12-1-origin-rule-design.md)"
           }
         ],
         "reason": "O índice só guarda seletores que começam por uma classe do elemento; `main .subjects > div` fica de fora e a edição cai em `.container`",
