@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { act } from './ctx-helpers.js';
-import { connectEntries } from './folder-helpers.js';
+import { connectEntries, readDisk, selectLayer } from './folder-helpers.js';
 import { readNodes } from './tree-helpers.js';
 
 // S12.1: on load every element gets its strongest own rule. The base file holds name and src of each node on `develop`.
@@ -22,7 +22,7 @@ const nodesById = (page, at) => page.evaluate((i) => Object.fromEntries(window._
 const baseById = (fixture, at) => Object.fromEntries(Object.entries(BASE[fixture]).map(([id, v]) => [id, v[at]]));
 const srcOf = (page, selector) => page.evaluate((sel) => {
   const l = window.__logic;
-  return l.state.nodes.find((n) => l.els[n.id].matches(sel)).src;
+  return l.state.nodes.find((n) => Element.prototype.matches.call(l.els[n.id], sel)).src;
 }, selector);
 
 // A folder project built in the test: one mock, one sheet, optionally more layouts.
@@ -128,4 +128,49 @@ test('Origem_Sonda_ContaARegraDerivada', async ({ page }) => {
     return [...window.__logic.layoutProbe.get('other').uses];
   });
   expect(uses.filter(([k]) => k.includes('style.css|main p|1')).map(([, n]) => n)).toEqual([2]);
+});
+
+test('Origem_SeletorComBarra_GravaNaRegraInteira', async ({ page }) => {
+  const css = 'p[lang|="en"] { color: red }\ni { color: blue }\n';
+  await project(page, { body: '<p lang="en-US">a</p><i>i</i>', css });
+  expect(await srcOf(page, 'p')).toBe('style.css|p[lang|="en"]|1');
+  await selectLayer(page, 'p');
+  await page.evaluate(() => window.__logic.applyEdit('boxShadow', '0 0 0 1px red'));
+  await expect.poll(() => page.evaluate(() => window.__logic.state.changes.length)).toBe(1);
+  await page.getByText('Ações', { exact: false }).first().click();
+  await page.getByText('Aplicar nos arquivos', { exact: false }).first().click();
+  await page.getByRole('button', { name: /Gerar rascunho paralelo/ }).click();
+  await expect.poll(() => readDisk(page, 'style.design-draft.css')).toContain('box-shadow');
+  expect(await readDisk(page, 'style.design-draft.css')).toMatch(/^p\[lang\|="en"\] \{ color: red;\s*box-shadow: 0 0 0 1px red;\s*\}\ni \{ color: blue \}\n$/);
+});
+
+test('Origem_ControleChamadoId_NaoEscondeOIdDoForm', async ({ page }) => {
+  await project(page, { body: '<form id="frm"><input name="id"></form><p>a</p>', css: '#frm { color: red }' });
+  expect(await srcOf(page, 'form')).toBe('style.css|#frm|1');
+});
+
+test('Origem_ControleChamadoMatches_NaoDerrubaARegra', async ({ page }) => {
+  await project(page, { body: '<form class="i"><input name="matches"></form><p class="i">a</p>', css: '.i { color: red }' });
+  expect(await srcOf(page, 'p')).toBe('style.css|.i|1');
+  expect(await srcOf(page, 'form')).toBe('style.css|.i|1');
+});
+
+// The DOM members the origin code reads, each shadowed by a form control of that name.
+test('Origem_ControlesComNomeDeMembroDoDom_NaoQuebramARegra', async ({ page }) => {
+  const controls = ['localName', 'getAttribute', 'setAttribute', 'hasAttribute', 'removeAttribute'].map((n) => `<input name="${n}">`).join('');
+  await project(page, { body: `<form class="f">${controls}</form><p>a</p>`, css: 'form.f { color: red }' });
+  expect(await srcOf(page, '.f')).toBe('style.css|form.f|1');
+});
+
+test('Origem_Condicoes_SoARegraAtivaVence', async ({ page }) => {
+  const css = [
+    '.m { color: red }', '@media (max-width: 1px) { div.m { color: blue } }',
+    '.n { color: red }', '@media (min-width: 1px) { div.n { color: blue } }',
+    '.s { color: red }', '@supports (display: grid) { div.s { color: blue } }',
+    '.t { color: red }', '@supports (display: nope) { div.t { color: blue } }',
+  ].join('\n');
+  await project(page, { body: ['m', 'n', 's', 't'].map((c) => `<div class="${c}">${c}</div>`).join(''), css });
+  const got = [];
+  for (const c of ['.m', '.n', '.s', '.t']) got.push(await srcOf(page, c));
+  expect(got).toEqual(['style.css|.m|1', 'style.css|div.n|4', 'style.css|div.s|6', 'style.css|.t|7']);
 });

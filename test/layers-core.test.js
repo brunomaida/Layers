@@ -5100,3 +5100,24 @@ describe('ViewCuller zs (z scale)', () => {
     expect(core.viewCuller({ ...base, zs: 0.5 })(950, 250, 50, 50, 1000)).toBe(false);
   });
 });
+
+// data-src is 'file|selector|line' and the selector may hold '|' itself ([lang|=en])
+describe('PipeInSelector', () => {
+  const src = 'a.css|p[lang|="en"]|1';
+
+  it('CheckOrigin_SeletorComBarra_LeArquivoESeletorInteiros', () => {
+    expect(core.checkOrigin(src, { 'a.css': 'p[lang|="en"] { color: red }' }, [], '')).toBe('ok');
+    expect(core.checkOrigin(src, { 'a.css': '.a {}\np[lang|="en"] { color: red }' }, [], '')).toBe('stale');
+  });
+
+  it('CitedSources_SeletorComBarra_DevolveSoOArquivo', () => {
+    expect(core.citedSources(['src/a.ts|p[lang|="en"]|1'], [])).toEqual(['src/a.ts']);
+  });
+
+  it('MergeLayoutChanges_SeletorComBarra_UneNoMesmoBloco', () => {
+    const change = (to) => ({ src, ord: 0, scope: 'one', prop: 'color', to });
+    const out = core.mergeLayoutChanges({ other: [change('blue')], main: [{ ...change('red'), scope: 'all' }] }, 'main', ['main', 'other'], () => 'p[lang|="en"]');
+    expect(out.changes).toHaveLength(1);
+    expect(out.conflicts[0].key).toBe('a.css#0|color');
+  });
+});

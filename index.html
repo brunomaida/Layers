@@ -1076,7 +1076,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toHex = c => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || ''); if (!m) return /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#000000'; return '#' + [m[1], m[2], m[3]].map(v => (+v).toString(16).padStart(2, '0')).join(''); };
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '').replace(/^(\d{8})(\d{4})$/, '$1-$2');
 const parseLen = v => { const m = /^(-?\d*\.?\d+)(px|rem|em|%)?$/.exec(String(v || '').trim()); return m ? { num: parseFloat(m[1]), unit: m[2] || '' } : null; };
-const ruleOf = n => ((n && n.src) || '||').split('|');
+// 'file|selector|line', where the selector may hold '|' ([lang|=en]): cut at the first and the last one
+const ruleOf = n => { const src = (n && n.src) || '||', a = src.indexOf('|'), b = src.lastIndexOf('|'); return a < b ? [src.slice(0, a), src.slice(a + 1, b), src.slice(b + 1)] : src.split('|'); };
 // O codigo (LayersCore.DC_CODES) e o contrato; esta frase e so apresentacao.
 const dcWhy = r => {
   const d = r.detail || {};
@@ -1255,8 +1256,11 @@ const condActive = c => {
   let ok = supportsCache.get(c.text); if (ok === undefined) supportsCache.set(c.text, ok = CSS.supports(c.text));
   return ok;
 };
-const factsOf = el => ({ id: el.id, classes: [...el.classList], tag: el.localName });
-const envOf = el => ({ matches: sel => el.matches(sel), active: condActive, expand: expandDecl, valid: sel => { try { el.matches(sel); return true; } catch (e) { return false; } } });
+// a form control named 'id', 'matches', etc. shadows that member of its <form>, so elements are read through the prototype
+const elProto = Element.prototype, localNameOf = Object.getOwnPropertyDescriptor(elProto, 'localName').get;
+const attrOf = (el, name) => elProto.getAttribute.call(el, name) || '';
+const factsOf = el => ({ id: attrOf(el, 'id'), classes: attrOf(el, 'class').split(/\s+/).filter(Boolean), tag: localNameOf.call(el) });
+const envOf = el => ({ matches: sel => elProto.matches.call(el, sel), active: condActive, expand: expandDecl, valid: sel => { try { elProto.matches.call(el, sel); return true; } catch (e) { return false; } } });
 // Seam do loader: sanitiza o mock ja parseado, escopa as folhas e monta a raiz com data-src.
 // So devolve dados; o hoist de @font-face e o mount no shadow root ficam com o chamador.
 const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, mockDir, warn }) => {
@@ -1323,7 +1327,7 @@ const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, m
   let srcFixed = 0, srcDropped = 0;
   [rootEl, ...rootEl.querySelectorAll('[data-src]')].forEach(e => {
     if (!e.dataset.src || LayersCore.checkOrigin(e.dataset.src, srcFiles, [...e.classList], e.id) !== 'stale') return;
-    const m = /^(.*)\|([^|]*)\|\d+$/.exec(e.dataset.src); const hit = m && idx[m[2]];
+    const m = /^([^|]*)\|(.*)\|\d+$/.exec(e.dataset.src); const hit = m && idx[m[2]];
     if (hit && hit.file === m[1]) { e.dataset.src = hit.file + '|' + hit.selector + '|' + hit.line; srcFixed++; } else { delete e.dataset.src; srcDropped++; }
   });
   if (srcFixed || srcDropped) warn.push('data-src autoral obsoleto: ' + srcFixed + ' corrigido(s) pela linha atual da regra, ' + srcDropped + ' descartado(s)');
@@ -2434,11 +2438,11 @@ class Component extends DCLogic {
   assignOrigins(rootEl, origin) {
     const hits = new Map();
     rootEl.querySelectorAll('*').forEach(e => {
-      if (e.hasAttribute('data-layers-derived')) { e.removeAttribute('data-src'); e.removeAttribute('data-layers-derived'); }
+      if (elProto.hasAttribute.call(e, 'data-layers-derived')) { elProto.removeAttribute.call(e, 'data-src'); elProto.removeAttribute.call(e, 'data-layers-derived'); }
       const found = LayersCore.matchBlocks(origin, factsOf(e), envOf(e)); hits.set(e, found);
-      if (e.dataset.src) return;
+      if (attrOf(e, 'data-src')) return;
       const own = LayersCore.ownRule(found);
-      if (own) { e.dataset.src = own.block.file + '|' + own.sel.selector + '|' + own.block.line; e.dataset.layersDerived = '1'; }
+      if (own) { elProto.setAttribute.call(e, 'data-src', own.block.file + '|' + own.sel.selector + '|' + own.block.line); elProto.setAttribute.call(e, 'data-layers-derived', '1'); }
     });
     return hits;
   }
