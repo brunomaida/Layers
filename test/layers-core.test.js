@@ -194,6 +194,99 @@ describe('PatchCssAt', () => {
   });
 });
 
+describe('PatchCssAll', () => {
+  const MIN = 'h1{top:0}h1{left:0}@media (min-width:1px){h1{top:2px}}';
+  const NESTED = '.a { a:hover { color: red } color: blue }';
+  const INNER = '.a { top: 0; @media print { top: 1px } }';
+
+  it('patchCssAll_MesmaLinha_AcertaPeloOrd', () => {
+    expect(core.patchCssAll(MIN, [{ selector: 'h1', prop: 'top', value: '9px', ord: 2 }], '')).toBe(MIN.replace('top:2px', 'top: 9px'));
+  });
+
+  it('patchCssAll_DuasEdicoes_AlvosDoTextoOriginal', () => {
+    const css = '.a { top: 0; }\n.a { top: 1px; }\n';
+    const out = core.patchCssAll(css, [{ selector: '.a', prop: 'color', value: 'red', ord: 0 }, { selector: '.a', prop: 'top', value: '9px', ord: 1 }], '');
+    expect(core.parseSheet('', out).map((r) => r.decls)).toEqual([['top', 'color'], ['top']]);
+    expect(out).toContain('.a { top: 9px; }');
+  });
+
+  it('patchCssAll_SemOrd_UsaALinhaEDepoisAEscolhaDeHoje', () => {
+    const css = '.a { top: 0; }\n.a { top: 1px; }\n';
+    expect(core.patchCssAll(css, [{ selector: '.a', prop: 'top', value: '9px', line: 2 }], '')).toBe(css.replace('1px', '9px'));
+    expect(core.patchCssAll(css, [{ selector: '.a', prop: 'top', value: '9px', line: 99 }], '')).toBe(core.patchCssAt(css, '.a', 'top', '9px', ''));
+  });
+
+  it('patchCssAll_OrdDeOutroSeletor_CriaRegraNova', () => {
+    const out = core.patchCssAll('.a{top:0}', [{ selector: '.p > .a:nth-child(2)', prop: 'top', value: '9px', ord: 0 }], '');
+    expect(core.parseSheet('', out).map((r) => [r.selector, r.props[0].value])).toEqual([['.a', '0'], ['.p > .a:nth-child(2)', '9px']]);
+  });
+
+  it('patchCssAll_RegraNova_UmaSoComCondicoes', () => {
+    const conds = [{ kind: 'media', text: '(min-width: 1px)' }];
+    const out = core.patchCssAll('.a { top: 0 }\n', [{ selector: '.n', prop: 'top', value: '1px', conds, important: true, create: true }, { selector: '.n', prop: 'left', value: '2px', conds, create: true }], '');
+    const n = core.parseSheet('', out).filter((r) => r.selector === '.n');
+    expect(n.length).toBe(1);
+    expect(n[0].conds).toEqual(conds);
+    expect(n[0].props).toEqual([{ name: 'top', value: '1px', important: true }, { name: 'left', value: '2px', important: false }]);
+  });
+
+  it('patchCssAll_CondicoesAninhadas_GravaDeForaParaDentro', () => {
+    const conds = [{ kind: 'supports', text: '(display: grid)' }, { kind: 'media', text: 'print' }];
+    const out = core.patchCssAll('.a{top:0}', [{ selector: '.n', prop: 'top', value: '1px', conds, create: true }], '');
+    expect(out).toBe('.a{top:0}\n\n@supports (display: grid) {\n  @media print {\n    .n {\n      top: 1px;\n    }\n  }\n}\n');
+  });
+
+  it('patchCssAll_RegraNova_NaoReusaOutraCondicao', () => {
+    const css = '@media print { .n { top: 0 } }\n';
+    const out = core.patchCssAll(css, [{ selector: '.n', prop: 'top', value: '1px', conds: [], create: true }], '');
+    expect(core.parseSheet('', out).map((r) => [r.conds.length, r.props[0].value])).toEqual([[1, '0'], [0, '1px']]);
+  });
+
+  it('patchCssAll_RegraNova_NaoReusaAninhadaNemEmCamada', () => {
+    const css = '.p { .n { top: 0 } }\n@layer x { .n { top: 0 } }\n';
+    const out = core.patchCssAll(css, [{ selector: '.n', prop: 'top', value: '1px', create: true }], '');
+    expect(out).toBe('.p { .n { top: 0 } }\n@layer x { .n { top: 0 } }\n\n.n {\n  top: 1px;\n}\n');
+  });
+
+  it('patchCssAll_RegraExistenteComImportantPedido_Acrescenta', () => {
+    const out = core.patchCssAll('.n { top: 0 }', [{ selector: '.n', prop: 'top', value: '1px', important: true, create: true }], '');
+    expect(out).toBe('.n { top: 1px !important }');
+  });
+
+  it('patchCssAll_ListaDeSeletores_GravaNoCorpoCompartilhado', () => {
+    const css = '.x, .y { top: 0 }';
+    expect(core.patchCssAll(css, [{ selector: '.y', prop: 'top', value: '9px', ord: 0 }], '')).toBe('.x, .y { top: 9px }');
+    expect(core.patchCssAll(css, [{ selector: '.z > .y', prop: 'top', value: '9px', ord: 0 }], '')).toBe(css + '\n\n.z > .y {\n  top: 9px;\n}\n');
+  });
+
+  it('patchCssAll_DeclaracaoDepoisDeRegraAninhada_Substitui', () => {
+    const out = core.patchCssAll(NESTED, [{ selector: '.a', prop: 'color', value: 'green', ord: 0 }], '');
+    expect(out).toBe('.a { a:hover { color: red } color: green }');
+  });
+
+  it('patchCssAll_MediaAninhadoNaRegra_GravaNoBlocoDoOrd', () => {
+    expect(core.patchCssAll(INNER, [{ selector: '.a', prop: 'top', value: '9px', ord: 1 }], '')).toBe(INNER.replace('top: 1px', 'top: 9px'));
+    expect(core.patchCssAll(INNER, [{ selector: '.a', prop: 'left', value: '9px', ord: 1 }], '')).toBe('.a { top: 0; @media print { top: 1px;\n  left: 9px; } }');
+    expect(core.patchCssAll(INNER, [{ selector: '.a', prop: 'top', value: '9px', ord: 0 }], '')).toBe(INNER.replace('top: 0', 'top: 9px'));
+  });
+
+  it('patchCssAll_MesmaPropriedadeDuasVezes_UmaDeclaracao', () => {
+    const edit = (value) => ({ selector: '.a', prop: 'top', value, ord: 0 });
+    expect(core.patchCssAll('.a {\n  left: 0;\n}', [edit('1px'), edit('2px')], '')).toBe('.a {\n  left: 0;\n  top: 2px;\n}');
+  });
+
+  it('patchCssAll_UltimaDeclaracaoSemPontoEVirgula_PreservaEspacoEComentario', () => {
+    const css = '.a {\r\n  color: red /* nota */\r\n}';
+    expect(core.patchCssAt(css, '.a', 'color', 'blue')).toBe(css.replace('red', 'blue'));
+  });
+
+  it('patchCssAll_CrlfSemQuebraFinal_PreservaORestante', () => {
+    const css = '/* a */\r\n.a {\r\n  top: 0;\r\n}\r\n.b { left: 0 }';
+    const out = core.patchCssAll(css, [{ selector: '.a', prop: 'top', value: '9px', ord: 0 }, { selector: '.b', prop: 'left', value: '2px', ord: 1 }], '');
+    expect(out).toBe(css.replace('top: 0', 'top: 9px').replace('left: 0', 'left: 2px'));
+  });
+});
+
 describe('RuleText', () => {
   it('RegraComBlocoAninhado_NaoCorta', () => {
     const src = '.d {\n  color: green;\n  .e { color: teal; }\n}\n';
@@ -207,6 +300,14 @@ describe('RuleText', () => {
 });
 
 describe('DeclaredIn', () => {
+  it('ComOrd_LeOBlocoIndicado_ESemSeletorIgualIgnora', () => {
+    const src = '.a { color: red }\n.a { top: 0 }\n.b { left: 0 }';
+    expect([...core.declaredIn(src, '.a', '', 1)]).toEqual(['top']);
+    expect([...core.declaredIn(src, '.a', '', 2)]).toEqual(['color']);
+    expect(core.ruleText(src, '.a', '', 1)).toBe('.a { top: 0 }');
+    expect(core.ruleText(src, '.a', '', 2)).toBe('.a { color: red }');
+  });
+
   it('ComentarioNoBloco_NaoViraPropriedade', () => {
     const set = core.declaredIn('.a {\n  /* margin: 0; */\n  color: red;\n}', '.a');
     expect([...set]).toEqual(['color']);
@@ -4808,6 +4909,18 @@ describe('MergeLayoutChanges', () => {
     const out = core.mergeLayoutChanges(by, 'cfg', order, sel);
     expect(JSON.stringify(by)).toBe(snap);
     expect(out.changes[0]).not.toBe(by.cfg[0]);
+  });
+
+  it('mergeLayoutChanges_MesmoSeletorBlocosDiferentes_NaoJunta', () => {
+    const c = (layoutId, ord, to) => ({ layoutId, src: 'a.css|h1|1', ord, prop: 'top', to, scope: 'all' });
+    const r = core.mergeLayoutChanges({ m: [c('m', 0, '1px')], k: [c('k', 2, '2px')] }, 'm', ['m', 'k'], () => 'h1');
+    expect([r.changes.length, r.conflicts.length]).toEqual([2, 0]);
+  });
+
+  it('mergeLayoutChanges_OrdComSeletorNovo_JuntaPeloSeletor', () => {
+    const c = (ord, to) => ({ src: 'a.css|h1|1', ord, prop: 'top', to });
+    const r = core.mergeLayoutChanges({ m: [c(0, '1px')], k: [c(2, '2px')] }, 'm', ['m', 'k'], () => '.p > h1');
+    expect(r.conflicts.map((x) => x.key)).toEqual(['a.css|.p > h1|top']);
   });
 
   it('MergeLayoutChanges_EntradasVaziasOuInvalidas_SemMudancas', () => {
