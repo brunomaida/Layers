@@ -500,6 +500,194 @@ describe('CascadeFacts', () => {
   });
 });
 
+describe('OriginRule', () => {
+  const LONG = { 'border-radius': ['tl', 'tr', 'br', 'bl'], 'border-top-left-radius': ['tl'], padding: ['pt', 'pr', 'pb', 'pl'], 'padding-top': ['pt'] };
+  const env = (hits, off = []) => ({ matches: (s) => hits.includes(s), active: (c) => c.kind !== 'other' && !off.includes(c.text), expand: (n) => LONG[n] || [n], valid: (s) => !s.includes(':-moz') });
+  const hitsOf = (css, e) => core.matchBlocks(core.buildOrigin([{ file: 'a.css', text: css }]), { id: '', classes: ['a', 'b'], tag: 'div' }, e);
+  const run = (css, hits, prop, off, inline) => { const e = env(hits, off); return core.resolveProp(hitsOf(css, e), prop, e, inline); };
+  const name = (h) => h && h.sel.selector;
+
+  it('resolveProp_SeletorQueNaoComecaPorClasse_Vence', () => {
+    const r = run('.a{color:red}\nmain div{color:blue}\nmain .s > div{color:green}', ['.a', 'main div', 'main .s > div'], 'color');
+    expect(name(r.winner)).toBe('main .s > div');
+    expect(r.losers.map((l) => [name(l.hit), l.reason])).toEqual([['.a', 'especificidade'], ['main div', 'especificidade']]);
+  });
+
+  it('resolveProp_Precedencia_Motivos', () => {
+    const inl = (important) => [{ name: 'top', value: '2px', important }];
+    expect(run('.a{top:0!important}\n.a.b{top:1px}', ['.a', '.a.b'], 'top').losers[0].reason).toBe('importante');
+    expect(run('.a{top:0}\n.b{top:1px}', ['.a', '.b'], 'top').losers[0].reason).toBe('ordem');
+    const m = run('.a{top:0}\n@media print{.a.b{top:1px}}', ['.a', '.a.b'], 'top', ['print']);
+    expect([name(m.winner), m.losers[0].reason]).toEqual(['.a', 'media']);
+    expect(run('.a{top:0}', ['.a'], 'top', [], inl(false))).toMatchObject({ winner: null, inline: true, losers: [{ reason: 'inline' }] });
+    expect(name(run('.a{top:0!important}', ['.a'], 'top', [], inl(false)).winner)).toBe('.a');
+    expect(run('.a{top:0!important}', ['.a'], 'top', [], inl(true)).winner).toBe(null);
+  });
+
+  it('resolveProp_Camadas_ImportanteInverteEAninhadaPerde', () => {
+    const css = '@layer x, y;\n@layer y{.a{top:1px;left:1px!important}}\n@layer x{.a.b{top:2px;left:2px!important}}\n';
+    expect(name(run(css, ['.a', '.a.b'], 'top').winner)).toBe('.a');
+    expect(name(run(css, ['.a', '.a.b'], 'left').winner)).toBe('.a.b');
+    expect(name(run(css + '.b{top:3px}', ['.a', '.a.b', '.b'], 'top').winner)).toBe('.b');
+    expect(name(run('@layer p{.a{top:0} @layer q{.a.b{top:1px}}}', ['.a', '.a.b'], 'top').winner)).toBe('.a');
+  });
+
+  it('resolveProp_AtalhoELonga_SeEncontram', () => {
+    const css = '.a{padding:1px}\n.a.b{padding-top:2px}';
+    expect(name(run(css, ['.a', '.a.b'], 'padding-top').winner)).toBe('.a.b');
+    expect(name(run(css, ['.a', '.a.b'], 'padding').winner)).toBe('.a.b');
+  });
+
+  it('matchBlocks_ListaComSeletorInvalido_CaiInteira', () => {
+    expect(name(run('.a{top:0}\n.a.b, .z:-moz-x{top:1px}', ['.a', '.a.b'], 'top').winner)).toBe('.a');
+  });
+
+  it('matchBlocks_ListaDeSeletores_UmBlocoComOMaisForte', () => {
+    const h = hitsOf('.a, .a.b{top:0}', env(['.a', '.a.b']));
+    expect(h.length).toBe(1);
+    expect(h[0].spec).toEqual([0, 2, 0]);
+  });
+
+  it('ownRule_UniversalInativaECamada', () => {
+    const U = ':where(.__layers-root, .__layers-root *)', e = env([U, '.a', '.a.b'], ['print']);
+    expect(name(core.ownRule(hitsOf('*{top:0}\n.a{left:0}\n@media print{.a.b{top:1px}}', e)))).toBe('.a');
+    expect(core.ownRule(hitsOf('*{top:0}', e))).toBe(null);
+    const layered = hitsOf('@layer l{.a{left:0}}\n*{top:0}\n', e);
+    expect(name(core.ownRule(layered))).toBe('.a');
+    expect(core.ownRule(layered, 'top', e)).toBe(null);
+  });
+
+  it('buildOrigin_DoisStylesNoMesmoArquivo_OrdContinua', () => {
+    const o = core.buildOrigin([{ file: 'm.html', text: '.a{top:0}' }, { file: 'm.html', text: '.b{top:0}', lineOffset: 9 }]);
+    expect(o.block('m.html', 1).sels[0].selector).toBe('.b');
+  });
+
+  it('commonBlocks_ContaOComecoIgual', () => {
+    const o = (text) => core.buildOrigin([{ file: 'a.css', text }]);
+    const n = (a, b) => core.commonBlocks(o(a), o(b), 'a.css');
+    expect(n('.a{top:0}', '.a{top:0;left:0}.b{top:0}')).toBe(1);
+    expect(n('.a{top:0}', '.b{top:0}.a{top:0}')).toBe(0);
+    expect(n('.a{top:0}.n{top:0}', '.a{top:0}')).toBe(1);
+    expect(n('.k{top:0}.k{top:1px}', '.k{top:0}@media print{.k{top:1px}}')).toBe(1);
+  });
+
+  it('buildOrigin_Universal_PeloFinalDoSeletor', () => {
+    const u = (s) => core.buildOrigin([{ file: 'a.css', text: s + '{top:0}' }]).block('a.css', 0).sels[0].universal;
+    expect(['*', 'body *', '.app *', '* + *', '.card > *', '.x'].map(u)).toEqual([true, true, true, true, false, false]);
+  });
+
+  it('resolveProp_EmpateNaMesmaFolha_DecideOLugarDaDeclaracao', () => {
+    const r = run('.a{ @media (min-width:1px){color:red} color:blue }', ['.a'], 'color');
+    expect(r.winner.block.ord).toBe(0);
+    expect(r.losers.map((l) => [l.hit.block.ord, l.reason])).toEqual([[1, 'ordem']]);
+  });
+
+  it('resolveProp_EmpateEntreFolhas_AFolhaVemAntesDoLugar', () => {
+    const e = env(['.a']);
+    const o = core.buildOrigin([{ file: 'x.css', text: '/* a long comment first */ .a{top:0}' }, { file: 'y.css', text: '.a{top:1px}' }]);
+    expect(core.resolveProp(core.matchBlocks(o, { id: '', classes: ['a'], tag: 'div' }, e), 'top', e).winner.block.file).toBe('y.css');
+  });
+
+  it('resolveProp_PerdedorasDeCadaMotivo_DaMaisForteParaAMaisFraca', () => {
+    const css = '.a{top:0!important}\n@media print{.a.b{top:9px!important}}\n@layer l{.a.b{top:1px}}\n.b{top:2px}\n.a.b{top:3px}\n.b{top:4px}';
+    const r = run(css, ['.a', '.b', '.a.b'], 'top', ['print']);
+    expect(r.winner.block.ord).toBe(0);
+    expect(r.losers.map((l) => [l.hit.block.ord, l.reason])).toEqual([[4, 'importante'], [5, 'importante'], [3, 'importante'], [2, 'importante'], [1, 'media']]);
+    expect(run('@layer l{.a.b{top:1px}}\n.b{top:2px}', ['.b', '.a.b'], 'top').losers[0].reason).toBe('camada');
+  });
+
+  it('resolveProp_ImportanteNoMesmoBloco_VenceADeclaracaoSeguinte', () => {
+    expect(run('.a{top:0!important;top:1px}\n.a.b{top:2px}', ['.a', '.a.b'], 'top').winner.block.ord).toBe(0);
+  });
+
+  it('resolveProp_InlineEmLonga_VenceOAtalho', () => {
+    const inline = [{ name: 'padding-top', value: '1px', important: false }];
+    expect(run('.a{padding:0}', ['.a'], 'padding', [], inline)).toMatchObject({ winner: null, inline: true });
+    expect(run('.a{padding:0}', ['.a'], 'left', [], inline)).toEqual({ winner: null, inline: false, losers: [] });
+  });
+
+  it('resolveProp_DeclaracaoInvalidaOuSoInativa_NaoVence', () => {
+    const e = { ...env(['.a', '.a.b']), expand: (n, v) => v === 'bogus' ? [] : [n] };
+    expect(name(core.resolveProp(hitsOf('.a{top:0}\n.a.b{top:bogus}', e), 'top', e).winner)).toBe('.a');
+    expect(run('@container (width > 1px){.a{top:0}}', ['.a'], 'top')).toMatchObject({ winner: null, inline: false, losers: [{ reason: 'media' }] });
+  });
+
+  it('wouldWin_ImportanteInlineEAtalho', () => {
+    const e = env(['.a', '.b', '.a.b'], ['print']);
+    const wins = (css, ord, prop, inline) => { const h = hitsOf(css, e); return core.wouldWin(h, h.find((x) => x.block.ord === ord).block, prop, e, inline); };
+    const inl = (important) => [{ name: 'top', value: '2px', important }];
+    expect(wins('.a{left:0}\n.b{top:0}', 0, 'top')).toBe(false);
+    expect(wins('.a.b{left:0}\n.b{top:0}', 0, 'top')).toBe(true);
+    expect(wins('.a.b{left:0}\n.b{top:0!important}', 0, 'top')).toBe(false);
+    expect(wins('.a{top:0!important}\n.a.b{top:0}', 0, 'top', inl(false))).toBe(true);
+    expect(wins('.a{top:0!important}', 0, 'top', inl(true))).toBe(false);
+    expect(wins('.a{left:0}', 0, 'top', inl(false))).toBe(false);
+    expect(wins('@media print{.a{top:0}}', 0, 'top')).toBe(false);
+    // a new declaration goes to the end of the block; an existing one is edited in place
+    const nested = '.a{padding:0; @media (min-width:1px){padding-top:1px} }';
+    expect(wins(nested, 0, 'padding-top')).toBe(true);
+    expect(wins(nested, 0, 'padding')).toBe(false);
+  });
+
+  it('wouldWin_VencedoraAtual_SempreVenceria', () => {
+    const css = '.a{padding:1px!important}\n.a.b{padding-top:2px}', e = env(['.a', '.a.b']), h = hitsOf(css, e);
+    expect(core.wouldWin(h, core.resolveProp(h, 'padding-top', e).winner.block, 'padding-top', e)).toBe(true);
+  });
+
+  it('buildOrigin_CamadasAnonimasNoMesmoArquivo_NomesDiferentes', () => {
+    const css = '@layer m{.a{left:0}} @layer{.a{top:0}}', e = env(['.a']);
+    const o = core.buildOrigin([{ file: 'm.html', text: css }, { file: 'm.html', text: css }]);
+    expect([0, 1, 2, 3].map((i) => o.block('m.html', i).layerKey)).toEqual(['m', 'm.html#1', 'm', 'm.html#2']);
+    const h = core.matchBlocks(o, { id: '', classes: ['a'], tag: 'div' }, e);
+    // 'm.html#1' is not a child of layer 'm', and 'm' keeps its first position
+    expect(h.map((x) => x.block.ord)).toEqual([0, 2, 1, 3]);
+    expect(core.resolveProp(h, 'top', e).winner.block.ord).toBe(3);
+  });
+
+  it('buildOrigin_OrdemDasCamadas_ValeEntreFolhas', () => {
+    const o = core.buildOrigin([{ file: 'o.css', text: '@layer x, y;' }, { file: 'y.css', text: '@layer y{.a{top:0}}' }, { file: 'x.css', text: '@layer x{.a{top:1px}}' }]);
+    const e = env(['.a']);
+    expect(core.resolveProp(core.matchBlocks(o, { id: '', classes: ['a'], tag: 'div' }, e), 'top', e).winner.block.file).toBe('y.css');
+  });
+
+  it('buildOrigin_Find_PrimeiroBlocoDaOrigem', () => {
+    const o = core.buildOrigin([{ file: 'a.css', text: '.n, .a{top:0}.a{left:0}', lineOffset: 4 }]);
+    expect(o.find('a.css|.a|5').ord).toBe(0);
+    expect([o.find('a.css|.a|1'), o.block('a.css', 2), o.block('z.css', 0), o.block('a.css', null)]).toEqual([null, null, null, null]);
+  });
+
+  it('buildOrigin_SoloRoot_ChegaAoMatch', () => {
+    const o = core.buildOrigin([{ file: 'a.css', text: 'body > .x{top:0}' }], { soloRoot: true });
+    expect(o.block('a.css', 0).sels[0]).toMatchObject({ match: '.x.__layers-root', full: 'body > .x' });
+  });
+
+  it('matchBlocks_Baldes_SoTestaOsDoElementoEValidaUmaVezPorBloco', () => {
+    const css = '#i .q{top:0}\n.q #i{top:0}\n.sm\\:x{top:0}\nDIV:hover{top:0}\np{top:0}\n[x]{top:0}\n.constructor{top:0}\n.sm\\:x, div{left:0}\n:is(.p){top:0}';
+    const seen = [], checked = [];
+    const e = { ...env([]), matches: (s) => { seen.push(s); return true; }, valid: (s) => { checked.push(s); return true; } };
+    const o = core.buildOrigin([{ file: 'a.css', text: css }]), facts = { id: 'i', classes: ['sm:x'], tag: 'div' };
+    const h = core.matchBlocks(o, facts, e);
+    expect([...seen].sort()).toEqual(['.q #i', '.sm\\:x', '.sm\\:x', ':is(.p)', 'DIV:hover', '[x]', 'div'].sort());
+    expect(h.length).toBe(6);
+    core.matchBlocks(o, facts, e);
+    expect(checked.length).toBe(6);
+    expect(checked).toContain('.sm\\:x, div');
+  });
+
+  it('matchBlocks_Universal_SoSeTodosOsQueCasamForem', () => {
+    const css = '*, .a{top:0}', U = ':where(.__layers-root, .__layers-root *)';
+    expect(hitsOf(css, env([U])).map((h) => h.universal)).toEqual([true]);
+    expect(hitsOf(css, env([U, '.a'])).map((h) => h.universal)).toEqual([false]);
+  });
+
+  it('commonBlocks_AninhadaECamada_ComparaOPaiEACamada', () => {
+    const o = (text) => core.buildOrigin([{ file: 'a.css', text }]);
+    expect(core.commonBlocks(o('.a{.x{top:0}}'), o('.a{}.x{top:0}'), 'a.css')).toBe(1);
+    expect(core.commonBlocks(o('@layer p{.a{}}'), o('@layer q{.a{}}'), 'a.css')).toBe(0);
+    expect(core.commonBlocks(o('.a{}'), o('.a{}'), 'b.css')).toBe(0);
+  });
+});
+
 describe('HostAttrsFromHtml', () => {
   const at = (name, value) => ({ name, value });
 
