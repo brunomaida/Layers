@@ -229,7 +229,7 @@ describe('ScopeAst', () => {
 
   it('UniversalViraDescendente', () => {
     expect(core.scopeAst('* { box-sizing: border-box }').css)
-      .toBe('.__layers-root, .__layers-root * { box-sizing: border-box }');
+      .toBe(':where(.__layers-root, .__layers-root *) { box-sizing: border-box }');
   });
 
   it('RootDentroDeString_NaoReescreve', () => {
@@ -289,11 +289,107 @@ describe('ScopeAst', () => {
     const out = core.scopeAst(fixture('axai/wwwroot/painel.css'));
     expect(out.css).toContain(':host');
     expect(out.css).not.toContain(':root');
-    // escopar nao pode perder regra; o universal vira dois seletores, entao so pode crescer
+    // escopar nao pode perder regra
     const before = core.parseSheet('a', fixture('axai/wwwroot/painel.css'), 0).length;
     const after = core.parseSheet('a', out.css, 0).length;
     expect(after).toBeGreaterThanOrEqual(before);
     expect(after - before).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('CascadeFacts', () => {
+  it('specificity_PelaNorma', () => {
+    expect(core.specificity('main .subjects > div')).toEqual([0, 1, 2]);
+    expect(core.specificity('#a:is(.b, #c) :where(.d)')).toEqual([2, 0, 0]);
+    expect(core.specificity('a:not(.x, .y.z)::before')).toEqual([0, 2, 2]);
+    expect(core.specificity('li:nth-child(2n of .on)')).toEqual([0, 2, 1]);
+    expect(core.specificity('*')).toEqual([0, 0, 0]);
+  });
+
+  it('specificity_PseudoElementoLegadoEUniversalComNamespace_ContamPelaNorma', () => {
+    expect(core.specificity('.i:before')).toEqual([0, 1, 1]);
+    expect(core.specificity('svg|* *|*')).toEqual([0, 0, 0]);
+    expect(core.specificity('a:has(> #x) :host(.b)')).toEqual([1, 2, 1]);
+  });
+
+  it('parseSheet_Aninhada_NaOrdemDoTextoEComPai', () => {
+    const r = core.parseSheet('a.css', '.nav, .bar {\n  color: red;\n  &:hover { color: blue }\n  .link { color: green }\n}');
+    expect(r.map((x) => x.full)).toEqual(['.nav', '.bar', ':is(.nav, .bar):hover', ':is(.nav, .bar) .link']);
+    expect(r.map((x) => x.ord)).toEqual([0, 0, 1, 2]);
+    expect(r[3].spec).toEqual([0, 2, 0]);
+  });
+
+  it('parseSheet_AninhadaEmTexto_OffsetsELinhaAbsolutos', () => {
+    const src = '.a {\n  .b {\n    > i { top: 0 }\n  }\n}\n.c { top: 0 }';
+    const r = core.parseSheet('a.css', src, 10);
+    expect(r.map((x) => x.selector)).toEqual(['.a', '.b', '> i', '.c']);
+    expect(r.map((x) => x.full)).toEqual(['.a', ':is(.a) .b', ':is(:is(.a) .b) > i', '.c']);
+    expect(r.map((x) => x.ord)).toEqual([0, 1, 2, 3]);
+    expect(r.map((x) => x.line)).toEqual([11, 12, 13, 16]);
+    expect(src.slice(r[2].offsStart, r[2].offsEnd)).toBe('> i { top: 0 }');
+    expect(src.slice(r[2].bodyStart, r[2].bodyEnd)).toBe(' top: 0 ');
+  });
+
+  it('parseSheet_PaiBody_MatchDaFilhaEscopado', () => {
+    const r = core.parseSheet('a.css', 'body { .x { top: 0 } html.d & { top: 1px } }');
+    expect(r[1].match).toBe(':is(.__layers-root) .x');
+    expect(r[1].full).toBe(':is(body) .x');
+    expect(r[2].match).toBe(':host(.d) :is(.__layers-root)');
+  });
+
+  it('parseSheet_CondicoesECamada_FicamSeparadas', () => {
+    const [r] = core.parseSheet('a.css', '@layer ui { @supports (gap: 1px) { @media (min-width: 1px), print { .a { gap: 1px !important } } } }');
+    expect(r.conds).toEqual([{ kind: 'supports', text: '(gap: 1px)' }, { kind: 'media', text: '(min-width: 1px), print' }]);
+    expect(r.layerKey).toBe('ui');
+    expect(r.props).toEqual([{ name: 'gap', value: '1px', important: true }]);
+  });
+
+  it('parseSheet_Props_NomeEImportantNormalizados', () => {
+    const [r] = core.parseSheet('a.css', '.a { --Gap:  2px ; COLOR: red !IMPORTANT }');
+    expect(r.props).toEqual([{ name: '--Gap', value: '2px', important: false }, { name: 'color', value: 'red', important: true }]);
+    expect(core.parseSheet('a.css', '.a { x: 1 !ie }')[0].props[0].important).toBe(false);
+  });
+
+  it('parseSheet_KeyframesEContainer', () => {
+    expect(core.parseSheet('a.css', '@keyframes k { from { top: 0 } 50% { top: 1px } }')).toEqual([]);
+    expect(core.parseSheet('a.css', '@-webkit-keyframes k { from { top: 0 } } @font-face { src: url(x) } @page :first { margin: 0 }')).toEqual([]);
+    expect(core.parseSheet('a.css', '@container (width > 1px) { .a { top: 0 } }')[0].conds[0].kind).toBe('other');
+  });
+
+  it('parseSheet_BodyEAsterisco_MatchEscopado', () => {
+    const r = core.parseSheet('a.css', 'body .x { top: 0 } *, *::before { margin: 0 } * + * { top: 0 }');
+    expect(r.map((x) => x.match)).toEqual(['.__layers-root .x', ':where(.__layers-root, .__layers-root *)', ':where(.__layers-root, .__layers-root *)::before', ':where(.__layers-root, .__layers-root *) + *']);
+    expect(r[0].spec).toEqual([0, 1, 1]);
+    expect(r[1].spec).toEqual([0, 0, 0]);
+  });
+
+  it('layerNames_DeclaracaoVemAntes', () => {
+    expect(core.layerNames('@layer x, y;\n@layer y { @layer z { .a { top: 0 } } }\n@layer { .b { top: 0 } }', 'a.css')).toEqual(['x', 'y', 'y.z', 'a.css#1']);
+  });
+
+  it('layerNames_PontilhadaEAnonima_BatemComLayerKey', () => {
+    const src = '@layer p.q { .a { top: 0 } } @layer { @layer r { .b { top: 0 } } }';
+    expect(core.layerNames(src, 'a.css')).toEqual(['p', 'p.q', 'a.css#1', 'a.css#1.r']);
+    expect(core.parseSheet('a.css', src).map((x) => x.layerKey)).toEqual(['p.q', 'a.css#1.r']);
+  });
+
+  it('scopeAst_BodyComFilhoUnico_CasaComARaiz', () => {
+    const opts = { soloRoot: true };
+    expect(core.scopeAst('body > div > p{top:0}', undefined, opts).css).toBe('div.__layers-root > p{top:0}');
+    expect(core.parseSheet('a.css', 'html > body > #app .x{top:0}', 0, opts)[0].match).toBe('#app.__layers-root .x');
+    expect(core.scopeAst('body > div > p{top:0}').css).toBe('.__layers-root > div > p{top:0}');
+  });
+
+  it('scopeAst_SoloRoot_ClasseAntesDoPseudoESoComFilhoDireto', () => {
+    const css = (s) => core.scopeAst(s, undefined, { soloRoot: true }).css;
+    expect(css('body > div:hover::before{top:0}')).toBe('div.__layers-root:hover::before{top:0}');
+    expect(css('body > *{top:0}')).toBe('*.__layers-root{top:0}');
+    expect(css('body .x{top:0}')).toBe('.__layers-root .x{top:0}');
+    expect(css('html[data-t=d] > body > .x{top:0}')).toBe(':host([data-t=d]) > .__layers-root > .x{top:0}');
+  });
+
+  it('scopeAst_Asterisco_NaoGanhaForca', () => {
+    expect(core.scopeAst('*{margin:0}').css).toBe(':where(.__layers-root, .__layers-root *){margin:0}');
   });
 });
 
