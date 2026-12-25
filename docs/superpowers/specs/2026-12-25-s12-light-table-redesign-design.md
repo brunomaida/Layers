@@ -2,7 +2,7 @@
 title: "S12 — Mesa de luz: spec geral"
 type: spec
 solution: Layers
-status: draft
+status: approved
 created: 2026-12-25
 ---
 
@@ -131,6 +131,9 @@ Wireframe do board `Main`, aberto no Chromium. A fonte visual é o canvas.
 | Larguras no app | `@container`, sem iframe; alvo 92 | ADR "Trocar `@media` de largura" |
 | Pedido ao Claude | Sem API; `layers-changes/1` no app e `ve-changes/1` no ve | ADR "Receber respostas do Claude por arquivo" |
 | ve no celular | Ver, pedir, revisar e publicar; sem edição direta | C8; `ve/CLAUDE.md` é ajustado na S12.8 |
+| Régua | Provas automáticas bloqueiam a folha; as de pessoas ou aparelho bloqueiam só a S12.12 | `regua-como-gate` |
+| Folhas que tocam app e ve | Uma branch por folha, commits separados | `escopo-ve`; `ve/CLAUDE.md` é ajustado na S12.6 |
+| Edição do ve no celular | Termina quando a tela antiga for removida | `ve-celular-apos-troca` |
 | `sessions.html` | Resolve no repositório do Atlas; não bloqueia a S12.3 | Pendência do Atlas |
 
 ## Contratos entre as folhas
@@ -353,20 +356,26 @@ Valem os critérios e alvos do text-spec, com três ajustes:
 | Dentro do Atlas (S12.3) | Só é medido depois da S12.7 e das pendências do Atlas; "gravar" quer dizer a sessão ao lado aplicar | Embutido, o Layers não grava |
 
 > [!DECISION] regua-como-gate
-> Notas e limites só viram gate com a confirmação do dono.
+> Define quais notas e limites da régua bloqueiam uma folha.
 > - **Opção A (recomendada)**: as provas automáticas bloqueiam a folha. As que dependem de pessoas ou de aparelho (três pessoas novas, dez buscas do dono, 18 de 20 pedidos reais, celular de verdade) bloqueiam só a S12.12.
 > - **Opção B**: toda prova bloqueia a própria folha.
 > - **Opção C**: a régua é só referência; bloqueiam o inventário e a verificação automática.
+>
+> **Escolhida pelo dono em 2026-12-25: Opção A.**
 
 > [!DECISION] escopo-ve
 > `ve/CLAUDE.md` proíbe que um trabalho em VE mexa na raiz. S12.6, S12.7, S12.10, S12.11 e S12.12 tocam os dois lados.
 > - **Opção A (recomendada)**: essas cinco folhas podem mexer nos dois lados na mesma branch, em commits separados, assim como toda mudança futura no bloco das alças. A S12.6 escreve a exceção em `ve/CLAUDE.md`.
 > - **Opção B**: cada uma se divide em duas branches, uma do app e uma do ve. O bloco das alças continua precisando de um commit comum.
+>
+> **Escolhida pelo dono em 2026-12-25: Opção A.**
 
 > [!DECISION] ve-celular-apos-troca
 > O editor atual do ve já edita no celular. A barra nova, pela sua decisão, não edita.
 > - **Opção A (recomendada)**: a edição no celular termina quando a tela antiga for removida, depois da S12.12.
 > - **Opção B**: o painel atual continua disponível no celular, sem ajustes, mesmo depois da troca. O código antigo fica no editor por tempo indeterminado.
+>
+> **Escolhida pelo dono em 2026-12-25: Opção A.**
 
 ## Riscos e pontos abertos
 
