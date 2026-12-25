@@ -210,6 +210,12 @@ describe('PatchCssAll', () => {
     expect(out).toContain('.a { top: 9px; }');
   });
 
+  it('patchCssAll_DuasEdicoesPorLinha_AlvosDoTextoOriginal', () => {
+    const css = '.a { left: 0; }\n.a { top: 1px; }\n.a { top: 2px; }\n';
+    const out = core.patchCssAll(css, [{ selector: '.a', prop: 'color', value: 'red', line: 1 }, { selector: '.a', prop: 'top', value: '9px', line: 3 }], '');
+    expect(core.parseSheet('', out).map((r) => r.props.map((p) => p.value))).toEqual([['0', 'red'], ['1px'], ['9px']]);
+  });
+
   it('patchCssAll_SemOrd_UsaALinhaEDepoisAEscolhaDeHoje', () => {
     const css = '.a { top: 0; }\n.a { top: 1px; }\n';
     expect(core.patchCssAll(css, [{ selector: '.a', prop: 'top', value: '9px', line: 2 }], '')).toBe(css.replace('1px', '9px'));
@@ -248,6 +254,11 @@ describe('PatchCssAll', () => {
     expect(out).toBe('.p { .n { top: 0 } }\n@layer x { .n { top: 0 } }\n\n.n {\n  top: 1px;\n}\n');
   });
 
+  it('patchCssAll_RegraNova_NaoReusaListaDeSeletores', () => {
+    const out = core.patchCssAll('.n, .m { top: 0 }', [{ selector: '.n', prop: 'top', value: '9px', create: true }], '');
+    expect(out).toBe('.n, .m { top: 0 }\n\n.n {\n  top: 9px;\n}\n');
+  });
+
   it('patchCssAll_RegraExistenteComImportantPedido_Acrescenta', () => {
     const out = core.patchCssAll('.n { top: 0 }', [{ selector: '.n', prop: 'top', value: '1px', important: true, create: true }], '');
     expect(out).toBe('.n { top: 1px !important }');
@@ -280,6 +291,50 @@ describe('PatchCssAll', () => {
     expect(core.patchCssAt(css, '.a', 'color', 'blue')).toBe(css.replace('red', 'blue'));
   });
 
+  it.each([
+    ['BlocoAberto', '.a{top:0'],
+    ['BlocosAninhados', '@media print { .a{top:0'],
+    ['ComentarioAberto', '.a{top:0}\n/* x'],
+    ['ComentarioAbertoNoBloco', '.a{top:0; /* x'],
+    ['StringAberta', '.a{top:0; content:"x'],
+    ['StringComBarraNoFim', '.a{top:0; content:"x\\'],
+    ['ParenteseAberto', '.a{top:0; width:calc((1px'],
+    ['ColcheteAberto', '.a{top:0}\n[data-x'],
+    ['UrlAberta', '.a{top:0; background:url(x.png'],
+    ['ImportSemPontoEVirgula', '.a{top:0}\n@import "a.css"'],
+    ['ImportComUrlAberta', '.a{top:0}\n@import url(a.css'],
+    ['SeletorSemBloco', '.a{top:0}\nfoo'],
+    ['PontoEVirgulaSolto', '.a{top:0};'],
+  ])('patchCssAll_ArquivoNaoFechado_RegraNovaNoTopo_%s', (_, css) => {
+    const out = core.patchCssAll(css, [{ selector: '.n', prop: 'left', value: '1px', create: true }], '');
+    const rules = core.parseSheet('', out);
+    const n = rules.filter((r) => r.selector === '.n');
+    expect(n.map((r) => [r.nested, r.conds.length, r.props.map((p) => p.value)])).toEqual([[false, 0, ['1px']]]);
+    const a = rules.filter((r) => r.selector === '.a');
+    expect(a.map((r) => r.props[0].value)).toEqual(['0']);
+    expect(out.startsWith(css)).toBe(true);
+    expect(core.patchCssAll(out, [{ selector: '.n', prop: 'left', value: '2px', create: true }], '')).toBe(out.replace('left: 1px', 'left: 2px'));
+  });
+
+  it('patchCssAll_ImportSemPontoEVirgula_FechaComPontoEVirgula', () => {
+    expect(core.patchCssAt('@import "a.css"\n', '.n', 'top', '0')).toBe('@import "a.css";\n\n.n {\n  top: 0;\n}\n');
+  });
+
+  it.each([
+    ['ComentarioNoFim', '.a{top:0}\n/* x */'],
+    ['AtRuleComBloco', '@media print { .a{top:0} }'],
+    ['ImportEString', '@import "a.css";\n.a{content:"}"}'],
+  ])('patchCssAll_ArquivoFechado_SoAcrescenta_%s', (_, css) => {
+    expect(core.patchCssAt(css, '.n', 'top', '0')).toBe(css + '\n\n.n {\n  top: 0;\n}\n');
+  });
+
+  it('patchCssAll_PropriedadeCustom_CasaMaiusculasExatas', () => {
+    const css = '.a{--Foo:1;--foo:2;--FOO:3}';
+    expect(core.patchCssAt(css, '.a', '--foo', '9')).toBe('.a{--Foo:1;--foo: 9;--FOO:3}');
+    expect(core.patchCssAt(css, '.a', '--fOO', '9')).toBe('.a{--Foo:1;--foo:2;--FOO:3;\n  --fOO: 9;}');
+    expect(core.patchCssAt('.a{Color:red}', '.a', 'color', 'blue')).toBe('.a{color: blue}');
+  });
+
   it('patchCssAll_CrlfSemQuebraFinal_PreservaORestante', () => {
     const css = '/* a */\r\n.a {\r\n  top: 0;\r\n}\r\n.b { left: 0 }';
     const out = core.patchCssAll(css, [{ selector: '.a', prop: 'top', value: '9px', ord: 0 }, { selector: '.b', prop: 'left', value: '2px', ord: 1 }], '');
@@ -300,6 +355,10 @@ describe('RuleText', () => {
 });
 
 describe('DeclaredIn', () => {
+  it('PropriedadeCustom_MantemMaiusculas', () => {
+    expect([...core.declaredIn('.a { --Foo: 1; Color: red }', '.a')]).toEqual(['--Foo', 'color']);
+  });
+
   it('ComOrd_LeOBlocoIndicado_ESemSeletorIgualIgnora', () => {
     const src = '.a { color: red }\n.a { top: 0 }\n.b { left: 0 }';
     expect([...core.declaredIn(src, '.a', '', 1)]).toEqual(['top']);
@@ -4921,6 +4980,16 @@ describe('MergeLayoutChanges', () => {
     const c = (ord, to) => ({ src: 'a.css|h1|1', ord, prop: 'top', to });
     const r = core.mergeLayoutChanges({ m: [c(0, '1px')], k: [c(2, '2px')] }, 'm', ['m', 'k'], () => '.p > h1');
     expect(r.conflicts.map((x) => x.key)).toEqual(['a.css|.p > h1|top']);
+  });
+
+  it('mergeLayoutChanges_RegraNovaCondicoesDiferentes_NaoJunta', () => {
+    const c = (conds, to) => ({ src: 'a.css|h1|1', ord: 0, prop: 'top', to, conds });
+    const m = (a, b) => core.mergeLayoutChanges({ m: [c(a, '1px')], k: [c(b, '2px')] }, 'm', ['m', 'k'], () => '.p > h1');
+    const print = [{ kind: 'media', text: 'print' }], screen = [{ kind: 'media', text: 'screen' }];
+    expect([m(print, screen).changes.length, m(print, []).changes.length]).toEqual([2, 2]);
+    expect([m(print, [{ kind: 'media', text: 'print' }]).changes.length, m([], []).changes.length]).toEqual([1, 1]);
+    expect(m(print, print).conflicts.length).toBe(1);
+    expect(m(undefined, undefined).conflicts[0].key).toBe('a.css|.p > h1|top');
   });
 
   it('MergeLayoutChanges_EntradasVaziasOuInvalidas_SemMudancas', () => {
