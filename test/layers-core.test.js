@@ -363,6 +363,75 @@ describe('CascadeFacts', () => {
     expect(r[1].spec).toEqual([0, 0, 0]);
   });
 
+  it('parseSheet_RegraAninhadaDepoisDaChave_NaoViraProp', () => {
+    const r = core.parseSheet('a.css', '.nav{ a:hover{color:red} .c{top:0} }');
+    expect(r.map((x) => x.full)).toEqual(['.nav', ':is(.nav) a:hover', ':is(.nav) .c']);
+    expect(r[0].props).toEqual([]);
+    expect(r[0].decls).toEqual([]);
+    expect(r[1].props).toEqual([{ name: 'color', value: 'red', important: false }]);
+  });
+
+  it('parseSheet_DeclaracaoDepoisDeRegraAninhada_FicaNoPai', () => {
+    const r = core.parseSheet('a.css', '.nav{ .c{top:0} left:0 }');
+    expect(r.map((x) => x.full)).toEqual(['.nav', ':is(.nav) .c']);
+    expect(r[0].props).toEqual([{ name: 'left', value: '0', important: false }]);
+    expect(r[1].props.map((d) => d.name)).toEqual(['top']);
+  });
+
+  it('parseSheet_AtRuleAninhadaComDeclaracao_GanhaRegistroProprio', () => {
+    const src = 'body {\n  .c { top: 0 }\n  @media print {\n    color: red;\n    .d { top: 0 }\n  }\n}';
+    const r = core.parseSheet('a.css', src);
+    expect(r.map((x) => x.selector)).toEqual(['body', '.c', 'body', '.d']);
+    expect(r.map((x) => x.ord)).toEqual([0, 1, 2, 3]);
+    const at = r[2];
+    expect([at.full, at.match, at.spec, at.line]).toEqual(['body', '.__layers-root', [0, 0, 1], 3]);
+    expect(at.conds).toEqual([{ kind: 'media', text: 'print' }]);
+    expect(at.media).toBe('print');
+    expect(at.props).toEqual([{ name: 'color', value: 'red', important: false }]);
+    expect(src.slice(at.offsStart, at.offsEnd).startsWith('@media print {')).toBe(true);
+    expect(src.slice(at.bodyStart, at.bodyEnd).trim()).toBe('color: red;\n    .d { top: 0 }');
+    expect(r[3].conds).toEqual(at.conds);
+  });
+
+  it('parseSheet_AtRuleAninhadaSoComRegras_SemRegistroProprio', () => {
+    expect(core.parseSheet('a.css', '.nav{ @media print { .c { top: 0 } } @supports (gap: 1px) { } }').map((x) => x.full)).toEqual(['.nav', ':is(.nav) .c']);
+  });
+
+  it('parseSheet_CorpoComStringsComentariosUrlEscapes_SeparaSoNoNivelDoBloco', () => {
+    const src = '.a{ /* { ; } */ content: "};{"; b: url(x}{;y); --j: { k: ";" } ; c: d\\{e; div[x="{;"]:hover { top: 0 } f: 1 !important; @media print { g: "}" } h: 2 }\n.z{ top: 0 }';
+    const r = core.parseSheet('a.css', src);
+    expect(r.map((x) => x.selector)).toEqual(['.a', 'div[x="{;"]:hover', '.a', '.z']);
+    expect(r[0].decls).toEqual(['content', 'b', '--j', 'c', 'f', 'h']);
+    expect(r[0].props[0].value).toBe('"};{"');
+    expect(r[0].props[2].value).toBe('{ k: ";" }');
+    expect(r[0].props[4]).toEqual({ name: 'f', value: '1', important: true });
+    expect(r[2].decls).toEqual(['g']);
+  });
+
+  it('parseSheet_BlocoSemFechar_MantemOValorInteiro', () => {
+    expect(core.parseSheet('a.css', '.a{ .b { x: 1 } color: red').map((x) => x.props.map((d) => d.value))).toEqual([['red'], ['1']]);
+  });
+
+  it('parseSheet_ArgumentoDeSeletor_MatchIgualAoCssExibido', () => {
+    const cases = [
+      [':is(body, .a) .x', ':is(.__layers-root, .a) .x'],
+      [':where(html) .x', ':where(.__layers-root) .x'],
+      ['body .x:not(body *)', '.__layers-root .x:not(.__layers-root *)'],
+      ['li:nth-child(2 of body > .y)', 'li:nth-child(2 of .__layers-root > .y)'],
+      ['a:has(> .b):not(:is(html .c))', 'a:has(> .b):not(:is(.__layers-root .c))']
+    ];
+    for (const [author, scoped] of cases) {
+      expect(core.scopeAst(author + '{top:0}').css).toBe(scoped + '{top:0}');
+      expect(core.parseSheet('a.css', author + '{top:0}')[0].match).toBe(scoped);
+    }
+  });
+
+  it('parseSheet_ArgumentoComBodyESoloRoot_CasaComARaiz', () => {
+    const opts = { soloRoot: true };
+    expect(core.scopeAst(':is(body > div) p{top:0}', undefined, opts).css).toBe(':is(div.__layers-root) p{top:0}');
+    expect(core.parseSheet('a.css', ':is(body > div) p{top:0}', 0, opts)[0].match).toBe(':is(div.__layers-root) p');
+  });
+
   it('layerNames_DeclaracaoVemAntes', () => {
     expect(core.layerNames('@layer x, y;\n@layer y { @layer z { .a { top: 0 } } }\n@layer { .b { top: 0 } }', 'a.css')).toEqual(['x', 'y', 'y.z', 'a.css#1']);
   });
