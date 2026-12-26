@@ -698,7 +698,6 @@ const FIRST = DUP.replace('  color: rgb(1, 1, 1);\n', '  color: rgb(1, 1, 1);\n 
 const SECOND = FIRST.replace('padding-top: 1px', 'padding-top: 9px');
 async function approvedFirst(page) {
   await dup(page);
-  await page.evaluate(() => { const l = window.__logic, id = l.state.nodes.find((n) => l.els[n.id].id === 'a').id, t = l.targetOf.bind(l); l.targetOf = (i, p, h) => t(i, p, p === 'opacity' ? l.hitsOf(l.els[id]).find((x) => x.block.ord === 0) : h); });
   await edit(page, '#a', 'opacity', '0.5', 'all');
   await approve(page);
   expect(await disk(page)).toBe(FIRST);
@@ -899,4 +898,160 @@ test('Origin_OnlyThisWithASelectorThatCannotBeSaved_IsRefused', async ({ page })
   expect(await edit(page, '.a', 'color', 'blue', 'ask')).toHaveLength(1);
   expect(await decide(page, false)).toEqual([]);
   expect(await edit(page, '.a', 'color', 'blue', 'all')).toHaveLength(1); // the shared rule keeps its own selector
+});
+
+// ---- Task 6 fix round 1: a sheet that changed outside Layers is not patched; a hand-edited draft keeps no block.
+const TWO = '<p id="a" class="k">a</p><p id="b" class="k">b</p>';
+const MOVABLE = '@media (min-width: 1px) {\n  .k {\n    padding-left: 1px;\n  }\n}\n.k {\n  margin-top: 1px;\n}\n';
+const OUTSIDE = '.q {\n  top: 0;\n}\n' + MOVABLE;
+const REFUSED = /não confere com o texto lido na carga/;
+const movable = (page) => project(page, { body: TWO, css: MOVABLE });
+const put = (page, name, text) => page.evaluate(async ({ name, text }) => { const w = await (await window.__proj.getFileHandle(name)).createWritable(); await w.write(text); await w.close(); window.dispatchEvent(new Event('focus')); }, { name, text });
+const save = (page) => page.evaluate(async () => { const l = window.__logic, commit = (s) => new Promise((r) => l.setState(s, r)); l.openSave(); await commit({}); await l.makeDraft(); await commit({}); });
+const finish = (page) => page.evaluate(async () => { const l = window.__logic; await l.approve(); await new Promise((r) => l.setState({}, r)); });
+const logOf = (page) => page.evaluate(() => (window.__logic.state.modal || { log: [] }).log.join('\n'));
+const changesOf = (page) => page.evaluate(() => window.__logic.state.changes.length);
+
+async function refusedSave(page) {
+  await save(page);
+  expect(await logOf(page)).toMatch(REFUSED);
+  await finish(page);
+  expect(await disk(page)).toBe(OUTSIDE);
+  expect(await readDisk(page, 'style.design-draft.css')).toBeNull();
+  expect(await changesOf(page)).toBe(1);
+}
+
+test('Origin_OutsideEditBeforeDraft_WritesNothing', async ({ page }) => {
+  await movable(page);
+  await edit(page, '#a', 'marginTop', '9px', 'all');
+  await put(page, 'style.css', OUTSIDE);
+  await refusedSave(page);
+});
+
+test('Origin_OutsideEditBetweenUndoAndRedo_WritesNothing', async ({ page }) => {
+  await movable(page);
+  await edit(page, '#a', 'marginTop', '9px', 'all');
+  await call(page, 'l.undo()');
+  await put(page, 'style.css', OUTSIDE);
+  await call(page, 'l.redo()');
+  await refusedSave(page);
+});
+
+test('Origin_OutsideEditBetweenDraftAndApprove_WritesNothing', async ({ page }) => {
+  await movable(page);
+  await edit(page, '#a', 'marginTop', '9px', 'all');
+  await save(page);
+  expect(await readDisk(page, 'style.design-draft.css')).toBe(MOVABLE.replace('margin-top: 1px', 'margin-top: 9px'));
+  await put(page, 'style.css', OUTSIDE);
+  await finish(page);
+  expect(await logOf(page)).toMatch(REFUSED);
+  expect(await disk(page)).toBe(OUTSIDE);
+  expect(await changesOf(page)).toBe(1);
+});
+
+test('Origin_OutsideEdit_DiffAndExportSkipTheFile', async ({ page }) => {
+  await movable(page);
+  await edit(page, '#a', 'marginTop', '9px', 'all');
+  await put(page, 'style.css', OUTSIDE);
+  const diff = await page.evaluate(async () => { const l = window.__logic; await l.openDiff(); await new Promise((r) => l.setState({}, r)); return l.state.diff; });
+  expect(diff).toEqual([{ path: 'style.css', note: expect.stringMatching(REFUSED), lines: [] }]);
+  await page.evaluate(async () => { window.__exp = await (await navigator.storage.getDirectory()).getDirectoryHandle('outside-export', { create: true }); window.showDirectoryPicker = async () => window.__exp; await window.__logic.exportFull(); await new Promise((r) => window.__logic.setState({}, r)); });
+  expect(await logOf(page)).toMatch(REFUSED);
+  expect(await page.evaluate(async () => { try { await window.__exp.getFileHandle('style.css'); return true; } catch (e) { return false; } })).toBe(false);
+  expect(await disk(page)).toBe(OUTSIDE);
+});
+
+test('Origin_OutsideEditAfterTheProbe_OtherLayoutChangeIsNotWritten', async ({ page }) => {
+  const man = { layouts: [{ id: 'main', name: 'Main', mock: 'index.html' }, { id: 'b', name: 'B', mock: 'b.html' }] };
+  await project(page, { body: TWO, css: MOVABLE, man, files: [['b.html', `<!doctype html><html><body>${TWO}</body></html>`]] });
+  const to = async (id) => { const seq = await page.evaluate(() => window.__logic.loadSeq); await page.evaluate((id) => window.__logic.switchLayout(id), id); await expect.poll(() => page.evaluate((seq) => window.__logic.loadedSeq > seq && window.__logic.state.nodes.length > 1, seq)).toBe(true); await page.evaluate(() => new Promise((r) => window.__logic.setState({}, r))); };
+  await to('b');
+  await edit(page, '#a', 'marginTop', '9px', 'all');
+  await to('main');
+  await page.evaluate(() => window.__logic.openSave());
+  await expect.poll(() => page.evaluate(() => { const m = window.__logic.state.modal; return !!m && !m.loading; })).toBe(true);
+  await put(page, 'style.css', OUTSIDE);
+  await page.evaluate(async () => { const l = window.__logic; await l.makeDraft(); await new Promise((r) => l.setState({}, r)); });
+  expect(await logOf(page)).toMatch(REFUSED);
+  await finish(page);
+  expect(await disk(page)).toBe(OUTSIDE);
+});
+
+// No waits between the writes: what Layers wrote itself is never an outside edit.
+for (const [name, styles] of [['', ['style.css']], ['AfterAnIncompleteLoad', ['style.css', 'nope.css']]]) {
+  test(`Origin_SecondSaveAfterOwnWrite${name}_IsNotRefused`, async ({ page }) => {
+    await project(page, { body: TWO, css: MOVABLE, man: { styles } });
+    const round = async (prop) => { await edit(page, '#a', prop, '9px', 'all'); await save(page); await finish(page); expect(await logOf(page)).not.toMatch(REFUSED); await page.evaluate(() => new Promise((r) => window.__logic.setState({ modal: null }, r))); };
+    await round('marginTop');
+    await round('paddingLeft');
+    const both = MOVABLE.replace('margin-top: 1px', 'margin-top: 9px').replace('padding-left: 1px', 'padding-left: 9px');
+    expect(await disk(page)).toBe(both);
+    await page.evaluate(async () => { const l = window.__logic; await l.rollback(l.state.history[0]); await new Promise((r) => l.setState({}, r)); });
+    await round('paddingLeft');
+    expect(await disk(page)).toBe(both);
+  });
+}
+
+for (const [name, breakIt] of [
+  // the reread that follows the first approval fails, so neither the hashes nor the origin moved on
+  ['RereadFails', async (page) => {
+    await edit(page, '#a', 'paddingLeft', '9px', 'all');
+    await save(page);
+    await page.evaluate(() => { const l = window.__logic, read = l.readText, write = l.writeText; let written = false;
+      l.writeText = async (p, t) => { await write.call(l, p, t); if (p === 'style.css') written = true; };
+      l.readText = async (p, q) => { if (written && p === 'style.css') { l.readText = read; l.writeText = write; throw new Error('boom'); } return read.call(l, p, q); }; });
+    await finish(page);
+    await page.evaluate(() => new Promise((r) => window.__logic.setState({ modal: null }, r)));
+  }],
+  ['NoHashSpec', (page) => page.evaluate(() => { window.__logic.hashSpec = null; })],
+]) {
+  test(`Origin_${name}_SaveIsRefusedWithMessage`, async ({ page }) => {
+    await movable(page);
+    await breakIt(page);
+    const before = await disk(page);
+    await edit(page, '#a', 'marginTop', '9px', 'all');
+    await save(page);
+    expect(await logOf(page)).toMatch(REFUSED);
+    await finish(page);
+    expect(await disk(page)).toBe(before);
+  });
+}
+
+// I1: the draft gains a block equal to its neighbour, so every later `.k` moves one ord without looking different.
+const SAME = '.k {\n  margin-top: 1px;\n}\n.k {\n  padding-top: 1px;\n}\n@media (min-width: 1px) {\n  .k {\n    padding-left: 1px;\n  }\n}\n';
+const HAND = '.k {\n  color: red;\n}\n';
+const HANDED = HAND + SAME.replace('padding-left: 1px', 'padding-left: 9px');
+
+test('Origin_HandInsertedTwinBlock_RollbackDropsTheLaterEdit', async ({ page }) => {
+  await project(page, { body: TWO, css: SAME });
+  await edit(page, '#a', 'paddingLeft', '9px', 'all');
+  await approve(page, HAND);
+  expect(await disk(page)).toBe(HANDED);
+  const [c] = await edit(page, '#a', 'marginTop', '9px', 'all');
+  expect(c.ord).toBe(1);
+  await rollback(page);
+  expect(await changesOf(page)).toBe(0);
+  await expect(page.getByText(/1 ajuste\(s\) retirado\(s\) da prévia/)).toBeVisible();
+  expect(await call(page, 'l.openSave()')).toEqual([]);
+  expect(await page.evaluate(() => window.__logic.state.modal)).toBeNull(); // nothing left to save
+  expect(await disk(page)).toBe(SAME);
+});
+
+test('Origin_HandInsertedTwinBlock_DropsTheRedoStep', async ({ page }) => {
+  const man = { layouts: [{ id: 'main', name: 'Main', mock: 'index.html' }, { id: 'b', name: 'B', mock: 'b.html' }] };
+  await project(page, { body: TWO, css: SAME, man, files: [['b.html', `<!doctype html><html><body>${TWO}</body></html>`]] });
+  const to = async (id) => { const seq = await page.evaluate(() => window.__logic.loadSeq); await page.evaluate((id) => window.__logic.switchLayout(id), id); await expect.poll(() => page.evaluate((seq) => window.__logic.loadedSeq > seq && window.__logic.state.nodes.length > 1, seq)).toBe(true); await page.evaluate(() => new Promise((r) => window.__logic.setState({}, r))); };
+  await to('b');
+  await edit(page, '#a', 'paddingLeft', '9px', 'all');
+  await to('main');
+  await edit(page, '#a', 'paddingTop', '9px', 'all');
+  await call(page, 'l.undo()');
+  await page.evaluate(() => window.__logic.openSave());
+  await expect.poll(() => page.evaluate(() => { const m = window.__logic.state.modal; return !!m && !m.loading; })).toBe(true);
+  await page.evaluate(async (hand) => { const l = window.__logic, commit = (s) => new Promise((r) => l.setState(s, r)); await l.makeDraft(); const h = await window.__proj.getFileHandle('style.design-draft.css'), text = await (await h.getFile()).text(), w = await h.createWritable(); await w.write(hand + text); await w.close(); await l.approve(); await commit({ modal: null }); }, HAND);
+  await settle(page);
+  expect(await call(page, 'l.redo()')).toEqual([]);
+  expect(await call(page, 'l.openSave()')).toEqual([]); // main has nothing: B's change was written by the approval
+  expect(await page.evaluate(() => window.__logic.state.modal)).toBeNull();
+  expect(await disk(page)).toBe(HANDED);
 });

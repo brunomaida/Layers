@@ -1071,6 +1071,7 @@ const GROUPS = [
 // S3.3: action titles are built once from the core registry (LayersCore.tooltip)
 const TIP = { shortcuts: LayersCore.tooltip('shortcuts'), reload: LayersCore.tooltip('reload'), rightOpen: LayersCore.tooltip('rightPanel', 'Expandir o painel de propriedades'), rightClose: LayersCore.tooltip('rightPanel', 'Recolher o painel de propriedades'), frame: LayersCore.tooltip('frame'), codeApply: LayersCore.tooltip('codeApply'), clear: LayersCore.tooltip('fieldClear'), measOn: LayersCore.tooltip('measure', 'Medidas ligadas') + ' — distâncias entre a seleção e o elemento sob o cursor; sem hover, até o pai', measOff: LayersCore.tooltip('measure', 'Medidas desligadas') + ' — clique para mostrar distâncias no palco', closeEsc: LayersCore.tooltip('escape', 'Fechar'), isoExit: LayersCore.tooltip('escape', 'Sair do isolamento'), isolate: LayersCore.tooltip('isolate'), node: LayersCore.tooltip('toggleNode'), repoAdd: LayersCore.tooltip('fieldEnter', 'Registrar'), repoCancel: LayersCore.tooltip('fieldClear', 'Cancelar') };
 const UNDO_CAP = 100;
+const DRIFTED = 'o arquivo não confere com o texto lido na carga (mudou fora do LAYERS?) — nada foi gravado nele; recarregue o projeto (R) e refaça os ajustes deste arquivo';
 const kebab = p => p.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toHex = c => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || ''); if (!m) return /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#000000'; return '#' + [m[1], m[2], m[3]].map(v => (+v).toString(16).padStart(2, '0')).join(''); };
@@ -1469,21 +1470,21 @@ class Component extends DCLogic {
   dropPending(clearReq) { if (this.pendingReady && this.pendingKey) this.rewritePending(clearReq); this.pendingDirty = false; this.pendingReady = false; this.pendingReqOnly = false; }
   // approve/rollback reescrevem arquivos sem recarregar: so as partes gravadas (`paths`) entram no hash novo.
   // Durante a releitura a sessao nao grava, para que uma edicao logo apos "Aplicar" nao saia com o hash antigo.
-  async refreshPendingHash(paths) {
+  async refreshPendingHash(paths, hand) {
     const hs = this.hashSpec; if (!hs) return; const seq = this.loadSeq, ready = this.pendingReady;
     this.pendingReady = false;
     try {
       const texts = {}; for (const p of new Set(paths)) texts[p] = await this.readText(p);
       if (seq !== this.loadSeq) return;
-      this.refreshOrigin(texts); // before pending is written again: it may drop changes
-      if (!ready) return;
+      this.refreshOrigin(texts, hand); // before pending is written again: it may drop changes
       const ph = { html: hs.ph.html, css: { ...hs.ph.css }, dc: hs.ph.dc };
       for (const p in texts) {
         if (p === hs.mockPath) ph.html = this.partHash(texts[p]);
         else if (p === hs.dcFile) ph.dc = this.partHash(texts[p]);
         else if (p in ph.css) ph.css[p] = this.partHash(texts[p]);
       }
-      this.hashSpec = { ...hs, ph }; this.pendingHash = this.srcHash(this.hashSpec); this.undoHash[this.curLayoutId()] = this.pendingHash; // S9.1d: our own write moved the source; it is not drift
+      this.hashSpec = { ...hs, ph }; if (!ready) return; // patched() is checked against ph even when nothing is persisted
+      this.pendingHash = this.srcHash(this.hashSpec); this.undoHash[this.curLayoutId()] = this.pendingHash; // S9.1d: our own write moved the source; it is not drift
       this.pendingSeen = this.state.changes; this.pendingReqSeen = this.state.requests; this.pendingReady = true; this.pendingDirty = true; this.persistSoon();
     } catch (e) { if (seq !== this.loadSeq || !ready) return; this.toast('Não foi possível reler as fontes depois de gravar: ajustes desta sessão não serão salvos (requisições continuam salvas).', 'warn'); this.pendingReqOnly = true; this.pendingDirty = true; this.persistSoon(); } // pendingReady fica falso: ajustes e hash antigos permanecem e a proxima carga os descarta; so as requisicoes seguem gravando
   }
@@ -2361,7 +2362,8 @@ class Component extends DCLogic {
     const paths = [mb.mockPath, ...mb.css.map(c => c.file), ...(mb.dcText !== null ? [mb.dcFile] : [])], files = [];
     for (const path of paths) { let mtime = null; if (this.state.dir) { try { mtime = (await (await this.fileHandle(path, false)).getFile()).lastModified; } catch (e) {} } files.push({ path, mtime }); }
     if (!live()) return null;
-    return { hash: this.srcHash(this.hashSpecOf(man, mb)), uses, files };
+    const hs = this.hashSpecOf(man, mb);
+    return { hash: this.srcHash(hs), css: hs.ph.css, uses, files };
   }
   // Files only other layouts own join the watch with the mtime the probe saw (a file that moved since then raises the banner); the active layout's own files are left alone.
   watchProbed(id, files) {
@@ -2471,12 +2473,13 @@ class Component extends DCLogic {
   }
   // After a write the origin index reads the written sheets again. An ord stays valid while the blocks before it are
   // the same ones; past the first different block, changes leave the preview and the steps that use them are dropped.
-  refreshOrigin(texts) {
+  refreshOrigin(texts, hand) {
     const before = this.origin; if (!before || !this.mockRoot) return;
     const read = x => x.whole && x.file in texts, files = [...new Set(this.sheets.filter(read).map(x => x.file))];
     if (files.length) {
       const sheets = this.sheets.map(x => read(x) ? { ...x, text: texts[x.file] } : x), after = LayersCore.buildOrigin(sheets, { soloRoot: this.soloRoot });
-      const same = new Map(files.map(f => [f, LayersCore.commonBlocks(before, after, f)]));
+      // a hand-edited draft may hold twins of a block, which look common and are not: nothing of that file is kept
+      const same = new Map(files.map(f => [f, hand && hand.includes(f) ? 0 : LayersCore.commonBlocks(before, after, f)]));
       const lost = c => typeof c.ord === 'number' && c.ord >= same.get(ruleOf(c)[0]);
       // the writes move lines: a 'file|selector|line' follows its block, authored data-src included
       const reline = src => { const b = before.find(src); if (!b || !(b.ord < same.get(b.file))) return src; return src.slice(0, src.lastIndexOf('|') + 1) + after.block(b.file, b.ord).line; };
@@ -2541,12 +2544,13 @@ class Component extends DCLogic {
     c.by.set(key, ids); return ids;
   }
   // Key of the rule shown for a node: 'file#ord' of its block; an authored link has none and keeps 'file|selector'.
-  ruleKey(id) {
-    const [file, selector] = ruleOf(this.state.byId[id]), shown = this.origin && this.els[id] ? this.shownRule(this.els[id]) : null;
+  ruleKey(id, shown = this.shownOf(id)) {
+    const [file, selector] = ruleOf(this.state.byId[id]);
     return shown && shown.hit ? shown.hit.block.file + '#' + shown.ord : file + '|' + selector;
   }
   // ord of that block, or undefined
-  ruleOrd(id) { const shown = this.origin && this.els[id] ? this.shownRule(this.els[id]) : null; return shown && shown.hit ? shown.ord : undefined; }
+  ruleOrd(id, shown = this.shownOf(id)) { return shown && shown.hit ? shown.ord : undefined; }
+  shownOf(id) { return this.origin && this.els[id] ? this.shownRule(this.els[id]) : null; }
   // Count without a property (header, selection, requests): the rule shown for the node.
   defaultGroup(id) { const shown = this.shownRule(this.els[id]); return shown && (shown.own || !shown.hit) ? this.groupOf(id, shown) : [id]; }
   // Can an edit of the node reach another one? True when its default rule, or any other own rule of it, matches a second node.
@@ -3164,7 +3168,7 @@ class Component extends DCLogic {
     await this.refreshProbe(); await this.ensureProbe();
     if (seq === this.loadSeq && otherIds.some(id => !this.layoutProbe.has(id))) await this.ensureProbe(); // a run already in flight may have passed an entry refreshProbe just evicted
     if (seq !== this.loadSeq || this.loadedSeq !== this.loadSeq) return null;
-    const name = id => (P.layouts.find(l => l.id === id) || { name: id }).name, byLayout = { [activeId]: s.changes }, others = [], warnings = [];
+    const name = id => (P.layouts.find(l => l.id === id) || { name: id }).name, byLayout = { [activeId]: s.changes }, others = [], warnings = [], probed = {};
     otherIds.forEach(id => {
       const e = LayersCore.getPending(LS_STORE, LayersCore.layoutPendingKey(this.baseKey, id)); if (!e) return;
       if (e.outdated) warnings.push('⚠ ' + e.outdated + (e.outdated === 1 ? ' pendência de ' + name(id) + ' não aplicada' : ' pendências de ' + name(id) + ' não aplicadas') + ' (salva por versão anterior)');
@@ -3172,13 +3176,13 @@ class Component extends DCLogic {
       const pr = this.layoutProbe.get(id), n = e.changes.length;
       const why = !pr || pr.unavailable ? 'layout indisponível' : pr.hash !== e.hash ? 'fonte mudou' : e.changes.some(isTplChange) ? 'template só grava no layout ativo' : null;
       if (why) { warnings.push('⚠ ' + n + (n === 1 ? ' pendência de ' : ' pendências de ') + name(id) + (n === 1 ? ' não aplicada' : ' não aplicadas') + ' (' + why + '); ' + (why === 'fonte mudou' ? 'serão descartadas ao abrir o layout' : 'podem ser descartadas ao abrir o layout se a fonte compartilhada mudou')); return; } // a skipped layout keeps its stored adjustments
-      byLayout[id] = e.changes; others.push(id);
+      byLayout[id] = e.changes; others.push(id); probed[id] = pr.css;
     });
     if (!others.length) return { changes: s.changes, others, warnings, seq };
     const selOf = (c, id) => id === activeId ? this.patchSel(c) : c.scope === 'all' ? ruleOf(c)[1] : (c.scopedSel || ruleOf(c)[1]); // the mounted layout's patchSel reads ITS nodes: other layouts use what the change recorded
     const res = LayersCore.mergeLayoutChanges(byLayout, activeId, P.layouts.map(l => l.id), selOf);
     res.conflicts.forEach(x => warnings.push('⚠ conflito em ' + x.file + ' ' + x.sel + ' { ' + kebab(x.prop) + ' }: vale ' + name(x.winner.layoutId) + ' (' + x.winner.to + '); ignorado ' + x.losers.map(l => name(l.layoutId) + ' (' + l.to + ')').join(', ')));
-    return { changes: res.changes.map(c => ({ ...c, sel: selOf(c, c.layoutId) })), others, warnings, seq };
+    return { changes: res.changes.map(c => ({ ...c, sel: selOf(c, c.layoutId) })), others, warnings, seq, probed };
   }
   openSave() {
     const s = this.state, others = this.pendingLayouts(); if (!s.changes.length && !others.length) return;
@@ -3221,6 +3225,12 @@ class Component extends DCLogic {
     if (waiting) return this.probeRun ? 'contando outros layouts…' : ''; // a layout with no entry yet must not be left out of a line that looks complete
     return parts.length ? 'também afeta ' + parts.join(' · ') : '';
   }
+  // A change's ord and line were read from one text of its sheet: a file that no longer reads as that text is not patched.
+  drifted(f, text, probed) {
+    const mine = this.curLayoutId(), now = this.partHash(text);
+    return f.list.some(c => { const id = c.layoutId || mine, css = id === mine ? this.hashSpec && this.hashSpec.ph.css : probed && probed[id], was = css ? css[f.path] : undefined;
+      return was === undefined ? typeof c.ord === 'number' : was !== now; }); // no hash: only an authored link, which has no ord, may go
+  }
   // all edits of a file at once: each target is found in the original text, by the block's ord
   patched(text, list, file) { return LayersCore.patchCssAll(text, list.map(c => LayersCore.editOf(c, this.patchSel(c), kebab(c.prop))), file); }
   // Template dc: o texto do load (this.dc.text) e a referencia do que o projeto viu; o atual e o que se grava.
@@ -3234,7 +3244,7 @@ class Component extends DCLogic {
       r.refused.forEach(x => say('✗ ' + f.path + ':' + (ruleOf(x.item.c)[2] || '?') + ' ' + x.item.prop + ' — ' + x.code + ': ' + dcWhy(x) + '\n    snippet: ' + x.item.prop + ': ' + x.item.to));
       if (!r.applied) { say('· ' + f.path + ': nenhuma edição gravável — sem rascunho'); return; }
       if (this.state.dir !== dir) throw new Error('a pasta conectada mudou — rascunho não gravado');
-      await this.writeText(f.draft, r.text); this.draftedPaths.add(f.path);
+      await this.writeText(f.draft, r.text); this.draftedPaths.set(f.path, r.text);
       say('✓ rascunho gravado: ' + f.draft + ' (' + r.applied + ' de ' + f.list.filter(isTplChange).length + ' edição(ões))');
     } catch (e) { say('✗ ' + f.path + ': ' + e.message); await this.dropDraft(f.draft, true, dir); }
   }
@@ -3249,7 +3259,7 @@ class Component extends DCLogic {
   async makeDraft() {
     if (this.readOnlyBlock() || this.utilityBlock() || this.planStale()) return;
     if (this.draftBusy) { this.log('· o rascunho anterior ainda está sendo gravado — tente de novo em instantes'); return; } // a closed modal does not stop a write already in flight
-    const files = this.filesOf(this.planChanges()), run = this.draftRun = (this.draftRun || 0) + 1, wrote = [], dir0 = this.state.dir; this.draftBusy = run; this.draftedPaths = new Set(); // drafting: planStale() and the template hide Aprovar/Descartar until every file is written
+    const files = this.filesOf(this.planChanges()), run = this.draftRun = (this.draftRun || 0) + 1, wrote = [], dir0 = this.state.dir; this.draftBusy = run; this.draftedPaths = new Map(); // path -> exact text written // drafting: planStale() and the template hide Aprovar/Descartar until every file is written
     try {
       await new Promise(r => this.setState(s => ({ modal: { ...s.modal, stage: 'draft', drafting: run } }), r)); // flushed: gone() below reads this.state
       const gone = () => { const m = this.state.modal; return this.draftRun !== run || !m || m.drafting !== run; }, say = l => { if (!gone()) this.log(l); }; // the modal was closed or replaced meanwhile: a dead run logs nothing into the next one
@@ -3258,7 +3268,7 @@ class Component extends DCLogic {
         if (f.dc) { await this.draftDc(f, say, dir0); if (this.draftedPaths.has(f.path)) wrote.push(f.draft); continue; }
         if (!/\.css$/.test(f.path)) { const code = this.notCssCode(f.path); say('⚠ ' + f.path + ': ' + code + ': ' + dcWhy({ code }) + ' (ajuste registrado)'); continue; }
         if (!this.state.dir) { say('· ' + f.draft + ' (simulado — conecte a pasta para gravar)'); f.list.forEach(c => say('    ' + this.patchSel(c) + ' { ' + kebab(c.prop) + ': ' + c.to + ' }')); continue; }
-        try { const text = this.patched(await this.readText(f.path), f.list, f.path); if (this.state.dir !== dir0) throw new Error('a pasta conectada mudou — rascunho não gravado'); await this.writeText(f.draft, text); this.draftedPaths.add(f.path); wrote.push(f.draft); if (gone()) break; say('✓ rascunho gravado: ' + f.draft); } catch (e) { say('✗ ' + f.path + ': ' + e.message); await this.dropDraft(f.draft, true, dir0); } // only an EMPTY leftover goes: a write that failed after creating the file; a non-empty draft may be a hand edit the guard protected
+        try { const orig = await this.readText(f.path); if (this.drifted(f, orig, (this.state.modal.set || {}).probed)) { say('✗ ' + f.path + ': ' + DRIFTED); continue; } const text = this.patched(orig, f.list, f.path); if (this.state.dir !== dir0) throw new Error('a pasta conectada mudou — rascunho não gravado'); await this.writeText(f.draft, text); this.draftedPaths.set(f.path, text); wrote.push(f.draft); if (gone()) break; say('✓ rascunho gravado: ' + f.draft); } catch (e) { say('✗ ' + f.path + ': ' + e.message); await this.dropDraft(f.draft, true, dir0); } // only an EMPTY leftover goes: a write that failed after creating the file; a non-empty draft may be a hand edit the guard protected
       }
       if (gone()) { for (const d of wrote) await this.dropDraft(d, false, dir0); return; } // a superseded run leaves no draft behind
       const missing = dir0 ? files.filter(f => (f.dc || /\.css$/.test(f.path)) && !this.draftedPaths.has(f.path)) : []; // exactly the files approve will refuse
@@ -3286,12 +3296,12 @@ class Component extends DCLogic {
   }
   async approve() {
     if (this.readOnlyBlock() || this.utilityBlock() || this.planStale()) return;
-    const changes = this.planChanges(), others = (this.state.modal.set || {}).others || []; const files = this.filesOf(changes); const { branch, msg } = this.state.modal; const entry = { ts: stamp(), branch, changes, layoutId: this.curLayoutId(), files: [], written: {} };
+    const changes = this.planChanges(), others = (this.state.modal.set || {}).others || []; const files = this.filesOf(changes); const { branch, msg } = this.state.modal; const entry = { ts: stamp(), branch, changes, layoutId: this.curLayoutId(), files: [], written: {}, hand: [] };
     for (const f of files) {
       if (!f.dc && !/\.css$/.test(f.path)) continue;
       if (!this.state.dir) { this.log('· ' + f.path + ' → ' + f.hist + ' (histórico) · rascunho promovido (simulado)'); entry.files.push(f); continue; }
       if (!(this.draftedPaths && this.draftedPaths.has(f.path))) { this.log('⚠ ' + f.path + ': sem rascunho gravado por este run — nada foi gravado neste arquivo'); continue; } // a draft this run did not write may be a stale or hand-edited file
-      try { const orig = await this.readText(f.path); const draft = await this.readText(f.draft); if (f.dc && this.patchedDc(orig, f.list).text !== draft) { this.log('✗ ' + f.path + ': o arquivo mudou depois do rascunho — refaça o rascunho (nada foi gravado)'); continue; } if (!f.dc && draft === '' && orig !== '') { this.log('✗ ' + f.path + ': rascunho vazio — refaça o rascunho (nada foi gravado)'); continue; } await this.writeText(f.hist, orig); await this.writeText(f.path, draft); entry.written[f.path] = this.mtimes[f.path]; entry.files.push(f); if (f.dc) this.dc.text = draft; this.log('✓ ' + f.path + ' substituído · histórico em ' + f.hist); /* the file is replaced: rollback must see it even when the draft cleanup fails */ try { const dir = await this.dirOf(f.draft); delete this.mtimes[f.draft]; await dir.removeEntry(f.draft.split('/').pop()); } catch (e) { this.log('⚠ ' + f.draft + ': rascunho não removido (' + e.message + ')'); } }
+      try { const orig = await this.readText(f.path); if (!f.dc && this.drifted(f, orig, (this.state.modal.set || {}).probed)) { this.log('✗ ' + f.path + ': ' + DRIFTED); continue; } const draft = await this.readText(f.draft); if (f.dc && this.patchedDc(orig, f.list).text !== draft) { this.log('✗ ' + f.path + ': o arquivo mudou depois do rascunho — refaça o rascunho (nada foi gravado)'); continue; } if (!f.dc && draft === '' && orig !== '') { this.log('✗ ' + f.path + ': rascunho vazio — refaça o rascunho (nada foi gravado)'); continue; } await this.writeText(f.hist, orig); await this.writeText(f.path, draft); entry.written[f.path] = this.mtimes[f.path]; if (!f.dc && draft !== this.draftedPaths.get(f.path)) entry.hand.push(f.path); entry.files.push(f); if (f.dc) this.dc.text = draft; this.log('✓ ' + f.path + ' substituído · histórico em ' + f.hist); /* the file is replaced: rollback must see it even when the draft cleanup fails */ try { const dir = await this.dirOf(f.draft); delete this.mtimes[f.draft]; await dir.removeEntry(f.draft.split('/').pop()); } catch (e) { this.log('⚠ ' + f.draft + ': rascunho não removido (' + e.message + ')'); } }
       catch (e) { this.log('✗ ' + f.path + ': ' + e.message); }
     }
     this.log('\n# Commit (rodar no repositório local — o navegador não executa git):\ngit checkout -b ' + branch + '\ngit add ' + files.map(f => f.path).join(' ') + ' .design-history\ngit commit -m "' + msg + '"');
@@ -3301,8 +3311,8 @@ class Component extends DCLogic {
     others.filter(id => !cleared.includes(id)).forEach(id => this.log('⚠ pendências de ' + ((this.state.project.layouts.find(l => l.id === id) || {}).name || id) + ' não aplicadas (arquivo não gravado); podem ser descartadas ao abrir o layout se a fonte compartilhada mudou'));
     const badges = cleared.length ? this.clearOtherPending(cleared) : null, pend = cleared.length ? Object.assign(Object.create(null), this.state.layoutPend) : null; if (pend) cleared.forEach(id => { delete pend[id]; }); // the stored changes of a cleared layout are gone (its requests stay in the badge)
     this.clearProbe(); if (Object.keys(entry.written).length) this.refreshSpread(); // the files changed on disk
-    if (this.state.dir && Object.keys(entry.written).length) this.refreshPendingHash(Object.keys(entry.written));
-    this.setState(s => ({ modal: { ...s.modal, stage: 'done' }, history: [entry, ...s.history], changes: left, ...(badges ? { layoutBadges: badges, layoutPend: pend } : {}) }));
+    await new Promise(r => this.setState(s => ({ modal: { ...s.modal, stage: 'done' }, history: [entry, ...s.history], changes: left, ...(badges ? { layoutBadges: badges, layoutPend: pend } : {}) }), r));
+    if (this.state.dir && Object.keys(entry.written).length) await this.refreshPendingHash(Object.keys(entry.written), entry.hand); // awaited: a next save must see the new hashes
   }
   async rollback(h) {
     // vale tambem depois de um reload (this.mtimes zerado): compara com o mtime que o approve deixou
@@ -3319,8 +3329,9 @@ class Component extends DCLogic {
     this.repaint([...dom, ...later], later); // S9.1d: the entry belongs to the layout it was approved in: another mounted layout's ids are not this DOM's
     if (this.state.dir) for (const f of h.files) { try { await this.writeText(f.path, await this.readText(f.hist)); } catch (e) {} }
     this.clearProbe(); if (this.state.dir) this.refreshSpread(); // the files changed on disk
-    if (this.state.dir) this.refreshPendingHash(h.files.map(f => f.path));
-    this.setState(s => ({ history: s.history.filter(x => x !== h) })); this.scanSoon();
+    await new Promise(r => this.setState(s => ({ history: s.history.filter(x => x !== h) }), r));
+    if (this.state.dir) await this.refreshPendingHash(h.files.map(f => f.path), h.hand);
+    this.scanSoon();
   }
   async openDiff() {
     const others = this.pendingLayouts(), set = others.length ? await this.buildSaveSet(others) : null; // S9.1e: with stored adjustments elsewhere the diff covers the merged set, else the active layout's own changes
@@ -3332,6 +3343,7 @@ class Component extends DCLogic {
       const isCss = /\.css$/.test(f.path); let orig = null;
       if (this.state.dir && (isCss || f.dc)) { try { orig = await this.readText(f.path); } catch (e) {} }
       if (orig !== null && f.dc) { const r = this.patchedDc(orig, f.list); out.push({ path: f.path, note: r.refused.length ? '(' + r.refused.length + ' de ' + f.list.length + ' edição(ões) recusada(s) — ver Rascunho)' : '', lines: lineDiff(orig, r.text) }); }
+      else if (orig !== null && this.drifted(f, orig, set && set.probed)) { out.push({ path: f.path, note: '(' + DRIFTED + ')', lines: [] }); this.toast(f.path + ': ' + DRIFTED, 'warn'); }
       else if (orig !== null) out.push({ path: f.path, note: '', lines: lineDiff(orig, this.patched(orig, f.list, f.path)) });
       else { const lines = []; f.list.forEach(c => { const ln = ruleOf(c)[2]; const g = { color: 'var(--fg2)', bg: 'transparent' };
           lines.push({ no: ln ? 'L' + ln : '', text: this.patchSel(c) + ' {', ...g }); lines.push({ no: '−', text: '  ' + kebab(c.prop) + ': ' + c.from + ';', color: 'var(--err)', bg: 'rgba(var(--errRgb),.08)' }); lines.push({ no: '+', text: '  ' + kebab(c.prop) + ': ' + c.to + ';', color: 'var(--ok)', bg: 'rgba(var(--okRgb),.08)' }); lines.push({ no: '', text: '}', ...g }); });
@@ -3350,7 +3362,7 @@ class Component extends DCLogic {
     if (others.length && !set) return; // the project changed meanwhile
     if (set && !set.changes.length) { this.toast(set.warnings.join(' · '), 'warn'); return; } // nothing to export: same answer as Salvar
     const changes = set ? set.changes : this.state.changes, files = this.filesOf(changes); const log = set ? [...set.warnings] : [];
-    for (const f of files) { if (f.dc) { try { const r = this.patchedDc(await this.readText(f.path), f.list); if (!r.applied) { log.push('⚠ ' + f.path + ': nenhuma edição gravável'); continue; } await writeInto(target, f.path, r.text); log.push('✓ ' + f.path + ' (' + r.applied + '/' + f.list.length + ')'); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } continue; } if (!/\.css$/.test(f.path)) { log.push('⚠ ' + f.path + ': fonte TS — não exportado'); continue; } try { await writeInto(target, f.path, this.patched(await this.readText(f.path), f.list, f.path)); log.push('✓ ' + f.path); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } }
+    for (const f of files) { if (f.dc) { try { const r = this.patchedDc(await this.readText(f.path), f.list); if (!r.applied) { log.push('⚠ ' + f.path + ': nenhuma edição gravável'); continue; } await writeInto(target, f.path, r.text); log.push('✓ ' + f.path + ' (' + r.applied + '/' + f.list.length + ')'); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } continue; } if (!/\.css$/.test(f.path)) { log.push('⚠ ' + f.path + ': fonte TS — não exportado'); continue; } try { const orig = await this.readText(f.path); if (this.drifted(f, orig, set && set.probed)) throw new Error(DRIFTED); await writeInto(target, f.path, this.patched(orig, f.list, f.path)); log.push('✓ ' + f.path); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } }
     const manifest = changes.map(c => ({ file: ruleOf(c)[0], selector: this.patchSel(c), line: ruleOf(c)[2], property: kebab(c.prop), from: c.from, to: c.to, elements: c.ids.length, scope: c.scope }));
     try { await writeInto(target, 'layers-changes.json', JSON.stringify(manifest, null, 2)); log.push('✓ layers-changes.json (manifesto)'); } catch (e) { log.push('✗ manifesto: ' + e.message); }
     // F:70 — what this session wrote: path, when, size before/after, SHA-256 before/after (format v2)
@@ -3523,7 +3535,7 @@ class Component extends DCLogic {
       if (!closed) kids.forEach(pushRow); };
     if (s.byId['0']) pushRow(s.byId['0']);
     // ---- Aba ELEMENTOS: arquivo › regra › (usos + código) ----
-    const rulesByKey = {}; s.nodes.forEach(n => { if (!n.own) return; const [file, selector, line] = ruleOf(n); if (!file) return; const key = this.ruleKey(n.id); const r = rulesByKey[key] || (rulesByKey[key] = { key, file, selector, line, ord: this.ruleOrd(n.id), src: n.src, ids: [], name: n.name }); r.ids.push(n.id); });
+    const rulesByKey = {}; s.nodes.forEach(n => { if (!n.own) return; const [file, selector, line] = ruleOf(n); if (!file) return; const shown = this.shownOf(n.id), key = this.ruleKey(n.id, shown); const r = rulesByKey[key] || (rulesByKey[key] = { key, file, selector, line, ord: this.ruleOrd(n.id, shown), src: n.src, ids: [], name: n.name }); r.ids.push(n.id); });
     const files = {}; Object.values(rulesByKey).forEach(r => (files[r.file] = files[r.file] || []).push(r)); const ruleCount = Object.keys(rulesByKey).length;
     const selSrcKey = s.byId[s.selId] ? this.ruleKey(s.selId) : ''; const elemRows = []; let elemHits = 0;
     const eq = tq; const eFilter = eq && s.treeMode === 'filter';
