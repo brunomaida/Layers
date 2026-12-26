@@ -8,12 +8,7 @@ import { readNodes } from './tree-helpers.js';
 // reads only CSS.getMatchedStylesForNode and its own css-tree numbering of blocks; LayersCore takes no part in it.
 const SAMPLE = { 'student-dashboard': 67, axai: 67, 'plain-admin': 66 };
 const REMOVED = 'script, link, iframe, object, embed, base, meta, noscript, template, style'; // what the loader drops
-const SIDE = { 'inline-start': 'left', 'inline-end': 'right', 'block-start': 'top', 'block-end': 'bottom' };
-// a logical longhand competes with its physical one in the cascade (left-to-right horizontal pages)
-const physical = (p) => p
-  .replace(/^(margin|padding|inset|border)-((?:inline|block)-(?:start|end))(-width|-style|-color)?$/, (m, box, side, part) => (box === 'inset' ? '' : `${box}-`) + SIDE[side] + (part || ''))
-  .replace(/^(min-|max-)?(inline|block)-size$/, (m, limit, axis) => (limit || '') + (axis === 'inline' ? 'width' : 'height'))
-  .replace(/^border-(start|end)-(start|end)-radius$/, (m, b, i) => `border-${b === 'start' ? 'top' : 'bottom'}-${i === 'start' ? 'left' : 'right'}-radius`);
+const LOGICAL = /(^|-)(inline|block)(-|$)|-(start|end)-(start|end)-radius$/; // the oracle does not map these to physical ones
 const stride = (n, k) => Array.from({ length: Math.min(n, k) }, (_, i) => Math.floor((i * n) / Math.min(n, k)));
 
 // Start offset of each style rule's selector -> its position among the style rules of the file, in text order.
@@ -37,25 +32,26 @@ async function layersSide(page, fixture, k) {
   const indexes = stride(list.length, k);
   const data = await page.evaluate((idx) => {
     const l = window.__logic, core = window.LayersCore, all = [...l.mockRoot.querySelectorAll('*')];
-    // the app's own env of an element, taken from the call hitsOf makes
+    // the app's env, taken from a hitsOf call on a detached element: only expand is used, and no stored hits change
     const real = core.matchBlocks; let env = null;
     core.matchBlocks = (origin, facts, e) => { env = e; return real(origin, facts, e); };
+    l.hitsOf(document.createElement('i'));
+    core.matchBlocks = real;
+    const ids = new Map(Object.entries(l.els).map(([id, el]) => [el, id]));
+    const token = (w) => (w ? { id: `${w.block.file}#${w.block.ord}@${w.block.bodyEnd}`, sel: w.sel.selector } : { id: 'none', sel: '' });
     const elements = idx.map((i) => {
-      const el = all[i], inline = l.authorInline.get(el);
-      l.hits.delete(el);
-      const hits = l.hitsOf(el);
+      const el = all[i], id = ids.get(el), inline = l.authorInline.get(el), hits = l.hitsOf(el); // the hits stored at load, as the UI reads them
       const props = new Set((inline || []).map((d) => d.name));
       hits.filter((h) => h.active).forEach((h) => h.block.props.forEach((p) => env.expand(p.name, p.value).forEach((n) => props.add(n))));
+      const answer = (p) => { const r = core.resolveProp(hits, p, env, inline); return r.inline ? { id: 'inline', sel: 'style=""' } : token(r.winner); };
       return {
         props: [...props],
-        winnerOf: Object.fromEntries([...props].map((p) => {
-          const r = core.resolveProp(hits, p, env, inline), w = r.winner;
-          const sel = w && hits.find((h) => h === w).sel.selector;
-          return [p, r.inline ? { id: 'inline', sel: 'style=""' } : w ? { id: `${w.block.file}#${w.block.ord}`, sel } : { id: 'none', sel: '' }];
-        })),
+        edit: id !== undefined, // targetOf needs a node of the tree
+        winnerOf: Object.fromEntries([...props].map((p) => [p, answer(p)])),
       };
     });
-    core.matchBlocks = real;
+    // the winner the edit path reads, asked for every property either side names; targetOf leaves style="" out
+    window.__sheetWinner = (at, p) => token(l.targetOf(ids.get(all[idx[at]]), p).winner);
     const sheets = l.sheets.map((s) => ({ file: s.file, text: s.text }));
     const counts = Object.fromEntries(sheets.map((s) => { let n = 0; while (l.origin.block(s.file, n)) n++; return [s.file, n]; }));
     return { elements, sheets, counts };
@@ -110,8 +106,9 @@ async function devtoolsSide(browser, viewport, fixture, k) {
         const { file, text } = await sheetOf(rule.styleSheetId);
         const { startLine, startColumn } = rule.selectorList.selectors[0].range;
         const ord = tables.get(file).table.get(offsetOf(text, startLine, startColumn));
+        const end = offsetOf(text, rule.style.range.endLine, rule.style.range.endColumn); // the closing brace
         expect(ord, `${fixture}: ${file}:${startLine + 1}:${startColumn} ${rule.selectorList.text} is no block of the file`).not.toBeUndefined();
-        rules.push({ id: `${file}#${ord}`, sel: rule.selectorList.text, decls: rule.style.cssProperties });
+        rules.push({ id: `${file}#${ord}@${end}`, sel: rule.selectorList.text, decls: rule.style.cssProperties });
       }
       matched.push({ rules, inline: (inlineStyle && inlineStyle.cssProperties) || [] });
     }
@@ -122,10 +119,12 @@ async function devtoolsSide(browser, viewport, fixture, k) {
       const style = document.createElement('i').style;
       return Object.fromEntries(all.map((n) => { style.cssText = ''; style.setProperty(n, 'initial'); return [n, [...style]]; }));
     }, names);
-    const elements = matched.map(({ rules, inline }) => {
+    const logical = [...new Set(Object.entries(longs).flatMap(([name, list]) => [name, ...list]).filter((n) => !n.startsWith('--') && LOGICAL.test(n)))];
+    expect(logical, `${fixture}: logical properties`).toEqual([]);
+    const claimsOf = (rules, inline) => {
       const claims = {};
       // strength: inline !important > sheet !important > style="" > sheet; a later claim of the same strength wins
-      const claim = (decls, id, sel, isInline) => written(decls).forEach((d) => longs[d.name].map(physical).forEach((p) => {
+      const claim = (decls, id, sel, isInline) => written(decls).forEach((d) => longs[d.name].forEach((p) => {
         const c = claims[p] || (claims[p] = { strength: -1, authors: new Set() });
         const strength = (d.important ? 2 : 0) + (isInline ? 1 : 0);
         c.authors.add(id);
@@ -134,7 +133,8 @@ async function devtoolsSide(browser, viewport, fixture, k) {
       rules.forEach((r) => claim(r.decls, r.id, r.sel, false));
       claim(inline, 'inline', 'style=""', true);
       return claims;
-    });
+    };
+    const elements = matched.map(({ rules, inline }) => ({ all: claimsOf(rules, inline), sheets: claimsOf(rules, []) }));
     const counts = Object.fromEntries([...tables].map(([file, t]) => [file, t.table.size]));
     return { list, indexes, elements, texts: [...texts.values()], counts };
   } finally {
@@ -144,7 +144,7 @@ async function devtoolsSide(browser, viewport, fixture, k) {
 
 test('Origin_200Elements_SameRuleAsDevTools', async ({ page, browser }) => {
   test.setTimeout(180_000);
-  const total = { elements: 0, properties: 0, competing: 0 }, diffs = [];
+  const total = { elements: 0, properties: 0, competing: 0, edit: 0 }, diffs = [];
   for (const [fixture, k] of Object.entries(SAMPLE)) {
     const layers = await layersSide(page, fixture, k);
     const oracle = await devtoolsSide(browser, page.viewportSize(), fixture, k);
@@ -155,15 +155,23 @@ test('Origin_200Elements_SameRuleAsDevTools', async ({ page, browser }) => {
       expect(layers.sheets.find((s) => s.file === file)?.text, `${fixture}: ${file} read by both sides`).toBe(text);
       expect(layers.counts[file], `${fixture}: blocks of ${file}`).toBe(oracle.counts[file]);
     }
-    const here = { elements: 0, properties: 0, competing: 0 };
+    const here = { elements: 0, properties: 0, competing: 0, edit: 0 };
+    const asked = oracle.elements.map((theirs, at) => [...new Set([...Object.keys(theirs.all), ...layers.elements[at].props])]);
+    const edited = await page.evaluate((props) => props.map((list, at) => list && Object.fromEntries(list.map((p) => [p, window.__sheetWinner(at, p)]))),
+      asked.map((list, at) => (layers.elements[at].edit ? list : null)));
     layers.elements.forEach((mine, at) => {
       const theirs = oracle.elements[at], index = layers.indexes[at];
       here.elements++;
-      for (const prop of new Set([...Object.keys(theirs), ...mine.props])) {
+      if (mine.edit) here.edit++;
+      for (const prop of asked[at]) {
         here.properties++;
-        if (theirs[prop] && [...theirs[prop].authors].filter((a) => a !== 'inline').length > 1) here.competing++;
-        const want = theirs[prop] || { id: 'none', sel: '' }, got = mine.winnerOf[prop] || { id: 'none', sel: '' };
-        if (want.id !== got.id) diffs.push(`${fixture} element ${index} ${layers.list[index]} ${prop}: DevTools ${want.id} ${want.sel} / Layers ${got.id} ${got.sel}`);
+        if (theirs.all[prop] && [...theirs.all[prop].authors].filter((a) => a !== 'inline').length > 1) here.competing++;
+        const check = (path, claim, got = { id: 'none', sel: '' }) => {
+          const want = claim || { id: 'none', sel: '' };
+          if (want.id !== got.id) diffs.push(`${fixture} element ${index} ${layers.list[index]} ${prop} (${path}): DevTools ${want.id} ${want.sel} / Layers ${got.id} ${got.sel}`);
+        };
+        check('resolveProp', theirs.all[prop], mine.winnerOf[prop]);
+        if (mine.edit) check('targetOf', theirs.sheets[prop], edited[at][prop]);
       }
     });
     console.log(`${fixture}: ${JSON.stringify(here)} of ${layers.list.length} elements`);
@@ -171,6 +179,8 @@ test('Origin_200Elements_SameRuleAsDevTools', async ({ page, browser }) => {
   }
   console.log(`total: ${JSON.stringify(total)}, divergent elements: ${new Set(diffs.map((d) => d.split(' ').slice(0, 3).join(' '))).size}, divergences: ${diffs.length}`);
   expect(total.elements).toBe(200);
-  expect(total.competing, 'properties with two or more author rules').toBeGreaterThan(0);
+  // floors a little under today's figures, so that neither the coverage nor the targetOf path can empty out unnoticed
+  expect(total.competing, 'properties with two or more author rules').toBeGreaterThanOrEqual(480);
+  expect(total.edit, 'elements compared through targetOf').toBeGreaterThanOrEqual(135);
   expect(diffs, diffs.slice(0, 40).join('\n')).toHaveLength(0);
 });
