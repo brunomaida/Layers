@@ -1111,3 +1111,113 @@ test('Origin_ImportantUniversalOverAMockRule_WritesTheCssRule', async ({ page })
   await project(page, { body: MOCKED, css: '*{color:red !important}\n.card{padding:4px}\n' });
   expect((await edit(page, '#a', 'color', V1, 'all'))[0].src).toBe('style.css|.card|2');
 });
+
+// ---- Final review F3: an approve reports only what it wrote.
+const modalOf = (page) => page.evaluate(() => { const l = window.__logic, m = l.state.modal; return { stage: m && m.stage, log: m ? m.log.join('\n') : '', history: l.state.history.length, undo: l.undoS.length, changes: l.state.changes.map((c) => c.src.split('|')[0]) }; });
+const TWO_FILES = { css: '.k{color:red}\n', man: { styles: ['style.css', 'two.css'] }, files: [['two.css', '.m{color:red}\n']] };
+const KM = '<p id="a" class="k">a</p><p id="b" class="m">b</p>';
+
+test('Approve_NothingWritten_StaysOnTheDraftWithAWarning', async ({ page }) => {
+  await movable(page);
+  await edit(page, '#a', 'marginTop', '9px', 'all');
+  await save(page);
+  await put(page, 'style.css', OUTSIDE);
+  await finish(page);
+  expect(await modalOf(page)).toMatchObject({ stage: 'draft', log: expect.not.stringContaining('git add'), history: 0, undo: 1, changes: ['style.css'] });
+  await expect(page.getByText(/^Nada foi gravado: style\.css \(o arquivo não confere/)).toBeVisible();
+  expect(await disk(page)).toBe(OUTSIDE);
+});
+
+test('Approve_OneOfTwoFilesWritten_CommitBlockListsOnlyThatFile', async ({ page }) => {
+  await project(page, { body: KM, ...TWO_FILES });
+  await edit(page, '#a', 'color', 'blue', 'all');
+  await edit(page, '#b', 'color', 'blue', 'all');
+  await save(page);
+  await page.evaluate(() => window.__proj.removeEntry('two.design-draft.css'));
+  await finish(page);
+  const m = await modalOf(page);
+  expect(m).toMatchObject({ stage: 'done', history: 1, changes: ['two.css'] });
+  expect(m.log).toContain('\ngit add style.css .design-history\n');
+  expect(await disk(page)).toBe('.k{color: blue}\n');
+});
+
+test('Approve_ChangeAimedAtTheMock_StaysInTheList', async ({ page }) => {
+  await project(page, { body: MOCKED, css: '.card{padding:4px}\n' });
+  await edit(page, '#a', 'display', 'flex', 'all');
+  await edit(page, '#a', 'color', V1, 'all');
+  await save(page);
+  await finish(page);
+  const m = await modalOf(page);
+  expect(m).toMatchObject({ stage: 'done', history: 1, changes: ['index.html'] });
+  expect(m.log).toContain('\ngit add style.css .design-history\n');
+  expect(await shown(page, ['a', 'b'], 'display')).toEqual(['flex', 'flex']);
+});
+
+test('Approve_OnlyAMockChange_WritesNothingAndSaysSo', async ({ page }) => {
+  await project(page, { body: MOCKED, css: '.card{padding:4px}\n' });
+  await edit(page, '#a', 'display', 'flex', 'all');
+  await save(page);
+  await finish(page);
+  expect(await modalOf(page)).toMatchObject({ stage: 'draft', history: 0, undo: 1, changes: ['index.html'] });
+  await expect(page.getByText(/^Nada foi gravado: index\.html \(/)).toBeVisible();
+});
+
+const LINKED = '<p id="a" class="k">a</p><p id="t" data-src="src/a.ts|Title|3">t</p>';
+test('Approve_TsLinks_LeaveTheListOnlyWithAWriteOrAlone', async ({ page }) => {
+  await project(page, { body: LINKED, css: '.k{color:red}\n' });
+  await edit(page, '#t', 'color', 'blue', 'all');
+  await save(page);
+  await finish(page);
+  expect(await modalOf(page)).toMatchObject({ stage: 'done', history: 1, changes: [] });
+  await page.evaluate(() => new Promise((r) => window.__logic.setState({ modal: null }, r)));
+  await edit(page, '#t', 'color', 'green', 'all');
+  await edit(page, '#a', 'color', 'blue', 'all');
+  await save(page);
+  await page.evaluate(() => window.__proj.removeEntry('style.design-draft.css'));
+  await finish(page);
+  expect(await modalOf(page)).toMatchObject({ stage: 'draft', history: 1, changes: ['src/a.ts', 'style.css'] });
+  await page.evaluate(() => window.__logic.discardDraft()); // forgets the draft deleted above
+  await page.evaluate(() => new Promise((r) => window.__logic.setState({ modal: null }, r)));
+  await save(page);
+  await finish(page);
+  expect(await modalOf(page)).toMatchObject({ stage: 'done', history: 2, changes: [] });
+});
+
+// ---- Final review F4: a rollback that could not write says so and stays available.
+const failWrite = (page, name) => page.evaluate((name) => { const l = window.__logic; window.__write = window.__write || l.writeText; l.writeText = async (p, t) => { if (p === name) throw new Error('disco cheio'); return window.__write.call(l, p, t); }; }, name);
+
+test('Rollback_WriteFails_KeepsTheEntryAndTheApprovedValue', async ({ page }) => {
+  await dup(page);
+  await edit(page, '#a', 'marginTop', '9px', 'all');
+  await approve(page);
+  const written = await disk(page);
+  await failWrite(page, 'style.css');
+  await rollback(page);
+  expect(await page.evaluate(() => window.__logic.state.history.length)).toBe(1);
+  expect(await style(page, 'a', 'marginTop')).toBe('9px');
+  await expect(page.getByText(/^Reverter não gravou style\.css \(disco cheio\)/)).toBeVisible();
+  expect(await disk(page)).toBe(written);
+  await page.evaluate(() => { window.__logic.writeText = window.__write; });
+  await rollback(page);
+  expect(await page.evaluate(() => window.__logic.state.history.length)).toBe(0);
+  expect(await style(page, 'a', 'marginTop')).toBe('');
+  expect(await disk(page)).toBe(DUP);
+});
+
+test('Rollback_OneOfTwoWritesFails_RestoresTheOtherAndCanBeTriedAgain', async ({ page }) => {
+  await project(page, { body: KM, ...TWO_FILES });
+  await edit(page, '#a', 'color', 'blue', 'all');
+  await edit(page, '#b', 'color', 'blue', 'all');
+  await approve(page);
+  await failWrite(page, 'two.css');
+  await rollback(page);
+  await expect(page.getByText(/^Reverter não gravou two\.css \(disco cheio\).*Restaurado: style\.css/)).toBeVisible();
+  expect([await style(page, 'a', 'color'), await style(page, 'b', 'color')]).toEqual(['', 'blue']);
+  expect([await disk(page), await readDisk(page, 'two.css')]).toEqual([TWO_FILES.css, '.m{color: blue}\n']);
+  expect(await page.evaluate(() => window.__logic.state.history.map((h) => h.files.map((f) => f.path)))).toEqual([['two.css']]);
+  await page.evaluate(() => { window.__logic.writeText = window.__write; });
+  await rollback(page);
+  expect(await readDisk(page, 'two.css')).toBe('.m{color:red}\n');
+  expect(await style(page, 'b', 'color')).toBe('');
+  expect(await page.evaluate(() => window.__logic.state.history.length)).toBe(0);
+});

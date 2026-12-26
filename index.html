@@ -1269,7 +1269,7 @@ const condActive = c => {
 const elProto = Element.prototype, localNameOf = Object.getOwnPropertyDescriptor(elProto, 'localName').get;
 const attrOf = (el, name) => elProto.getAttribute.call(el, name) || '';
 const factsOf = el => ({ id: attrOf(el, 'id'), classes: attrOf(el, 'class').split(/[\t\n\f\r ]+/).filter(Boolean), tag: localNameOf.call(el) });
-const CSS_FILE = /\.css$/;
+const CSS_FILE = /\.css$/, HTML_FILE = /\.html?$/i; // the mock and any other page: only a tpl: edit of the dc source is ever written there
 const envOf = el => ({ matches: sel => elProto.matches.call(el, sel), active: condActive, expand: expandDecl, valid: sel => { try { elProto.matches.call(el, sel); return true; } catch (e) { return false; } } });
 // The hit of an element that a 'file|selector|line' names; the line decides between equal selectors, then the strongest active one.
 const namedHit = (hits, src) => {
@@ -3300,16 +3300,19 @@ class Component extends DCLogic {
   async approve() {
     if (this.readOnlyBlock() || this.utilityBlock() || this.planStale()) return;
     const changes = this.planChanges(), others = (this.state.modal.set || {}).others || []; const files = this.filesOf(changes); const { branch, msg } = this.state.modal; const entry = { ts: stamp(), branch, changes, layoutId: this.curLayoutId(), files: [], written: {}, hand: [] };
+    const why = {}, refuse = (f, mark, text) => { why[f.path] = text; this.log(mark + ' ' + f.path + ': ' + text); };
     for (const f of files) {
-      if (!f.dc && !/\.css$/.test(f.path)) continue;
+      if (!f.dc && !/\.css$/.test(f.path)) { if (HTML_FILE.test(f.path)) why[f.path] = dcWhy({ code: this.notCssCode(f.path) }); continue; }
       if (!this.state.dir) { this.log('· ' + f.path + ' → ' + f.hist + ' (histórico) · rascunho promovido (simulado)'); entry.files.push(f); continue; }
-      if (!(this.draftedPaths && this.draftedPaths.has(f.path))) { this.log('⚠ ' + f.path + ': sem rascunho gravado por este run — nada foi gravado neste arquivo'); continue; } // a draft this run did not write may be a stale or hand-edited file
-      try { const orig = await this.readText(f.path); if (!f.dc && this.drifted(f, orig, (this.state.modal.set || {}).probed)) { this.log('✗ ' + f.path + ': ' + DRIFTED); continue; } const draft = await this.readText(f.draft); if (f.dc && this.patchedDc(orig, f.list).text !== draft) { this.log('✗ ' + f.path + ': o arquivo mudou depois do rascunho — refaça o rascunho (nada foi gravado)'); continue; } if (!f.dc && draft === '' && orig !== '') { this.log('✗ ' + f.path + ': rascunho vazio — refaça o rascunho (nada foi gravado)'); continue; } await this.writeText(f.hist, orig); await this.writeText(f.path, draft); entry.written[f.path] = this.mtimes[f.path]; if (!f.dc && draft !== this.draftedPaths.get(f.path)) entry.hand.push(f.path); entry.files.push(f); if (f.dc) this.dc.text = draft; this.log('✓ ' + f.path + ' substituído · histórico em ' + f.hist); /* the file is replaced: rollback must see it even when the draft cleanup fails */ try { const dir = await this.dirOf(f.draft); delete this.mtimes[f.draft]; await dir.removeEntry(f.draft.split('/').pop()); } catch (e) { this.log('⚠ ' + f.draft + ': rascunho não removido (' + e.message + ')'); } }
-      catch (e) { this.log('✗ ' + f.path + ': ' + e.message); }
+      if (!(this.draftedPaths && this.draftedPaths.has(f.path))) { refuse(f, '⚠', 'sem rascunho gravado por este run — nada foi gravado neste arquivo'); continue; } // a draft this run did not write may be a stale or hand-edited file
+      try { const orig = await this.readText(f.path); if (!f.dc && this.drifted(f, orig, (this.state.modal.set || {}).probed)) { refuse(f, '✗', DRIFTED); continue; } const draft = await this.readText(f.draft); if (f.dc && this.patchedDc(orig, f.list).text !== draft) { refuse(f, '✗', 'o arquivo mudou depois do rascunho — refaça o rascunho (nada foi gravado)'); continue; } if (!f.dc && draft === '' && orig !== '') { refuse(f, '✗', 'rascunho vazio — refaça o rascunho (nada foi gravado)'); continue; } await this.writeText(f.hist, orig); await this.writeText(f.path, draft); entry.written[f.path] = this.mtimes[f.path]; if (!f.dc && draft !== this.draftedPaths.get(f.path)) entry.hand.push(f.path); entry.files.push(f); if (f.dc) this.dc.text = draft; this.log('✓ ' + f.path + ' substituído · histórico em ' + f.hist); /* the file is replaced: rollback must see it even when the draft cleanup fails */ try { const dir = await this.dirOf(f.draft); delete this.mtimes[f.draft]; await dir.removeEntry(f.draft.split('/').pop()); } catch (e) { this.log('⚠ ' + f.draft + ': rascunho não removido (' + e.message + ')'); } }
+      catch (e) { refuse(f, '✗', e.message); }
     }
-    this.log('\n# Commit (rodar no repositório local — o navegador não executa git):\ngit checkout -b ' + branch + '\ngit add ' + files.map(f => f.path).join(' ') + ' .design-history\ngit commit -m "' + msg + '"');
-    const unwritten = new Set(files.filter(f => (f.dc || /\.css$/.test(f.path)) && !Object.hasOwn(entry.written, f.path)).map(f => f.path)), cleared = others.filter(id => !this.pendingFiles(id).some(p => unwritten.has(p)));
-    const left = this.state.changes.filter(c => unwritten.has(ruleOf(c)[0])); entry.dom = this.state.changes.filter(c => !left.includes(c)); // the active layout's own list (merging may collapse it): rollback restores THESE inline styles
+    const wrote = files.filter(f => Object.hasOwn(entry.written, f.path)), refused = Object.keys(why); // only links to a .ts and the like: nothing to write, the edit is a record
+    if (!wrote.length && refused.length) { this.toast('Nada foi gravado: ' + refused.map(p => p + ' (' + why[p] + ')').join(' · ') + '. Os ajustes continuam na lista.', 'warn'); return; }
+    this.log('\n# Commit (rodar no repositório local — o navegador não executa git):\ngit checkout -b ' + branch + '\ngit add ' + (wrote.length ? wrote : files).map(f => f.path).join(' ') + ' .design-history\ngit commit -m "' + msg + '"');
+    const unwritten = new Set(files.filter(f => (f.dc || CSS_FILE.test(f.path) || HTML_FILE.test(f.path)) && !Object.hasOwn(entry.written, f.path)).map(f => f.path)), cleared = others.filter(id => !this.pendingFiles(id).some(p => unwritten.has(p)));
+    const left = this.state.changes.filter(c => unwritten.has(ruleOf(c)[0]) || (HTML_FILE.test(ruleOf(c)[0]) && !isTplChange(c))); entry.dom = this.state.changes.filter(c => !left.includes(c)); // the active layout's own list (merging may collapse it): rollback restores THESE inline styles
     if (entry.dom.length) this.dropUndoFor(this.curLayoutId()); cleared.forEach(id => this.dropUndoFor(id)); // S9.1d: the steps of every layout whose changes went (written) go
     others.filter(id => !cleared.includes(id)).forEach(id => this.log('⚠ pendências de ' + ((this.state.project.layouts.find(l => l.id === id) || {}).name || id) + ' não aplicadas (arquivo não gravado); podem ser descartadas ao abrir o layout se a fonte compartilhada mudou'));
     const badges = cleared.length ? this.clearOtherPending(cleared) : null, pend = cleared.length ? Object.assign(Object.create(null), this.state.layoutPend) : null; if (pend) cleared.forEach(id => { delete pend[id]; }); // the stored changes of a cleared layout are gone (its requests stay in the badge)
@@ -3325,15 +3328,19 @@ class Component extends DCLogic {
       const moved = LayersCore.movedSince(h.written, cur);
       if (moved.length) { this.toast('Reverter recusado: ' + moved.join(', ') + ' mudou fora do LAYERS depois da aprovação. Recarregue (R) e revise.'); return; }
     }
-    const dom = !h.layoutId || h.layoutId === this.curLayoutId() ? (h.dom || h.changes) : [], layoutId = this.curLayoutId();
+    const failed = {}, back = []; // the files first: the preview and the history follow what was really restored
+    if (this.state.dir) for (const f of h.files) { try { await this.writeText(f.path, await this.readText(f.hist)); back.push(f); } catch (e) { failed[f.path] = e.message; } }
+    const lost = Object.keys(failed), stays = c => Object.hasOwn(failed, ruleOf(c)[0]);
+    if (lost.length) this.toast('Reverter não gravou ' + lost.map(p => p + ' (' + failed[p] + ')').join(', ') + ': o valor aprovado continua lá e a entrada fica no histórico.' + (back.length ? ' Restaurado: ' + back.map(f => f.path).join(', ') + '.' : ''), 'warn');
+    if (lost.length && !back.length) return;
+    const all = h.dom || h.changes, dom = !h.layoutId || h.layoutId === this.curLayoutId() ? all.filter(c => !stays(c)) : [], layoutId = this.curLayoutId();
     // an edit made after the approval started from its value: it now starts from what was there before
     const rebase = list => list.map(c => { const fromInline = { ...c.fromInline }; dom.forEach(d => { if (d.prop === c.prop) d.ids.forEach(i => { if (i in fromInline) fromInline[i] = d.fromInline[i]; }); }); return { ...c, fromInline }; });
     const later = rebase(this.state.changes); if (dom.length) { [this.undoS, this.redoS] = [this.undoS, this.redoS].map(st => (st || []).map(x => x.layoutId === layoutId ? { ...x, changes: rebase(x.changes) } : x)); this.setState({ changes: later }); }
     this.repaint([...dom, ...later], later); // S9.1d: the entry belongs to the layout it was approved in: another mounted layout's ids are not this DOM's
-    if (this.state.dir) for (const f of h.files) { try { await this.writeText(f.path, await this.readText(f.hist)); } catch (e) {} }
     this.clearProbe(); if (this.state.dir) this.refreshSpread(); // the files changed on disk
-    await new Promise(r => this.setState(s => ({ history: s.history.filter(x => x !== h) }), r));
-    if (this.state.dir) await this.refreshPendingHash(h.files.map(f => f.path), h.hand);
+    await new Promise(r => this.setState(s => ({ history: lost.length ? s.history.map(x => x === h ? { ...h, files: h.files.filter(f => Object.hasOwn(failed, f.path)), changes: h.changes.filter(stays), dom: all.filter(stays) } : x) : s.history.filter(x => x !== h) }), r));
+    if (this.state.dir) await this.refreshPendingHash(back.map(f => f.path), h.hand);
     this.scanSoon();
   }
   async openDiff() {

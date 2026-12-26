@@ -196,7 +196,8 @@ test('Apply_EmptyDraft_IsRefusedAndNothingIsWritten', async ({ page }) => {
   await expect.poll(() => readDisk(page, 'style.design-draft.css')).toMatch(DECL);
   await page.evaluate(async () => { const w = await (await window.__proj.getFileHandle('style.design-draft.css')).createWritable(); await w.write(''); await w.close(); }); // a draft emptied outside
   await page.getByRole('button', { name: /Aprovar, substituir e commitar/ }).click();
-  await expect(page.getByText('3 · aprovado e substituído')).toBeVisible();
+  await expect(page.getByText(/^Nada foi gravado: style\.css \(/)).toBeVisible();
+  await expect(page.getByText('2 · rascunho paralelo gerado')).toBeVisible();
   await expect(page.getByText(/style\.css: rascunho vazio/)).toBeVisible();
   expect(await readDisk(page, 'style.css'), 'the original CSS is never overwritten with nothing').toBe(ORIGINAL);
 });
@@ -241,7 +242,9 @@ test('Apply_HandEditedDraftGerarRefusedThenAprovar_KeepsOriginalAndChangesPendin
   await expect(page.getByText(/Rascunho paralelo pronto/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Descartar rascunho/ })).toBeVisible();
   await page.getByRole('button', { name: /Aprovar, substituir e commitar/ }).click();
-  await expect(page.getByText('3 · aprovado e substituído')).toBeVisible();
+  await expect(page.getByText(/^Nada foi gravado: style\.css \(/)).toBeVisible();
+  await expect(page.getByText('2 · rascunho paralelo gerado')).toBeVisible();
+  expect(await page.evaluate(() => window.__logic.state.history.length)).toBe(0);
   expect(await readDisk(page, 'style.css'), 'the hand edit is never promoted over the original').toBe(ORIGINAL);
   expect(await page.evaluate(() => window.__logic.state.changes.length), 'the change is still pending').toBe(1);
   expect(await readDisk(page, 'style.design-draft.css')).toBe(HAND);
@@ -600,7 +603,9 @@ test('Apply_ActiveFileNotWritten_KeepsTheActiveChange', async ({ page }) => {
   await expect.poll(() => readDisk(page, 'layers/shared.design-draft.css')).toMatch(/box-shadow/); // real content: writeText creates an empty file before the .tmp move
   await page.evaluate(async () => { await (await window.__proj.getDirectoryHandle('layers')).removeEntry('shared.design-draft.css'); });
   await page.getByRole('button', { name: /Aprovar, substituir e commitar/ }).click();
-  await expect(page.getByText('3 · aprovado e substituído')).toBeVisible();
+  await expect(page.getByText(/^Nada foi gravado: layers\/shared\.css \(/)).toBeVisible();
+  await expect(page.getByText('2 · rascunho paralelo gerado')).toBeVisible();
+  expect(await page.evaluate(() => window.__logic.state.history.length)).toBe(0);
   expect(count(await readDisk(page, 'layers/shared.css'), /box-shadow/g)).toBe(0);
   expect(await page.evaluate(() => window.__logic.state.changes.length), 'the change whose file was not written stays').toBe(1);
 });
@@ -615,7 +620,9 @@ test('Apply_ActiveFileNotWritten_KeepsItsUndoSteps', async ({ page }) => {
   await expect.poll(() => readDisk(page, 'layers/shared.design-draft.css')).toMatch(/box-shadow/); // real content: writeText creates an empty file before the .tmp move
   await page.evaluate(async () => { await (await window.__proj.getDirectoryHandle('layers')).removeEntry('shared.design-draft.css'); });
   await page.getByRole('button', { name: /Aprovar, substituir e commitar/ }).click();
-  await expect(page.getByText('3 · aprovado e substituído')).toBeVisible();
+  await expect(page.getByText(/^Nada foi gravado: layers\/shared\.css \(/)).toBeVisible();
+  await expect(page.getByText('2 · rascunho paralelo gerado')).toBeVisible();
+  expect(await page.evaluate(() => window.__logic.state.history.length)).toBe(0);
   expect(await page.evaluate(() => window.__logic.state.changes.length)).toBe(1);
   expect(await page.evaluate(() => window.__logic.undoS.length), 'nothing was written: the step still undoes the kept change').toBe(1);
 });
