@@ -2789,7 +2789,8 @@ class Component extends DCLogic {
       let c = changes.find(x => x.prop === prop && (solo ? x.ids.length === 1 && x.ids[0] === id0 : x.scope === 'all' && x.src === target.src && (x.ord ?? null) === target.ord));
       if (!c) { c = this.newChange(changes, rule.panel ? id0 : ids[0], prop, target, one ? 'one' : 'all'); if (!c) return; c.decided = true; if (!solo) c.scope = 'all'; changes.push(c); }
       touched = true;
-      c.to = val; ids.forEach(i => { const e2 = this.els[i]; if (!e2) return; if (!(i in c.fromInline)) c.fromInline[i] = this.inlineBefore(changes, i, prop); if (!c.ids.includes(i)) c.ids.push(i); e2.style[prop] = val; });
+      c.to = val; ids.forEach(i => { const e2 = this.els[i]; if (!e2) return; if (!(i in c.fromInline)) c.fromInline[i] = this.inlineBefore(changes, i, prop); if (!c.ids.includes(i)) c.ids.push(i); });
+      c.ids.forEach(i => { const e2 = this.els[i]; if (e2) e2.style[prop] = val; }); this.toTop(changes, c);
     });
     if (touched) this.pushUndo(); this.setState(st => { const b = { ...st.codeBuf }; delete b[rule.key]; return { changes, codeBuf: b }; }); this.scanSoon();
   }
@@ -2905,6 +2906,10 @@ class Component extends DCLogic {
     changes.forEach(c => { if (id in c.fromInline) writeInline(scratchStyle, c.prop, c.fromInline[id]); });
     return readInline(scratchStyle, prop);
   }
+  // An edit paints over later changes of its nodes: it goes after them, so replaying the list gives the same preview.
+  toTop(changes, c) {
+    const i = changes.indexOf(c); if (changes.slice(i + 1).some(x => x.ids.some(id => c.ids.includes(id)))) changes.push(...changes.splice(i, 1));
+  }
   // Takes the preview from one change list to another: the last change that covers a node shows, else its inline value from before.
   repaint(from, to) {
     const delta = LayersCore.inlineDelta(from, to); delta.forEach(d => { const e2 = this.els[d.id]; if (e2) writeInline(e2.style, d.prop, d.value); }); return delta;
@@ -2921,12 +2926,14 @@ class Component extends DCLogic {
   applyEdit(prop, val) {
     const s = this.state; const id = s.selId; const el = this.els[id]; const n = s.byId[id]; if (!el || !n) return;
     val = String(val).trim(); if (val === '' || (window.CSS && CSS.supports && !CSS.supports(kebab(prop), val))) return;
-    const changes = this.cloneChanges(); let c = changes.find(x => x.prop === prop && x.ids.includes(id));
+    const changes = this.cloneChanges(); // of several, the narrowest, then the one shown: a pick by place would change with toTop, in the middle of a typing burst
+    let c = changes.filter(x => x.prop === prop && x.ids.includes(id)).reduce((m, x) => m && m.ids.length < x.ids.length ? m : x, null);
     if (!c) { c = this.newChange(changes, id, prop, this.targetOf(id, prop), s.scope); if (!c) return; changes.push(c); }
-    const same = c.to === val;
+    const shown = () => c.ids.map(i => this.els[i] ? readInline(this.els[i].style, prop) : '').join('|'), before = shown(), old = c.to;
     c.to = val; c.ids.forEach(i => { const e2 = this.els[i]; if (e2) e2.style[prop] = val; });
+    const same = old === val && before === shown(); if (!same) this.toTop(changes, c); // the same value under a later change is an edit
     let pending = s.pending;
-    if (!c.decided) { const sibs = this.changeGroup(c); if (sibs.length > 1) { if (s.scope === 'all') { this.extend(c, sibs, changes); c.decided = true; } else if (s.scope === 'one') c.decided = true; else pending = { key: c.key, count: sibs.length, name: n.name, selector: ruleOf(c)[1] }; } else c.decided = true; }
+    if (!c.decided) { const sibs = this.changeGroup(c); if (sibs.length > 1) { if (s.scope === 'all') { this.extend(c, sibs, changes); this.toTop(changes, c); c.decided = true; } else if (s.scope === 'one') c.decided = true; else pending = { key: c.key, count: sibs.length, name: n.name, selector: ruleOf(c)[1] }; } else c.decided = true; }
     if (!same) { const bk = id + '|' + prop; if (!this.inBurst(bk)) this.pushUndo(); this.lastEdit = { key: bk, t: Date.now() }; }
     this.setState({ changes, pending, buf: {} }); this.scanSoon();
     if ((pending && !s.pending) || (c.scope === 'all' && c.ids.length > 1 && this.multiLayout())) this.wantProbe(); // the edit is the gesture: a shared write is never silent
@@ -2938,8 +2945,8 @@ class Component extends DCLogic {
       c.decided = true; const refuse = all ? null : this.soloSelector(c.id, this.targetOf(c.id, c.prop)).refuse;
       if (all) {
         // a change inside the group is replaced; one that also covers other nodes stays whole, under the answer
-        const group = this.changeGroup(c), rest = changes.filter(x => x !== c && !(x.prop === c.prop && x.ids.every(i => group.includes(i))));
-        this.extend(c, group, changes); changes.length = 0; changes.push(...rest, c);
+        const group = this.changeGroup(c), rest = changes.filter(x => x === c || !(x.prop === c.prop && x.ids.every(i => group.includes(i))));
+        this.extend(c, group, changes); changes.length = 0; changes.push(...rest); this.toTop(changes, c);
       }
       else if (refuse) { const all0 = [...changes]; changes.splice(changes.indexOf(c), 1); this.repaint(all0, changes); this.toast(refuse, 'warn'); }
     }
