@@ -727,6 +727,46 @@ describe('OriginRule', () => {
     expect(core.ownRule(hits('.z{left:0}', '.a.b{top:0}'), undefined, null, /\.css$/)).toBe(null);
   });
 
+  // edits [ord or selector of a rule to create, prop, options] in writing order; returns them weakest first on an element .a.b
+  const order = (css, edits, matched = ['.a', '.a.b'], off = []) => {
+    const e = env(matched, off), origin = core.buildOrigin([{ file: 'a.css', text: css }]);
+    const hits = core.matchBlocks(origin, { id: '', classes: ['a', 'b'], tag: 'div' }, e);
+    const list = edits.map(([at, prop, extra]) => ({ file: 'a.css', prop, ...(typeof at === 'number' ? { ord: at } : { create: true, selector: at }), ...extra }));
+    return core.editOrder(hits, core.editPlaces(origin, list), list.map((x, i) => i), e.active);
+  };
+
+  it('editOrder_Especificidade_VenceAOrdemDaLista', () => {
+    expect(order('.a{top:0}\n.a.b{left:0}', [[1, 'color'], [0, 'color']])).toEqual([1, 0]);
+    expect(order('.a{top:0}\n.a{left:0}', [[1, 'color'], [0, 'color']])).toEqual([1, 0]);
+  });
+  it('editOrder_LayerEImportant_SeguemACascata', () => {
+    expect(order('@layer l{.a.b{top:0}}\n.a{left:0}', [[1, 'color'], [0, 'color']])).toEqual([1, 0]);
+    expect(order('.a{color:red !important}\n.a.b{left:0}', [[0, 'color'], [1, 'color']])).toEqual([1, 0]);
+  });
+  it('editOrder_BlocoInativoOuQueNaoCasa_FicaAbaixo', () => {
+    expect(order('@media print{.a.b{top:0}}\n.a{left:0}', [[0, 'color'], [1, 'color']], undefined, ['print'])).toEqual([0, 1]);
+    expect(order('.z.z{top:0}\n.a{left:0}', [[0, 'color'], [1, 'color']])).toEqual([0, 1]);
+  });
+  it('editOrder_MesmoBloco_DeclaradaFicaNoLugarEAsNovasNaOrdemDeEscrita', () => {
+    expect(order('.a{left:0}', [[0, 'margin'], [0, 'margin-top']])).toEqual([0, 1]);
+    expect(order('.a{left:0}', [[0, 'margin-top'], [0, 'margin']])).toEqual([0, 1]);
+    expect(order('.a{margin-top:0;left:0}', [[0, 'margin'], [0, 'margin-top']])).toEqual([1, 0]);
+  });
+  it('editOrder_RegraCriada_FicaNoFimDoArquivoComASuaEspecificidade', () => {
+    expect(order('.a{left:0}', [['.b', 'color'], [0, 'color']])).toEqual([1, 0]);
+    expect(order('.a.b{left:0}', [['.b', 'color'], [0, 'color']])).toEqual([0, 1]);
+    expect(order('.z{left:0}', [['.a', 'color'], ['.b', 'top'], ['.a', 'color']])).toEqual([0, 2, 1]);
+    expect(order('.a.b{left:0}', [['.b', 'color', { important: true }], [0, 'color']])).toEqual([1, 0]);
+  });
+  it('editPlaces_RegraIgualNoArquivo_ReusaOBloco', () => {
+    const origin = core.buildOrigin([{ file: 'a.css', text: '.a{color:red}\n.a{top:0}\n.c{top:0}' }]);
+    const [reused, link, unknown] = core.editPlaces(origin, [{ file: 'a.css', create: true, selector: '.a', prop: 'color' }, { file: 'src/a.ts', prop: 'color' }, { file: 'a.css', prop: 'color' }]);
+    expect([reused.block.ord, link, unknown]).toEqual([1, null, null]);
+  });
+  it('editOrder_LinkDoAutor_FicaAcimaDasRegrasNormais', () => {
+    expect(order('.a{left:0}\n.a.b{top:0 !important}', [[0, 'color', { file: 'src/a.ts' }], [0, 'color'], [1, 'top']])).toEqual([1, 0, 2]);
+  });
+
   it('buildOrigin_DoisStylesNoMesmoArquivo_OrdContinua', () => {
     const o = core.buildOrigin([{ file: 'm.html', text: '.a{top:0}' }, { file: 'm.html', text: '.b{top:0}', lineOffset: 9 }]);
     expect(o.block('m.html', 1).sels[0].selector).toBe('.b');
@@ -2161,6 +2201,12 @@ describe('InlineDelta', () => {
   it('LadoDeUmAtalhoQueFica_EscritoDepoisDaRestauracao', () => {
     const margin = ch('margin', '7px', { a: '' }), top = ch('marginTop', '9px', { a: '' });
     expect(core.inlineDelta([margin, top], [top]).map((d) => d.prop)).toEqual(['margin', 'marginTop']);
+  });
+
+  it('ComOrdem_AVencedoraDoNoPorUltimo', () => {
+    const strong = { ids: ['a'], prop: 'color', to: 'red', fromInline: { a: '' } }, weak = { ids: ['a', 'b'], prop: 'color', to: 'blue', fromInline: { a: '', b: '' } };
+    const sets = core.inlineDelta([], [strong, weak], (id, over) => [weak, strong].filter((c) => over.includes(c)));
+    expect(sets.map((d) => [d.id, d.value])).toEqual([['a', 'blue'], ['a', 'red'], ['b', 'blue']]);
   });
 
   it('AmbosVazios_SemEscrita', () => {

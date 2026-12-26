@@ -391,7 +391,8 @@ test('Origin_FullPathInSvg_KeepsTheCaseOfTheNames', async ({ page }) => {
 });
 
 // ---- Fix round 2: overlapping changes. After every step each change has its own key and the author's inline
-// values, and each node's inline style is the author's with the changes that cover it applied in list order: the last one shows.
+// values, and each node's inline style is the author's with the changes that cover it applied, the one that wins in the file last
+// (final review F2; it was the last of the list). The file has the last word, except where the author's style="" beats every sheet.
 async function honest(page, body, prop, step) {
   const wrong = await page.evaluate(({ body, prop }) => {
     const l = window.__logic, css = prop.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()), wrong = [];
@@ -404,13 +405,14 @@ async function honest(page, body, prop, step) {
       if (!el.id) continue;
       const author = read(doc.getElementById(el.id).style), over = l.state.changes.filter((c) => c.prop === prop && c.ids.includes(id));
       want.cssText = doc.getElementById(el.id).style.cssText;
-      l.state.changes.filter((c) => c.ids.includes(id)).forEach((c) => { want[c.prop] = c.to; });
-      if (all(want) !== all(el.style)) wrong.push(`${el.id} shows '${all(el.style)}', the list gives '${all(want)}'`);
+      l.fileOrder(l.state.changes)(id, l.state.changes.filter((c) => c.ids.includes(id))).forEach((c) => { want[c.prop] = c.to; });
+      if (all(want) !== all(el.style)) wrong.push(`${el.id} shows '${all(el.style)}', the changes give '${all(want)}'`);
       over.forEach((c) => { if ((c.fromInline[id] || '') !== author) wrong.push(`${c.key} keeps '${c.fromInline[id]}' for ${el.id}, author '${author}'`); });
     }
     return wrong;
   }, { body, prop });
   expect(wrong, step).toEqual([]);
+  if (!body.includes('style=')) await sameAsFile(page, body, step);
 }
 const shown = (page, ids, prop) => page.evaluate(({ ids, prop }) => ids.map((id) => window.__logic.mockRoot.querySelector('#' + id).style[prop]), { ids, prop });
 const revertTo = (page, to) => call(page, 'l.revert(l.state.changes.find((c) => c.to === arg))', to);
@@ -444,7 +446,7 @@ const SEQUENCES = [
   ['PanelOnTheSameNode_AuthorImportant', ks('color: pink !important'), KS, 'color', [['#a', V1, 'one'], ['#a', V2, 'panel']]],
   ['TwoAll', ks('color: pink'), KS, 'color', [['#b', V1, 'all'], ['#a', V2, 'all']]],
   ['EditedAgainUnderAnother', KI, KICSS, 'backgroundColor', [['#a', V1, 'one'], ['#b', V2, 'all'], ['#a', V3, 'one'], ['#i', V1, 'one', 'color']]],
-  ['SameValueAgainUnderAnother', KI, KICSS, 'backgroundColor', [['#a', V1, 'one'], ['#b', V2, 'all'], ['#a', V1, 'one'], ['#i', V1, 'one', 'color']]],
+  ['SameValueAgainUnderAnother', KI, KICSS.replace('margin:0', 'left:0'), 'marginTop', [['#a', '1px', 'all'], ['#b', '2px', 'all', 'margin'], ['#a', '1px', 'all'], ['#i', V1, 'one', 'color']]], // one block: the last written shows
   ['SideShorthandSide', KI, KICSS, 'marginTop', [['#a', '1px', 'one'], ['#a', '2px', 'one', 'margin'], ['#a', '3px', 'one'], ['#i', V1, 'one', 'color']]],
   ['PanelAgainUnderAnother', KI, KICSS, 'marginTop', [['#b', '1px', 'panel'], ['#a', '2px', 'one', 'margin'], ['#b', '3px', 'panel'], ['#i', V1, 'one', 'color']]],
   ['PanelReusesAChangeWithMoreNodes', ks('').replace('id="b" class="k"', 'id="b" class="k" style="background-color: pink"'), '.k{background-color:red}', 'backgroundColor', [['#b', V1, 'all'], ['#a', V2, 'panel']]],
@@ -508,7 +510,7 @@ async function history(page, states) {
   for (let i = 1; i < states.length; i++) { await call(page, 'l.redo()'); await check(i, `redo to ${i}`); }
 }
 
-for (const [scope, last] of [['all', [V3, V3, V3]], ['one', [V3, V1, V1]], ['ask', [V3, V1, V1]]]) {
+for (const [scope, last] of [['all', [V2, V3, V3]], ['one', [V3, V1, V1]], ['ask', [V3, V1, V1]]]) {
   test(`Origin_Overlap_AllThenPanelOne_EditedInScope_${scope}`, async ({ page }) => {
     await project(page, { body: K3, css: KICSS });
     await edit(page, '#a', BG, V1, 'all');
@@ -1233,4 +1235,143 @@ test('Origin_CodeNotes_CountTheGroupOfTheBlock', async ({ page }) => {
   expect(await notes()).toEqual([3, 3]);
   await edit(page, '#a', 'color', V1, 'all');
   expect(await painted(page, 'color', V1)).toHaveLength(3);
+});
+
+// ---- Final review F2: with several pending changes on a node, the preview shows the one that wins in the file.
+// The page is built again from the sheets with every change written, in a frame as wide as the window (@media), and
+// each element with an id is compared by computed style. `honest` replays the list, so it cannot see a wrong order.
+const LONGS = ['color', 'backgroundColor', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'paddingTop', 'paddingLeft'];
+async function sameAsFile(page, body, step, props = LONGS) {
+  const wrong = await page.evaluate(({ body, props }) => {
+    const l = window.__logic, plan = l.filesOf(l.state.changes);
+    const css = l.sheets.map((s) => { const f = plan.find((x) => x.path === s.file); return f && /\.css$/.test(s.file) ? l.patched(s.text, f.list, s.file) : s.text; });
+    const frame = document.createElement('iframe'); frame.style.cssText = `position:fixed;left:-9999px;border:0;width:${innerWidth}px;height:${innerHeight}px`; document.body.appendChild(frame);
+    const doc = frame.contentDocument; doc.open(); doc.write(`<!doctype html><html><head>${css.map((t) => `<style>${t}</style>`).join('')}</head><body>${body.replace(/<style>.*?<\/style>/g, '')}</body></html>`); doc.close();
+    const host = getComputedStyle(l.pageRef.current); doc.documentElement.style.cssText = `color:${host.color};font:${host.font}`; // what the page inherits from the app around it
+    const read = (el, win) => props.map((p) => `${p}: ${win.getComputedStyle(el)[p]}`), wrong = [];
+    for (const el of l.mockRoot.querySelectorAll('[id]')) {
+      const shown = read(el, window), file = read(doc.getElementById(el.id), frame.contentWindow);
+      shown.forEach((v, i) => { if (v !== file[i]) wrong.push(`#${el.id} shows ${v}, the file gives ${file[i]}`); });
+    }
+    frame.remove(); return wrong;
+  }, { body, props });
+  expect(wrong, step).toEqual([]);
+}
+
+const FEATURED = '.card{padding:4px}\n.card.featured{margin:2px}\n';
+const DECK = '<p id="f" class="card featured">f</p><p id="b" class="card">b</p><p id="c" class="card">c</p>';
+const BOTH = '<p id="b" class="card">b</p><p id="n" class="card on">n</p><p id="o" class="on">o</p>', ONON = '.on.on{margin:1px}\n.card{padding:1px}\n';
+// steps: [selector, property, value, scope]; want: the values of the property on the ids, from the CSS rules by hand
+for (const [name, body, css, ids, prop, steps, want] of [
+  ['StrongerRuleFirst', DECK, FEATURED, ['f', 'b', 'c'], 'color', [['#f', V1, 'all'], ['#b', V2, 'all']], [V1, V2, V2]],
+  ['WeakerRuleFirst', DECK, FEATURED, ['f', 'b', 'c'], 'color', [['#b', V2, 'all'], ['#f', V1, 'all']], [V1, V1, V1]], // .card is what .featured shows by then
+  ['TwoBlocksShareANode', BOTH, ONON, ['b', 'n', 'o'], 'color', [['#n', V1, 'all'], ['#b', V2, 'all']], [V2, V1, V1]],
+  ['TwoBlocksShareANode_OtherOrder', BOTH, ONON, ['b', 'n', 'o'], 'color', [['#b', V2, 'all'], ['#o', V1, 'all']], [V2, V1, V1]],
+  ['OnlyThisThenAll', DECK, '.card{color:red}\n', ['f', 'b', 'c'], 'color', [['#f', V1, 'one'], ['#b', V2, 'all']], [V1, V2, V2]],
+  ['SideOfTheStrongerThenShorthand', DECK, FEATURED.replace('margin:2px', 'left:0'), ['f', 'b', 'c'], 'marginTop', [['#f', '7px', 'all'], ['#b', '9px', 'all', 'margin']], ['7px', '9px', '9px']],
+  ['LayerAndSpecificity', DECK, '@layer x{.card.featured{color:red}}\n.card{margin:0}\n', ['f', 'b', 'c'], 'color', [['#f', V1, 'all'], ['#b', V2, 'all']], null],
+]) {
+  test(`Origin_FileOrder_${name}_PreviewIsTheFile`, async ({ page }) => {
+    await project(page, { body, css });
+    const check = (step) => sameAsFile(page, body, step), states = [];
+    await check('loaded');
+    for (const [sel, value, scope, other] of steps) { await edit(page, sel, other || prop, value, scope); await check(`${sel} ${value}`); states.push(await shown(page, ids, prop)); }
+    if (want) expect(states[states.length - 1]).toEqual(want);
+    const n = await changesOf(page);
+    for (let i = steps.length - 1; i >= 0; i--) { await call(page, 'l.undo()'); await check(`undo to ${i}`); if (i) expect(await shown(page, ids, prop)).toEqual(states[i - 1]); }
+    for (let i = 0; i < steps.length; i++) { await call(page, 'l.redo()'); await check(`redo ${i}`); expect(await shown(page, ids, prop)).toEqual(states[i]); }
+    for (let i = 0; i < n; i++) { await call(page, 'l.revert(l.state.changes[arg])', i); await check(`revert ${i}`); await call(page, 'l.undo()'); await check(`undo of revert ${i}`); }
+    await reloadProject(page);
+    expect(await changesOf(page)).toBe(n);
+    await check('reload with pending');
+    expect(await shown(page, ids, prop)).toEqual(states[states.length - 1]);
+    const preview = await computed(page);
+    await approve(page);
+    await reloadProject(page);
+    expect([await changesOf(page), await computed(page)]).toEqual([0, preview]);
+    await check('approved and reloaded');
+  });
+}
+
+test('Origin_FileOrder_RevertOfTheStronger_ShowsTheWeakerThere', async ({ page }) => {
+  await project(page, { body: DECK, css: FEATURED });
+  await edit(page, '#f', 'color', V1, 'all');
+  await edit(page, '#b', 'color', V2, 'all');
+  await revertTo(page, V1);
+  expect(await shown(page, ['f', 'b', 'c'], 'color')).toEqual([V2, V2, V2]);
+  await approve(page);
+  expect(await disk(page)).toBe(`.card{padding:4px;\n  color: ${V2};}\n.card.featured{margin:2px}\n`);
+});
+
+test('Origin_FileOrder_BothApproved_TheFileOnDiskGivesThePreview', async ({ page }) => {
+  await project(page, { body: DECK, css: FEATURED });
+  await edit(page, '#f', 'color', V1, 'all');
+  await edit(page, '#b', 'color', V2, 'all');
+  await approve(page);
+  const file = await disk(page);
+  expect(file).toBe(`.card{padding:4px;\n  color: ${V2};}\n.card.featured{margin:2px;\n  color: ${V1};}\n`);
+  const plain = await page.context().newPage();
+  await plain.setContent(`<!doctype html><style>${file}</style>${DECK}`);
+  const inFile = await plain.evaluate(() => ['f', 'b', 'c'].map((id) => getComputedStyle(document.getElementById(id)).color));
+  expect(await shown(page, ['f', 'b', 'c'], 'color')).toEqual(inFile);
+});
+
+test('Origin_FileOrder_RollbackOfTheStronger_GivesTheNodeBackToTheWeaker', async ({ page }) => {
+  await project(page, { body: DECK, css: FEATURED });
+  await edit(page, '#f', 'color', V1, 'all');
+  await approve(page);
+  const [c] = await edit(page, '#b', 'color', V2, 'all');
+  expect(c.ids).toHaveLength(2); // the approved rule holds #f
+  await sameAsFile(page, DECK, 'edited after the approval');
+  await rollback(page);
+  expect(await disk(page)).toBe(FEATURED);
+  await sameAsFile(page, DECK, 'rolled back');
+  expect(await shown(page, ['f', 'b', 'c'], 'color')).toEqual([V2, V2, V2]);
+  await call(page, 'l.undo()'); await sameAsFile(page, DECK, 'undo');
+  await call(page, 'l.redo()'); await sameAsFile(page, DECK, 'redo');
+  expect(await shown(page, ['f', 'b', 'c'], 'color')).toEqual([V2, V2, V2]);
+});
+
+test('Origin_FileOrder_StrongerFileApprovedAlone_StaysOverTheChangeLeft', async ({ page }) => {
+  await project(page, { body: DECK, css: '.card{padding:4px}\n', man: { styles: ['style.css', 'two.css'] }, files: [['two.css', '.card.featured{margin:2px}\n']] });
+  await edit(page, '#f', 'color', V1, 'all');
+  await edit(page, '#b', 'color', V2, 'all');
+  await save(page);
+  await page.evaluate(() => window.__proj.removeEntry('style.design-draft.css'));
+  await finish(page);
+  await settle(page);
+  await page.evaluate(() => new Promise((r) => window.__logic.setState({ modal: null }, r)));
+  expect(await changesOf(page)).toBe(1);
+  await sameAsFile(page, DECK, 'two.css approved');
+  await call(page, 'l.revert(l.state.changes[0])');
+  await sameAsFile(page, DECK, 'the other reverted');
+  expect(await shown(page, ['f', 'b', 'c'], 'color')).toEqual([V1, '', '']);
+  await call(page, 'l.undo()');
+  await rollback(page);
+  await sameAsFile(page, DECK, 'two.css rolled back');
+  expect(await shown(page, ['f', 'b', 'c'], 'color')).toEqual([V2, V2, V2]);
+});
+
+test('Origin_FileOrder_EditInAll_WritesTheChangeTheNodeShows', async ({ page }) => {
+  await project(page, { body: DECK, css: FEATURED });
+  await edit(page, '#f', 'color', V1, 'all');
+  await edit(page, '#b', 'color', V2, 'all');
+  await edit(page, '#f', 'color', V3, 'all');
+  expect(await shown(page, ['f', 'b', 'c'], 'color')).toEqual([V3, V2, V2]);
+  await sameAsFile(page, DECK, 'edited again');
+});
+
+test('Origin_FileOrder_MediaFlips_TheOtherChangeShows', async ({ page }) => {
+  await project(page, { body: DECK, css: '.card{padding:4px}\n@media (min-width: 900px){.card.featured{margin:2px}}\n' });
+  await edit(page, '#f', 'color', V1, 'all');
+  await edit(page, '#b', 'color', V2, 'all');
+  expect(await shown(page, ['f', 'b', 'c'], 'color')).toEqual([V1, V2, V2]);
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width: 800, height });
+  await expect.poll(() => shown(page, ['f'], 'color')).toEqual([V2]);
+  await settle(page);
+  await sameAsFile(page, DECK, 'narrow window');
+  await page.setViewportSize({ width, height });
+  await expect.poll(() => shown(page, ['f'], 'color')).toEqual([V1]);
+  await sameAsFile(page, DECK, 'wide window');
 });

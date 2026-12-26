@@ -1255,6 +1255,7 @@ const expandDecl = (name, value) => {
   }
   return longs;
 };
+const sameLonghand = (a, b) => { const own = expandDecl(kebab(a), 'initial'); return expandDecl(kebab(b), 'initial').some(p => own.includes(p)); };
 let mediaFlipped = () => {}; // the mounted project's reaction to an @media result that changes with the window
 // One inline value as text, '!important' included: el.style[prop] reads without it and refuses it on writing.
 const readInline = (style, prop) => style[prop] && style.getPropertyPriority(kebab(prop)) ? style[prop] + ' !important' : style[prop];
@@ -1673,7 +1674,7 @@ class Component extends DCLogic {
     const anyConfirm = reqs.some(r => r.confirm === true);
     // no preview is painted yet: the author's values are read again, older sessions stored another change's preview in their place
     plan.keep.forEach(c => c.ids.forEach(i => { const e2 = this.elAtPath(i); if (e2) c.fromInline[i] = readInline(e2.style, c.prop); }));
-    plan.keep.forEach(c => c.ids.forEach(i => { const e2 = this.elAtPath(i); if (e2) e2.style[c.prop] = c.to; }));
+    this.repaint([], plan.keep, i => this.elAtPath(i)); // this.els is still the previous project's
     const restored = plan.keep, dropped = plan.dropped, outdated = (saved && saved.outdated) || 0;
     const oldNote = outdated ? ' · ' + outdated + ' ajuste(s) salvo(s) por versão anterior descartado(s)' : '';
     const pendNote = restored.length ? ' · ' + restored.length + ' ajuste(s) restaurado(s)' : dropped ? ' · ' + dropped + ' ajuste(s) salvo(s) descartado(s): arquivo mudou' : incomplete ? (saved ? ' · ajustes salvos mantidos (requisições seguem salvas): fonte não lida' : ' · ajustes desta sessão não serão salvos (requisições seguem salvas): fonte não lida') : '';
@@ -2485,14 +2486,18 @@ class Component extends DCLogic {
       // the writes move lines: a 'file|selector|line' follows its block, authored data-src included
       const reline = src => { const b = before.find(src); if (!b || !(b.ord < same.get(b.file))) return src; return src.slice(0, src.lastIndexOf('|') + 1) + after.block(b.file, b.ord).line; };
       [this.mockRoot, ...this.mockRoot.querySelectorAll('[data-src]')].forEach(e => { if (!attrOf(e, 'data-layers-derived') && attrOf(e, 'data-src')) elProto.setAttribute.call(e, 'data-src', reline(attrOf(e, 'data-src'))); });
-      this.sheets = sheets; this.origin = after;
-      const moved = list => list.map(c => ({ ...c, src: reline(c.src) }));
-      const cur = this.state.changes, rest = cur.filter(c => !lost(c)), n = cur.length - rest.length;
-      if (n) { this.repaint(cur, rest); this.toast(n + ' ajuste(s) retirado(s) da prévia: os blocos do CSS gravado mudaram de lugar.', 'warn'); }
-      this.setState(st => ({ changes: moved(st.changes.filter(c => !lost(c))), pending: st.pending && rest.some(c => c.key === st.pending.key) ? st.pending : null }));
-      const keep = stack => (stack || []).filter(x => !x.changes.some(lost)).map(x => ({ ...x, changes: moved(x.changes) }));
+      this.sheets = sheets; this.origin = after; this.refreshHits();
+      const cur = this.state.changes, mine = this.curLayoutId(), moved = list => list.map(c => ({ ...c, src: reline(c.src) }));
+      // a declaration that came or went changes who wins where: the nodes a block edit reaches are counted again
+      const regroup = list => moved(list).map(c => {
+        if (typeof c.ord !== 'number' || c.scopedSel) return c;
+        const ids = this.changeGroup(c); return { ...c, ids, scope: ids.length > 1 ? 'all' : c.scope, fromInline: Object.fromEntries(ids.map(i => [i, i in c.fromInline ? c.fromInline[i] : this.inlineBefore(cur, i, c.prop)])) };
+      });
+      const rest = regroup(cur.filter(c => !lost(c))), n = cur.length - rest.length;
+      const keep = stack => (stack || []).filter(x => !x.changes.some(lost)).map(x => ({ ...x, changes: !x.layoutId || x.layoutId === mine ? regroup(x.changes) : moved(x.changes) }));
       this.undoS = keep(this.undoS); this.redoS = keep(this.redoS); this.lastEdit = null;
-      this.refreshHits();
+      this.repaint(cur, rest); if (n) this.toast(n + ' ajuste(s) retirado(s) da prévia: os blocos do CSS gravado mudaram de lugar.', 'warn');
+      this.setState(st => ({ changes: rest, pending: st.pending && rest.some(c => c.key === st.pending.key) ? st.pending : null }));
     }
     const shownFiles = Object.keys(this.state.fileText);
     this.scan(); // the nodes take the new data-src before their rule is read again
@@ -2613,9 +2618,9 @@ class Component extends DCLogic {
   }
   scan() {
     const host = this.pageRef.current, root = this.mockRoot; if (!host || !root || !root.isConnected) { if (this.state.nodes.length) this.setState({ nodes: [], byId: {}, maxDepth: 0, selId: '0', isoId: null }); return; }
-    if (this.hitsStale) this.refreshHits();
+    const stale = this.hitsStale; if (stale) this.refreshHits();
     const { nodes, byId, els, maxDepth } = this.scanRoot(host, root);
-    this.els = els;
+    this.els = els; if (stale && this.state.changes.length > 1) this.repaint(this.state.changes, this.state.changes); // another pending change may win a node now
     const selId = byId[this.state.selId] ? this.state.selId : '0';
     const ef = this.state.explodeFrom; // S3.5: raiz do ramo que sumiu no scan desfaz o ramo
     this.setState({ nodes, byId, maxDepth, selId, isoId: this.state.isoId && byId[this.state.isoId] ? this.state.isoId : null, ...(ef && !byId[ef] ? { explodeFrom: null, collapseAt: null } : {}), ...(this.state.ctx && !byId[this.state.ctx.id] ? { ctx: null } : {}) });
@@ -2840,7 +2845,7 @@ class Component extends DCLogic {
       if (!c) { c = this.newChange(changes, rule.panel ? id0 : ids[0], prop, target, one ? 'one' : 'all'); if (!c) return; c.decided = true; if (!solo) c.scope = 'all'; changes.push(c); }
       touched = true;
       c.to = val; ids.forEach(i => { const e2 = this.els[i]; if (!e2) return; if (!(i in c.fromInline)) c.fromInline[i] = this.inlineBefore(changes, i, prop); if (!c.ids.includes(i)) c.ids.push(i); });
-      c.ids.forEach(i => { const e2 = this.els[i]; if (e2) e2.style[prop] = val; }); this.toTop(changes, c);
+      this.toTop(changes, c); this.paint(changes, c);
     });
     if (touched) this.pushUndo(); this.setState(st => { const b = { ...st.codeBuf }; delete b[rule.key]; return { changes, codeBuf: b }; }); this.scanSoon();
   }
@@ -2950,20 +2955,35 @@ class Component extends DCLogic {
   }
   patchSel(c) { if (c.sel !== undefined) return c.sel; const R = ruleOf(c)[1]; if (c.scope === 'all') return R; return c.scopedSel || R; }
   cloneChanges() { return this.state.changes.map(c => ({ ...c, ids: [...c.ids], fromInline: { ...c.fromInline } })); }
-  // The node's inline value with no change of the list painted on it: the author's, or one already approved.
-  inlineBefore(changes, id, prop) {
+  // The node's inline value with no change of the list painted on it: the author's, or one already approved. over: changes to paint on that.
+  inlineBefore(changes, id, prop, over = []) {
     scratchStyle.cssText = this.els[id].style.cssText;
     changes.forEach(c => { if (id in c.fromInline) writeInline(scratchStyle, c.prop, c.fromInline[id]); });
+    over.forEach(c => writeInline(scratchStyle, c.prop, c.to));
     return readInline(scratchStyle, prop);
   }
-  // An edit paints over later changes that set the same longhands on its nodes: it goes after them, so replaying the list gives the same preview.
+  // The file is written in list order, so an edit goes after the later changes that set the same longhands on its nodes: in one block the last written stays.
   toTop(changes, c) {
-    const i = changes.indexOf(c), longs = p => expandDecl(kebab(p), 'initial'), own = longs(c.prop);
-    if (changes.slice(i + 1).some(x => x.ids.some(id => c.ids.includes(id)) && longs(x.prop).some(p => own.includes(p)))) changes.push(...changes.splice(i, 1));
+    const i = changes.indexOf(c);
+    if (changes.slice(i + 1).some(x => x.ids.some(id => c.ids.includes(id)) && sameLonghand(x.prop, c.prop))) changes.push(...changes.splice(i, 1));
   }
-  // Takes the preview from one change list to another: the last change that covers a node shows, else its inline value from before.
-  repaint(from, to) {
-    const delta = LayersCore.inlineDelta(from, to); delta.forEach(d => { const e2 = this.els[d.id]; if (e2) writeInline(e2.style, d.prop, d.value); }); return delta;
+  // Sorts the changes of the list that cover one node as they win in the files, the winner last: the preview shows what the files get.
+  fileOrder(changes, elOf = id => this.els[id]) {
+    let places = null;
+    return (id, over) => {
+      const el = elOf(id); if (over.length < 2 || !el || !this.origin) return over;
+      places = places || LayersCore.editPlaces(this.origin, changes.map(c => ({ ...LayersCore.editOf(c, this.patchSel(c), kebab(c.prop)), file: isTplChange(c) ? '' : ruleOf(c)[0] })));
+      return LayersCore.editOrder(this.hitsOf(el), places, over.map(c => changes.indexOf(c)), condActive).map(i => changes[i]);
+    };
+  }
+  // Takes the preview from one change list to another: the change that wins a node in the files shows, else its inline value from before.
+  repaint(from, to, elOf = id => this.els[id]) {
+    const delta = LayersCore.inlineDelta(from, to, this.fileOrder(to, elOf)); delta.forEach(d => { const e2 = elOf(d.id); if (e2) writeInline(e2.style, d.prop, d.value); }); return delta;
+  }
+  // Same for one edited change of the list: only its nodes and the changes that set the same longhands.
+  paint(changes, c) {
+    const over = changes.filter(x => sameLonghand(x.prop, c.prop)), order = this.fileOrder(changes);
+    c.ids.forEach(i => { const e2 = this.els[i]; if (e2) order(i, over.filter(x => x.ids.includes(i))).forEach(x => { e2.style[x.prop] = x.to; }); });
   }
   // An undecided change of one node, not yet painted; the new rule goes along when the scope may keep the edit to that node. null = refused, with a toast.
   newChange(changes, id, prop, target, scope) {
@@ -2977,20 +2997,21 @@ class Component extends DCLogic {
   applyEdit(prop, val) {
     const s = this.state; const id = s.selId; const el = this.els[id]; const n = s.byId[id]; if (!el || !n) return;
     val = String(val).trim(); if (val === '' || (window.CSS && CSS.supports && !CSS.supports(kebab(prop), val))) return;
-    const changes = this.cloneChanges(); // of several, in "Todos iguais" one of that scope if any, the narrowest, then the one shown: a pick by place would change with toTop, in the middle of a typing burst
-    const over = changes.filter(x => x.prop === prop && x.ids.includes(id)), wide = s.scope === 'all' ? over.filter(x => x.scope === 'all') : [];
-    let c = (wide.length ? wide : over).reduce((m, x) => m && m.ids.length < x.ids.length ? m : x, null);
+    const changes = this.cloneChanges(); // of several, the one the node shows; in "Todos iguais" the changes with a rule of their own ("Só este") come last
+    const over = this.fileOrder(changes)(id, changes.filter(x => x.prop === prop && x.ids.includes(id))), wide = s.scope === 'all' ? over.filter(x => !x.scopedSel) : [];
+    let c = (wide.length ? wide : over).pop();
     if (!c) { c = this.newChange(changes, id, prop, this.targetOf(id, prop), s.scope); if (!c) return; changes.push(c); }
     const shown = () => c.ids.map(i => this.els[i] ? readInline(this.els[i].style, prop) : '').join('|'), before = shown(), old = c.to;
-    c.to = val; c.ids.forEach(i => { const e2 = this.els[i]; if (e2) e2.style[prop] = val; });
-    const same = old === val && before === shown(); if (!same) this.toTop(changes, c); // the same value under a later change is an edit
+    const listed = [...changes]; c.to = val; this.toTop(changes, c); this.paint(changes, c);
+    const same = old === val && before === shown(); if (same) changes.splice(0, changes.length, ...listed); // the same value again is an edit only if it shows: in one block the last written wins
     let pending = s.pending;
-    if (!c.decided) { const sibs = this.changeGroup(c); if (sibs.length > 1) { if (s.scope === 'all') { this.extend(c, sibs, changes); this.toTop(changes, c); c.decided = true; } else if (s.scope === 'one') c.decided = true; else pending = { key: c.key, count: sibs.length, name: n.name, selector: ruleOf(c)[1] }; } else c.decided = true; }
+    if (!c.decided) { const sibs = this.changeGroup(c); if (sibs.length > 1) { if (s.scope === 'all') { this.extend(c, sibs, changes); this.toTop(changes, c); this.paint(changes, c); c.decided = true; } else if (s.scope === 'one') c.decided = true; else pending = { key: c.key, count: sibs.length, name: n.name, selector: ruleOf(c)[1] }; } else c.decided = true; }
     if (!same) { const bk = id + '|' + prop; if (!this.inBurst(bk)) this.pushUndo(); this.lastEdit = { key: bk, t: Date.now() }; }
     this.setState({ changes, pending, buf: {} }); this.scanSoon();
     if ((pending && !s.pending) || (c.scope === 'all' && c.ids.length > 1 && this.multiLayout())) this.wantProbe(); // the edit is the gesture: a shared write is never silent
   }
-  extend(c, ids, changes) { ids.forEach(i => { if (c.ids.includes(i)) return; const e2 = this.els[i]; if (!e2) return; c.fromInline[i] = this.inlineBefore(changes, i, c.prop); e2.style[c.prop] = c.to; c.ids.push(i); }); c.scope = 'all'; c.scopedSel = null; delete c.conds; delete c.important; }
+  // The caller paints: the group may hold nodes where another change is the stronger one.
+  extend(c, ids, changes) { ids.forEach(i => { if (c.ids.includes(i)) return; const e2 = this.els[i]; if (!e2) return; c.fromInline[i] = this.inlineBefore(changes, i, c.prop); c.ids.push(i); }); c.scope = 'all'; c.scopedSel = null; delete c.conds; delete c.important; }
   decide(all) {
     const s = this.state; const p = s.pending; if (!p) return; const changes = this.cloneChanges(); const c = changes.find(x => x.key === p.key);
     if (c) {
@@ -3314,7 +3335,8 @@ class Component extends DCLogic {
     if (!wrote.length && refused.length) { this.toast('Nada foi gravado: ' + refused.map(p => p + ' (' + why[p] + ')').join(' · ') + '. Os ajustes continuam na lista.', 'warn'); return; }
     this.log('\n# Commit (rodar no repositório local — o navegador não executa git):\ngit checkout -b ' + branch + '\ngit add ' + (wrote.length ? wrote : files).map(f => f.path).join(' ') + ' .design-history\ngit commit -m "' + msg + '"');
     const unwritten = new Set(files.filter(f => (f.dc || CSS_FILE.test(f.path) || HTML_FILE.test(f.path)) && !Object.hasOwn(entry.written, f.path)).map(f => f.path)), cleared = others.filter(id => !this.pendingFiles(id).some(p => unwritten.has(p)));
-    const left = this.state.changes.filter(c => unwritten.has(ruleOf(c)[0]) || (HTML_FILE.test(ruleOf(c)[0]) && !isTplChange(c))); entry.dom = this.state.changes.filter(c => !left.includes(c)); // the active layout's own list (merging may collapse it): rollback restores THESE inline styles
+    let left = this.state.changes.filter(c => unwritten.has(ruleOf(c)[0]) || (HTML_FILE.test(ruleOf(c)[0]) && !isTplChange(c))); entry.dom = this.state.changes.filter(c => !left.includes(c)); // the active layout's own list (merging may collapse it): rollback restores THESE inline styles
+    if (entry.dom.length && left.length) { const order = this.fileOrder(entry.dom), base = (i, prop) => this.els[i] ? this.inlineBefore(this.state.changes, i, prop, order(i, entry.dom.filter(d => d.ids.includes(i)))) : ''; left = left.map(c => ({ ...c, fromInline: Object.fromEntries(c.ids.map(i => [i, base(i, c.prop)])) })); } // what is left now starts from the approved values
     if (entry.dom.length) this.dropUndoFor(this.curLayoutId()); cleared.forEach(id => this.dropUndoFor(id)); // S9.1d: the steps of every layout whose changes went (written) go
     others.filter(id => !cleared.includes(id)).forEach(id => this.log('⚠ pendências de ' + ((this.state.project.layouts.find(l => l.id === id) || {}).name || id) + ' não aplicadas (arquivo não gravado); podem ser descartadas ao abrir o layout se a fonte compartilhada mudou'));
     const badges = cleared.length ? this.clearOtherPending(cleared) : null, pend = cleared.length ? Object.assign(Object.create(null), this.state.layoutPend) : null; if (pend) cleared.forEach(id => { delete pend[id]; }); // the stored changes of a cleared layout are gone (its requests stay in the badge)
