@@ -2456,17 +2456,17 @@ describe('SetPending / GetPending', () => {
   });
 
   it('SemRequests_LeComoVazio', () => {
-    const st = memStorage();
-    st.setItem('layers/v1/pending', JSON.stringify({ schema: 1, byProject: { 'fx:a': { savedAt: 1, hash: 'h', changes: [pendingChange({})] } } }));
+    const st = memStorage(); // v: 2 since S12.1: an entry without it loses its CSS changes
+    st.setItem('layers/v1/pending', JSON.stringify({ schema: 1, byProject: { 'fx:a': { v: 2, savedAt: 1, hash: 'h', changes: [pendingChange({})] } } }));
     const e = core.getPending(st, 'fx:a');
     expect(e.requests).toEqual([]);
     expect(e.changes).toHaveLength(1);
   });
 
   it('RequestInvalida_DescartaSoRequests', () => {
-    const st = memStorage();
+    const st = memStorage(); // v: 2 since S12.1: an entry without it loses its CSS changes
     const reqs = [pendingRequest({}), pendingRequest({ id: 5 }), null, 'x', [], pendingRequest({ id: 'r3', depth: 'x' }), pendingRequest({ id: 'r4' })];
-    st.setItem('layers/v1/pending', JSON.stringify({ schema: 1, byProject: { 'fx:a': { savedAt: 1, hash: 'h', changes: [pendingChange({})], requests: reqs } } }));
+    st.setItem('layers/v1/pending', JSON.stringify({ schema: 1, byProject: { 'fx:a': { v: 2, savedAt: 1, hash: 'h', changes: [pendingChange({})], requests: reqs } } }));
     const e = core.getPending(st, 'fx:a');
     expect(e.requests.map((r) => r.id)).toEqual(['r1', 'r4']);
     expect(e.changes).toHaveLength(1);
@@ -5159,5 +5159,77 @@ describe('PipeInSelector', () => {
     const out = core.mergeLayoutChanges({ other: [change('blue')], main: [{ ...change('red'), scope: 'all' }] }, 'main', ['main', 'other'], () => 'p[lang|="en"]');
     expect(out.changes).toHaveLength(1);
     expect(out.conflicts[0].key).toBe('a.css#0|color');
+  });
+});
+
+describe('S12.1 gravação por bloco', () => {
+  it('validPendingChange_CamposNovosInvalidos_Derruba', () => {
+    const bad = [
+      { ord: -1 }, { ord: 1.5 }, { ord: '0' }, { important: 'true' },
+      { conds: 'screen' }, { conds: [null] }, { conds: [{ kind: 'other', text: '@container x' }] },
+      { conds: [{ kind: 'media', text: 'screen}' }] }, { conds: [{ kind: 'media', text: 'screen;' }] }, { conds: [{ kind: 'supports', text: '{' }] }, { conds: [{ kind: 'media' }] },
+      { scopedSel: 1 }, { scopedSel: '.a {' }, { scopedSel: '.a}' }, { scopedSel: '.a;' }, { scopedSel: '.a, .b' }, { scopedSel: '.a /* x' },
+      { scopedSel: '.a\\' }, { scopedSel: '' }, { scopedSel: '.a .' }, { scopedSel: '.a:-moz-x(1)' },
+    ];
+    bad.forEach((o) => expect(core.validPendingChange(pendingChange(o)), JSON.stringify(o)).toBe(false));
+  });
+
+  it('validPendingChange_CamposNovosValidos_Aceita', () => {
+    const good = [
+      {}, { ord: 0, important: false, conds: [], scopedSel: null }, { ord: null },
+      { important: true, conds: [{ kind: 'media', text: '(min-width: 1px)' }, { kind: 'supports', text: '(display: grid)' }] },
+      { scopedSel: '.md\\:flex' }, { scopedSel: 'body > div:nth-of-type(1):is(.a, .b p)' }, { scopedSel: '.\\31 a > b:nth-child(2)' },
+    ];
+    good.forEach((o) => expect(core.validPendingChange(pendingChange(o)), JSON.stringify(o)).toBe(true));
+  });
+
+  it('getPending_EntradaSemVersao_TiraAsMudancasEmCssEConta', () => {
+    const st = memStorage(), ts = pendingChange({ key: 't', src: 'a.ts|.a|1' });
+    const request = pendingRequest({});
+    const entry = { savedAt: 1, hash: 'h', changes: [pendingChange({}), ts], requests: [request] };
+    st.setItem('layers/v1/pending', JSON.stringify({ schema: 1, byProject: { p: entry } }));
+    expect(core.getPending(st, 'p')).toEqual({ savedAt: 1, hash: 'h', changes: [ts], requests: [request], outdated: 1 });
+    core.setPending(st, 'p', { hash: 'h', changes: [ts], requests: [] }, 2);
+    expect(JSON.parse(st.getItem('layers/v1/pending')).byProject.p.v).toBe(2);
+    expect(core.getPending(st, 'p').outdated).toBeUndefined();
+  });
+
+  it('getPending_VersaoAtual_MantemAsMudancasEmCss', () => {
+    const st = memStorage();
+    core.setPending(st, 'p', { hash: 'h', changes: [pendingChange({})], requests: [] }, 1);
+    expect(core.getPending(st, 'p').changes).toHaveLength(1);
+  });
+
+  it('buildOrigin_FolhaColadaDuasVezes_NumeraCadaCopiaDoZero', () => {
+    const text = '.k{top:0}\n.k{top:1px}', sheet = { file: 'a.css', text, whole: true };
+    const o = core.buildOrigin([sheet, { file: 'b.css', text: '.k{top:2px}', whole: true }, sheet]);
+    expect(o.block('a.css', 2)).toBe(null);
+    const hits = core.matchBlocks(o, { id: '', classes: ['k'], tag: 'div' }, { matches: () => true, active: () => true, expand: (n) => [n], valid: () => true });
+    // the later copy wins over b.css, as in the browser
+    expect(hits.map((h) => h.block.file + '#' + h.block.ord)).toEqual(['b.css#0', 'a.css#0', 'a.css#1']);
+  });
+
+  it('patchCssAll_ArquivoTerminaNoMeioDoBloco_FechaAntesDeInserir', () => {
+    expect(core.patchCssAll('.a{top:0}\n.k{\n  color: red;\n', [{ selector: '.k', prop: 'margin', value: '1px', ord: 1 }]))
+      .toBe('.a{top:0}\n.k{\n  color: red;\n  margin: 1px;\n}');
+    expect(core.patchCssAll('.k{top:0}\n@media print{.k{left:0', [{ selector: '.k', prop: 'color', value: 'red', ord: 1 }]))
+      .toBe('.k{top:0}\n@media print{.k{left:0;\n  color: red;}}');
+  });
+
+  it('patchCssAll_ArquivoTerminaNoMeioDoValor_FechaAntesDeTrocar', () => {
+    expect(core.patchCssAll('.k{color:red /* x', [{ selector: '.k', prop: 'color', value: 'blue', ord: 0 }])).toBe('.k{color: blue /* x*/}');
+    expect(core.patchCssAll('.k{width:calc(1px', [{ selector: '.k', prop: 'top', value: '0', ord: 0 }])).toBe('.k{width:calc(1px);\n  top: 0;}');
+  });
+
+  it('editOf_BlocoLigacaoERegraNova_MarcaSoAsNovas', () => {
+    const c = { src: 'a.css|.k|7', ord: 2, scope: 'one', to: 'red', scopedSel: null };
+    expect(core.editOf(c, '.k', 'color')).toEqual({ selector: '.k', prop: 'color', value: 'red', ord: 2, line: 7, create: false });
+    const conds = [{ kind: 'media', text: 'screen' }];
+    expect(core.editOf({ ...c, scopedSel: 'p > .k', conds, important: true }, 'p > .k', 'color'))
+      .toEqual({ selector: 'p > .k', prop: 'color', value: 'red', ord: 2, line: 7, create: true, conds, important: true });
+    // a node without an own rule: the new selector is also the one in src
+    expect(core.editOf({ src: 'a.css|p > b|', ord: null, scope: 'one', to: 'red', scopedSel: 'p > b' }, 'p > b', 'color').create).toBe(true);
+    // an authored link names a rule that exists
+    expect(core.editOf({ src: 'a.css|.t|1', ord: null, scope: 'all', to: 'red' }, '.t', 'color').create).toBe(false);
   });
 });
