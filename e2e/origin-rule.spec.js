@@ -572,6 +572,21 @@ test('Origin_EditAgain_KeepsItsPlaceWhenNothingOverlaps', async ({ page }) => {
   expect(await page.evaluate(() => window.__logic.undoS.length)).toBe(depth);
 });
 
+for (const [name, prop, from, to, between, order] of [
+  ['UnrelatedPropertyOfTheNode_KeepsItsPlace', 'color', V1, V2, ['#a', 'fontSize', '9px', 'one'], [V2, '9px']],
+  ['SameProperty_Moves', 'color', V1, V2, ['#b', 'color', V3, 'all'], [V3, V2]],
+  ['SideUnderItsShorthand_Moves', 'marginTop', '1px', '3px', ['#a', 'margin', '2px', 'one'], ['2px', '3px']],
+  ['ShorthandUnderItsSide_Moves', 'margin', '1px', '3px', ['#a', 'marginTop', '2px', 'one'], ['2px', '3px']],
+]) {
+  test(`Origin_EditAgain_${name}`, async ({ page }) => {
+    await project(page, { body: KI, css: KICSS });
+    await edit(page, '#a', prop, from, 'one');
+    await edit(page, ...between);
+    expect((await edit(page, '#a', prop, to, 'one')).map((c) => c.to)).toEqual(order);
+    await honest(page, KI, prop, 'edited again');
+  });
+}
+
 test('Origin_UndecidedAnsweredAll_KeepsItsPlaceWhenNothingOverlaps', async ({ page }) => {
   await project(page, { body: KI, css: KICSS });
   await edit(page, '#a', 'backgroundColor', V1, 'ask');

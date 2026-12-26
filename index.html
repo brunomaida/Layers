@@ -2906,9 +2906,10 @@ class Component extends DCLogic {
     changes.forEach(c => { if (id in c.fromInline) writeInline(scratchStyle, c.prop, c.fromInline[id]); });
     return readInline(scratchStyle, prop);
   }
-  // An edit paints over later changes of its nodes: it goes after them, so replaying the list gives the same preview.
+  // An edit paints over later changes that set the same longhands on its nodes: it goes after them, so replaying the list gives the same preview.
   toTop(changes, c) {
-    const i = changes.indexOf(c); if (changes.slice(i + 1).some(x => x.ids.some(id => c.ids.includes(id)))) changes.push(...changes.splice(i, 1));
+    const i = changes.indexOf(c), longs = p => expandDecl(kebab(p), 'initial'), own = longs(c.prop);
+    if (changes.slice(i + 1).some(x => x.ids.some(id => c.ids.includes(id)) && longs(x.prop).some(p => own.includes(p)))) changes.push(...changes.splice(i, 1));
   }
   // Takes the preview from one change list to another: the last change that covers a node shows, else its inline value from before.
   repaint(from, to) {
