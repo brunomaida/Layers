@@ -24,7 +24,7 @@ herdava o `data-src` do ancestral. Em `student-dashboard`, `.eg` recebe os canto
 - A identidade da regra é o bloco `{ }` (`ord`); `data-src` mantém o formato.
 - Se quem vence é universal ou não há declaração, grava na regra própria; sem regra própria, cria
   uma só para o elemento.
-- A gravação por bloco exige o texto lido na carga: arquivo mudado fora é recusado.
+- A gravação por bloco exige o texto lido na carga (ou o gravado pelo próprio Layers): arquivo mudado fora é recusado.
 - O `*` escopado passa a usar `:where`, para a prévia ter a mesma força do navegador.
 
 **Alternativas descartadas.**

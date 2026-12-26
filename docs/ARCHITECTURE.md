@@ -42,7 +42,7 @@ Modelo de nós  { id, parent, depth, name, src, x, y, w, h, bg, borders, font, t
 Regras:
 
 - O modelo de nós é sempre derivado do DOM; nunca é editado diretamente. Um ajuste escreve `style` inline no elemento e re-escaneia (`scanSoon`, debounce 90 ms + `ResizeObserver`).
-- `data-src="arquivo|seletor|linha"` liga cada nó à regra de origem. Autoral, `rules` e `tpl:` vêm prontos; nos demais, o `data-src` é derivado depois do mount pela regra própria mais forte (§ Origem por propriedade). Sem `data-src` o nó herda o do ancestral mais próximo. Um `data-src` escrito à mão no mock só vale enquanto a folha carregada mostra o seletor naquela linha (`LayersCore.checkOrigin`): se o seletor ainda existe no mesmo arquivo a linha é corrigida, senão o atributo cai e a regra derivada das folhas assume; arquivo fora das folhas (`.ts`) fica como está.
+- `data-src="arquivo|seletor|linha"` liga cada nó à regra de origem. Autoral, `rules` e `tpl:` vêm prontos; nos demais (menos a raiz), o `data-src` é derivado depois do mount pela regra própria mais forte (§ Origem por propriedade). Sem `data-src` o nó herda o do ancestral mais próximo. Um `data-src` escrito à mão no mock só vale enquanto a folha carregada mostra o seletor naquela linha (`LayersCore.checkOrigin`): se o seletor ainda existe no mesmo arquivo a linha é corrigida, senão o atributo cai e a regra derivada das folhas assume; arquivo fora das folhas (`.ts`) fica como está.
 - Um `change` guarda `fromInline` por id para reverter sem re-scan.
 - Escopo de aplicação (`scope`): `one` (só este), `all` (todos os usos da mesma regra) ou `ask`.
 
@@ -72,7 +72,7 @@ requests[]  { id, layoutId, nodeKey, path, name, depth, alvo, caixa, estilos, us
 | `scan()` → `scanRoot(host, root, {maxDepth})` | `scanRoot` percorre o DOM alvo e devolve `{nodes, byId, els, maxDepth}` (geometria e estilo computado) sem tocar no estado; `scan()` o chama, atribui `this.els`, valida seleção, isolado e ramo e faz o `setState`. `maxDepth` (padrão infinito) corta a descida mas o índice dos irmãos continua contando todos, então os ids da varredura rasa são subconjunto dos da cheia (§ Espalhar). |
 | `cam()`, `scene()`, `Plane` | Câmera, projeção e renderização dos planos. Handlers estáveis em `this.H` mantêm o `memo`. Durante o arrasto, `LayersCore.viewCuller` esconde (`display:none`) os planos cuja projeção cai inteira fora do palco, e `LayersCore.groupPlanesByZ` agrupa os planos de mesmo `translateZ` em `div[data-plane-group]` (uma camada composta por `z`; o wrapper tem `will-change: transform` e `pointer-events: none`, e os planos perdem `transform`, `transition` e `will-change`). Fora do arrasto cada plano volta a ter o seu `translateZ`. Todo `Plane` leva `data-plane="<id>"` em qualquer modo: é o marcador estável que testes e helpers usam (o `transform` inline deixa de identificar o plano durante o arrasto); `sel`, `lframe`, `llbl` e as medidas ficam fora dos grupos. |
 | `flushMove()` | Sem chamadores no código atual (código morto herdado do orbit por `requestAnimationFrame`; apontado nos planos S4.5 e S4.6). |
-| `codeFor()`, `patchCss()`, `LayersCore.lineDiff()` (dados puros; `index.html` só pinta) | Leitura do código da regra, patch preservando formatação, diff para revisão. |
+| `codeFor()`, `LayersCore.patchCssAll`, `LayersCore.lineDiff()` (dados puros; `index.html` só pinta) | Leitura do código da regra, patch preservando formatação, diff para revisão. |
 | `setProp()`, `applyCode()`, `revert()` | Mutação de estilo, registro de `changes`, escopo. |
 | `assignOrigins`, `targetOf`, `groupOf`, `soloSelector`, `refreshOrigin`; `LayersCore.parseSheet`, `buildOrigin`, `matchBlocks`, `resolveProp`, `wouldWin`, `ownRule`, `commonBlocks`, `patchCssAll` | Origem por propriedade e gravação por bloco (S12.1, § Origem por propriedade). |
 | `pushUndo()`, `undo()`, `redo()`, `stepHistory()`, `LayersCore.inlineDelta`, `LayersCore.pushSnapshot` | Undo/redo global (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y) sobre snapshots `{layoutId, changes}` (S9.1d: uma pilha para o projeto todo; passo de outro layout troca o layout via `stepAcross`, `LayersCore.undoStepApplies` decide `here`/`switch`/`drop`); `inlineDelta` calcula as escritas inline entre dois snapshots. |
@@ -204,9 +204,10 @@ grava:  patchCssAll por ord ─▶ refreshOrigin (relê, compara blocos, recalcu
 
 - A identidade da regra é o **bloco** `{ }`: `ord` é a posição dele no arquivo. `arquivo|seletor|linha` continua como `data-src`, mas se repete em CSS minificado e em listas de seletores.
 - Uma regra é própria de um elemento quando o bloco está ativo, casa com ele e não é universal (`*`, `body *`).
-- `@media` e `@supports` são avaliadas na janela do Layers; o palco não é um iframe. `@container`, `@scope` e `@starting-style` contam como inativas.
+- `@media` é avaliada na janela do Layers (o palco não é um iframe) e `@supports`, no navegador. `@container`, `@scope` e `@starting-style` contam como inativas.
 - Propriedades lógicas viram físicas como numa página horizontal da esquerda para a direita.
-- "Todos iguais" alcança os nós que casam com o bloco e nos quais ele venceria. "Só este" cria uma regra nova no fim do arquivo (seletor curto de hoje ou caminho completo com `:nth-of-type`), com as condições e o `!important` da vencedora.
+- "Todos iguais" alcança os nós que casam com o bloco e nos quais ele venceria; numa ligação autoral, vale o agrupamento por origem, tag e folha da árvore. O nó editado sempre entra.
+- "Só este" cria uma regra nova no fim do arquivo quando o grupo tem mais de um nó (e quando não há regra própria): seletor curto de hoje ou caminho completo com `:nth-of-type`, com as condições da regra alvo e o `!important` da vencedora.
 
 Regras, casos e limites aceitos: [spec S12.1](superpowers/specs/2026-12-25-s12-1-origin-rule-design.md).
 
@@ -616,11 +617,11 @@ escopo Todos iguais / prompt ─▶ wantProbe ─▶ layoutProbe[id].uses ─▶
 checkStale ─▶ this.watch (+ mock de cada outro layout + arquivos da sonda) ─▶ banner "(layout Config)"
 ```
 
-**Núcleo puro** (`LayersCore`, `test/layers-core.test.js`): `mergeLayoutChanges(byLayout, activeId, order, patchSelFn)` funde por `arquivo#ord|prop` quando a mudança grava num bloco, e por `arquivo|seletor|condições|prop` quando cria regra (o ativo vence; entre os outros vale a ordem do manifesto; só conflito **entre** layouts é reportado, um valor por layout de origem); `countUses` e `useKey(src, tag, folha)` contam usos; `undoStepApplies(step, activeId, layoutIds)` devolve `'here'`, `'switch'` ou `'drop'`; `staleLayouts(paths, stale)` mapeia path para layouts; `spreadDrawPlan(activeCount, entries, max)` decide cheio ou LOD ([§ Espalhar](#espalhar-s91c)).
+**Núcleo puro** (`LayersCore`, `test/layers-core.test.js`): `mergeLayoutChanges(byLayout, activeId, order, patchSelFn)` funde por `arquivo#ord|prop` quando a mudança grava num bloco conhecido, e por `arquivo|seletor|condições|prop` nas demais (regra nova ou ligação autoral) (o ativo vence; entre os outros vale a ordem do manifesto; só conflito **entre** layouts é reportado, um valor por layout de origem); `countUses` e `useKey(src, tag, folha)` contam usos; `undoStepApplies(step, activeId, layoutIds)` devolve `'here'`, `'switch'` ou `'drop'`; `staleLayouts(paths, stale)` mapeia path para layouts; `spreadDrawPlan(activeCount, entries, max)` decide cheio ou LOD ([§ Espalhar](#espalhar-s91c)).
 
 **Undo.** Cada `change` leva `layoutId` e cada passo é `{layoutId, changes}`. `switchLayout` não zera mais a pilha (`keepUndo`), e `undoHash[layoutId]` descarta os passos de um layout cuja fonte mudou entre visitas. As regras de espera e de descarte estão no item "Edição" do [Estado (resumo)](#estado-resumo).
 
-**Sonda.** `this.layoutProbe` (`id → {hash, uses, files} | {unavailable}`) é preenchido sob demanda por `ensureProbe`/`probeOthers`, por gesto (escopo Todos iguais, prompt de escopo, Salvar), nunca por render nem no carregamento. É uma leitura quieta (`buildMockDom` sem gravar `this.mtimes`), um layout por vez, num host temporário `[data-lod-host]` removido em `finally`, com `scanRoot` completo; só a contagem de usos (`useKey`) e os `files` com mtime ficam. O `hash` é o `pendingHash` que a carga daquele layout calcularia (`hashSpecOf`), e o `live()` (`loadSeq` mais uma semente própria) descarta o resultado de uma sonda superada por troca de layout, Recarregar, Reestruturar ou Zerar.
+**Sonda.** `this.layoutProbe` (`id → {hash, uses, files} | {unavailable}`) é preenchido sob demanda por `ensureProbe`/`probeOthers`, por gesto (escopo Todos iguais, prompt de escopo, Salvar), nunca por render nem no carregamento. É uma leitura quieta (`buildMockDom` sem gravar `this.mtimes`), um layout por vez, num host temporário `[data-lod-host]` removido em `finally`, com `scanRoot` completo; só a contagem de usos e os `files` com mtime ficam. A contagem é por bloco (chave `arquivo#ord`); só a ligação autoral, que não tem bloco, usa a chave `useKey(src, tag, folha)`. O `hash` é o `pendingHash` que a carga daquele layout calcularia (`hashSpecOf`), e o `live()` (`loadSeq` mais uma semente própria) descarta o resultado de uma sonda superada por troca de layout, Recarregar, Reestruturar ou Zerar.
 
 **Invalidação do cache.**
 
@@ -696,10 +697,11 @@ Aceitos na S9.1e; nenhum perde o arquivo original (`.design-history/` guarda a c
 
 `readText` registra em `this.mtimes[path]` o mtime lido (exceto com o 2º argumento `quiet`, usado nas leituras de layouts não ativos do Espalhar, que não podem mascarar uma edição externa); `writeText` compara o mtime atual com ele e
 **recusa** a gravação se o arquivo mudou fora do LAYERS desde a leitura (o erro pede para recarregar o projeto (`R`)
-ou reconectar a pasta e refazer o ajuste). Sem leitura prévia (`mtimes[path]` indefinido) não há recusa.
-
-Além do mtime, a gravação por bloco exige o texto conhecido (S12.1): rascunho, Aprovar, Ver diff e Exportar só tocam um `.css` cujo hash é o da carga (ou o do que o próprio Layers gravou depois). Um arquivo mudado fora é recusado com aviso, porque `ord` e linha foram lidos de outro texto: nada é gravado nele e as mudanças continuam na lista. Um rascunho editado à mão é promovido como está, mas depois disso nenhum bloco daquele arquivo conta como o mesmo: as mudanças e os passos de desfazer presos a ele caem, com aviso. Antes de sobrescrever,
+ou reconectar a pasta e refazer o ajuste). Sem leitura prévia (`mtimes[path]` indefinido) não há recusa. Antes de sobrescrever,
 faz `.bak` uma vez por arquivo por sessão e grava via `.tmp` + `move`.
+
+Além do mtime, a gravação por bloco exige o texto conhecido (S12.1): rascunho, Aprovar, Ver diff e Exportar só tocam um `.css` cujo hash é o da carga (nos outros layouts, o da sonda), ou o do que o próprio Layers gravou depois. A exceção é um `.css` que o layout não carregou e é citado por uma ligação autoral: não há hash, e ele é alterado assim mesmo. Um arquivo mudado fora é recusado com aviso, porque `ord` e linha foram lidos de outro texto: nada é gravado nele e as mudanças continuam na lista. Um rascunho editado à mão é promovido como está, mas depois disso nenhum bloco daquele arquivo conta como o mesmo: as mudanças e os passos de desfazer presos a ele caem, com aviso.
+
 Depois de gravar, cada gravação entra em `this.writeLog` com tamanho em bytes UTF-8 e SHA-256 (`LayersCore.contentHash`)
 do conteúdo antes e depois; se o digest falhar, só os hashes saem como `-` (os tamanhos ficam) e a gravação segue. `exportFull` grava o registro
 como `layers-export.log` no formato v2 (`LayersCore.writeLogText`, cabeçalho `# layers-export.log v2`). O hash "depois"

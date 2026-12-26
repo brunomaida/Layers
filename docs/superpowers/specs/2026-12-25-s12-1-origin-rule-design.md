@@ -126,7 +126,7 @@ Num elemento, a especificidade do bloco é a do seletor mais forte da lista que 
 
 O `style=""` do autor não muda o alvo: gravar na folha não o vence, e quem recusa é a S12.2.
 
-**Todos iguais.** `groupOf(id, alvo, prop)` são os nós que casam com qualquer seletor do bloco e nos quais ele venceria se declarasse `prop`, contando o `style=""` do autor. Tag e "tem filhos" deixam de filtrar, porque a regra não filtra por isso. No caso 1 vale o agrupamento de hoje; no caso 5, só o próprio elemento. `sharedIds` deixa de existir, para nenhuma chamada ficar com o critério antigo sem querer. Contagem sem propriedade (painel, seleção, requisição) usa a regra padrão, de propósito: o número do cabeçalho pode diferir do de uma edição, que mostra o seu próprio. Os botões de escopo aparecem sempre que algum bloco próprio e ativo do nó casa também com outro, mesmo que não seja o da regra padrão.
+**Todos iguais.** `groupOf(id, alvo, prop)` são os nós que casam com qualquer seletor do bloco e nos quais ele venceria se declarasse `prop`, contando o `style=""` do autor. Tag e "tem filhos" deixam de filtrar, porque a regra não filtra por isso. No caso 1 vale o agrupamento de hoje; no caso 5, só o próprio elemento. `sharedIds` deixa de existir, para nenhuma chamada ficar com o critério antigo sem querer. Contagem sem propriedade (painel, seleção, requisição) usa a regra padrão, de propósito: o número do cabeçalho pode diferir do de uma edição, que mostra o seu próprio. Os botões de escopo aparecem quando o grupo da regra padrão tem mais de um nó ou quando algum bloco próprio e ativo do nó casa também com outro; numa ligação autoral, só pelo grupo.
 
 **Só este.** Quando o grupo tem mais de um nó, a edição vai para uma regra nova no fim do arquivo:
 
@@ -147,7 +147,7 @@ O caso 5 da tabela usa o mesmo caminho, sem o `:is(…)`. O arquivo é o da regr
 
 - `patchCssAll(text, edits)` acha todos os alvos no texto original antes de escrever: por `ord`, se o bloco tiver o seletor da edição; senão por seletor e linha; senão pela escolha de hoje. Uma edição que cria regra só reaproveita uma existente com o mesmo seletor e as mesmas condições. `patchCssAt` mantém assinatura e comportamento; `DentroDeMedia_AcertaOBloco` não muda.
 - `ruleText` e `declaredIn` aceitam `ord`. As chaves de `cssRules`, do grupo da aba Elementos e de `elOpen` passam a ser `arquivo#ord`; a ligação autoral, que não tem bloco, mantém a chave de hoje.
-- Rascunho, Aprovar, diff e exportação só tocam um `.css` cujo texto tenha o mesmo hash do lido na carga (ou do que o próprio Layers gravou depois). Um arquivo mudado fora, ou que não pôde ser relido, é recusado com aviso: nada é gravado nele e as mudanças continuam na lista.
+- Rascunho, Aprovar, diff e exportação só tocam um `.css` cujo texto tenha o mesmo hash do lido na carga (ou do que o próprio Layers gravou depois). A exceção é um `.css` que o layout não carregou, citado por uma ligação autoral: não há hash para comparar, e ele é alterado. Um arquivo mudado fora, ou que não pôde ser relido, é recusado com aviso: nada é gravado nele e as mudanças continuam na lista.
 - Depois de Aprovar ou Reverter, `refreshOrigin` relê as folhas gravadas, refaz o índice de origem e limpa `fileText` e `cssRules`. Roda antes de `pending` ser gravado. Os `data-src` derivados levam a marca `data-layers-derived`; `assignOrigins` apaga e recalcula só os marcados. Para cada arquivo, os blocos de antes e de agora são comparados do começo, por seletores, condições e camada:
   - `ord` dentro do trecho igual continua valendo. É o caso normal, em que tudo é igual e só há acréscimo no fim.
   - Depois do primeiro bloco diferente (rascunho editado à mão, Reverter que tirou uma regra criada), as mudanças que restaram são retiradas da prévia, com aviso de quantas, e os passos de desfazer e refazer que usam esses blocos são descartados.
@@ -225,7 +225,7 @@ Encontrados na implementação e nas revisões; nenhum grava fora da pasta conec
 | Origem | Propriedades lógicas são tratadas como numa página horizontal da esquerda para a direita; escrita vertical ou RTL pode apontar a regra errada |
 | Origem | `@media` é avaliada na janela do Layers, não no tamanho do palco |
 | Edição sem efeito (a S12.2 recusa) | `.a{padding:1px !important}` editado em `padding-top` |
-| Edição sem efeito | `.a{padding:1px;padding-top:2px}` editado como `padding` |
+| Edição com efeito parcial | `.a{padding:1px;padding-top:2px}` editado como `padding`: direita, baixo e esquerda mudam; o topo continua em `2px` |
 | Edição sem efeito | Uma regra escrita à mão, reaproveitada por "Só este", pode vir antes da vencedora de mesma força |
 | Tela | O cabeçalho de um nó sem regra própria mostra a regra herdada |
 | Arquivo quebrado | Um `}` solto no topo pode ser lido de forma diferente entre leituras e deslocar `ord` |
