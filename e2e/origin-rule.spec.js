@@ -1069,3 +1069,45 @@ test('Origin_HandInsertedTwinBlock_RollbackAfterReloadDropsTheRestoredEdit', asy
   await expect(page.getByText(/1 ajuste\(s\) retirado\(s\) da prévia/)).toBeVisible();
   expect(await disk(page)).toBe(SAME);
 });
+
+// ---- Final review F1: an edit nobody declares goes to a .css, never to the mock's own <style>.
+const MOCK_STYLE = '<style>main .card{display:block}</style>';
+const MOCKED = `${MOCK_STYLE}<main><p id="a" class="card">a</p><p id="b" class="card">b</p></main><p id="z">z</p>`;
+const srcOf = (page, id) => page.evaluate((id) => { const l = window.__logic; return l.state.nodes.find((n) => l.els[n.id].id === id).src; }, id);
+
+test('Origin_MockStyleOwnRule_EditGoesToTheCssRule', async ({ page }) => {
+  await project(page, { body: MOCKED, css: '.card{padding:4px}\n' });
+  expect(await srcOf(page, 'a')).toBe('style.css|.card|1');
+  const [c] = await edit(page, '#a', 'color', V1, 'all');
+  expect(c.src).toBe('style.css|.card|1');
+  expect(c.ids).toHaveLength(2);
+  await approve(page);
+  expect(await disk(page)).toBe(`.card{padding:4px;\n  color: ${V1};}\n`);
+  expect(await changesOf(page)).toBe(0);
+});
+
+test('Origin_MockStyleDeclaresTheProperty_StaysTheTarget', async ({ page }) => {
+  await project(page, { body: MOCKED, css: '.card{padding:4px}\n' });
+  expect((await edit(page, '#a', 'display', 'flex', 'all'))[0].src).toBe('index.html|main .card|1');
+});
+
+test('Origin_OnlyAMockStyleRule_CreatesARuleInTheCss', async ({ page }) => {
+  await project(page, { body: MOCKED, css: '.other{padding:4px}\n' });
+  expect(await srcOf(page, 'a')).toBe('index.html|main .card|1'); // the only own rule there is to show
+  const [c] = await edit(page, '#a', 'color', V1, 'all');
+  expect(c).toMatchObject({ ord: null, scope: 'one' });
+  await approve(page);
+  expect(await disk(page)).toBe(`.other{padding:4px}\n\n${c.scopedSel} {\n  color: ${V1};\n}\n`);
+  expect(await changesOf(page)).toBe(0);
+});
+
+test('Origin_MockStyleWithoutAnyCss_KeepsTheMockRule', async ({ page }) => {
+  await project(page, { body: MOCKED, css: '', man: { styles: [] } });
+  expect(await srcOf(page, 'a')).toBe('index.html|main .card|1');
+  expect((await edit(page, '#a', 'color', V1, 'all'))[0].src).toBe('index.html|main .card|1');
+});
+
+test('Origin_ImportantUniversalOverAMockRule_WritesTheCssRule', async ({ page }) => {
+  await project(page, { body: MOCKED, css: '*{color:red !important}\n.card{padding:4px}\n' });
+  expect((await edit(page, '#a', 'color', V1, 'all'))[0].src).toBe('style.css|.card|2');
+});

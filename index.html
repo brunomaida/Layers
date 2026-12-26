@@ -1269,6 +1269,7 @@ const condActive = c => {
 const elProto = Element.prototype, localNameOf = Object.getOwnPropertyDescriptor(elProto, 'localName').get;
 const attrOf = (el, name) => elProto.getAttribute.call(el, name) || '';
 const factsOf = el => ({ id: attrOf(el, 'id'), classes: attrOf(el, 'class').split(/[\t\n\f\r ]+/).filter(Boolean), tag: localNameOf.call(el) });
+const CSS_FILE = /\.css$/;
 const envOf = el => ({ matches: sel => elProto.matches.call(el, sel), active: condActive, expand: expandDecl, valid: sel => { try { elProto.matches.call(el, sel); return true; } catch (e) { return false; } } });
 // The hit of an element that a 'file|selector|line' names; the line decides between equal selectors, then the strongest active one.
 const namedHit = (hits, src) => {
@@ -2458,7 +2459,7 @@ class Component extends DCLogic {
     window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
   }
 
-  // S12.1: data-src of every element below the root = its strongest own rule; authored, rules and tpl: ones stay.
+  // S12.1: data-src of every element below the root = its strongest own rule, one in a .css first; authored, rules and tpl: ones stay.
   // Only the marked (derived) ones are cleared and recomputed. Returns Map<Element, hit[]>; the root gets no rule.
   assignOrigins(rootEl, origin) {
     const hits = new Map();
@@ -2466,7 +2467,7 @@ class Component extends DCLogic {
       if (elProto.hasAttribute.call(e, 'data-layers-derived')) { elProto.removeAttribute.call(e, 'data-src'); elProto.removeAttribute.call(e, 'data-layers-derived'); }
       const found = LayersCore.matchBlocks(origin, factsOf(e), envOf(e)); hits.set(e, found);
       if (attrOf(e, 'data-src')) return;
-      const own = LayersCore.ownRule(found);
+      const own = LayersCore.ownRule(found, undefined, null, CSS_FILE) || LayersCore.ownRule(found);
       if (own) { elProto.setAttribute.call(e, 'data-src', own.block.file + '|' + own.sel.selector + '|' + own.block.line); elProto.setAttribute.call(e, 'data-layers-derived', '1'); }
     });
     return hits;
@@ -2516,7 +2517,9 @@ class Component extends DCLogic {
     const el = this.els[id], shown = this.shownRule(el), target = { src: '', ord: null, hit: null, newSel: null, refuse: null, winner: null, important: false };
     if (shown && !shown.hit) return { ...target, src: shown.src };
     const hits = this.hitsOf(el), env = envOf(el), p = kebab(prop), { winner, important } = LayersCore.resolveProp(hits, p, env);
-    hit = hit || (winner && !winner.universal ? winner : LayersCore.ownRule(hits, p, env) || LayersCore.ownRule(hits));
+    // a <style> of the mock is never written: with a .css in the layout, only a declaration there makes it the target
+    const only = this.sheets.some(x => CSS_FILE.test(x.file)) ? CSS_FILE : null, own = q => LayersCore.ownRule(hits, q, env, only);
+    hit = hit || (winner && !winner.universal ? winner : own(p) || own());
     Object.assign(target, { hit, winner, important });
     if (hit) return { ...target, src: hit.block.file + '|' + hit.sel.selector + '|' + hit.block.line, ord: hit.block.ord };
     const file = this.newRuleFile(el); if (!file) return { ...target, refuse: 'Nenhuma regra própria neste elemento e nenhuma folha .css no layout: a edição não foi criada.' };

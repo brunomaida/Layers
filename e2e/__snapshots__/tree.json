@@ -144,7 +144,6 @@
     "srcFiles": [
       "app.css",
       "home.css",
-      "layers/mock.html",
       "src/pages/home/index.ts"
     ],
     "rootBox": {

@@ -717,6 +717,16 @@ describe('OriginRule', () => {
     expect(core.ownRule(layered, 'top', e)).toBe(null);
   });
 
+  it('ownRule_ComFiltroDeArquivo_EscolheNoArquivoMasTodosCompetem', () => {
+    const e = env(['.a', '.a.b']);
+    const hits = (css, mock) => core.matchBlocks(core.buildOrigin([{ file: 'a.css', text: css }, { file: 'm.html', text: mock }]), { id: '', classes: ['a', 'b'], tag: 'div' }, e);
+    const h = hits('.a{left:0}', '.a.b{top:0}');
+    expect(name(core.ownRule(h, undefined, null, /\.css$/))).toBe('.a');
+    expect(name(core.ownRule(h, 'left', e, /\.css$/))).toBe('.a');
+    expect(core.ownRule(h, 'top', e, /\.css$/)).toBe(null); // the mock's rule still wins top
+    expect(core.ownRule(hits('.z{left:0}', '.a.b{top:0}'), undefined, null, /\.css$/)).toBe(null);
+  });
+
   it('buildOrigin_DoisStylesNoMesmoArquivo_OrdContinua', () => {
     const o = core.buildOrigin([{ file: 'm.html', text: '.a{top:0}' }, { file: 'm.html', text: '.b{top:0}', lineOffset: 9 }]);
     expect(o.block('m.html', 1).sels[0].selector).toBe('.b');
