@@ -1375,3 +1375,23 @@ test('Origin_FileOrder_MediaFlips_TheOtherChangeShows', async ({ page }) => {
   await expect.poll(() => shown(page, ['f'], 'color')).toEqual([V1]);
   await sameAsFile(page, DECK, 'wide window');
 });
+
+test('Origin_FileOrder_LayoutSwitchAndBack_KeepsThePreviewOfTheFile', async ({ page }) => {
+  await project(page, { body: DECK, css: FEATURED, man: { layouts: [{ id: 'main', name: 'Main', mock: 'index.html' }, { id: 'other', name: 'Other', mock: 'other.html' }] }, files: [['other.html', `<!doctype html><html><body>${DECK}</body></html>`]] });
+  await edit(page, '#f', 'color', V1, 'all');
+  await edit(page, '#b', 'color', V2, 'all');
+  const main = await page.evaluate(() => window.__logic.curLayoutId());
+  const go = async (id) => { await page.evaluate((id) => window.__logic.switchLayout(id), id); await expect.poll(() => page.evaluate(() => { const l = window.__logic; return l.loadedSeq === l.loadSeq && l.curLayoutId(); })).toBe(id); await settle(page); };
+  await go('other');
+  expect(await changesOf(page)).toBe(0);
+  await go(main);
+  expect(await changesOf(page)).toBe(2);
+  expect(await shown(page, ['f', 'b', 'c'], 'color')).toEqual([V1, V2, V2]);
+  await sameAsFile(page, DECK, 'back');
+  await go('other');
+  await call(page, 'l.undo()'); // the step belongs to the main layout: the undo goes back there
+  await expect.poll(() => page.evaluate(() => { const l = window.__logic; return !l.undoBusy && l.curLayoutId(); })).toBe(main);
+  await settle(page);
+  expect(await shown(page, ['f', 'b', 'c'], 'color')).toEqual([V1, '', '']);
+  await sameAsFile(page, DECK, 'undo from the other layout');
+});
