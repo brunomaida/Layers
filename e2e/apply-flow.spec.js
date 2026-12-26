@@ -456,7 +456,8 @@ test('Salvar_OtherLayoutStaleHash_DiffSkipsItAndWarnsLikeSalvar', async ({ page 
   await expect(page.getByRole('button', { name: 'Salvar (3)' })).toBeVisible(); // the badge is a hint of what is stored, the skipped layout still counts
   await openDiffUi(page);
   await expect(page.getByText('2 pendências de Config não aplicadas (fonte mudou); serão descartadas ao abrir o layout')).toBeVisible();
-  expect(await page.evaluate(() => window.__logic.state.diff.map((d) => d.path))).toEqual(['layers/shared.css']);
+  // the warning is shown before openDiff reads the files, so the diff may not be there yet
+  await expect.poll(() => page.evaluate(() => window.__logic.state.diff?.map((d) => d.path))).toEqual(['layers/shared.css']);
 });
 
 test('Salvar_OnlyOtherLayoutAndItIsStale_DiffAndExportToastAndWriteNothing', async ({ page }) => {
@@ -664,9 +665,19 @@ test('Rollback_WrittenButDraftNotRemoved_RestoresTheFileAndTheInlineStyle', asyn
 test('Apply_OneOfTwoCssFilesNotWritten_KeepsOnlyThatChangeAndRestoresItAfterSwitch', async ({ page }) => {
   await open(page, 'multi-layout');
   await act(page);
+  // S12.1: `.box` is also in shared.css, pasted later, so it wins and both edits used to land in one file. `.own` lives in main.css only.
+  await page.evaluate(async () => {
+    const d = await window.__proj.getDirectoryHandle('layers');
+    const put = async (name, text) => { const w = await (await d.getFileHandle(name)).createWritable(); await w.write(text); await w.close(); };
+    const read = async (name) => (await (await d.getFileHandle(name)).getFile()).text();
+    await put('main.html', (await read('main.html')).replace('class="box"', 'class="own"'));
+    await put('main.css', (await read('main.css')) + '\n.own{margin:1px}\n');
+  });
+  await act(page, 'doReload');
+  await settled(page, 'main');
   await editNode(page, '0.0', SHADOW_A); // main `.title` -> layers/shared.css
-  await editNode(page, '0.1', SHADOW_B); // main `.box` -> layers/main.css
-  expect(await page.evaluate(() => window.__logic.state.changes.length)).toBe(2);
+  await editNode(page, '0.1', SHADOW_B); // main `.own` -> layers/main.css
+  expect(await page.evaluate(() => window.__logic.state.changes.map((c) => c.src.split('|')[0]))).toEqual(['layers/shared.css', 'layers/main.css']);
   await openPlan(page);
   await page.getByRole('button', { name: /Gerar rascunho paralelo/ }).click();
   await expect.poll(() => readDisk(page, 'layers/main.design-draft.css')).toMatch(/box-shadow/); // real content: writeText creates an empty file before the .tmp move

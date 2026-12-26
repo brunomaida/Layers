@@ -259,6 +259,8 @@ for (const fixture of ['student-dashboard', 'plain-admin', 'axai']) { // traval 
         const target = l.targetOf(id, 'color'); if (!target.hit && !target.newSel) continue; // an authored link
         tried++;
         const sel = l.soloSelector(id, target).newSel, found = doc.querySelectorAll(sel);
+        // S12.1: a saved session keeps the selector; a refused one would drop every stored change of the layout
+        if (!LayersCore.validPendingChange({ key: id, id, prop: 'color', to: 'red', ids: [id], fromInline: {}, scopedSel: sel })) wrong.push([id, sel, 'refused on restore']);
         const el = l.els[id] === l.mockRoot && !l.soloRoot ? doc.body : authored[stage.indexOf(l.els[id])];
         if (found.length !== 1 || found[0] !== el) wrong.push([id, sel, found.length]);
       }
@@ -643,4 +645,218 @@ test('Origin_TypingBurstUnderAnother_IsOneUndoStep', async ({ page }) => {
   await call(page, 'l.redo()');
   await honest(page, KI, 'backgroundColor', 'redo');
   expect(await shown(page, ['a', 'b'], 'backgroundColor')).toEqual(['rgb(6, 6, 6)', V2]);
+});
+
+// ---- Task 6: what reaches the disk. `.k` in three blocks: base, repeated (stronger selector, so a property nobody declares lands there first) and @media.
+const DUP = '.k.k {\n  color: rgb(1, 1, 1);\n}\n.k {\n  margin-top: 1px;\n}\n.k {\n  padding-top: 1px;\n}\n@media (min-width: 1px) {\n  .k {\n    padding-left: 1px;\n  }\n}\n';
+const MIN = '.k{color:rgb(1, 1, 1)}.k{margin-top:1px}@media (min-width: 1px){.k{padding-left:1px}}\n';
+const THREE = '<p id="a" class="k">a</p><p id="b" class="k">b</p><p id="c" class="k">c</p>';
+const dup = (page, css = DUP) => project(page, { body: THREE, css });
+const disk = (page) => readDisk(page, 'style.css');
+const settle = async (page) => { await expect.poll(() => page.evaluate(() => window.__logic.pendingReady)).toBe(true); await page.evaluate(() => new Promise((r) => window.__logic.setState({}, r))); };
+// Salvar, draft and approve; `hand` rewrites the draft in between, as a person would.
+async function approve(page, hand) {
+  await page.evaluate(async () => { const l = window.__logic; l.openSave(); await new Promise((r) => l.setState({}, r)); await l.makeDraft(); await new Promise((r) => l.setState({}, r)); });
+  if (hand) await page.evaluate(async (hand) => { const d = window.__proj, h = await d.getFileHandle('style.design-draft.css'), w = await h.createWritable(); await w.write(hand + await (await h.getFile()).text()); await w.close(); }, hand);
+  await page.evaluate(async () => { const l = window.__logic; await l.approve(); await new Promise((r) => l.setState({ modal: null }, r)); });
+  await settle(page);
+}
+const rollback = async (page) => { await page.evaluate(() => window.__logic.rollback(window.__logic.state.history[0])); await settle(page); };
+const reloadProject = async (page) => {
+  await page.evaluate(() => window.__logic.writeConfig()); // drains the pending entry
+  const seq = await page.evaluate(() => window.__logic.loadSeq);
+  await page.evaluate(() => window.__logic.doReload());
+  await expect.poll(() => page.evaluate((seq) => window.__logic.loadedSeq > seq && window.__logic.state.nodes.length > 1, seq)).toBe(true);
+  await page.evaluate(() => new Promise((r) => window.__logic.setState({}, r)));
+};
+const PROPS = ['color', 'marginTop', 'paddingTop', 'paddingLeft', 'opacity'];
+const computed = (page) => page.evaluate((props) => [...window.__logic.mockRoot.querySelectorAll('*')].map((e) => props.map((p) => getComputedStyle(e)[p])), PROPS);
+const stored = (page) => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('layers/v1/pending') || '{"byProject":{}}').byProject).flatMap((e) => e.changes));
+
+test('Origin_ActiveMedia_WritesInsideTheBlock', async ({ page }) => {
+  await dup(page);
+  await edit(page, '#a', 'paddingLeft', '9px', 'all');
+  await approve(page);
+  expect(await disk(page)).toBe(DUP.replace('padding-left: 1px', 'padding-left: 9px'));
+});
+
+test('Origin_Minified_WritesTheWinningBlock', async ({ page }) => {
+  await dup(page, MIN);
+  await edit(page, '#a', 'marginTop', '9px', 'all');
+  await approve(page);
+  expect(await disk(page)).toBe(MIN.replace('margin-top:1px', 'margin-top: 9px'));
+});
+
+// A property nobody declares, approved into the first `.k` block that would win it, then one that another block wins.
+const FIRST = DUP.replace('  color: rgb(1, 1, 1);\n', '  color: rgb(1, 1, 1);\n  opacity: 0.5;\n');
+const SECOND = FIRST.replace('padding-top: 1px', 'padding-top: 9px');
+async function approvedFirst(page) {
+  await dup(page);
+  await page.evaluate(() => { const l = window.__logic, id = l.state.nodes.find((n) => l.els[n.id].id === 'a').id, t = l.targetOf.bind(l); l.targetOf = (i, p, h) => t(i, p, p === 'opacity' ? l.hitsOf(l.els[id]).find((x) => x.block.ord === 0) : h); });
+  await edit(page, '#a', 'opacity', '0.5', 'all');
+  await approve(page);
+  expect(await disk(page)).toBe(FIRST);
+}
+
+test('Origin_SecondEditAfterApprove_LandsInTheRightBlock', async ({ page }) => {
+  await approvedFirst(page);
+  const [c] = await edit(page, '#a', 'paddingTop', '9px', 'all');
+  expect(c).toMatchObject({ src: 'style.css|.k|8', ord: 2 }); // the written line moved the block: the origin was read again
+  await approve(page);
+  expect(await disk(page)).toBe(SECOND);
+});
+
+test('Origin_SecondEditOfTheSameProperty_StartsFromTheApprovedValue', async ({ page }) => {
+  await approvedFirst(page);
+  const [c] = await edit(page, '#a', 'opacity', '0.25', 'all');
+  expect(c).toMatchObject({ ord: 0, from: '0.5' });
+  expect(Object.values(c.fromInline)).toEqual(['0.5', '0.5', '0.5']);
+  expect(await call(page, 'l.undo()')).toEqual([]);
+  expect(await style(page, 'a', 'opacity')).toBe('0.5');
+});
+
+test('Origin_RollbackThenEdit_LandsInTheRightBlock', async ({ page }) => {
+  await approvedFirst(page);
+  await rollback(page);
+  expect(await disk(page)).toBe(DUP);
+  const [c] = await edit(page, '#a', 'paddingTop', '9px', 'all');
+  expect(c).toMatchObject({ src: 'style.css|.k|7', ord: 2 });
+  await approve(page);
+  expect(await disk(page)).toBe(DUP.replace('padding-top: 1px', 'padding-top: 9px'));
+});
+
+test('Origin_UndoAfterApprove_KeepsTheBlock', async ({ page }) => {
+  await approvedFirst(page);
+  await edit(page, '#a', 'paddingTop', '9px', 'all');
+  expect(await call(page, 'l.undo()')).toEqual([]);
+  expect((await call(page, 'l.redo()')).map((c) => c.ord)).toEqual([2]);
+  await approve(page);
+  expect(await disk(page)).toBe(SECOND);
+});
+
+test('Origin_PreviewEqualsFile', async ({ page }) => {
+  await dup(page);
+  const before = await computed(page);
+  await edit(page, '#a', 'color', 'rgb(2, 2, 2)', 'all');
+  await edit(page, '#b', 'paddingLeft', '9px', 'one');
+  await edit(page, '#c', 'marginTop', '7px', 'all');
+  const preview = await computed(page);
+  expect(preview).not.toEqual(before);
+  await approve(page);
+  await reloadProject(page);
+  expect(await page.evaluate(() => window.__logic.state.changes)).toEqual([]);
+  expect(await computed(page)).toEqual(preview);
+});
+
+test('Origin_OnlyThisInMedia_KeepsTheCondition', async ({ page }) => {
+  await dup(page);
+  const [c] = await edit(page, '#b', 'paddingLeft', '9px', 'one');
+  await approve(page);
+  expect(await disk(page)).toBe(DUP + '\n@media (min-width: 1px) {\n  ' + c.scopedSel + ' {\n    padding-left: 9px;\n  }\n}\n');
+});
+
+for (const scope of ['one', 'ask']) {
+  test(`Origin_OnlyThis_ReloadedFileChangesOneNode_${scope}`, async ({ page }) => {
+    await dup(page);
+    const before = await computed(page);
+    await edit(page, '#b', 'marginTop', '9px', scope);
+    if (scope === 'ask') await decide(page, false);
+    const [c] = await page.evaluate(() => window.__logic.state.changes);
+    await approve(page);
+    expect(await disk(page)).toBe(DUP + '\n' + c.scopedSel + ' {\n  margin-top: 9px;\n}\n');
+    await reloadProject(page);
+    const after = await computed(page);
+    expect(after.map((v) => v[1])).toEqual([before[0][1], '9px', before[2][1]]);
+  });
+}
+
+test('Origin_OnlyThisFromOtherLayout_WritesOneNode', async ({ page }) => {
+  const man = { layouts: [{ id: 'main', name: 'Main', mock: 'index.html' }, { id: 'b', name: 'B', mock: 'b.html' }] };
+  await project(page, { body: THREE, css: DUP, man, files: [['b.html', `<!doctype html><html><body>${THREE}</body></html>`]] });
+  const to = async (id) => { const seq = await page.evaluate(() => window.__logic.loadSeq); await page.evaluate((id) => window.__logic.switchLayout(id), id); await expect.poll(() => page.evaluate((seq) => window.__logic.loadedSeq > seq && window.__logic.state.nodes.length > 1, seq)).toBe(true); await page.evaluate(() => new Promise((r) => window.__logic.setState({}, r))); };
+  await to('b');
+  const [c] = await edit(page, '#b', 'paddingLeft', '9px', 'one');
+  await to('main');
+  await page.evaluate(() => window.__logic.openSave());
+  await expect.poll(() => page.evaluate(() => { const m = window.__logic.state.modal; return !!m && !m.loading; })).toBe(true);
+  await page.evaluate(async () => { const l = window.__logic; await l.makeDraft(); await l.approve(); await new Promise((r) => l.setState({ modal: null }, r)); });
+  await expect.poll(() => disk(page)).toBe(DUP + '\n@media (min-width: 1px) {\n  ' + c.scopedSel + ' {\n    padding-left: 9px;\n  }\n}\n');
+  await to('b');
+  expect((await computed(page)).map((v) => v[3])).toEqual(['1px', '9px', '1px']);
+});
+
+test('Pending_OnlyThisAndNoOwnRule_SurviveReload', async ({ page }) => {
+  await project(page, { body: THREE + '<b id="d">d</b>', css: DUP });
+  await edit(page, '#b', 'paddingLeft', '9px', 'one');
+  const before = await edit(page, '#d', 'color', 'blue', 'all');
+  expect(before.map((c) => c.scopedSel !== null)).toEqual([true, true]);
+  await reloadProject(page);
+  const pick = (list) => list.map((c) => [c.src, c.ord, c.scopedSel, c.conds, c.important, c.ids, c.to]);
+  expect(pick(await page.evaluate(() => window.__logic.state.changes))).toEqual(pick(before));
+  expect([await style(page, 'b', 'paddingLeft'), await style(page, 'd', 'color'), await style(page, 'a', 'paddingLeft')]).toEqual(['9px', 'blue', '']);
+  await approve(page);
+  expect(await disk(page)).toBe(DUP + '\n@media (min-width: 1px) {\n  ' + before[0].scopedSel + ' {\n    padding-left: 9px;\n  }\n}\n\n' + before[1].scopedSel + ' {\n  color: blue;\n}\n');
+});
+
+test('Origin_OnlyThisSingleBodyChild_SurvivesReload', async ({ page }) => {
+  const body = '<div id="app"><p id="a">a</p><p id="b">b</p></div>', css = 'p {\n  color: rgb(1, 2, 3);\n}\n';
+  await project(page, { body, css });
+  const [c] = await edit(page, '#b', 'color', 'rgb(4, 5, 6)', 'one');
+  const colors = () => page.evaluate(() => ['a', 'b'].map((id) => getComputedStyle(window.__logic.mockRoot.querySelector('#' + id)).color));
+  const preview = await colors();
+  await approve(page);
+  const file = await disk(page);
+  expect(file).toBe(css + '\n' + c.scopedSel + ' {\n  color: rgb(4, 5, 6);\n}\n');
+  await reloadProject(page);
+  expect(await colors()).toEqual(preview);
+  const plain = await page.context().newPage();
+  await plain.setContent(`<!doctype html><html><head><style>${file}</style></head><body>${body}</body></html>`);
+  expect(await plain.evaluate(() => ['a', 'b'].map((id) => getComputedStyle(document.getElementById(id)).color))).toEqual(preview);
+});
+
+test('Origin_HandEditedDraft_RemapsBlocks', async ({ page }) => {
+  await dup(page);
+  await edit(page, '#a', 'marginTop', '9px', 'all');
+  await approve(page, '.n {\n  top: 0;\n}\n');
+  const written = '.n {\n  top: 0;\n}\n' + DUP.replace('margin-top: 1px', 'margin-top: 9px');
+  expect(await disk(page)).toBe(written);
+  const [c] = await edit(page, '#a', 'paddingTop', '8px', 'all');
+  expect(c.ord).toBe(3);
+  await approve(page);
+  expect(await disk(page)).toBe(written.replace('padding-top: 1px', 'padding-top: 8px'));
+});
+
+test('Origin_RollbackOfCreatedRule_DropsItsSteps', async ({ page }) => {
+  await dup(page);
+  await edit(page, '#b', 'marginTop', '9px', 'one');
+  await approve(page);
+  const [c] = await edit(page, '#b', 'marginTop', '5px', 'one');
+  expect(c.ord).toBe(4); // the rule just created
+  await edit(page, '#a', 'color', 'blue', 'all');
+  await call(page, 'l.undo()');
+  await rollback(page);
+  expect(await disk(page)).toBe(DUP);
+  expect(await page.evaluate(() => window.__logic.state.changes)).toEqual([]);
+  await expect(page.getByText(/1 ajuste\(s\) retirado\(s\) da prévia/)).toBeVisible();
+  expect(await style(page, 'b', 'marginTop')).toBe('');
+  expect(await page.evaluate(() => [...window.__logic.undoS, ...window.__logic.redoS].flatMap((s) => s.changes).filter((c) => c.ord === 4))).toEqual([]);
+  await call(page, 'l.redo()');
+  expect((await page.evaluate(() => window.__logic.state.changes)).filter((c) => c.ord === 4)).toEqual([]);
+  await expect.poll(() => stored(page).then((l) => l.filter((c) => c.ord === 4))).toEqual([]);
+});
+
+test('Origin_MinifiedElementsTab_OneGroupPerBlock', async ({ page }) => {
+  await project(page, { body: '<p class="k">a</p><section class="a"><p class="k">b</p></section>', css: '.k{color:red}.a{.k{color:blue}}' });
+  await page.evaluate(() => window.__logic.renderVals().tabElems());
+  await page.evaluate(async () => { const l = window.__logic, rows = () => l.renderVals().elemRows; rows().find((r) => r.nodeId === 'f:style.css').toggle({ stopPropagation() {} }); await new Promise((r) => l.setState({}, r)); });
+  const rows = await page.evaluate(() => window.__logic.renderVals().elemRows.filter((r) => r.kind === 'REGRA' && r.name.startsWith('.k')).map((r) => [r.nodeId, r.countLabel]));
+  expect(rows).toEqual([['r:style.css#0', '×1'], ['r:style.css#2', '×1']]);
+});
+
+test('Origin_StylesheetLinkedTwice_NumbersEachCopy', async ({ page }) => {
+  await project(page, { body: THREE, css: DUP, man: { styles: ['style.css', 'style.css'] } });
+  const [c] = await edit(page, '#a', 'marginTop', '9px', 'all');
+  expect(c.ord).toBe(1);
+  await approve(page);
+  expect(await disk(page)).toBe(DUP.replace('margin-top: 1px', 'margin-top: 9px'));
 });
