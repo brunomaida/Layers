@@ -2436,22 +2436,22 @@ describe('SetPending / GetPending', () => {
   });
 
   it('ChangeSemIds_DevolveNull', () => {
-    const st = memStorage();
-    st.setItem('layers/v1/pending', JSON.stringify({ schema: 1, byProject: { 'fx:a': { savedAt: 1, hash: 'h', changes: [pendingChange({ ids: 'nao-array' })] } } }));
+    const st = memStorage(); // v: 2: validation applies to what a current version saved
+    st.setItem('layers/v1/pending', JSON.stringify({ schema: 1, byProject: { 'fx:a': { v: 2, savedAt: 1, hash: 'h', changes: [pendingChange({ ids: 'nao-array' })] } } }));
     expect(core.getPending(st, 'fx:a')).toBeNull();
   });
 
   it('PropSomenteLeitura_DevolveNull', () => {
-    const st = memStorage();
+    const st = memStorage(); // v: 2: validation applies to what a current version saved
     ['length', 'parentRule', '0'].forEach((prop) => {
-      st.setItem('layers/v1/pending', JSON.stringify({ schema: 1, byProject: { 'fx:a': { savedAt: 1, hash: 'h', changes: [pendingChange({ prop })] } } }));
+      st.setItem('layers/v1/pending', JSON.stringify({ schema: 1, byProject: { 'fx:a': { v: 2, savedAt: 1, hash: 'h', changes: [pendingChange({ prop })] } } }));
       expect(core.getPending(st, 'fx:a')).toBeNull();
     });
   });
 
   it('PropCssText_DevolveNull', () => {
-    const st = memStorage();
-    st.setItem('layers/v1/pending', JSON.stringify({ schema: 1, byProject: { 'fx:a': { savedAt: 1, hash: 'h', changes: [pendingChange({ prop: 'cssText' })] } } }));
+    const st = memStorage(); // v: 2: validation applies to what a current version saved
+    st.setItem('layers/v1/pending', JSON.stringify({ schema: 1, byProject: { 'fx:a': { v: 2, savedAt: 1, hash: 'h', changes: [pendingChange({ prop: 'cssText' })] } } }));
     expect(core.getPending(st, 'fx:a')).toBeNull();
   });
 
@@ -2489,8 +2489,8 @@ describe('SetPending / GetPending', () => {
   });
 
   it('GetPending_ChangeInvalidaSemRequestsValidas_Null', () => {
-    const st = memStorage();
-    st.setItem('layers/v1/pending', JSON.stringify({ schema: 1, byProject: { 'fx:a': { savedAt: 1, hash: 'h', changes: [pendingChange({ ids: 'x' })], requests: [pendingRequest({ id: 5 })] } } }));
+    const st = memStorage(); // v: 2: validation applies to what a current version saved
+    st.setItem('layers/v1/pending', JSON.stringify({ schema: 1, byProject: { 'fx:a': { v: 2, savedAt: 1, hash: 'h', changes: [pendingChange({ ids: 'x' })], requests: [pendingRequest({ id: 5 })] } } }));
     expect(core.getPending(st, 'fx:a')).toBeNull();
   });
 
@@ -5183,6 +5183,12 @@ describe('S12.1 gravação por bloco', () => {
     good.forEach((o) => expect(core.validPendingChange(pendingChange(o)), JSON.stringify(o)).toBe(true));
   });
 
+  it('validPendingChange_FonteQueNaoECss_AceitaOSeletorDaLigacao', () => {
+    // never written to a sheet: a '.ts' link names whatever the author's map says
+    expect(core.validPendingChange(pendingChange({ src: 'a.ts|candles|1', scopedSel: 'pane 0 candles > candles:nth-child(1)' }))).toBe(true);
+    expect(core.validPendingChange(pendingChange({ src: 'a.ts|candles|1', scopedSel: 1 }))).toBe(false);
+  });
+
   it('getPending_EntradaSemVersao_TiraAsMudancasEmCssEConta', () => {
     const st = memStorage(), ts = pendingChange({ key: 't', src: 'a.ts|.a|1' });
     const request = pendingRequest({});
@@ -5192,6 +5198,19 @@ describe('S12.1 gravação por bloco', () => {
     core.setPending(st, 'p', { hash: 'h', changes: [ts], requests: [] }, 2);
     expect(JSON.parse(st.getItem('layers/v1/pending')).byProject.p.v).toBe(2);
     expect(core.getPending(st, 'p').outdated).toBeUndefined();
+  });
+
+  it('getPending_SemVersaoComSeletorRecusadoEmCss_TiraAntesDeValidar', () => {
+    const st = memStorage(), ts = pendingChange({ key: 't', src: 'a.ts|.a|1' }), request = pendingRequest({});
+    const entry = { savedAt: 1, hash: 'h', changes: [pendingChange({ scopedSel: '.a, .b > .x:nth-child(2)' }), ts], requests: [request] };
+    st.setItem('layers/v1/pending', JSON.stringify({ schema: 1, byProject: { p: entry } }));
+    expect(core.getPending(st, 'p')).toEqual({ savedAt: 1, hash: 'h', changes: [ts], requests: [request], outdated: 1 });
+  });
+
+  it('setPending_PerguntaAbertaComSeletorRecusado_NaoDerrubaAsOutras', () => {
+    const st = memStorage(), open = pendingChange({ key: 'o', decided: false, scopedSel: 'p:is([x="a;b"])' });
+    core.setPending(st, 'p', { hash: 'h', changes: [pendingChange({}), open], requests: [] }, 1);
+    expect(core.getPending(st, 'p').changes.map((c) => c.key)).toEqual(['0.1|color']);
   });
 
   it('getPending_VersaoAtual_MantemAsMudancasEmCss', () => {

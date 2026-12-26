@@ -2560,7 +2560,10 @@ class Component extends DCLogic {
   changeGroup(c) { const ids = this.groupOf(c.id, c, c.prop); return ids.includes(c.id) ? ids : [c.id, ...ids]; }
   // Selector of a new rule for one node, as strong as the rule it replaces: today's short one when it matches only the node, else the full path.
   soloSelector(id, target) {
-    const { hit, winner, important } = target; if (!hit && target.src && !target.newSel) return { newSel: this.scopedSelector(id), conds: [], important: false, refuse: null }; // the author's link
+    const { hit, winner, important } = target;
+    // a '.css' change saves its selector with the session, and one that cannot be restored would take the others with it
+    const file = hit ? hit.block.file : ruleOf(target)[0], unsaved = sel => (!file || /\.css$/.test(file)) && typeof sel === 'string' && !LayersCore.validSelector(sel) ? 'Edição não criada: o seletor da regra nova não pode ser salvo na sessão (contém ; { } ou /*).' : null;
+    if (!hit && target.src && !target.newSel) { const own = this.scopedSelector(id); return { newSel: own, conds: [], important: false, refuse: unsaved(own) }; } // the author's link
     const el = this.els[id], root = this.mockRoot, rival = winner && (!hit || LayersCore.compareSpec(winner.spec, hit.spec) > 0) ? winner : hit;
     const read = sel => { const r = LayersCore.parseSheet('', sel + ' {}', 0, { soloRoot: this.soloRoot }); return r.length === 1 ? r[0] : null; };
     const strong = sel => { const r = sel && read(sel); return !!r && (!rival || LayersCore.compareSpec(r.spec, rival.spec) >= 0) && r; };
@@ -2572,9 +2575,10 @@ class Component extends DCLogic {
     };
     const is = rival ? ':is(' + rival.sel.full + ')' : '', short = hit && this.scopedSelector(id), path = step(el, hit ? is : '');
     const relative = /&|:scope\b/i.test(short || ''); // '&' and :scope lose their meaning outside the nested rule, and matches() reads them as the element itself
-    return { newSel: !relative && only(short) ? short : strong(path) ? path : step(el, is), conds: hit ? hit.block.conds : [], important,
-      refuse: important && winner.block.layerKey ? 'Edição não criada: a regra ' + winner.sel.selector + ' usa !important dentro de uma @layer, e nenhuma regra nova a vence.'
-        : hit && hit.block.conds.some(c => c.kind === 'other') ? 'Edição não criada: a regra ' + hit.sel.selector + ' está numa condição que uma regra nova não repete.' : null };
+    const newSel = !relative && only(short) ? short : strong(path) ? path : step(el, is);
+    return { newSel, conds: hit ? hit.block.conds : [], important,
+      refuse: unsaved(newSel) || (important && winner.block.layerKey ? 'Edição não criada: a regra ' + winner.sel.selector + ' usa !important dentro de uma @layer, e nenhuma regra nova a vence.'
+        : hit && hit.block.conds.some(c => c.kind === 'other') ? 'Edição não criada: a regra ' + hit.sel.selector + ' está numa condição que uma regra nova não repete.' : null) };
   }
   // Pure walk of root (measured against host): returns {nodes, byId, els, maxDepth}; opts.maxDepth caps the depth (default unlimited); no state writes.
   scanRoot(host, root, opts = {}) {

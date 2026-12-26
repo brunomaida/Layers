@@ -6,7 +6,7 @@ import { act, open } from './ctx-helpers.js';
 
 // S5.6: checklist E end to end on a real connected folder (OPFS copy of plain-css): connect, select,
 // edit, view the diff, draft, approve, and read the file back. `.card` has one use and no
-// box-shadow, so the patch appends one declaration to that rule. Assertions read the folder, never
+// box-shadow, so the patch appends one declaration to its `.card` rule in the active @media. Assertions read the folder, never
 // the modal log (its wording and the write-log format are not a contract).
 const fixture = (rel) => fs.readFileSync(path.resolve('fixtures/plain-css', rel), 'utf8');
 const ORIGINAL = fixture('style.css');

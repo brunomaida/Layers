@@ -243,20 +243,25 @@ test('Origin_Render_TestsNoSelector', async ({ page }) => {
   expect(calls).toBe(0);
 });
 
-for (const fixture of ['student-dashboard', 'plain-admin', 'axai']) { // traval has only authored links
+for (const fixture of ['student-dashboard', 'plain-admin', 'axai', 'traval']) { // traval has only authored links
   test(`Origin_OnlyThis_SelectorMatchesOneNode_${fixture}`, async ({ page }) => {
     await page.goto(`/?layers=fixtures/${fixture}/`);
     await readNodes(page);
     await act(page);
-    const { tried, wrong } = await page.evaluate(async () => {
-      const l = window.__logic, wrong = []; let tried = 0;
+    const { tried, wrong, links, refusedLinks } = await page.evaluate(async () => {
+      const l = window.__logic, wrong = [], refusedLinks = []; let tried = 0, links = 0;
       // the author's page, not the stage: there '&', 'body' and stripped siblings mean what they mean on disk
       const doc = new DOMParser().parseFromString(await l.readText(l.state.project.layouts?.[0]?.mock || l.state.project.man.mock), 'text/html');
       const GONE = 'script, link, iframe, object, embed, base, meta, noscript, template, style';
       const authored = [...doc.body.querySelectorAll('*')].filter((e) => !e.closest(GONE)), stage = [...(l.soloRoot ? [l.mockRoot] : []), ...l.mockRoot.querySelectorAll('*')];
       if (authored.length !== stage.length) throw new Error(`${authored.length} authored, ${stage.length} on the stage`);
       for (const { id } of l.state.nodes) {
-        const target = l.targetOf(id, 'color'); if (!target.hit && !target.newSel) continue; // an authored link
+        const target = l.targetOf(id, 'color');
+        if (!target.hit && !target.newSel) { // an authored link: its selector names a source file, so only the restore check applies
+          links++; const own = l.soloSelector(id, target).newSel;
+          if (own !== null && !LayersCore.validPendingChange({ key: id, id, prop: 'color', to: 'red', ids: [id], fromInline: {}, scopedSel: own })) refusedLinks.push([id, own]);
+          continue;
+        }
         tried++;
         const sel = l.soloSelector(id, target).newSel, found = doc.querySelectorAll(sel);
         // S12.1: a saved session keeps the selector; a refused one would drop every stored change of the layout
@@ -264,9 +269,10 @@ for (const fixture of ['student-dashboard', 'plain-admin', 'axai']) { // traval 
         const el = l.els[id] === l.mockRoot && !l.soloRoot ? doc.body : authored[stage.indexOf(l.els[id])];
         if (found.length !== 1 || found[0] !== el) wrong.push([id, sel, found.length]);
       }
-      return { tried, wrong };
+      return { tried, wrong, links, refusedLinks };
     });
-    expect(tried).toBeGreaterThan(0);
+    expect(tried + links).toBeGreaterThan(0);
+    expect(refusedLinks).toEqual([]);
     expect(wrong).toEqual([]);
   });
 }
@@ -883,4 +889,14 @@ test('Origin_PanelAfterApproveAndRollback_StillReadsTheDeclaredProperties', asyn
   await rollback(page);
   await read();
   expect(await declared()).toEqual(before);
+});
+
+test('Origin_OnlyThisWithASelectorThatCannotBeSaved_IsRefused', async ({ page }) => {
+  await project(page, { body: '<p class="a" data-x="a;b">a</p><p class="a" data-x="a;b">b</p>', css: '[data-x="a;b"] { color: red }' });
+  expect(await edit(page, '.a', 'color', 'blue', 'one')).toEqual([]);
+  expect(await painted(page, 'color', 'blue')).toEqual([]);
+  await expect(page.getByText(/não pode ser salvo na sessão/)).toBeVisible();
+  expect(await edit(page, '.a', 'color', 'blue', 'ask')).toHaveLength(1);
+  expect(await decide(page, false)).toEqual([]);
+  expect(await edit(page, '.a', 'color', 'blue', 'all')).toHaveLength(1); // the shared rule keeps its own selector
 });
