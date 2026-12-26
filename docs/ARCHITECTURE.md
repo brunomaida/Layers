@@ -42,7 +42,7 @@ Modelo de nós  { id, parent, depth, name, src, x, y, w, h, bg, borders, font, t
 Regras:
 
 - O modelo de nós é sempre derivado do DOM; nunca é editado diretamente. Um ajuste escreve `style` inline no elemento e re-escaneia (`scanSoon`, debounce 90 ms + `ResizeObserver`).
-- `data-src="arquivo|seletor|linha"` liga cada nó à regra de origem. Autoral, `rules` e `tpl:` vêm prontos; nos demais (menos a raiz), o `data-src` é derivado depois do mount pela regra própria mais forte (§ Origem por propriedade). Sem `data-src` o nó herda o do ancestral mais próximo. Um `data-src` escrito à mão no mock só vale enquanto a folha carregada mostra o seletor naquela linha (`LayersCore.checkOrigin`): se o seletor ainda existe no mesmo arquivo a linha é corrigida, senão o atributo cai e a regra derivada das folhas assume; arquivo fora das folhas (`.ts`) fica como está.
+- `data-src="arquivo|seletor|linha"` liga cada nó à regra de origem. Autoral, `rules` e `tpl:` vêm prontos; nos demais (menos a raiz), o `data-src` é derivado depois do mount pela regra própria mais forte, de um `.css` se houver (§ Origem por propriedade). Sem `data-src` o nó herda o do ancestral mais próximo. Um `data-src` escrito à mão no mock só vale enquanto a folha carregada mostra o seletor naquela linha (`LayersCore.checkOrigin`): se o seletor ainda existe no mesmo arquivo a linha é corrigida, senão o atributo cai e a regra derivada das folhas assume; arquivo fora das folhas (`.ts`) fica como está.
 - Um `change` guarda `fromInline` por id para reverter sem re-scan.
 - Escopo de aplicação (`scope`): `one` (só este), `all` (todos os usos da mesma regra) ou `ask`.
 
@@ -197,16 +197,19 @@ Cada propriedade é gravada na regra que manda nela, resolvida pela cascata. O c
 folhas na ordem da cascata
    │ buildOrigin ─▶ blocos { } (arquivo, ord) em baldes pela parte final do seletor
    ▼
-carga:  assignOrigins ─▶ data-src derivado (regra própria mais forte) e hits por elemento
+carga:  assignOrigins ─▶ data-src derivado (regra própria mais forte, num .css se houver) e hits por elemento
 edição: targetOf(id, prop) ─▶ src + ord ou regra nova ;  groupOf(id, alvo, prop)
+prévia: editPlaces + editOrder ─▶ em cada nó, pinta por último o ajuste que vence no arquivo
 grava:  patchCssAll por ord ─▶ refreshOrigin (relê, compara blocos, recalcula)
 ```
 
 - A identidade da regra é o **bloco** `{ }`: `ord` é a posição dele no arquivo. `arquivo|seletor|linha` continua como `data-src`, mas se repete em CSS minificado e em listas de seletores.
 - Uma regra é própria de um elemento quando o bloco está ativo, casa com ele e não é universal (`*`, `body *`).
+- Com algum `.css` no layout, uma regra de `<style>` do mock só é alvo quando declara a propriedade e vence; senão a edição vai para a regra própria mais forte de um `.css` ou para uma regra nova.
 - `@media` é avaliada na janela do Layers (o palco não é um iframe) e `@supports`, no navegador. `@container`, `@scope` e `@starting-style` contam como inativas.
 - Propriedades lógicas viram físicas como numa página horizontal da esquerda para a direita.
-- "Todos iguais" alcança os nós que casam com o bloco e nos quais ele venceria; numa ligação autoral, vale o agrupamento por origem, tag e folha da árvore. O nó editado sempre entra.
+- "Todos iguais" alcança os nós que casam com o bloco e nos quais ele venceria; numa ligação autoral, vale o agrupamento por origem, tag e folha da árvore. Numa edição pelo painel, o nó editado sempre entra.
+- Com ajustes sobrepostos, a prévia de cada nó mostra o que vence no arquivo, não o último da lista; a ordem da lista é a de escrita.
 - "Só este" cria uma regra nova no fim do arquivo quando o grupo tem mais de um nó (e quando não há regra própria): seletor curto de hoje ou caminho completo com `:nth-of-type`, com as condições da regra alvo e o `!important` da vencedora.
 
 Regras, casos e limites aceitos: [spec S12.1](superpowers/specs/2026-12-25-s12-1-origin-rule-design.md).
@@ -251,7 +254,8 @@ pasta anterior. `LayersCore.dismissWatch` aceita os mtimes atuais e mantém os p
 `'missing'`: continuam vigiados e voltam a acusar quando reaparecem (salvamento atômico = apaga + renomeia).
 Com o `watch` de quando `checkStale` leu (`staleSeen`), o "×" só aceita paths que uma gravação própria não moveu
 desde então. Reverter uma aprovação (`rollback`) compara o mtime atual com o que o `approve` deixou
-(`entry.written`) e recusa se o arquivo mudou fora do LAYERS, mesmo depois de um reload; `retryCreateLayersJson`
+(`entry.written`) e recusa se o arquivo mudou fora do LAYERS, mesmo depois de um reload; se uma escrita falha, avisa com o nome do arquivo e a entrada
+fica no histórico só com o que não voltou, para nova tentativa; `retryCreateLayersJson`
 lê o `loadSeq` na entrada e desiste se uma carga mais nova começou.
 Uma carga superada (`seq !== loadSeq`) não descarrega nem marca `loadedSeq` por cima da carga mais nova.
 
@@ -685,9 +689,9 @@ Aceitos na S9.1e; nenhum perde o arquivo original (`.design-history/` guarda a c
 |---|---|---|
 | 1 | `dropDraft` apaga `this.mtimes[draft]` antes do `removeEntry`; se a remoção falha por outro erro que não "não existe", a guarda de edição externa fica desarmada | O próximo Gerar sobrescreve esse rascunho sem comparar o mtime |
 | 2 | A recusa da guarda manda recarregar o projeto (`R`), mas Recarregar zera `this.mtimes` | Depois de recarregar, o próximo Gerar sobrescreve o rascunho editado à mão sem aviso; a edição só sobrevive em `<rascunho>.bak` se nenhum `.bak` desse rascunho foi gravado antes na sessão (`this.baks` marca só a primeira vez), caso contrário é perdida |
-| 3 | Aprovar sem nenhum arquivo gravado (todos recusados ou sem rascunho desta execução) vai ao estágio `3 · aprovado e substituído`, mostra o bloco de commit e grava uma linha de histórico | As `changes` seguem pendentes; só o rótulo e o log enganam (o teste `Apply_HandEditedDraftGerarRefusedThenAprovar_*` fixa esse rótulo) |
+| 3 | Fechado na S12.1: Aprovar sem nenhum arquivo gravado fica no estágio do rascunho, avisa o motivo de cada arquivo e não cria histórico nem bloco de commit | O `git add` lista só os arquivos gravados; um ajuste apontado para o mock continua na lista |
 | 4 | Descartar apaga o rascunho que esta execução gravou sem comparar o `lastModified` com `mtimes[draft]` | Um retoque feito à mão nesse rascunho depois do Gerar se perde |
-| 5 | `approve` (arquivo não dc) relê `f.path`, o que renova o mtime dele | Uma edição externa entre Gerar e Aprovar é sobrescrita; o conteúdo anterior fica em `.design-history/` |
+| 5 | Fechado na S12.1: `approve` compara o texto do `.css` com o da carga (ou o que o Layers gravou) | Uma edição externa entre Gerar e Aprovar é recusada com aviso, não sobrescrita |
 | 6 | `approve` e `discardDraft` não têm guarda de execução em voo | Um duplo clique pode rodá-los duas vezes |
 | 7 | Os ramos simulados (`!this.state.dir`) em `makeDraft`/`approve` e o `dir0 ?` do cálculo de `missing` são código morto: `readOnlyBlock` já volta sem pasta | Sem efeito visível; ruído na leitura |
 | 8 | `writeText` lê `state.dir` tarde: a checagem `dir0` vem antes dele, não dentro | Uma troca de pasta entre a checagem e a escrita não é bloqueada; inalcançável pela UI, porque o modal cobre a tela |

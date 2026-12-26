@@ -112,7 +112,7 @@ Num elemento, a especificidade do bloco é a do seletor mais forte da lista que 
 
 **Regra própria** de um elemento é um bloco ativo que casa com ele e não é universal. Universal é o seletor que termina em `*` puro e chega ali por descendência ou só por outros `*`: `*`, `body *`, `* + *`. `.card > *` não é universal.
 
-**Carga.** Depois do mount, `assignOrigins` dá `data-src` a cada elemento que não tem um: a regra própria mais forte. A raiz (L0) não recebe, como hoje; os testes de snapshot dependem disso. Autoral, `rules` do manifesto e `tpl:` continuam vencendo. O nome na árvore não muda. O palco e a sonda dos outros layouts usam a mesma função.
+**Carga.** Depois do mount, `assignOrigins` dá `data-src` a cada elemento que não tem um: a regra própria mais forte que esteja num `.css`; uma regra de `<style>` do mock só é usada quando não há nenhuma num `.css`. A raiz (L0) não recebe, como hoje; os testes de snapshot dependem disso. Autoral, `rules` do manifesto e `tpl:` continuam vencendo. O nome na árvore não muda. O palco e a sonda dos outros layouts usam a mesma função.
 
 **Edição.** `targetOf(id, prop)`, na ordem:
 
@@ -120,13 +120,17 @@ Num elemento, a especificidade do bloco é a do seletor mais forte da lista que 
 |---|---|---|
 | 1 | O `data-src` próprio não casa com o elemento (`.ts`, `tpl:`, mapa à mão como o do traval), ou é herdado de um assim | O `data-src`, como hoje: é uma ligação feita pelo autor |
 | 2 | A vencedora entre as folhas é uma regra própria | A vencedora |
-| 3 | Ninguém declara a propriedade, ou quem vence é universal | A regra própria mais forte que venceria se a declarasse |
-| 4 | Há regra própria, mas nenhuma venceria (`*` com `!important`, por exemplo) | A regra própria mais forte. Sem efeito no arquivo; a S12.2 recusa |
-| 5 | Não há regra própria | Regra nova, só para o elemento (decisão `sem-regra-propria`) |
+| 3 | Ninguém declara a propriedade, ou quem vence é universal | A regra própria mais forte que venceria se a declarasse; com algum `.css` no layout, só as que estão num `.css` são candidatas |
+| 4 | Há regra própria, mas nenhuma venceria (`*` com `!important`, por exemplo) | A regra própria mais forte, com o mesmo filtro. Sem efeito no arquivo; a S12.2 recusa |
+| 5 | Não há regra própria (com algum `.css` no layout: nenhuma num `.css`) | Regra nova, só para o elemento (decisão `sem-regra-propria`) |
+
+O `<style>` do mock nunca é gravado: um ajuste apontado para ele se perderia no Aprovar. Quando é ele que declara a propriedade (caso 2), ele continua sendo o alvo, porque nenhuma regra mais fraca faria efeito: o rascunho recusa com o motivo e a mudança fica na lista. As regras dele continuam competindo no cálculo de quem vence.
 
 O `style=""` do autor não muda o alvo: gravar na folha não o vence, e quem recusa é a S12.2.
 
 **Todos iguais.** `groupOf(id, alvo, prop)` são os nós que casam com qualquer seletor do bloco e nos quais ele venceria se declarasse `prop`, contando o `style=""` do autor. Tag e "tem filhos" deixam de filtrar, porque a regra não filtra por isso. No caso 1 vale o agrupamento de hoje; no caso 5, só o próprio elemento. `sharedIds` deixa de existir, para nenhuma chamada ficar com o critério antigo sem querer. Contagem sem propriedade (painel, seleção, requisição) usa a regra padrão, de propósito: o número do cabeçalho pode diferir do de uma edição, que mostra o seu próprio. Os botões de escopo aparecem quando o grupo da regra padrão tem mais de um nó ou quando algum bloco próprio e ativo do nó casa também com outro; numa ligação autoral, só pelo grupo.
+
+**Ajustes sobrepostos.** Quando mais de um ajuste pendente define a mesma longa num nó, a prévia mostra o que vence no arquivo: importância, camada, especificidade e ordem, com a regra a criar no fim do arquivo; no mesmo bloco vale o último escrito. O core dá essa ordem (`editPlaces`, `editOrder`) e toda pintura passa por ela: edição, desfazer, refazer, reverter, Reverter do histórico, carga e mudança de `@media`. A lista continua na ordem de escrita e nenhum ajuste é descartado. Num elemento que já tem um "Só este", "Todos iguais" muda a regra comum e o elemento continua com o valor da regra dele.
 
 **Só este.** Quando o grupo tem mais de um nó, a edição vai para uma regra nova no fim do arquivo:
 
@@ -226,6 +230,7 @@ Encontrados na implementação e nas revisões; nenhum grava fora da pasta conec
 | Origem | `@media` é avaliada na janela do Layers, não no tamanho do palco |
 | Edição sem efeito (a S12.2 recusa) | `.a{padding:1px !important}` editado em `padding-top` |
 | Edição com efeito parcial | `.a{padding:1px;padding-top:2px}` editado como `padding`: direita, baixo e esquerda mudam; o topo continua em `2px` |
+| Atalho em "Todos iguais" | `.card{padding:16px}` e `.card.featured{padding-top:0}`, com `padding` editado: a prévia muda 2 cards, e o arquivo muda também três lados do terceiro |
 | Edição sem efeito | Uma regra escrita à mão, reaproveitada por "Só este", pode vir antes da vencedora de mesma força |
 | Tela | O cabeçalho de um nó sem regra própria mostra a regra herdada |
 | Arquivo quebrado | Um `}` solto no topo pode ser lido de forma diferente entre leituras e deslocar `ord` |

@@ -23,7 +23,9 @@ herdava o `data-src` do ancestral. Em `student-dashboard`, `.eg` recebe os canto
   especificidade, ordem, `@media`), com os blocos separados pela parte final do seletor.
 - A identidade da regra é o bloco `{ }` (`ord`); `data-src` mantém o formato.
 - Se quem vence é universal ou não há declaração, grava na regra própria; sem regra própria, cria
-  uma só para o elemento.
+  uma só para o elemento. Uma regra de `<style>` do mock não serve de regra própria quando o layout
+  tem um `.css`, porque o mock não é gravado.
+- Com ajustes sobrepostos, a prévia mostra o que vence no arquivo, não o último feito.
 - A gravação por bloco exige o texto lido na carga (ou o gravado pelo próprio Layers): arquivo mudado fora é recusado.
 - O `*` escopado passa a usar `:where`, para a prévia ter a mesma força do navegador.
 
