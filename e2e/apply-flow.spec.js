@@ -706,8 +706,10 @@ test('Apply_ActiveContributedNothing_KeepsItsRedoStack', async ({ page }) => {
 });
 
 test('Rollback_TwoActiveChangesSameRule_RestoresBothInlineStyles', async ({ page }) => {
-  // Two active changes on one block, one node each: the merged plan collapses them, so rollback has to restore the layout's own list (entry.dom). S12.1: both `.title` are one group, so the pair is built here
-  const html = '<!doctype html>\n<html><head><meta charset="utf-8"><link rel="stylesheet" href="main.css"></head>\n<body><div class="title" id="main-title">Main</div><div class="title" id="main-title2"><span>in</span></div><div class="box" id="main-a">empty</div></body></html>\n';
+  // Two "Todos iguais" edits on `.title`, each on a node with its own style="" box-shadow: the group leaves the other such node out, so there are two changes
+  // on one block and the merged plan keeps one. Rollback has to restore the layout's own list (entry.dom)
+  const AUTHOR = 'rgb(5, 5, 5) 0px 0px 0px 1px';
+  const html = `<!doctype html>\n<html><head><meta charset="utf-8"><link rel="stylesheet" href="main.css"></head>\n<body><div class="title" id="main-title">Main</div><div class="title" id="main-title2" style="box-shadow: ${AUTHOR}"><span>in</span></div><div class="title" id="main-title3" style="box-shadow: ${AUTHOR}">Main 3</div><div class="box" id="main-a">empty</div></body></html>\n`;
   await open(page, 'multi-layout');
   await act(page);
   await page.evaluate(async (html) => { const d = await window.__proj.getDirectoryHandle('layers'); const w = await (await d.getFileHandle('main.html', { create: true })).createWritable(); await w.write(html); await w.close(); }, html);
@@ -718,19 +720,19 @@ test('Rollback_TwoActiveChangesSameRule_RestoresBothInlineStyles', async ({ page
   await editNode(page, '0.0', SHADOW_A); // config `.title`: another layout is included
   await act(page, 'switchLayout', 'main');
   await settled(page, 'main');
-  await page.evaluate(() => new Promise((r) => window.__logic.setState({ scope: 'one' }, r)));
-  await editNode(page, '0.0', SHADOW_A);
-  await editNode(page, '0.1', SHADOW_B);
-  await page.evaluate(() => new Promise((r) => { const l = window.__logic; l.setState({ changes: l.state.changes.map(({ conds, important, ...c }) => ({ ...c, scope: 'all', scopedSel: null })) }, r); }));
-  expect(await page.evaluate(() => window.__logic.state.changes.map((c) => c.ids.length))).toEqual([1, 1]);
+  await act(page, 'select', '0.1');
+  await page.getByText('Todos iguais', { exact: false }).first().click();
+  await editNode(page, '0.1', SHADOW_A);
+  await editNode(page, '0.2', SHADOW_B);
+  expect(await page.evaluate(() => window.__logic.state.changes.map((c) => [...c.ids].sort()))).toEqual([['0.0', '0.1'], ['0.0', '0.2']]);
   await openPlan(page);
   await draftAndApprove(page);
   await page.getByRole('button', { name: 'Fechar' }).first().click();
   await page.getByRole('button', { name: 'Rollback' }).click();
   await expect.poll(() => page.evaluate(() => {
     const h = [...document.querySelectorAll('*')].find((e) => e.shadowRoot && e.shadowRoot.childElementCount);
-    return ['main-title', 'main-title2'].map((id) => h.shadowRoot.getElementById(id).style.boxShadow);
-  })).toEqual(['', '']);
+    return ['main-title', 'main-title2', 'main-title3'].map((id) => h.shadowRoot.getElementById(id).style.boxShadow);
+  })).toEqual(['', AUTHOR, AUTHOR]);
 });
 
 test('Apply_PlanWhileLoading_HasNoDraftButtonYet', async ({ page }) => {

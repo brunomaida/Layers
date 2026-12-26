@@ -289,25 +289,6 @@ test('Origin_OnlyThisThenWindowWidens_StillWritesTheOneNodeRule', async ({ page 
   expect(await patchSel(page)).toBe('.w > .k:nth-child(1)');
 });
 
-test('Origin_AskThenAll_KeepsTheRestOfAnotherBlocksChange', async ({ page }) => {
-  await project(page, { body: '<p id="x" class="a card b">x</p><p id="y" class="a">y</p><p id="c" class="card b">c</p>', css: '.a{background-color:red} .card.b{color:blue}' });
-  const colors = () => page.evaluate(() => ['x', 'y', 'c'].map((id) => window.__logic.mockRoot.querySelector('#' + id).style.backgroundColor));
-  const owners = (changes) => page.evaluate((changes) => changes.map((c) => [c.to, c.id === c.ids[0], c.key.startsWith(c.id + '|'), Object.keys(c.fromInline).sort().join() === [...c.ids].sort().join(), c.ids.map((i) => window.__logic.els[i].id).sort().join()]), changes);
-  await edit(page, '#x', 'backgroundColor', 'green', 'all');
-  await edit(page, '#c', 'backgroundColor', 'blue', 'ask');
-  const changes = await decide(page, true);
-  expect(await owners(changes)).toEqual([['green', true, true, true, 'y'], ['blue', true, true, true, 'c,x']]);
-  expect(await colors()).toEqual(['blue', 'green', 'blue']);
-  await call(page, 'l.undo()');
-  expect(await colors()).toEqual(['green', 'green', '']);
-  await call(page, 'l.redo()');
-  expect(await colors()).toEqual(['blue', 'green', 'blue']);
-  await call(page, "l.revert(l.state.changes.find((c) => c.to === 'blue'))");
-  expect(await colors()).toEqual(['', 'green', '']);
-  expect(await call(page, 'l.revert(l.state.changes[0])')).toEqual([]);
-  expect(await colors()).toEqual(['', '', '']);
-});
-
 test('Origin_CodePanelAll_ChangeBelongsToTheSelectedNode', async ({ page }) => {
   await project(page, { body: '<p id="a" class="k">a</p><p id="b" class="k">b</p>', css: '.k{color:red}' });
   await edit(page, '#a', 'color', 'green', 'one');
@@ -399,4 +380,164 @@ test('Origin_FullPathInSvg_KeepsTheCaseOfTheNames', async ({ page }) => {
   await project(page, { body, css: '*{margin:0}' });
   const sels = await page.evaluate(() => { const l = window.__logic; return ['g1', 'c1', 'g2'].map((id) => { l.els.probe = l.mockRoot.querySelector('#' + id); const s = l.soloSelector('probe', { src: '', hit: null, newSel: null, winner: null, important: false }).newSel; delete l.els.probe; return s; }); });
   expect(await Promise.all(sels.map((s) => onPage(page, body, s))), sels.join(' ; ')).toEqual([['g1'], ['c1'], ['g2']]);
+});
+
+// ---- Fix round 2: overlapping changes. After every step each change has its own key and the author's inline
+// values, and each node shows the value of a change that covers it, or the author's when none does.
+async function honest(page, body, prop, step) {
+  const wrong = await page.evaluate(({ body, prop }) => {
+    const l = window.__logic, css = prop.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()), wrong = [];
+    const doc = new DOMParser().parseFromString(`<body>${body}</body>`, 'text/html'), probe = document.createElement('i').style;
+    const read = (style) => style[prop] + (style.getPropertyPriority(css) ? ' !important' : '');
+    const plain = (v) => { probe[prop] = ''; probe[prop] = v; return probe[prop]; };
+    const keys = l.state.changes.map((c) => c.key);
+    if (new Set(keys).size !== keys.length) wrong.push('keys ' + keys.join(' '));
+    for (const [id, el] of Object.entries(l.els)) {
+      if (!el.id) continue;
+      const author = read(doc.getElementById(el.id).style), over = l.state.changes.filter((c) => c.prop === prop && c.ids.includes(id));
+      if (over.length ? !over.some((c) => plain(c.to) === read(el.style)) : read(el.style) !== author) wrong.push(`${el.id} shows '${read(el.style)}', author '${author}', changes ${over.map((c) => c.to).join(' ')}`);
+      over.forEach((c) => { if ((c.fromInline[id] || '') !== author) wrong.push(`${c.key} keeps '${c.fromInline[id]}' for ${el.id}, author '${author}'`); });
+    }
+    return wrong;
+  }, { body, prop });
+  expect(wrong, step).toEqual([]);
+}
+const shown = (page, ids, prop) => page.evaluate(({ ids, prop }) => ids.map((id) => window.__logic.mockRoot.querySelector('#' + id).style[prop]), { ids, prop });
+const revertTo = (page, to) => call(page, 'l.revert(l.state.changes.find((c) => c.to === arg))', to);
+async function panelAll(page, sel, css) {
+  await page.evaluate(async ({ sel, css }) => {
+    const l = window.__logic, commit = (s) => new Promise((r) => l.setState(s, r));
+    await commit({ scope: 'all', selId: l.state.nodes.find((n) => l.els[n.id] === l.mockRoot.querySelector(sel)).id });
+    l.renderVals().pcSet({ target: { value: `x {\n  ${css};\n}` } });
+    await commit({});
+    l.renderVals().pcApply();
+    await commit({});
+  }, { sel, css });
+}
+
+const [V1, V2, V3] = ['rgb(1, 1, 1)', 'rgb(2, 2, 2)', 'rgb(3, 3, 3)'];
+const CARDS = '.a{background-color:red} .card.b{color:blue}', KS = '.k{color:red}';
+const cards = (x = '', y = '') => `<p id="x" class="a card b"${x}>x</p><p id="y" class="a"${y}>y</p><p id="c" class="card b">c</p>`;
+const ks = (a) => `<p id="a" class="k" style="${a}">a</p><p id="b" class="k">b</p><p>z</p>`;
+const HARD = ' style="background-color: pink !important"';
+// steps: [selector, value, scope]; 'panel' = the code panel in "Todos iguais", 'ask' = answered "all"
+const ASK = ['#c', V3, 'ask'];
+const SEQUENCES = [
+  ['YOneXAll', cards(), CARDS, 'backgroundColor', [['#y', V1, 'one'], ['#x', V2, 'all'], ASK]],
+  ['YOneXAll_AuthorImportantOnY', cards('', HARD), CARDS, 'backgroundColor', [['#y', V1, 'one'], ['#x', V2, 'all'], ASK]],
+  ['XOneYAll', cards(), CARDS, 'backgroundColor', [['#x', V1, 'one'], ['#y', V2, 'all'], ASK]],
+  ['XOneYAll_AuthorImportantOnX', cards(HARD), CARDS, 'backgroundColor', [['#x', V1, 'one'], ['#y', V2, 'all'], ASK]],
+  ['XAll', cards(), CARDS, 'backgroundColor', [['#x', V1, 'all'], ASK]],
+  ['PanelOnTheSameNode', ks(''), KS, 'color', [['#b', V1, 'one'], ['#b', V2, 'panel']]],
+  ['PanelOnTheOtherNode', ks('color: pink'), KS, 'color', [['#a', V1, 'one'], ['#b', V2, 'panel']]],
+  ['PanelOnTheSameNode_AuthorImportant', ks('color: pink !important'), KS, 'color', [['#a', V1, 'one'], ['#a', V2, 'panel']]],
+  ['TwoAll', ks('color: pink'), KS, 'color', [['#b', V1, 'all'], ['#a', V2, 'all']]],
+  ['TwoAll_AuthorImportant', ks('color: pink !important'), KS, 'color', [['#b', V1, 'all'], ['#a', V2, 'all']]],
+];
+for (const [name, body, css, prop, steps] of SEQUENCES) {
+  test(`Origin_Overlap_${name}_EveryNodeIsCoveredOrTheAuthors`, async ({ page }) => {
+    await project(page, { body, css });
+    const kebab = prop === 'color' ? 'color' : 'background-color', check = (step) => honest(page, body, prop, step), states = [];
+    for (const [sel, value, scope] of steps) {
+      if (scope === 'panel') await panelAll(page, sel, `${kebab}: ${value}`); else await edit(page, sel, prop, value, scope);
+      if (scope === 'ask') await decide(page, true);
+      await check(`${sel} ${scope}`);
+      states.push(await shown(page, ['x', 'y', 'c', 'a', 'b'].filter((id) => body.includes(`id="${id}"`)), prop));
+    }
+    const ids = ['x', 'y', 'c', 'a', 'b'].filter((id) => body.includes(`id="${id}"`)), n = await page.evaluate(() => window.__logic.state.changes.length);
+    expect(n).toBeGreaterThan(1);
+    for (let i = steps.length - 1; i >= 0; i--) { await call(page, 'l.undo()'); await check(`undo to ${i}`); if (i) expect(await shown(page, ids, prop), `undo to ${i}`).toEqual(states[i - 1]); }
+    expect(await page.evaluate(() => window.__logic.state.changes)).toEqual([]);
+    for (let i = 0; i < steps.length; i++) { await call(page, 'l.redo()'); await check(`redo ${i}`); expect(await shown(page, ids, prop), `redo ${i}`).toEqual(states[i]); }
+    for (let first = 0; first < n; first++) { // each change goes first once, then the rest; undo brings all back
+      for (let left = n; left > 0; left--) {
+        expect(await call(page, 'l.revert(l.state.changes[Math.min(arg, l.state.changes.length - 1)])', first)).toHaveLength(left - 1);
+        await check(`revert from ${first}, ${left - 1} left`);
+      }
+      for (let left = n; left > 0; left--) { await call(page, 'l.undo()'); await check(`undo of a revert from ${first}`); }
+      expect(await shown(page, ids, prop)).toEqual(states[states.length - 1]);
+    }
+    await page.evaluate(() => window.__logic.renderVals().cancelAll());
+    await check('cancel all');
+  });
+}
+
+test('Origin_Overlap_XAll_RevertOfTheAnswerShowsTheOtherChange', async ({ page }) => {
+  await project(page, { body: cards(), css: CARDS });
+  await edit(page, '#x', 'backgroundColor', V1, 'all');
+  await edit(page, '#c', 'backgroundColor', V2, 'ask');
+  const changes = await decide(page, true);
+  expect(changes.map((c) => [c.to, c.ids.length])).toEqual([[V1, 2], [V2, 2]]); // the first change stays whole
+  expect(await shown(page, ['x', 'y', 'c'], 'backgroundColor')).toEqual([V2, V1, V2]);
+  await revertTo(page, V2);
+  expect(await shown(page, ['x', 'y', 'c'], 'backgroundColor')).toEqual([V1, V1, '']);
+});
+
+test('Origin_Overlap_AskThenAll_AbsorbsAChangeOfItsOwnGroup', async ({ page }) => {
+  const body = ks('');
+  await project(page, { body, css: KS });
+  await edit(page, '#a', 'color', V1, 'one');
+  await edit(page, '#b', 'color', V2, 'ask');
+  expect((await decide(page, true)).map((c) => [c.to, c.ids.length])).toEqual([[V2, 2]]);
+  await honest(page, body, 'color', 'absorbed');
+});
+
+for (const first of ['7px', '9px']) {
+  test(`Origin_Overlap_ShorthandAndItsSide_Revert${first}First`, async ({ page }) => {
+    const sides = async () => [...(await shown(page, ['a'], 'margin')), ...(await shown(page, ['a'], 'marginTop'))];
+    await project(page, { body: '<p id="a" class="k">a</p><p>z</p>', css: '.k{margin:0}' });
+    await edit(page, '#a', 'margin', '7px', 'one');
+    await edit(page, '#a', 'marginTop', '9px', 'one');
+    await revertTo(page, first);
+    expect(await sides()).toEqual(first === '7px' ? ['', '9px'] : ['7px', '7px']);
+    await call(page, 'l.revert(l.state.changes[0])');
+    expect(await sides()).toEqual(['', '']);
+  });
+}
+
+test('Origin_Rollback_ThenRevertOfALaterEdit_ShowsTheAuthors', async ({ page }) => {
+  const body = ks('color: pink !important');
+  await project(page, { body, css: KS });
+  await edit(page, '#a', 'color', V1, 'one');
+  await page.evaluate(async () => { // the entry approve() leaves in the history
+    const l = window.__logic, dom = l.state.changes;
+    await new Promise((r) => l.setState({ changes: [], history: [{ ts: 't', branch: 'b', changes: dom, dom, files: [], layoutId: l.curLayoutId() }] }, r)); l.resetUndo();
+  });
+  await edit(page, '#a', 'color', V2, 'one');
+  await page.evaluate(async () => { const l = window.__logic; await l.rollback(l.state.history[0]); await new Promise((r) => l.setState({}, r)); });
+  await honest(page, body, 'color', 'rollback');
+  expect(await shown(page, ['a'], 'color')).toEqual([V2]);
+  await call(page, 'l.undo()');
+  await honest(page, body, 'color', 'undo');
+  await call(page, 'l.redo()');
+  await call(page, 'l.revert(l.state.changes[0])');
+  await honest(page, body, 'color', 'revert');
+});
+
+test('Origin_StoredSessionWithADuplicateKey_RestoresBothChanges', async ({ page }) => {
+  await page.addInitScript(() => { // an older session: one key for two changes, a preview kept as the original value
+    if (!sessionStorage.getItem('__old')) return;
+    sessionStorage.removeItem('__old');
+    const all = JSON.parse(localStorage.getItem('layers/v1/pending'));
+    const [one, both] = Object.values(all.byProject)[0].changes;
+    both.key = one.key; both.fromInline[one.id] = one.to;
+    localStorage.setItem('layers/v1/pending', JSON.stringify(all));
+  });
+  await student(page);
+  await edit(page, '.eg', 'borderRadius', '5px', 'one');
+  await edit(page, '.mth', 'borderRadius', '6px', 'all');
+  await expect.poll(() => page.evaluate(() => { const p = JSON.parse(localStorage.getItem('layers/v1/pending')); return p ? Object.values(p.byProject)[0].changes.length : 0; })).toBe(2);
+  await page.evaluate(() => sessionStorage.setItem('__old', '1'));
+  await page.reload();
+  await readNodes(page);
+  await act(page);
+  const keys = await page.evaluate(() => window.__logic.state.changes.map((c) => c.key));
+  expect(keys).toHaveLength(2);
+  expect(new Set(keys).size).toBe(2);
+  const eg = await matching(page, '.eg');
+  expect(await revertTo(page, '6px')).toMatchObject([{ to: '5px', key: keys[0] }]);
+  expect(await painted(page, 'borderRadius', '6px')).toEqual([]);
+  expect(await painted(page, 'borderRadius', '5px')).toEqual(eg);
+  expect(await call(page, 'l.revert(l.state.changes[0])')).toEqual([]);
+  expect(await painted(page, 'borderRadius', '5px')).toEqual([]);
 });

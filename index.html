@@ -1255,6 +1255,9 @@ const expandDecl = (name, value) => {
   return longs;
 };
 let mediaFlipped = () => {}; // the mounted project's reaction to an @media result that changes with the window
+// One inline value as text, '!important' included: el.style[prop] reads without it and refuses it on writing.
+const readInline = (style, prop) => style[prop] && style.getPropertyPriority(kebab(prop)) ? style[prop] + ' !important' : style[prop];
+const writeInline = (style, prop, value) => { const v = value || '', plain = v.replace(/\s*!important$/, ''); style[prop] = plain; if (plain !== v) style.setProperty(kebab(prop), plain, 'important'); };
 const condActive = c => {
   if (c.kind === 'media') { let q = mediaCache.get(c.text); if (!q) { mediaCache.set(c.text, q = window.matchMedia(c.text)); q.onchange = () => mediaFlipped(); } return q.matches; }
   if (c.kind !== 'supports') return false;
@@ -1663,6 +1666,8 @@ class Component extends DCLogic {
     // com srcHash o restorePlan ja decidiu o confirm; sem srcHash (registro antigo) vale a marca pegajosa. O nodeId fica: so e usado com confirm falso
     const reqs = plan.requests.map(r => (incomplete || r.confirm === true || (typeof r.srcHash !== 'string' && plan.confirm)) ? { ...r, confirm: true } : r);
     const anyConfirm = reqs.some(r => r.confirm === true);
+    // no preview is painted yet: the author's values are read again, older sessions stored another change's preview in their place
+    plan.keep.forEach(c => c.ids.forEach(i => { const e2 = this.elAtPath(i); if (e2) c.fromInline[i] = readInline(e2.style, c.prop); }));
     plan.keep.forEach(c => c.ids.forEach(i => { const e2 = this.elAtPath(i); if (e2) e2.style[c.prop] = c.to; }));
     const restored = plan.keep, dropped = plan.dropped;
     const pendNote = restored.length ? ' · ' + restored.length + ' ajuste(s) restaurado(s)' : dropped ? ' · ' + dropped + ' ajuste(s) salvo(s) descartado(s): arquivo mudou' : incomplete ? (saved ? ' · ajustes salvos mantidos (requisições seguem salvas): fonte não lida' : ' · ajustes desta sessão não serão salvos (requisições seguem salvas): fonte não lida') : '';
@@ -2782,9 +2787,9 @@ class Component extends DCLogic {
       const target = rule.panel || one || !shown ? this.targetOf(id0, prop, !rule.panel && shown && shown.own ? shown.hit : null) : shown;
       const solo = one || !!target.newSel, all = solo ? [id0] : target.hit ? this.groupOf(id0, target, prop) : rule.ids, ids = rule.panel && !all.includes(id0) ? [id0, ...all] : all;
       let c = changes.find(x => x.prop === prop && (solo ? x.ids.length === 1 && x.ids[0] === id0 : x.scope === 'all' && x.src === target.src && (x.ord ?? null) === target.ord));
-      if (!c) { c = this.newChange(rule.panel ? id0 : ids[0], prop, target, one ? 'one' : 'all'); if (!c) return; c.decided = true; if (!solo) c.scope = 'all'; changes.push(c); }
+      if (!c) { c = this.newChange(changes, rule.panel ? id0 : ids[0], prop, target, one ? 'one' : 'all'); if (!c) return; c.decided = true; if (!solo) c.scope = 'all'; changes.push(c); }
       touched = true;
-      c.to = val; ids.forEach(i => { const e2 = this.els[i]; if (!e2) return; if (!(i in c.fromInline)) c.fromInline[i] = e2.style[prop]; if (!c.ids.includes(i)) c.ids.push(i); e2.style[prop] = val; });
+      c.to = val; ids.forEach(i => { const e2 = this.els[i]; if (!e2) return; if (!(i in c.fromInline)) c.fromInline[i] = this.inlineBefore(changes, i, prop); if (!c.ids.includes(i)) c.ids.push(i); e2.style[prop] = val; });
     });
     if (touched) this.pushUndo(); this.setState(st => { const b = { ...st.codeBuf }; delete b[rule.key]; return { changes, codeBuf: b }; }); this.scanSoon();
   }
@@ -2894,10 +2899,20 @@ class Component extends DCLogic {
   }
   patchSel(c) { if (c.sel !== undefined) return c.sel; const R = ruleOf(c)[1]; if (c.scope === 'all') return R; return c.scopedSel || R; }
   cloneChanges() { return this.state.changes.map(c => ({ ...c, ids: [...c.ids], fromInline: { ...c.fromInline } })); }
+  // The node's inline value with no change of the list painted on it: the author's, or one already approved.
+  inlineBefore(changes, id, prop) {
+    scratchStyle.cssText = this.els[id].style.cssText;
+    changes.forEach(c => { if (id in c.fromInline) writeInline(scratchStyle, c.prop, c.fromInline[id]); });
+    return readInline(scratchStyle, prop);
+  }
+  // Takes the preview from one change list to another: the last change that covers a node shows, else its inline value from before.
+  repaint(from, to) {
+    const delta = LayersCore.inlineDelta(from, to); delta.forEach(d => { const e2 = this.els[d.id]; if (e2) writeInline(e2.style, d.prop, d.value); }); return delta;
+  }
   // An undecided change of one node, not yet painted; the new rule goes along when the scope may keep the edit to that node. null = refused, with a toast.
-  newChange(id, prop, target, scope) {
+  newChange(changes, id, prop, target, scope) {
     const el = this.els[id], n = this.state.byId[id];
-    const c = { key: id + '|' + prop, id, layoutId: this.curLayoutId(), ids: [id], name: n.name, src: target.src, ord: target.ord, prop, from: el.style[prop] || getComputedStyle(el)[prop], fromInline: { [id]: el.style[prop] }, scope: 'one', decided: false, scopedSel: null };
+    const c = { key: LayersCore.uniqueKey(changes, id + '|' + prop), id, layoutId: this.curLayoutId(), ids: [id], name: n.name, src: target.src, ord: target.ord, prop, from: el.style[prop] || getComputedStyle(el)[prop], fromInline: { [id]: this.inlineBefore(changes, id, prop) }, scope: 'one', decided: false, scopedSel: null };
     const solo = target.newSel || target.refuse ? target : scope !== 'all' && this.changeGroup(c).length > 1 ? this.soloSelector(id, target) : null;
     if (solo && solo.refuse && (scope === 'one' || solo === target)) { this.toast(solo.refuse, 'warn'); return null; }
     if (solo) Object.assign(c, { scopedSel: solo.newSel, conds: solo.conds, important: solo.important });
@@ -2907,34 +2922,30 @@ class Component extends DCLogic {
     const s = this.state; const id = s.selId; const el = this.els[id]; const n = s.byId[id]; if (!el || !n) return;
     val = String(val).trim(); if (val === '' || (window.CSS && CSS.supports && !CSS.supports(kebab(prop), val))) return;
     const changes = this.cloneChanges(); let c = changes.find(x => x.prop === prop && x.ids.includes(id));
-    if (!c) { c = this.newChange(id, prop, this.targetOf(id, prop), s.scope); if (!c) return; changes.push(c); }
+    if (!c) { c = this.newChange(changes, id, prop, this.targetOf(id, prop), s.scope); if (!c) return; changes.push(c); }
     const same = c.to === val;
     c.to = val; c.ids.forEach(i => { const e2 = this.els[i]; if (e2) e2.style[prop] = val; });
     let pending = s.pending;
-    if (!c.decided) { const sibs = this.changeGroup(c); if (sibs.length > 1) { if (s.scope === 'all') { this.extend(c, sibs, {}); c.decided = true; } else if (s.scope === 'one') c.decided = true; else pending = { key: c.key, count: sibs.length, name: n.name, selector: ruleOf(c)[1] }; } else c.decided = true; }
+    if (!c.decided) { const sibs = this.changeGroup(c); if (sibs.length > 1) { if (s.scope === 'all') { this.extend(c, sibs, changes); c.decided = true; } else if (s.scope === 'one') c.decided = true; else pending = { key: c.key, count: sibs.length, name: n.name, selector: ruleOf(c)[1] }; } else c.decided = true; }
     if (!same) { const bk = id + '|' + prop; if (!this.inBurst(bk)) this.pushUndo(); this.lastEdit = { key: bk, t: Date.now() }; }
     this.setState({ changes, pending, buf: {} }); this.scanSoon();
     if ((pending && !s.pending) || (c.scope === 'all' && c.ids.length > 1 && this.multiLayout())) this.wantProbe(); // the edit is the gesture: a shared write is never silent
   }
-  extend(c, ids, orig) { ids.forEach(i => { if (c.ids.includes(i)) return; const e2 = this.els[i]; if (!e2) return; c.fromInline[i] = i in orig ? orig[i] : e2.style[c.prop]; e2.style[c.prop] = c.to; c.ids.push(i); }); c.scope = 'all'; c.scopedSel = null; delete c.conds; delete c.important; }
+  extend(c, ids, changes) { ids.forEach(i => { if (c.ids.includes(i)) return; const e2 = this.els[i]; if (!e2) return; c.fromInline[i] = this.inlineBefore(changes, i, c.prop); e2.style[c.prop] = c.to; c.ids.push(i); }); c.scope = 'all'; c.scopedSel = null; delete c.conds; delete c.important; }
   decide(all) {
     const s = this.state; const p = s.pending; if (!p) return; const changes = this.cloneChanges(); const c = changes.find(x => x.key === p.key);
     if (c) {
       c.decided = true; const refuse = all ? null : this.soloSelector(c.id, this.targetOf(c.id, c.prop)).refuse;
       if (all) {
-        const group = this.changeGroup(c), orig = {}, rest = changes.filter(x => {
-          if (x === c || x.prop !== c.prop) return true;
-          x.ids = x.ids.filter(i => { if (!group.includes(i)) return true; orig[i] = x.fromInline[i]; delete x.fromInline[i]; return false; });
-          if (x.ids.length && !x.ids.includes(x.id)) { x.id = x.ids[0]; x.key = x.id + '|' + x.prop; x.name = (this.state.byId[x.id] || x).name; } // its node went to c: another one stands for what is left
-          return x.ids.length > 0;
-        });
-        this.extend(c, group, orig); changes.length = 0; changes.push(...rest);
+        // a change inside the group is replaced; one that also covers other nodes stays whole, under the answer
+        const group = this.changeGroup(c), rest = changes.filter(x => x !== c && !(x.prop === c.prop && x.ids.every(i => group.includes(i))));
+        this.extend(c, group, changes); changes.length = 0; changes.push(...rest, c);
       }
-      else if (refuse) { c.ids.forEach(i => { const e2 = this.els[i]; if (e2) e2.style[c.prop] = c.fromInline[i] || ''; }); changes.splice(changes.indexOf(c), 1); this.toast(refuse, 'warn'); }
+      else if (refuse) { const all0 = [...changes]; changes.splice(changes.indexOf(c), 1); this.repaint(all0, changes); this.toast(refuse, 'warn'); }
     }
     this.setState({ changes, pending: null, scope: s.remember ? (all ? 'all' : 'one') : s.scope }); this.scanSoon();
   }
-  revert(c) { this.pushUndo(); c.ids.forEach(i => { const e2 = this.els[i]; if (e2) e2.style[c.prop] = c.fromInline[i] || ''; }); this.setState(s => ({ changes: s.changes.filter(x => x.key !== c.key) })); this.scanSoon(); }
+  revert(c) { this.pushUndo(); const cur = this.state.changes, rest = cur.filter(x => x.key !== c.key); this.repaint(cur, rest); this.setState({ changes: rest }); this.scanSoon(); }
   // Same property of the same element within 600 ms (slider drag, held arrow key) is one undo step.
   inBurst(key) { const l = this.lastEdit; return !!l && l.key === key && Date.now() - l.t < 600 && (this.undoS || []).length > 0; }
   curLayoutId() { const P = this.state.project; return P && P.layoutId || null; }
@@ -2980,8 +2991,7 @@ class Component extends DCLogic {
     const from = (back ? this.undoS : this.redoS) || [];
     const target = step.changes, cur = this.cloneChanges(), rest = from.slice(0, -1), snap = { layoutId: step.layoutId, changes: cur };
     if (back) { this.undoS = rest; this.redoS = LayersCore.pushSnapshot(this.redoS, snap, UNDO_CAP); } else { this.redoS = rest; this.undoS = LayersCore.pushSnapshot(this.undoS, snap, UNDO_CAP); }
-    const delta = LayersCore.inlineDelta(cur, target);
-    delta.forEach(d => { const e2 = this.els[d.id]; if (e2) e2.style[d.prop] = d.value; });
+    const delta = this.repaint(cur, target);
     const props = [...new Set(delta.map(d => d.prop))];
     this.setState({ changes: target, buf: {} }); this.scanSoon();
     this.toast((back ? 'Desfeito' : 'Refeito') + (layoutName ? ' em ' + layoutName : '') + ': ' + (props.length === 1 ? props[0] : props.length + ' propriedades'), 'ok');
@@ -3249,7 +3259,11 @@ class Component extends DCLogic {
       const moved = LayersCore.movedSince(h.written, cur);
       if (moved.length) { this.toast('Reverter recusado: ' + moved.join(', ') + ' mudou fora do LAYERS depois da aprovação. Recarregue (R) e revise.'); return; }
     }
-    (!h.layoutId || h.layoutId === this.curLayoutId() ? (h.dom || h.changes) : []).forEach(c => c.ids.forEach(i => { const e2 = this.els[i]; if (e2) e2.style[c.prop] = c.fromInline[i] || ''; })); // S9.1d: the entry belongs to the layout it was approved in: another mounted layout's ids are not this DOM's
+    const dom = !h.layoutId || h.layoutId === this.curLayoutId() ? (h.dom || h.changes) : [], layoutId = this.curLayoutId();
+    // an edit made after the approval started from its value: it now starts from what was there before
+    const rebase = list => list.map(c => { const fromInline = { ...c.fromInline }; dom.forEach(d => { if (d.prop === c.prop) d.ids.forEach(i => { if (i in fromInline) fromInline[i] = d.fromInline[i]; }); }); return { ...c, fromInline }; });
+    const later = rebase(this.state.changes); if (dom.length) { [this.undoS, this.redoS] = [this.undoS, this.redoS].map(st => (st || []).map(x => x.layoutId === layoutId ? { ...x, changes: rebase(x.changes) } : x)); this.setState({ changes: later }); }
+    this.repaint([...dom, ...later], later); // S9.1d: the entry belongs to the layout it was approved in: another mounted layout's ids are not this DOM's
     if (this.state.dir) for (const f of h.files) { try { await this.writeText(f.path, await this.readText(f.hist)); } catch (e) {} }
     this.clearProbe(); if (this.state.dir) this.refreshSpread(); // the files changed on disk
     if (this.state.dir) this.refreshPendingHash(h.files.map(f => f.path));
@@ -3682,7 +3696,7 @@ class Component extends DCLogic {
           histClear: () => { hist.filter(x => !x.pinned).forEach(x => idbDel(x.id)); this.saveHist(hist.filter(x => x.pinned)); },
           histAdding: !!s.histAdding, histRepoQ: s.histRepoQ || '', histRepoBdr: 'rgba(var(--selRgb),.6)', histRepoStart: () => this.setState({ histAdding: true }), histRepoCancel: () => this.setState({ histAdding: false, histRepoQ: '' }),
           histRepoInput: e => this.setState({ histRepoQ: e.target.value }), histRepoKey: e => { e.stopPropagation(); if (e.key === 'Enter') this.addRepo(); if (e.key === 'Escape') this.setState({ histAdding: false, histRepoQ: '' }); }, histRepoAdd: () => this.addRepo() }; })(),
-      cancelAll: () => { if (s.changes.length) this.pushUndo(); s.changes.forEach(c => c.ids.forEach(i => { const e2 = this.els[i]; if (e2) e2.style[c.prop] = c.fromInline[i] || ''; })); this.setState({ changes: [], buf: {}, pending: null }); this.scanSoon(); },
+      cancelAll: () => { if (s.changes.length) this.pushUndo(); this.repaint(s.changes, []); this.setState({ changes: [], buf: {}, pending: null }); this.scanSoon(); },
       openSave: () => { this.menuGo({ type: 'close' }); this.openSave(); },
       modalOpen: !!m, modalTitle: m && m.stage === 'confirm' ? m.title : m && m.stage === 'export' ? 'Exportar versões completas' : 'Aplicar nos arquivos',
       isApply: !!m && m.stage !== 'export' && m.stage !== 'confirm',

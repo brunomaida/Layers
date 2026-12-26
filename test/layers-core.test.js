@@ -2105,6 +2105,18 @@ describe('DeadInteractions', () => {
 
 const ch = (prop, to, fromInline) => ({ key: 'k|' + prop, prop, to, ids: Object.keys(fromInline), fromInline });
 
+describe('ChangeKeys', () => {
+  it('UniqueKey_ChaveOcupada_GanhaSufixoLivre', () => {
+    expect(core.uniqueKey([], '0.1|color')).toBe('0.1|color');
+    expect(core.uniqueKey([{ key: '0.1|color' }, { key: '0.1|color|2' }], '0.1|color')).toBe('0.1|color|3');
+  });
+
+  it('RestorePlan_ChaveRepetida_SegundaGanhaChaveNova', () => {
+    const changes = [ch('color', 'red', { a: '' }), ch('color', 'blue', { a: '' }), ch('top', '0', { a: '' })];
+    expect(core.restorePlan({ hash: 'h', changes }, 'h').keep.map((c) => [c.key, c.to])).toEqual([['k|color', 'red'], ['k|color|2', 'blue'], ['k|top', '0']]);
+  });
+});
+
 describe('InlineDelta', () => {
   it('TargetComValor_EscreveTo', () => {
     const target = [ch('color', 'red', { a: 'blue' })];
@@ -2134,6 +2146,11 @@ describe('InlineDelta', () => {
     const cur = [ch('color', 'red', { a: 'blue' })];
     const target = [ch('color', 'green', { a: 'blue' })];
     expect(core.inlineDelta(cur, target)).toEqual([{ id: 'a', prop: 'color', value: 'green' }]);
+  });
+
+  it('LadoDeUmAtalhoQueFica_EscritoDepoisDaRestauracao', () => {
+    const margin = ch('margin', '7px', { a: '' }), top = ch('marginTop', '9px', { a: '' });
+    expect(core.inlineDelta([margin, top], [top]).map((d) => d.prop)).toEqual(['margin', 'marginTop']);
   });
 
   it('AmbosVazios_SemEscrita', () => {
