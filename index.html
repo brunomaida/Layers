@@ -2490,7 +2490,9 @@ class Component extends DCLogic {
       this.undoS = keep(this.undoS); this.redoS = keep(this.redoS); this.lastEdit = null;
       this.refreshHits();
     }
-    this.setState({ cssRules: {}, fileText: {} }); this.scanSoon();
+    const shownFiles = Object.keys(this.state.fileText);
+    this.scan(); // the nodes take the new data-src before their rule is read again
+    this.setState({ cssRules: {}, fileText: {} }, () => { const n = this.state.byId[this.state.selId]; if (n) this.loadRule(n); shownFiles.forEach(f => this.loadFile(f)); });
   }
   // this.hits: Element -> hit[] of the stage; recomputed by scan() when hitsStale (an @media flip, an Interagir action).
   refreshHits() { this.hits = new WeakMap(this.assignOrigins(this.mockRoot, this.origin)); this.hitsStale = false; this.hitsOf(this.mockRoot); }

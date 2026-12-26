@@ -867,3 +867,20 @@ test('Origin_OnlyThisInsideAContainerQuery_IsRefused', async ({ page }) => {
   const out = await page.evaluate(() => { const l = window.__logic, id = l.state.nodes.find((n) => n.src === 'style.css|.a|1').id; return l.soloSelector(id, { hit: l.shownRule(l.els[id]).hit, winner: null }).refuse; });
   expect(out).toMatch(/condição que uma regra nova não repete/);
 });
+
+test('Origin_PanelAfterApproveAndRollback_StillReadsTheDeclaredProperties', async ({ page }) => {
+  await dup(page);
+  const declared = () => page.evaluate(() => { const l = window.__logic, id = l.state.selId; return ['color', 'marginTop', 'paddingTop'].map((p) => l.originOf(id, p)); });
+  const read = () => expect.poll(() => page.evaluate(() => Object.keys(window.__logic.state.cssRules).length && Object.keys(window.__logic.state.fileText).length)).toBeGreaterThan(0);
+  await page.evaluate(async () => { const l = window.__logic; l.select(l.state.nodes.find((n) => l.els[n.id].id === 'a').id); await new Promise((r) => l.setState({}, r)); });
+  await read();
+  const before = await declared(); // the rule shown for the node is `.k.k`, which declares color alone
+  expect(before).toEqual(['declared', 'default', 'default']);
+  await page.evaluate(async () => { const l = window.__logic; l.setState({ scope: 'all' }); await new Promise((r) => l.setState({}, r)); l.applyEdit('marginTop', '9px'); });
+  await approve(page);
+  await read();
+  expect(await declared()).toEqual(before);
+  await rollback(page);
+  await read();
+  expect(await declared()).toEqual(before);
+});
