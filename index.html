@@ -2461,12 +2461,12 @@ class Component extends DCLogic {
     return hits;
   }
   // this.hits: Element -> hit[] of the stage; recomputed by scan() when hitsStale (an @media flip, an Interagir action).
-  refreshHits() { this.hits = new WeakMap(this.assignOrigins(this.mockRoot, this.origin)); this.hitsStale = false; }
+  refreshHits() { this.hits = new WeakMap(this.assignOrigins(this.mockRoot, this.origin)); this.hitsStale = false; this.hitsOf(this.mockRoot); }
   hitsOf(el) {
     if (!el || !this.hits) return [];
     let found = this.hits.get(el);
-    // the root (assignOrigins skips it): the synthetic wrapper stands for <body>, so its own tag matches nothing
-    if (!found) this.hits.set(el, found = LayersCore.matchBlocks(this.origin, { ...factsOf(el), ...(el === this.mockRoot && !this.soloRoot ? { tag: '' } : null) }, envOf(el)));
+    // the root (assignOrigins skips it): the synthetic wrapper stands for <body>, so its own tag matches nothing; the only child of <body> does not own the page's rules
+    if (!found) this.hits.set(el, found = LayersCore.matchBlocks(this.origin, { ...factsOf(el), ...(el !== this.mockRoot ? null : this.soloRoot ? { notPage: true } : { tag: '' }) }, envOf(el)));
     return found;
   }
   // The rule named by the data-src an element carries or inherits: {src, ord, hit, own}; hit null = the author's link to something that is not a rule of its element.
@@ -2491,9 +2491,11 @@ class Component extends DCLogic {
     for (let e = el; e && e !== this.mockRoot;) { e = e.parentElement; const file = e && ruleOf({ src: attrOf(e, 'data-src') })[0]; if (files.includes(file)) return file; }
     return files[files.length - 1] || null;
   }
+  // Groups and block uses remembered until the next scan or refreshHits.
+  groupCache() { const { nodes } = this.state, c = this._grp; return c && c.nodes === nodes && c.hits === this.hits ? c : this._grp = { nodes, hits: this.hits, by: new Map(), uses: null }; }
   // The nodes a write to the target reaches: those the block matches and would win prop on (without prop, those it matches); a link keeps source + tag + leaf-ness.
   groupOf(id, target, prop) {
-    const { nodes, byId } = this.state; let c = this._grp; if (!c || c.nodes !== nodes || c.hits !== this.hits) c = this._grp = { nodes, hits: this.hits, by: new Map() };
+    const { nodes, byId } = this.state, c = this.groupCache();
     const key = [id, target.src, target.ord, prop].join('\n'); let ids = c.by.get(key); if (ids) return ids;
     const n = byId[id], block = typeof target.ord === 'number' && this.origin ? this.origin.block(ruleOf(target)[0], target.ord) : null;
     ids = nodes.filter(m => {
@@ -2506,6 +2508,13 @@ class Component extends DCLogic {
   }
   // Count without a property (header, selection, requests): the rule shown for the node.
   defaultGroup(id) { const shown = this.shownRule(this.els[id]); return shown && (shown.own || !shown.hit) ? this.groupOf(id, shown) : [id]; }
+  // Can an edit of the node reach another one? True when its default rule, or any other own rule of it, matches a second node.
+  hasSibs(id) {
+    if (this.defaultGroup(id).length > 1) return true;
+    const el = this.els[id], shown = this.shownRule(el); if (shown && !shown.hit) return false;
+    const c = this.groupCache(); if (!c.uses) { c.uses = new Map(); c.nodes.forEach(n => this.hitsOf(this.els[n.id]).forEach(h => c.uses.set(h.block, (c.uses.get(h.block) || 0) + 1))); }
+    return this.hitsOf(el).some(h => h.active && !h.universal && c.uses.get(h.block) > 1);
+  }
   // The group of a change; its own node is always in, even where the rule does not win.
   changeGroup(c) { const ids = this.groupOf(c.id, c, c.prop); return ids.includes(c.id) ? ids : [c.id, ...ids]; }
   // Selector of a new rule for one node, as strong as the rule it replaces: today's short one when it matches only the node, else the full path.
@@ -2515,13 +2524,14 @@ class Component extends DCLogic {
     const read = sel => { const r = LayersCore.parseSheet('', sel + ' {}', 0, { soloRoot: this.soloRoot }); return r.length === 1 ? r[0] : null; };
     const strong = sel => { const r = sel && read(sel); return !!r && (!rival || LayersCore.compareSpec(r.spec, rival.spec) >= 0) && r; };
     const only = sel => { const r = strong(sel); try { return !!r && [root, ...root.querySelectorAll('*')].every(e => elProto.matches.call(e, r.match) === (e === el)); } catch (e) { return false; } };
-    const step = (e, is) => { // body > a > b:nth-child(2); the only child of <body> takes no :nth-child, the wrapper is <body> itself
+    const step = (e, is) => { // body > a > b:nth-of-type(2): by type, because the loader strips tags that :nth-child would count; the only child of <body> takes none, the wrapper is <body> itself
       if (e === root && !this.soloRoot) return 'body' + is;
-      const name = is || CSS.escape(localNameOf.call(e)); if (e === root) return 'body > ' + name;
-      return step(e.parentElement, '') + ' > ' + name + ':nth-child(' + ([...e.parentElement.children].indexOf(e) + 1) + ')';
+      const tag = localNameOf.call(e), name = CSS.escape(tag); if (e === root) return 'body > ' + name + is;
+      return step(e.parentElement, '') + ' > ' + name + ':nth-of-type(' + ([...e.parentElement.children].filter(x => localNameOf.call(x) === tag).indexOf(e) + 1) + ')' + is;
     };
     const is = rival ? ':is(' + rival.sel.full + ')' : '', short = hit && this.scopedSelector(id), path = step(el, hit ? is : '');
-    return { newSel: only(short) ? short : strong(path) ? path : step(el, is), conds: hit ? hit.block.conds : [], important,
+    const relative = /&|:scope\b/i.test(short || ''); // '&' and :scope lose their meaning outside the nested rule, and matches() reads them as the element itself
+    return { newSel: !relative && only(short) ? short : strong(path) ? path : step(el, is), conds: hit ? hit.block.conds : [], important,
       refuse: important && winner.block.layerKey ? 'Edição não criada: a regra ' + winner.sel.selector + ' usa !important dentro de uma @layer, e nenhuma regra nova a vence.' : null };
   }
   // Pure walk of root (measured against host): returns {nodes, byId, els, maxDepth}; opts.maxDepth caps the depth (default unlimited); no state writes.
@@ -2735,7 +2745,7 @@ class Component extends DCLogic {
     this._cam = { k: k, nodes: s.nodes, v: v }; return v;
   }
   stepActive(d) { this.setState(s => ({ active: clamp(s.active + d, 0, this.visibleMax()) })); }
-  select(id, quiet) { const n = this.state.byId[id]; if (!n) return; const tc = { ...this.state.treeClosed }; const parts = id.split('.'); for (let i = 1; i < parts.length; i++) delete tc[parts.slice(0, i).join('.')]; const [f0, s0] = ruleOf(n); const eo = { ...this.state.elOpen, [f0]: true, [f0 + '|' + s0]: true }; this.setState({ selId: id, active: n.depth, buf: {}, units: {}, treeClosed: tc, elOpen: eo }, () => this.revealInTree(id)); this.loadRule(n); this.loadFile(f0); if (!quiet && this.multiLayout() && this.state.scope === 'all' && this.defaultGroup(id).length > 1) this.wantProbe(); } // quiet: the restore after a load never probes
+  select(id, quiet) { const n = this.state.byId[id]; if (!n) return; const tc = { ...this.state.treeClosed }; const parts = id.split('.'); for (let i = 1; i < parts.length; i++) delete tc[parts.slice(0, i).join('.')]; const [f0, s0] = ruleOf(n); const eo = { ...this.state.elOpen, [f0]: true, [f0 + '|' + s0]: true }; this.setState({ selId: id, active: n.depth, buf: {}, units: {}, treeClosed: tc, elOpen: eo }, () => this.revealInTree(id)); this.loadRule(n); this.loadFile(f0); if (!quiet && this.multiLayout() && this.state.scope === 'all' && this.hasSibs(id)) this.wantProbe(); } // quiet: the restore after a load never probes
   async loadFile(file) { if (!this.state.dir || !file || this.state.fileText[file] !== undefined) return; let t = null; try { t = await this.readText(file); } catch (e) { t = false; } this.setState(st => ({ fileText: { ...st.fileText, [file]: t } })); }
   // texto do código que define a regra: arquivo real (bloco css ou trecho ts) ou síntese a partir dos estilos do mock
   codeFor(rule) {
@@ -2772,7 +2782,7 @@ class Component extends DCLogic {
       const target = rule.panel || one || !shown ? this.targetOf(id0, prop, !rule.panel && shown && shown.own ? shown.hit : null) : shown;
       const solo = one || !!target.newSel, all = solo ? [id0] : target.hit ? this.groupOf(id0, target, prop) : rule.ids, ids = rule.panel && !all.includes(id0) ? [id0, ...all] : all;
       let c = changes.find(x => x.prop === prop && (solo ? x.ids.length === 1 && x.ids[0] === id0 : x.scope === 'all' && x.src === target.src && (x.ord ?? null) === target.ord));
-      if (!c) { c = this.newChange(ids[0], prop, target, one ? 'one' : 'all'); if (!c) return; c.decided = true; if (!solo) c.scope = 'all'; changes.push(c); }
+      if (!c) { c = this.newChange(rule.panel ? id0 : ids[0], prop, target, one ? 'one' : 'all'); if (!c) return; c.decided = true; if (!solo) c.scope = 'all'; changes.push(c); }
       touched = true;
       c.to = val; ids.forEach(i => { const e2 = this.els[i]; if (!e2) return; if (!(i in c.fromInline)) c.fromInline[i] = e2.style[prop]; if (!c.ids.includes(i)) c.ids.push(i); e2.style[prop] = val; });
     });
@@ -2882,7 +2892,7 @@ class Component extends DCLogic {
     }
     return null;
   }
-  patchSel(c) { if (c.sel !== undefined) return c.sel; const R = ruleOf(c)[1]; if (c.scope === 'all') return R; return this.changeGroup(c).length > 1 && c.scopedSel ? c.scopedSel : R; }
+  patchSel(c) { if (c.sel !== undefined) return c.sel; const R = ruleOf(c)[1]; if (c.scope === 'all') return R; return c.scopedSel || R; }
   cloneChanges() { return this.state.changes.map(c => ({ ...c, ids: [...c.ids], fromInline: { ...c.fromInline } })); }
   // An undecided change of one node, not yet painted; the new rule goes along when the scope may keep the edit to that node. null = refused, with a toast.
   newChange(id, prop, target, scope) {
@@ -2911,7 +2921,15 @@ class Component extends DCLogic {
     const s = this.state; const p = s.pending; if (!p) return; const changes = this.cloneChanges(); const c = changes.find(x => x.key === p.key);
     if (c) {
       c.decided = true; const refuse = all ? null : this.soloSelector(c.id, this.targetOf(c.id, c.prop)).refuse;
-      if (all) { const group = this.changeGroup(c), orig = {}; const rest = []; changes.forEach(x => { if (x !== c && x.prop === c.prop && group.includes(x.id)) Object.assign(orig, x.fromInline); else rest.push(x); }); this.extend(c, group, orig); changes.length = 0; changes.push(...rest); }
+      if (all) {
+        const group = this.changeGroup(c), orig = {}, rest = changes.filter(x => {
+          if (x === c || x.prop !== c.prop) return true;
+          x.ids = x.ids.filter(i => { if (!group.includes(i)) return true; orig[i] = x.fromInline[i]; delete x.fromInline[i]; return false; });
+          if (x.ids.length && !x.ids.includes(x.id)) { x.id = x.ids[0]; x.key = x.id + '|' + x.prop; x.name = (this.state.byId[x.id] || x).name; } // its node went to c: another one stands for what is left
+          return x.ids.length > 0;
+        });
+        this.extend(c, group, orig); changes.length = 0; changes.push(...rest);
+      }
       else if (refuse) { c.ids.forEach(i => { const e2 = this.els[i]; if (e2) e2.style[c.prop] = c.fromInline[i] || ''; }); changes.splice(changes.indexOf(c), 1); this.toast(refuse, 'warn'); }
     }
     this.setState({ changes, pending: null, scope: s.remember ? (all ? 'all' : 'one') : s.scope }); this.scanSoon();
@@ -3506,8 +3524,8 @@ class Component extends DCLogic {
       nb('−', 'zoomOut', () => this.zoomBy(1 / 1.2)), nb('◎', 'center', () => this.frame(s.selId, true)), nb('+', 'zoomIn', () => this.zoomBy(1.2)),
       nb('L−', 'layerDown', () => this.stepActive(-1)), nb('0', 'resetView', () => this.resetView()), nb('L+', 'layerUp', () => this.stepActive(1)),
     ];
-    const m = s.modal; const sibs = this.defaultGroup(s.selId); const hasSibs = sibs.length > 1;
-    const scopeOpts = [['ask', 'Perguntar', 'Pergunta a cada nova propriedade editada'], ['one', 'Só este', 'Aplica apenas ao elemento selecionado (patch com seletor :nth-child)'], ['all', 'Todos iguais (' + sibs.length + ')', 'Aplica a todos os elementos que compartilham a regra ' + selSelector]].map(([v, label, title]) => { const on = s.scope === v; return { label, title, bg: on ? 'rgba(var(--accRgb),.15)' : 'transparent', bdr: on ? 'transparent' : 'var(--line1)', color: on ? 'var(--acc)' : 'var(--fg2)', pick: () => this.setState({ scope: v }, () => { if (v === 'all') this.wantProbe(); }) }; });
+    const m = s.modal; const sibs = this.defaultGroup(s.selId); const hasSibs = this.hasSibs(s.selId);
+    const scopeOpts = [['ask', 'Perguntar', 'Pergunta a cada nova propriedade editada'], ['one', 'Só este', 'Aplica apenas ao elemento selecionado (patch com seletor :nth-child)'], ['all', 'Todos iguais' + (sibs.length > 1 ? ' (' + sibs.length + ')' : ''), 'Aplica a todos os elementos que compartilham a regra ' + selSelector]].map(([v, label, title]) => { const on = s.scope === v; return { label, title, bg: on ? 'rgba(var(--accRgb),.15)' : 'transparent', bdr: on ? 'transparent' : 'var(--line1)', color: on ? 'var(--acc)' : 'var(--fg2)', pick: () => this.setState({ scope: v }, () => { if (v === 'all') this.wantProbe(); }) }; });
     const alsoLine = hasSibs && s.scope === 'all' ? this.alsoAffects(s.byId[s.selId], this.shownRule(el)) : '', asked = s.pending && s.changes.find(c => c.key === s.pending.key), alsoPrompt = asked ? this.alsoAffects(s.byId[asked.id], asked) : '';
     const changes = s.changes.map(c => { const [file, , line] = ruleOf(c); const n = this.changeGroup(c).length; const warn = c.scope === 'one' && n > 1; const psel = this.patchSel(c);
       return { ...c, cssProp: kebab(c.prop), file, selector: psel, line: line || '?', manual: LayersCore.isManualSource(file) ? 'patch manual · ' : '', countLabel: c.ids.length > 1 ? '×' + c.ids.length + ' ' : '', warn: warn ? '⚠' : '', warnTitle: warn ? 'Regra compartilhada por ' + n + ' elementos — o patch fica restrito a este via ' + psel + '. Confira o seletor gerado.' : '', select: () => this.select(c.id), revert: () => this.revert(c) }; });

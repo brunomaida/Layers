@@ -142,7 +142,7 @@ test('Origin_NoOwnRule_CreatesRuleForThatNodeOnly', async ({ page }) => {
   const css = '* { margin: 0 }\n.box { color: red }\n';
   await project(page, { body: '<section class="box"><i>x</i><i>y</i></section><p>b</p>', css });
   const [c] = await edit(page, 'i + i', 'color', 'blue', 'all');
-  expect(c).toMatchObject({ ord: null, scope: 'one', conds: [], important: false, scopedSel: 'body > section:nth-child(1) > i:nth-child(2)' });
+  expect(c).toMatchObject({ ord: null, scope: 'one', conds: [], important: false, scopedSel: 'body > section:nth-of-type(1) > i:nth-of-type(2)' });
   const second = await matching(page, 'i + i');
   expect(await painted(page, 'color', 'blue')).toEqual(second);
   expect((await written(page)).nodes).toEqual(second);
@@ -216,7 +216,7 @@ test('Origin_OnlyThis_RepeatsConditionsAndImportance', async ({ page }) => {
 test('Origin_OnlyThis_StrongerThanAnIdRule', async ({ page }) => {
   await project(page, { body: '<div id="app"><p>a</p><p>b</p></div>', css: '#app p { color: red }' });
   const [c] = await edit(page, 'p + p', 'color', 'blue', 'one');
-  expect(c.scopedSel).toBe('body > div > :is(#app p):nth-child(2)');
+  expect(c.scopedSel).toBe('body > div > p:nth-of-type(2):is(#app p)');
   expect((await written(page)).nodes).toEqual([1]);
 });
 
@@ -233,9 +233,9 @@ test('Origin_Render_TestsNoSelector', async ({ page }) => {
   await student(page);
   await edit(page, '.eg', 'borderRadius', '5px', 'all');
   const calls = await page.evaluate(async () => {
-    const l = window.__logic, names = ['matches', 'closest'], own = names.map((k) => Element.prototype[k]); let n = 0;
+    const l = window.__logic; l.refreshHits(); // as after an @media flip: nothing remembered but the hits
+    const names = ['matches', 'closest'], own = names.map((k) => Element.prototype[k]); let n = 0;
     names.forEach((k, i) => { Element.prototype[k] = function (...a) { if (l.mockRoot.contains(this)) n++; return own[i].apply(this, a); }; });
-    l._grp = null; // as after a scan: no group remembered
     l.renderVals();
     names.forEach((k, i) => { Element.prototype[k] = own[i]; });
     return n;
@@ -248,14 +248,19 @@ for (const fixture of ['student-dashboard', 'plain-admin', 'axai']) { // traval 
     await page.goto(`/?layers=fixtures/${fixture}/`);
     await readNodes(page);
     await act(page);
-    const { tried, wrong } = await page.evaluate(() => {
-      const l = window.__logic, all = [l.mockRoot, ...l.mockRoot.querySelectorAll('*')], wrong = []; let tried = 0;
+    const { tried, wrong } = await page.evaluate(async () => {
+      const l = window.__logic, wrong = []; let tried = 0;
+      // the author's page, not the stage: there '&', 'body' and stripped siblings mean what they mean on disk
+      const doc = new DOMParser().parseFromString(await l.readText(l.state.project.layouts?.[0]?.mock || l.state.project.man.mock), 'text/html');
+      const GONE = 'script, link, iframe, object, embed, base, meta, noscript, template, style';
+      const authored = [...doc.body.querySelectorAll('*')].filter((e) => !e.closest(GONE)), stage = [...(l.soloRoot ? [l.mockRoot] : []), ...l.mockRoot.querySelectorAll('*')];
+      if (authored.length !== stage.length) throw new Error(`${authored.length} authored, ${stage.length} on the stage`);
       for (const { id } of l.state.nodes) {
         const target = l.targetOf(id, 'color'); if (!target.hit && !target.newSel) continue; // an authored link
         tried++;
-        const sel = l.soloSelector(id, target).newSel, rules = LayersCore.parseSheet('', sel + '{}', 0, { soloRoot: l.soloRoot });
-        const found = rules.length === 1 ? all.filter((e) => e.matches(rules[0].match)) : [];
-        if (found.length !== 1 || found[0] !== l.els[id]) wrong.push([id, sel]);
+        const sel = l.soloSelector(id, target).newSel, found = doc.querySelectorAll(sel);
+        const el = l.els[id] === l.mockRoot && !l.soloRoot ? doc.body : authored[stage.indexOf(l.els[id])];
+        if (found.length !== 1 || found[0] !== el) wrong.push([id, sel, found.length]);
       }
       return { tried, wrong };
     });
@@ -263,3 +268,135 @@ for (const fixture of ['student-dashboard', 'plain-admin', 'axai']) { // traval 
     expect(wrong).toEqual([]);
   });
 }
+
+// ---- Fix round 1
+// The ids a selector matches on the author's page, as a rule on disk would.
+const onPage = (page, body, sel) => page.evaluate(({ body, sel }) => [...new DOMParser().parseFromString(`<!doctype html><html><body>${body}</body></html>`, 'text/html').querySelectorAll(sel)].map((e) => e.id || e.localName), { body, sel });
+const patchSel = (page) => page.evaluate(() => window.__logic.patchSel(window.__logic.state.changes[0]));
+// Calls a method of the app and waits for the commit; returns the changes left.
+const call = (page, fn, arg) => page.evaluate(async ({ fn, arg }) => { const l = window.__logic; new Function('l', 'arg', fn)(l, arg); await new Promise((r) => l.setState({}, r)); return l.state.changes; }, { fn, arg });
+const style = (page, id, prop) => page.evaluate(({ id, prop }) => window.__logic.mockRoot.querySelector('#' + id).style[prop], { id, prop });
+
+test('Origin_OnlyThisThenWindowWidens_StillWritesTheOneNodeRule', async ({ page }) => {
+  await project(page, { body: '<div class="w"><p class="k">a</p><p class="k">b</p></div><p>c</p>', css: '.w{top:0} @media (max-width:1000px){.k{color:blue}} .k{background:gold}' });
+  const ord = () => page.evaluate(() => { const l = window.__logic; return l.targetOf(l.state.nodes.find((n) => l.els[n.id].className === 'k').id, 'color').ord; });
+  await page.setViewportSize({ width: 900, height: 700 });
+  await expect.poll(ord).toBe(1);
+  await edit(page, '.k', 'color', 'green', 'one');
+  expect(await patchSel(page)).toBe('.w > .k:nth-child(1)');
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await expect.poll(ord).toBe(2);
+  expect(await patchSel(page)).toBe('.w > .k:nth-child(1)');
+});
+
+test('Origin_AskThenAll_KeepsTheRestOfAnotherBlocksChange', async ({ page }) => {
+  await project(page, { body: '<p id="x" class="a card b">x</p><p id="y" class="a">y</p><p id="c" class="card b">c</p>', css: '.a{background-color:red} .card.b{color:blue}' });
+  const colors = () => page.evaluate(() => ['x', 'y', 'c'].map((id) => window.__logic.mockRoot.querySelector('#' + id).style.backgroundColor));
+  const owners = (changes) => page.evaluate((changes) => changes.map((c) => [c.to, c.id === c.ids[0], c.key.startsWith(c.id + '|'), Object.keys(c.fromInline).sort().join() === [...c.ids].sort().join(), c.ids.map((i) => window.__logic.els[i].id).sort().join()]), changes);
+  await edit(page, '#x', 'backgroundColor', 'green', 'all');
+  await edit(page, '#c', 'backgroundColor', 'blue', 'ask');
+  const changes = await decide(page, true);
+  expect(await owners(changes)).toEqual([['green', true, true, true, 'y'], ['blue', true, true, true, 'c,x']]);
+  expect(await colors()).toEqual(['blue', 'green', 'blue']);
+  await call(page, 'l.undo()');
+  expect(await colors()).toEqual(['green', 'green', '']);
+  await call(page, 'l.redo()');
+  expect(await colors()).toEqual(['blue', 'green', 'blue']);
+  await call(page, "l.revert(l.state.changes.find((c) => c.to === 'blue'))");
+  expect(await colors()).toEqual(['', 'green', '']);
+  expect(await call(page, 'l.revert(l.state.changes[0])')).toEqual([]);
+  expect(await colors()).toEqual(['', '', '']);
+});
+
+test('Origin_CodePanelAll_ChangeBelongsToTheSelectedNode', async ({ page }) => {
+  await project(page, { body: '<p id="a" class="k">a</p><p id="b" class="k">b</p>', css: '.k{color:red}' });
+  await edit(page, '#a', 'color', 'green', 'one');
+  const changes = await page.evaluate(async () => {
+    const l = window.__logic, commit = (s) => new Promise((r) => l.setState(s, r));
+    await commit({ scope: 'all', selId: l.state.nodes.find((n) => l.els[n.id].id === 'b').id });
+    l.renderVals().pcSet({ target: { value: '.k {\n  color: blue;\n}' } });
+    await commit({});
+    l.renderVals().pcApply();
+    await commit({});
+    return l.state.changes;
+  });
+  expect(new Set(changes.map((c) => c.key)).size).toBe(2);
+  expect(await call(page, "l.revert(l.state.changes.find((c) => c.to === 'blue'))")).toMatchObject([{ to: 'green' }]);
+  expect([await style(page, 'a', 'color'), await style(page, 'b', 'color')]).toEqual(['green', '']);
+});
+
+test('Origin_OnlyThisOnANestedRule_WritesALiveSelector', async ({ page }) => {
+  const body = '<div class="nav"><a id="a" class="lk on">a</a><a id="b" class="lk on">b</a></div><p>c</p>';
+  await project(page, { body, css: '.nav{top:0} .lk{color:red; &.on{background-color:gold}}' });
+  const [c] = await edit(page, '#a', 'backgroundColor', 'blue', 'one');
+  expect(await onPage(page, body, c.scopedSel), c.scopedSel).toEqual(['a']);
+});
+
+test('Origin_SingleChildRoot_BodyRuleIsNotItsOwn', async ({ page }) => {
+  const body = '<div id="r"><p>a</p><p>b</p></div>';
+  await project(page, { body, css: 'body, p {margin:0}' });
+  const [c] = await page.evaluate(async () => { const l = window.__logic; await new Promise((r) => l.setState({ scope: 'one', selId: '0' }, r)); l.applyEdit('margin', '7px'); await new Promise((r) => l.setState({}, r)); return l.state.changes; });
+  expect(await onPage(page, body, await patchSel(page)), c.scopedSel).toEqual(['r']);
+});
+
+for (const [name, css, src] of [
+  ['BodyRule', 'body{background-color:white} .shell{padding:4px}', 'style.css|.shell|1'],
+  ['RootAndHtmlRules', '.shell{padding:4px} :root{background-color:white} html{background-color:white} html > body.x{background-color:white} :is(html, body){background-color:white}', 'style.css|.shell|1'],
+  ['ListWithTheRoot', '.shell{padding:4px} body, .shell{background-color:white}', 'style.css|.shell|1'],
+]) {
+  test(`Origin_SingleChildRoot_${name}_WritesTheRootsOwnRule`, async ({ page }) => {
+    await project(page, { body: '<div class="shell"><p>a</p></div>', css });
+    const [target, c] = await page.evaluate(async () => { const l = window.__logic; await new Promise((r) => l.setState({ scope: 'all', selId: '0' }, r)); l.applyEdit('backgroundColor', 'gold'); await new Promise((r) => l.setState({}, r)); return [l.origin.block('style.css', l.state.changes[0].ord).sels.map((s) => s.selector), l.state.changes[0]]; });
+    expect(c.src).toBe(src);
+    expect(target).toEqual(name === 'ListWithTheRoot' ? ['body', '.shell'] : ['.shell']);
+  });
+}
+
+test('Origin_WrapperRoot_KeepsTheBodyRule', async ({ page }) => {
+  await project(page, { body: '<p>a</p><p>b</p>', css: 'body{background-color:white}' });
+  expect(await page.evaluate(() => window.__logic.targetOf('0', 'backgroundColor').src)).toBe('style.css|body|1');
+});
+
+test('Origin_ScopeRow_ShowsWhenAnyOwnRuleIsShared', async ({ page }) => {
+  await student(page);
+  const row = (id) => page.evaluate(async (id) => {
+    const l = window.__logic; let probes = 0; l.multiLayout = () => true; l.wantProbe = () => { probes++; };
+    await new Promise((r) => l.setState({ scope: 'all' }, r)); l.select(id); await new Promise((r) => l.setState({}, r));
+    delete l.multiLayout; delete l.wantProbe; const v = l.renderVals();
+    return { hasSibs: v.hasSibs, labels: v.scopeOpts.map((o) => o.label), probes, group: l.defaultGroup(id).length };
+  }, id);
+  expect(await row('0.1.1.2.0.1')).toEqual({ hasSibs: true, labels: ['Perguntar', 'Só este', 'Todos iguais'], probes: 1, group: 1 });
+  await expect(page.getByText('Todos iguais', { exact: true })).toBeVisible();
+  await page.evaluate(() => window.__logic.applyEdit('fontSize', '9px'));
+  expect((await painted(page, 'fontSize', '9px')).length).toBeGreaterThan(1);
+});
+
+test('Origin_ScopeRow_HiddenWhenOnlyUniversalRulesAreShared', async ({ page }) => {
+  await project(page, { body: '<p class="one">a</p><i>b</i>', css: '* { margin: 0 } .one { color: red }' });
+  expect(await page.evaluate(async () => { const l = window.__logic; await new Promise((r) => l.setState({ selId: '0.0' }, r)); return l.renderVals().hasSibs; })).toBe(false);
+});
+
+test('Origin_FullPath_IgnoresTheTagsTheLoaderStrips', async ({ page }) => {
+  const body = '<noscript>x</noscript><p id="p1">1</p><script>0</script><p id="p2">2</p><div><script>0</script><i id="i1">a</i><noscript>x</noscript><b id="b1">b</b><i id="i2">c</i></div>';
+  await project(page, { body, css: '*{margin:0}' });
+  for (const id of ['p1', 'p2', 'i1', 'b1', 'i2']) {
+    const changes = await edit(page, '#' + id, 'margin', '7px', 'one'), sel = changes[changes.length - 1].scopedSel;
+    expect(await onPage(page, body, sel), sel).toEqual([id]);
+  }
+});
+
+test('Origin_FullPathWithTheWinner_IgnoresTheTagsTheLoaderStrips', async ({ page }) => {
+  const body = '<div><noscript>x</noscript><p id="p1" class="x">1</p><p id="p2" class="x">2</p></div><p>3</p>';
+  await project(page, { body, css: '#none, div .x{margin:0}' });
+  const sel = await page.evaluate(() => { const l = window.__logic; l.scopedSelector = () => null; const id = l.state.nodes.find((n) => l.els[n.id].id === 'p2').id; const s = l.soloSelector(id, l.targetOf(id, 'margin')).newSel; delete l.scopedSelector; return s; });
+  expect(sel).toBe('body > div:nth-of-type(1) > p:nth-of-type(2):is(div .x)');
+  expect(await onPage(page, body, sel)).toEqual(['p2']);
+});
+
+// The scan stops at <svg>, so its children have no node: the path builder is asked directly.
+test('Origin_FullPathInSvg_KeepsTheCaseOfTheNames', async ({ page }) => {
+  const body = '<p>a</p><svg width="9" height="9"><style>a{}</style><linearGradient id="g1"></linearGradient><script>0</script><clipPath id="c1"></clipPath><linearGradient id="g2"></linearGradient></svg>';
+  await project(page, { body, css: '*{margin:0}' });
+  const sels = await page.evaluate(() => { const l = window.__logic; return ['g1', 'c1', 'g2'].map((id) => { l.els.probe = l.mockRoot.querySelector('#' + id); const s = l.soloSelector('probe', { src: '', hit: null, newSel: null, winner: null, important: false }).newSel; delete l.els.probe; return s; }); });
+  expect(await Promise.all(sels.map((s) => onPage(page, body, s))), sels.join(' ; ')).toEqual([['g1'], ['c1'], ['g2']]);
+});

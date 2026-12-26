@@ -808,6 +808,13 @@ describe('OriginRule', () => {
     expect(core.wouldWin(alone, alone[0].block, 'margin', e)).toBe(true);
   });
 
+  it('matchBlocks_FilhoUnicoDoBody_IgnoraAsRegrasDaPagina', () => {
+    const css = 'body{top:0}\n:root{top:0}\n:is(html, body){top:0}\nbody .a{top:0}\nbody, .b{top:0}\n*{top:0}';
+    const blocks = (facts) => core.matchBlocks(core.buildOrigin([{ file: 'a.css', text: css }], { soloRoot: true }), { id: '', classes: ['a', 'b', '__layers-root'], tag: 'div', ...facts }, { ...env([]), matches: () => true }).map((h) => h.block.ord + ' ' + h.sel.selector).sort();
+    expect(blocks({ notPage: true })).toEqual(['3 body .a', '4 .b', '5 *']);
+    expect(blocks({})).toContain('0 body');
+  });
+
   it('resolveProp_VencedoraImportante_DizQueE', () => {
     const e = env(['.a', '.b']);
     expect(core.resolveProp(hitsOf('.a{top:0 !important}\n.b{top:1px}', e), 'top', e).important).toBe(true);
