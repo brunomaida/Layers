@@ -10,6 +10,44 @@ Registrar o que foi **descartado** e por quê — é o que evita refazer a anál
 
 ---
 
+## 2026-12-26 · Resolver a origem por propriedade pela cascata, com o bloco como identidade
+
+**Contexto.** O índice só guardava seletores que começam por classe, e um elemento sem regra nele
+herdava o `data-src` do ancestral. Em `student-dashboard`, `.eg` recebe os cantos de
+`main .subjects > div`, mas a edição ia para `.container`. Testar todo seletor em todo elemento levou
+7,9 s em `plain-admin`, e `arquivo|seletor|linha` se repete em CSS minificado.
+
+**Decisão.**
+
+- O core resolve, para cada elemento e propriedade, qual regra vence (`!important`, camadas,
+  especificidade, ordem, `@media`), com os blocos separados pela parte final do seletor.
+- A identidade da regra é o bloco `{ }` (`ord`); `data-src` mantém o formato.
+- Se quem vence é universal ou não há declaração, grava na regra própria; sem regra própria, cria
+  uma só para o elemento.
+- A gravação por bloco exige o texto lido na carga: arquivo mudado fora é recusado.
+- O `*` escopado passa a usar `:where`, para a prévia ter a mesma força do navegador.
+
+**Alternativas descartadas.**
+
+| Opção | Por que não |
+|---|---|
+| Estender o índice por classe | Continua sem saber quem vence por propriedade |
+| Gravar literalmente em `*` quando ele vence | Editar a margem de um elemento mudaria a página inteira |
+| Identificar a regra por `seletor` e linha | Repete em CSS minificado e em listas de seletores |
+| Remapear `ord` num arquivo mudado fora | Um palpite errado grava na regra de outro elemento |
+
+**Consequências.**
+
+- Mais elementos têm regra própria: a aba Elementos ganha grupos, "Todos iguais (N)" muda e a prévia
+  de projetos com `*` muda de geometria.
+- Quem tiver pendências salvas antes perde as que são em `.css`, com aviso.
+- Uma edição externa obriga a recarregar antes de gravar aquele arquivo.
+- Fica pior: `assignOrigins` roda na carga (medido em `plain-admin`: 84 a 123 ms, mais 77 a 126 ms de
+  `buildOrigin`). Os limites aceitos estão na
+  [spec S12.1](superpowers/specs/2026-12-25-s12-1-origin-rule-design.md#limites-aceitos).
+
+---
+
 ## 2026-12-25 · Pôr a Mesa de luz atrás de uma chave, com a tela atual congelada
 
 **Contexto.** A S12 refaz cores, tipografia e painéis, e o `CLAUDE.md` congela o visual do app. O

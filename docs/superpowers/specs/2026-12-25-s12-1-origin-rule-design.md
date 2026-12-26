@@ -101,7 +101,7 @@ Num elemento, a especificidade do bloco é a do seletor mais forte da lista que 
 2. `!important` nas folhas, com a ordem das camadas invertida.
 3. `style=""` do autor.
 4. Declaração normal: sem camada, depois as camadas da última para a primeira.
-5. Empate: especificidade, e depois ordem.
+5. Empate: especificidade, e depois ordem. Dentro de uma folha, a ordem é a da declaração no texto: uma declaração do pai escrita depois de um bloco aninhado vem depois dele.
 
 - Só conta declaração de condição ativa e que o navegador aceita (`CSS.supports`).
 - Atalhos e propriedades longas são comparados pelas longas, com a expansão feita pelo navegador. Num atalho com vencedoras diferentes por longa, vale a regra mais forte, mas o `!important` só conta se cobrir todas as longas do atalho. `margin-bottom: 8px !important` sozinho não faz a regra vencer em `margin`.
@@ -126,14 +126,14 @@ Num elemento, a especificidade do bloco é a do seletor mais forte da lista que 
 
 O `style=""` do autor não muda o alvo: gravar na folha não o vence, e quem recusa é a S12.2.
 
-**Todos iguais.** `groupOf(id, alvo, prop)` são os nós que casam com qualquer seletor do bloco e nos quais ele venceria se declarasse `prop`, contando o `style=""` do autor. Tag e "tem filhos" deixam de filtrar, porque a regra não filtra por isso. No caso 1 vale o agrupamento de hoje; no caso 5, só o próprio elemento. `sharedIds` deixa de existir, para nenhuma chamada ficar com o critério antigo sem querer. Contagem sem propriedade (painel, seleção, requisição) usa a regra padrão, de propósito: o número do cabeçalho pode diferir do de uma edição, que mostra o seu próprio.
+**Todos iguais.** `groupOf(id, alvo, prop)` são os nós que casam com qualquer seletor do bloco e nos quais ele venceria se declarasse `prop`, contando o `style=""` do autor. Tag e "tem filhos" deixam de filtrar, porque a regra não filtra por isso. No caso 1 vale o agrupamento de hoje; no caso 5, só o próprio elemento. `sharedIds` deixa de existir, para nenhuma chamada ficar com o critério antigo sem querer. Contagem sem propriedade (painel, seleção, requisição) usa a regra padrão, de propósito: o número do cabeçalho pode diferir do de uma edição, que mostra o seu próprio. Os botões de escopo aparecem sempre que algum bloco próprio e ativo do nó casa também com outro, mesmo que não seja o da regra padrão.
 
 **Só este.** Quando o grupo tem mais de um nó, a edição vai para uma regra nova no fim do arquivo:
 
 1. O seletor de hoje (`pai > x:nth-child(k)`), se casar só com o elemento e tiver especificidade não menor que a da vencedora.
-2. Senão, o caminho completo: `… > div:nth-child(1) > :is(seletor da vencedora):nth-child(k)`. Ele é sempre único e vence por especificidade. Começa em `body >`, usa os seletores sem escopo (`full`) e pula o invólucro que o loader cria quando o `body` tem vários filhos. Quando o filho é um só, o trecho dele vai sem `:nth-child`: `body > div > p:nth-child(2)`.
+2. Senão, o caminho completo: `body > div:nth-of-type(1) > p:nth-of-type(2):is(seletor da vencedora)`. Cada passo leva `tag:nth-of-type(k)`, e não `:nth-child`: o loader retira `script`, `link`, `template` e outras tags, que mudariam a contagem por posição mas nunca têm o tipo de um nó mostrado. Ele é sempre único e vence por especificidade. O `:is(…)` usa o seletor sem escopo (`full`) da mais forte entre a vencedora e a regra alvo. O invólucro que o loader cria quando o `body` tem vários filhos é o próprio `body`; quando o filho é um só, o trecho dele vai sem índice: `body > div > p:nth-of-type(2)`.
 
-A regra nova repete as condições `@media` e `@supports` da vencedora, e leva `!important` se a dela levar. Se a vencedora for `!important` dentro de uma camada, regra nenhuma fora dela a vence: "Só este" é recusado com aviso.
+A regra nova repete as condições `@media` e `@supports` da regra alvo, e leva `!important` se a vencedora levar. Se a vencedora for `!important` dentro de uma camada, regra nenhuma fora dela a vence: "Só este" é recusado com aviso.
 
 O caso 5 da tabela usa o mesmo caminho, sem o `:is(…)`. O arquivo é o da regra do ancestral mais próximo que esteja num `.css`; senão, a última folha `.css` do layout; sem nenhuma, a edição é recusada com aviso.
 
@@ -208,9 +208,27 @@ As diferenças que sobram têm outras causas e ficam fora desta folha. A origem 
 | R3 | `body` e `html` viram classe na prévia: `body .x` ganha a força de uma classe a mais que no navegador | A resolução usa o seletor original e grava no lugar certo; só a prévia pode diferir. Não ocorre nas fixtures. Fica como limite |
 | R4 | "Todos iguais" alcança mais elementos que hoje | É o que a regra já fazia no arquivo; a prévia passa a mostrar |
 | R5 | A prévia escreve sem `!important`, então não cobre uma vencedora que o tenha: o arquivo muda e a tela não | Como hoje. Fica como limite até a S12.2 |
-| R6 | `:nth-child` é contado no mock sem `script`, `link` e `template`; se o projeto os tiver no meio dos irmãos, o índice muda | Já existe hoje. Fica como limite, citado na ajuda da S12.4 |
+| R6 | No seletor curto (`pai > x:nth-child(k)`), `:nth-child` é contado no mock sem `script`, `link` e `template`; se o projeto os tiver no meio dos irmãos, o índice muda. O caminho completo usa `:nth-of-type` e não sofre disso | Já existe hoje. Fica como limite, citado na ajuda da S12.4 |
 | R7 | Regra aninhada em pai com seletor recusado: o navegador descarta as duas, a resolução pode aceitar a filha | Raro. Fica como limite |
 | R8 | Com a raiz do mock como L0, `body .x` não casa com a própria raiz, e `:nth-child` do autor na raiz conta um a mais por causa do `<style>` | Já existe hoje e não muda o que o Layers grava. Fica como limite |
+
+## Limites aceitos
+
+Encontrados na implementação e nas revisões; nenhum grava fora da pasta conectada.
+
+| Área | Limite |
+|---|---|
+| Prévia | Regra aninhada combinada com `html`, `body` ou `:root` (`.card { html.dark & {} }`) não é pintada |
+| Prévia e origem | `html:not(.a .b)` e `html:not(:has(.m))` viram um `:host(...)` inválido: o bloco cai nas duas |
+| Origem | Sem invólucro (`body` com um filho só), `body { > div {} }` aninhado não alcança a raiz |
+| Origem | Uma camada citada primeiro dentro de um `@media` ou `@supports` inativo já conta para a ordem das camadas |
+| Origem | Propriedades lógicas são tratadas como numa página horizontal da esquerda para a direita; escrita vertical ou RTL pode apontar a regra errada |
+| Origem | `@media` é avaliada na janela do Layers, não no tamanho do palco |
+| Edição sem efeito (a S12.2 recusa) | `.a{padding:1px !important}` editado em `padding-top` |
+| Edição sem efeito | `.a{padding:1px;padding-top:2px}` editado como `padding` |
+| Edição sem efeito | Uma regra escrita à mão, reaproveitada por "Só este", pode vir antes da vencedora de mesma força |
+| Tela | O cabeçalho de um nó sem regra própria mostra a regra herdada |
+| Arquivo quebrado | Um `}` solto no topo pode ser lido de forma diferente entre leituras e deslocar `ord` |
 
 > [!DECISION] regra-universal
 > **Decidido pelo dono em 2026-12-25: Opção A.**

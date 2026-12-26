@@ -48,7 +48,7 @@ O editor não traz projeto embutido. Ao conectar uma pasta (Projetos recentes �
    - `@font-face` é **retirado** da folha escopada e reinjetado no documento (dentro de shadow root ele não carrega), com cada `url()` relativa lida da pasta e trocada por `blob:`. `url()` remota é descartada.
    - Qualquer `url(http…)` no restante do CSS vira `url(about:blank)` com aviso.
 3. Raiz (L0): se `<body>` tem um único filho, ele é a raiz; se tem vários (`<main>`, `<dialog>`, barras flutuantes…), um wrapper `body` é criado. `position:fixed` no mock fica contido no host (não escapa para o editor).
-4. `data-src` ausente: heurística — para cada elemento, a primeira classe que abre uma regra top-level numa folha carregada vira `arquivo|seletor|linha` (e o nome, se não há `data-name`). `rules` sobrescreve. Sem folha carregada, o código mostrado é a síntese do `style` inline.
+4. `data-src` ausente: depois do mount, cada elemento (menos a raiz) recebe a regra própria mais forte que casa com ele pela cascata (`arquivo|seletor|linha`); regra só universal (`*`) não conta, e quem não tem regra própria herda o do ancestral. O nome continua vindo da primeira classe indexada, se não há `data-name`. `rules` sobrescreve. Ao editar, a propriedade vai para a regra que manda nela, que pode ser outra ([ARCHITECTURE.md](ARCHITECTURE.md) § Origem por propriedade). Sem folha carregada, o código mostrado é a síntese do `style` inline.
 5. `data-name` ausente: primeira classe (`.toolbar`), depois `#id`, depois a tag.
 6. Elementos com área zero (`display:none`, `hidden`, `<dialog>` fechado) não viram camadas; passam a existir quando uma ação de `interactions` os exibe.
 
