@@ -37,13 +37,6 @@ async function approveAll(page) {
   await expect.poll(() => readDisk(page, 'style.css')).toMatch(DECL);
 }
 
-// Split around the top-level `.card { … }` block (the @media one comes later in the file).
-function aroundCard(css) {
-  const start = css.indexOf('.card {');
-  const end = css.indexOf('}', start) + 1;
-  return { before: css.slice(0, start), block: css.slice(start, end), after: css.slice(end) };
-}
-
 test('Apply_CardShadowOnConnectedFolder_RewritesOnlyTheRuleWithBakAndHistory', async ({ page }) => {
   await editCard(page);
   expect(await readDisk(page, 'style.css'), 'edits stay in memory until approval').toBe(ORIGINAL);
@@ -61,11 +54,10 @@ test('Apply_CardShadowOnConnectedFolder_RewritesOnlyTheRuleWithBakAndHistory', a
 
   await approveAll(page);
 
-  const now = aroundCard(await readDisk(page, 'style.css'));
-  const was = aroundCard(ORIGINAL);
-  expect(now.block).toMatch(DECL);
-  expect(now.before, 'text before .card untouched').toBe(was.before);
-  expect(now.after, 'text after .card untouched (incl. @media .card)').toBe(was.after);
+  // S12.1: nobody declares box-shadow and `@media (min-width: 700px) { .card }` is active here, so it is the strongest
+  // own rule and takes the new declaration. Before, the file always got the top-level `.card`, unlike the preview.
+  expect(await readDisk(page, 'style.css'), 'only the active @media .card changes')
+    .toBe(ORIGINAL.replace('  .card { padding: 24px; }', `  .card { padding: 24px;\n  box-shadow: ${VALUE}; }`));
 
   expect(await readDisk(page, 'style.css.bak'), '.bak keeps the original').toBe(ORIGINAL);
   const hist = await listDisk(page, '.design-history');

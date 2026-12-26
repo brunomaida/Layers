@@ -860,3 +860,10 @@ test('Origin_StylesheetLinkedTwice_NumbersEachCopy', async ({ page }) => {
   await approve(page);
   expect(await disk(page)).toBe(DUP.replace('margin-top: 1px', 'margin-top: 9px'));
 });
+
+test('Origin_OnlyThisInsideAContainerQuery_IsRefused', async ({ page }) => {
+  await project(page, { body: '<p class="a" data-src="style.css|.a|1">a</p><p class="a">b</p>', css: '@container (min-width: 1px) { .a { color: red } }' });
+  // the Elements tab writes to the rule on screen, here one a new rule cannot repeat (it would be written as '@other …')
+  const out = await page.evaluate(() => { const l = window.__logic, id = l.state.nodes.find((n) => n.src === 'style.css|.a|1').id; return l.soloSelector(id, { hit: l.shownRule(l.els[id]).hit, winner: null }).refuse; });
+  expect(out).toMatch(/condição que uma regra nova não repete/);
+});
