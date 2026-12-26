@@ -2556,6 +2556,8 @@ class Component extends DCLogic {
   shownOf(id) { return this.origin && this.els[id] ? this.shownRule(this.els[id]) : null; }
   // Count without a property (header, selection, requests): the rule shown for the node.
   defaultGroup(id) { const shown = this.shownRule(this.els[id]); return shown && (shown.own || !shown.hit) ? this.groupOf(id, shown) : [id]; }
+  // Nodes an edit in the node's code box paints: the group of its block, or for an author's link the nodes listed with it.
+  codeCount(id, linked) { const shown = this.shownOf(id); return shown && shown.hit ? this.defaultGroup(id).length : linked.length; }
   // Can an edit of the node reach another one? True when its default rule, or any other own rule of it, matches a second node.
   hasSibs(id) {
     if (this.defaultGroup(id).length > 1) return true;
@@ -3541,7 +3543,7 @@ class Component extends DCLogic {
         select: () => this.select(n.id), ctx: e => this.openCtx(e, n.id), isolate: e => { e.stopPropagation(); this.isolate(n.id); }, hover: () => this.setState({ hoverId: n.id }), unhover: () => this.setState({ hoverId: null }),
         toggle: e => { e.stopPropagation(); this.setState(st => ({ treeClosed: { ...st.treeClosed, [n.id]: !st.treeClosed[n.id] } })); } });
       if (hc && this.els[n.id]) { const [file, selector, line] = ruleOf(n); const one = s.scope === 'one'; const ids = one ? [n.id] : [n.id, ...s.nodes.filter(m => m.own && m.src === n.src && m.id !== n.id).map(m => m.id)];
-        treeRows.push(Object.assign(this.codeRow({ key: (one ? 'one:' : 'rule:') + n.id + '|' + file + '|' + selector, file, selector, line, ord: this.ruleOrd(n.id), src: n.src, ids, name: n.name, one }, (18 + n.depth * 12) + 'px', one ? 'só este elemento (Aplicar em: Só este) — entra em Ajustes com seletor restrito.' : 'vale para os ' + ids.length + ' elemento(s) desta regra (mude em "Aplicar em" para restringir) e entra em Ajustes (De → Para).'), { closeCode: () => this.setState(st => ({ hierCode: { ...st.hierCode, [n.id]: false } })) })); }
+        treeRows.push(Object.assign(this.codeRow({ key: (one ? 'one:' : 'rule:') + n.id + '|' + file + '|' + selector, file, selector, line, ord: this.ruleOrd(n.id), src: n.src, ids, name: n.name, one }, (18 + n.depth * 12) + 'px', one ? 'só este elemento (Aplicar em: Só este) — entra em Ajustes com seletor restrito.' : 'vale para os ' + this.codeCount(n.id, ids) + ' elemento(s) desta regra (mude em "Aplicar em" para restringir) e entra em Ajustes (De → Para).'), { closeCode: () => this.setState(st => ({ hierCode: { ...st.hierCode, [n.id]: false } })) })); }
       if (!closed) kids.forEach(pushRow); };
     if (s.byId['0']) pushRow(s.byId['0']);
     // ---- Aba ELEMENTOS: arquivo › regra › (usos + código) ----
@@ -3728,7 +3730,7 @@ class Component extends DCLogic {
       pcOpen: s.pcOpen, pcChev: s.pcOpen ? '▾' : '▸', togglePanelCode: () => this.setState(st => ({ pcOpen: !st.pcOpen })), pcSummary: pcN + ' propriedade(s)' + (pcOne ? ' · só este' : pcIds.length > 1 ? ' · ×' + pcIds.length : ''),
       pcCode, pcRows: Math.min(14, Math.max(3, pcCode.split('\n').length + 1)), pcDirty, pcBdr: pcDirty ? 'var(--sel)' : 'rgba(var(--selRgb),.45)', pcApply, pcDiscard: () => this.setState(st => { const b = { ...st.codeBuf }; delete b[pcRule.key]; return { codeBuf: b }; }),
       pcSet: e => { const v = e.target.value; this.setState(st => ({ codeBuf: { ...st.codeBuf, [pcRule.key]: v } })); }, pcKey: e => { e.stopPropagation(); if (e.key === 'Escape') e.target.blur(); if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') pcApply(); },
-      pcNote: 'Mesmas propriedades dos campos abaixo (busca e chips de origem valem aqui). Herdadas aparecem como comentário; edite ou acrescente "prop: valor;" e Aplicar — ' + (pcOne ? 'só este elemento (Aplicar em: Só este).' : 'vale para os ' + pcIds.length + ' elemento(s) da regra.'),
+      pcNote: 'Mesmas propriedades dos campos abaixo (busca e chips de origem valem aqui). Herdadas aparecem como comentário; edite ou acrescente "prop: valor;" e Aplicar — ' + (pcOne ? 'só este elemento (Aplicar em: Só este).' : 'vale para os ' + this.codeCount(s.selId, pcIds) + ' elemento(s) da regra.'),
       wireMark: s.wire ? '●' : '○', toggleWire: () => this.setState(st => ({ wire: !st.wire })), wireAlpha: s.wireAlpha, setWireAlpha: e => this.setState({ wireAlpha: +e.target.value, wire: true }),
       focusMark: s.layerFocus ? '●' : '○', toggleFocus: () => this.setState(st => ({ layerFocus: !st.layerFocus, hoverLayer: null })), focusStr: s.focusStr, setFocusStr: e => this.setState({ focusStr: +e.target.value, layerFocus: true }), othersOp: s.othersOp, setOthersOp: e => this.setState({ othersOp: +e.target.value, layerFocus: true }),
       shortcutsOpen: s.shortcuts, openShortcuts: () => this.setState({ shortcuts: true }), closeShortcuts: () => this.setState({ shortcuts: false }), shortcutGroups,

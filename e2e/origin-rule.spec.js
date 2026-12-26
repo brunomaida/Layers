@@ -1221,3 +1221,16 @@ test('Rollback_OneOfTwoWritesFails_RestoresTheOtherAndCanBeTriedAgain', async ({
   expect(await style(page, 'b', 'color')).toBe('');
   expect(await page.evaluate(() => window.__logic.state.history.length)).toBe(0);
 });
+
+// ---- Final review F5: the code notes count the nodes the edit paints, not those with an equal src.
+test('Origin_CodeNotes_CountTheGroupOfTheBlock', async ({ page }) => {
+  await project(page, { body: '<p id="a" class="a">a</p><p id="b" class="b">b</p><p id="c" class="b">c</p>', css: '.a, .b{color:red}' });
+  const notes = () => page.evaluate(async () => {
+    const l = window.__logic, id = l.state.nodes.find((n) => l.els[n.id].id === 'a').id;
+    await new Promise((r) => l.setState({ scope: 'all', selId: id, treeTab: 'hier', hierCode: { [id]: true } }, r));
+    const v = l.renderVals(); return [v.treeRows.find((r) => r.isCode).note, v.pcNote].map((t) => +/vale para os (\d+) elemento/.exec(t)[1]);
+  });
+  expect(await notes()).toEqual([3, 3]);
+  await edit(page, '#a', 'color', V1, 'all');
+  expect(await painted(page, 'color', V1)).toHaveLength(3);
+});
