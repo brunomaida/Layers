@@ -1055,3 +1055,17 @@ test('Origin_HandInsertedTwinBlock_DropsTheRedoStep', async ({ page }) => {
   expect(await page.evaluate(() => window.__logic.state.modal)).toBeNull();
   expect(await disk(page)).toBe(HANDED);
 });
+
+test('Origin_HandInsertedTwinBlock_RollbackAfterReloadDropsTheRestoredEdit', async ({ page }) => {
+  await project(page, { body: TWO, css: SAME });
+  await edit(page, '#a', 'paddingLeft', '9px', 'all');
+  await approve(page, HAND);
+  const [c] = await edit(page, '#a', 'marginTop', '9px', 'all');
+  expect(c.ord).toBe(1);
+  await reloadProject(page);
+  expect(await page.evaluate(() => window.__logic.state.changes.map((x) => x.ord))).toEqual([1]);
+  await rollback(page);
+  expect(await changesOf(page)).toBe(0);
+  await expect(page.getByText(/1 ajuste\(s\) retirado\(s\) da prévia/)).toBeVisible();
+  expect(await disk(page)).toBe(SAME);
+});
