@@ -2927,8 +2927,9 @@ class Component extends DCLogic {
   applyEdit(prop, val) {
     const s = this.state; const id = s.selId; const el = this.els[id]; const n = s.byId[id]; if (!el || !n) return;
     val = String(val).trim(); if (val === '' || (window.CSS && CSS.supports && !CSS.supports(kebab(prop), val))) return;
-    const changes = this.cloneChanges(); // of several, the narrowest, then the one shown: a pick by place would change with toTop, in the middle of a typing burst
-    let c = changes.filter(x => x.prop === prop && x.ids.includes(id)).reduce((m, x) => m && m.ids.length < x.ids.length ? m : x, null);
+    const changes = this.cloneChanges(); // of several, in "Todos iguais" one of that scope if any, the narrowest, then the one shown: a pick by place would change with toTop, in the middle of a typing burst
+    const over = changes.filter(x => x.prop === prop && x.ids.includes(id)), wide = s.scope === 'all' ? over.filter(x => x.scope === 'all') : [];
+    let c = (wide.length ? wide : over).reduce((m, x) => m && m.ids.length < x.ids.length ? m : x, null);
     if (!c) { c = this.newChange(changes, id, prop, this.targetOf(id, prop), s.scope); if (!c) return; changes.push(c); }
     const shown = () => c.ids.map(i => this.els[i] ? readInline(this.els[i].style, prop) : '').join('|'), before = shown(), old = c.to;
     c.to = val; c.ids.forEach(i => { const e2 = this.els[i]; if (e2) e2.style[prop] = val; });
@@ -2947,7 +2948,7 @@ class Component extends DCLogic {
       if (all) {
         // a change inside the group is replaced; one that also covers other nodes stays whole, under the answer
         const group = this.changeGroup(c), rest = changes.filter(x => x === c || !(x.prop === c.prop && x.ids.every(i => group.includes(i))));
-        this.extend(c, group, changes); changes.length = 0; changes.push(...rest); this.toTop(changes, c);
+        this.extend(c, group, changes); changes.length = 0; changes.push(...rest); this.toTop(changes, c); this.repaint(s.changes, changes);
       }
       else if (refuse) { const all0 = [...changes]; changes.splice(changes.indexOf(c), 1); this.repaint(all0, changes); this.toast(refuse, 'warn'); }
     }

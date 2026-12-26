@@ -406,15 +406,15 @@ async function honest(page, body, prop, step) {
 }
 const shown = (page, ids, prop) => page.evaluate(({ ids, prop }) => ids.map((id) => window.__logic.mockRoot.querySelector('#' + id).style[prop]), { ids, prop });
 const revertTo = (page, to) => call(page, 'l.revert(l.state.changes.find((c) => c.to === arg))', to);
-async function panelAll(page, sel, css) {
-  await page.evaluate(async ({ sel, css }) => {
+async function panelAll(page, sel, css, scope = 'all') {
+  await page.evaluate(async ({ sel, css, scope }) => {
     const l = window.__logic, commit = (s) => new Promise((r) => l.setState(s, r));
-    await commit({ scope: 'all', selId: l.state.nodes.find((n) => l.els[n.id] === l.mockRoot.querySelector(sel)).id });
+    await commit({ scope, selId: l.state.nodes.find((n) => l.els[n.id] === l.mockRoot.querySelector(sel)).id });
     l.renderVals().pcSet({ target: { value: `x {\n  ${css};\n}` } });
     await commit({});
     l.renderVals().pcApply();
     await commit({});
-  }, { sel, css });
+  }, { sel, css, scope });
 }
 
 const [V1, V2, V3] = ['rgb(1, 1, 1)', 'rgb(2, 2, 2)', 'rgb(3, 3, 3)'];
@@ -490,6 +490,38 @@ test('Origin_Overlap_AskThenAll_AbsorbsAChangeOfItsOwnGroup', async ({ page }) =
   expect((await decide(page, true)).map((c) => [c.to, c.ids.length])).toEqual([[V2, 2]]);
   await honest(page, body, 'color', 'absorbed');
 });
+
+// ---- Fix round 4: the values each node must show after each step, then back and forth through the history.
+const K3 = KI.replace('<i ', '<p id="c" class="k">c</p><i '), BG = 'backgroundColor';
+async function history(page, states) {
+  const check = async (i, step) => { await honest(page, K3, BG, step); expect(await shown(page, ['a', 'b', 'c'], BG), step).toEqual(states[i]); };
+  await check(states.length - 1, 'last step');
+  for (let i = states.length - 2; i >= 0; i--) { await call(page, 'l.undo()'); await check(i, `undo to ${i}`); }
+  for (let i = 1; i < states.length; i++) { await call(page, 'l.redo()'); await check(i, `redo to ${i}`); }
+}
+
+for (const [scope, last] of [['all', [V3, V3, V3]], ['one', [V3, V1, V1]], ['ask', [V3, V1, V1]]]) {
+  test(`Origin_Overlap_AllThenPanelOne_EditedInScope_${scope}`, async ({ page }) => {
+    await project(page, { body: K3, css: KICSS });
+    await edit(page, '#a', BG, V1, 'all');
+    await panelAll(page, '#a', `background-color: ${V2}`, 'one');
+    await honest(page, K3, BG, 'panel');
+    expect(await shown(page, ['a', 'b', 'c'], BG)).toEqual([V2, V1, V1]);
+    await edit(page, '#a', BG, V3, scope);
+    await history(page, [['', '', ''], [V1, V1, V1], [V2, V1, V1], last]);
+  });
+}
+
+for (const via of ['edit', 'panel']) {
+  test(`Origin_Overlap_OpenQuestionThenAllBy_${via}_AnsweredAllShowsTheAnswer`, async ({ page }) => {
+    await project(page, { body: K3, css: KICSS });
+    await edit(page, '#a', BG, V1, 'ask');
+    if (via === 'edit') await edit(page, '#b', BG, V2, 'all'); else await panelAll(page, '#b', `background-color: ${V2}`);
+    await honest(page, K3, BG, 'question still open');
+    expect((await decide(page, true)).map((c) => [c.to, c.ids.length])).toEqual([[V1, 3]]);
+    await history(page, [['', '', ''], [V1, '', ''], [V1, V1, V1]]);
+  });
+}
 
 for (const first of ['7px', '9px']) {
   test(`Origin_Overlap_ShorthandAndItsSide_Revert${first}First`, async ({ page }) => {
