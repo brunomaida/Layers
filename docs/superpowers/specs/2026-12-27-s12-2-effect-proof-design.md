@@ -223,7 +223,7 @@ O corpo acima é o texto aprovado; esta seção registra o que saiu diferente ou
 | D5 | Outros layouts | Mudança só de outro layout gera `SIDE_EFFECT` com contagem | Ela fica nas duas cópias do julgamento e é medida por um par à parte; tirá-la de `before` recusava mudança que funciona (ruling) | medição | implementação | `3c05133` |
 | D6 | Outros layouts | Nada sobre layout que não monta ou com fonte mudada na hora da prova | As mudanças dele saem do plano; na segunda prova do Aprovar, nada é gravado | implementação | implementação | `3c05133` |
 | D7 | Fluxo de gravação | Aprovar recusa o arquivo editado | Um arquivo por rodada, os editados primeiro; um não editado pode ser o recusado, com o nome do editado na linha | review-finding | revisão | `6638cd5` |
-| D8 | Fluxo de gravação | Nada sobre fechar o modal ou recarregar no Aprovar | Fechar antes da primeira gravação cancela; depois, vai até o fim. Recarregar ou trocar de pasta ou de layout para as gravações, sem entrada no histórico (ruling) | review-finding | revisão | `e783801` |
+| D8 | Fluxo de gravação | Nada sobre fechar o modal ou recarregar no Aprovar | Fechar antes da primeira gravação cancela; depois, vai até o fim. Recarregar, trocar de layout, de estado ou de projeto, Reanalisar e Zerar são recusados com um toast enquanto Gerar, Aprovar ou Reverter roda (D18); se outra carga entrar mesmo assim, as gravações param, sem entrada no histórico (ruling) | review-finding | revisão | `e783801`, `a4cd4e8` |
 | D9 | Fluxo de gravação | Nada sobre edição feita enquanto o Aprovar grava | Ela continua pendente | review-finding | revisão | `f5f01d1` |
 | D10 | Exportar | Recusada aparece no registro | Tudo recusado: nada é escrito (nem manifesto nem `layers-export.log`) e o diálogo diz `nada foi gravado` (ruling) | implementação | implementação | `92933c3` |
 | D11 | Gravação interrompida | Dois defeitos de `writeText` | Também: arquivo sem data apagado por fora faz o Reverter recusar, e rascunho apagado é recriado | review-finding | revisão | `b51b266`, `e783801` |
@@ -232,7 +232,10 @@ O corpo acima é o texto aprovado; esta seção registra o que saiu diferente ou
 | D14 | Outros layouts | Nada sobre a mudança do ativo que sai por um layout pulado | Ela é citada no registro | review-finding | revisão | `75e1c86` |
 | D15 | Exportar | Nada sobre Exportar e Salvar ao mesmo tempo | Exportar recusa durante Gerar ou Aprovar; nenhum dos dois substitui o diálogo do outro. Recusa mais só ligação `.ts`: nada é escrito, nem o manifesto | review-finding | revisão | `75e1c86` |
 | D16 | Fluxo de gravação | Nada sobre refazer um ajuste enquanto o Aprovar grava | O mesmo valor refeito para outra regra continua pendente; o que foi desfeito e gravado volta à tela com todos os aprovados na ordem do arquivo | review-finding | revisão | `75e1c86` |
-| D17 | Sem prova possível | Nada sobre alvo que sai da regra depois do ajuste | Alvo que uma regra do arquivo não alcança mais é `UNPROVEN`; os outros são provados. Seletor criado pelo plano ("Só este", regra nova) continua `NO_EFFECT` (ruling) | review-finding | revisão | commit desta linha |
+| D17 | Sem prova possível | Nada sobre alvo que sai da regra depois do ajuste | Alvo que uma regra do arquivo não alcança mais é `UNPROVEN`; os outros são provados. Seletor criado pelo plano para um elemento comum ("Só este", regra nova) continua `NO_EFFECT`; o "Só este" de uma ligação autoral é `UNPROVEN` (ruling) | review-finding | revisão | `921bb6b` |
+| D18 | Fluxo de gravação | Nada sobre Salvar, Reverter e troca de projeto durante uma gravação | Uma gravação por vez: Salvar não abre durante Aprovar ou Reverter; Reverter é recusado durante Gerar ou Aprovar e com um plano ou rascunho aberto; os dois esperam a carga do projeto | review-finding | revisão | `a4cd4e8` |
+| D19 | Gravação interrompida | Nada sobre arquivo com data apagado por fora | O Reverter recusa quando o arquivo foi apagado ou não pode ser lido, também depois de um reload | review-finding | revisão | `a4cd4e8` |
+| D20 | Sem prova possível | Nada sobre regra que o navegador descarta | Ligação autoral para uma regra com seletor desconhecido (`.a, .a::-moz-focus-inner`) é julgada pela cópia e sai `NO_EFFECT` | review-finding | revisão | `09b771d` |
 
 ### Textos além da spec
 
@@ -248,7 +251,9 @@ O corpo acima é o texto aprovado; esta seção registra o que saiu diferente ou
 - ` [<layout>]` depois da propriedade ou do seletor; `⚠ <layout> — SIDE_EFFECT: N elementos também mudam, por ajustes de outro layout`
 - `⚠ pendências de <layout> não regravadas (<motivo>)`; `⚠ N pendências de <layout> retiradas: os blocos do CSS gravado mudaram de lugar`; `✗ um layout do plano mudou durante a prova — nada foi gravado; feche e abra Salvar de novo`
 - toast `Nada foi gravado: <layout> (<motivo>). Os ajustes continuam na lista.`
-- Exportar: toast `O projeto foi recarregado durante a prova — nada foi gravado. Exporte de novo.`; `O Salvar ainda está gravando — nada foi exportado. Exporte de novo quando ele terminar.`; com outro diálogo aberto, `Exportado para a pasta: <pasta>` e as linhas `✗` e `⚠` saem no toast
+- Exportar: toast `O projeto foi recarregado durante a prova — nada foi gravado. Exporte de novo.`; com outro diálogo aberto, `Exportado para a pasta: <pasta>`, ou `Nada foi gravado: ...`, e as linhas `✗` e `⚠` saem num só toast
+- Durante uma gravação: toast `O <Salvar ou Reverter> ainda está gravando — <o que não foi feito> quando ele terminar.`, com `nada foi exportado. Exporte de novo`; `o projeto não foi recarregado. Recarregue de novo`; `o layout não foi trocado. Troque de novo`; `o estado não foi trocado. Troque de novo`; `o projeto não foi reanalisado. Reanalise de novo`; `o projeto não foi trocado. Escolha de novo`; `a interface não foi zerada. Zere de novo`; `o plano não foi aberto. Abra Salvar de novo`; `nada foi revertido. Reverta de novo`; `nada foi desfeito. Desfaça de novo`; `nada foi refeito. Refaça de novo`; `nada foi feito. Confirme de novo`
+- Salvar e Reverter durante uma carga: toast `O projeto ainda está carregando — tente de novo em instantes.`; Reverter com um plano aberto: `feche o painel aberto antes de reverter`
 - Aprovar interrompido: toast `O projeto foi recarregado durante o Aprovar: ...` e a linha `✗ <arquivo>: o projeto foi recarregado durante o Aprovar — nada foi gravado neste arquivo`; com o modal fechado, as linhas de recusa e aviso saem no toast.
 
 ### Limites conhecidos
@@ -259,9 +264,8 @@ O corpo acima é o texto aprovado; esta seção registra o que saiu diferente ou
 | 7 | Dois ajustes ativos no mesmo bloco e propriedade, com valores diferentes e outro layout pendente, são recusados juntos (ruling) |
 | 8 | Propriedade escrita pela prévia e pelo Interagir (`display`) vale o valor do autor nas cópias; propriedades lógicas são lidas como numa página da esquerda para a direita |
 | 9 | Depois de uma data não lida, uma edição externa feita antes do primeiro `checkStale` vira a referência; a trava por texto do `.css` continua (ruling) |
-| 10 | Arquivo com data apagado por fora, seguido de Reverter depois de um reload, é recriado (lido no código, não testado) |
 | 11 | O Aprovar descarta os passos de desfazer do layout, inclusive os de edições feitas durante a gravação |
-| 12 | A mensagem de commit sugerida conta as recusadas; pasta trocada durante a prova é registrada como "projeto recarregado" |
+| 12 | A mensagem de commit sugerida conta as recusadas |
 | 13 | Num mock desenhado à mão que não leva as classes do app, toda edição por ligação autoral sai `UNPROVEN`: a que não tem efeito passa com o aviso, e os efeitos dela em outros elementos não são medidos |
 | 14 | Alvo que perdeu a classe pelo Interagir depois do ajuste sai `UNPROVEN`: a regra vale quando a classe volta, mas, se outra a vencer com a classe, a mudança passa com o aviso |
 | 15 | O Aprovar de um rascunho editado à mão não repete as linhas `UNPROVEN` nem percebe que a edição desfez uma mudança que só tinha alvos assim (lido no código, não testado) |

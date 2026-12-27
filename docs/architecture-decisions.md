@@ -22,7 +22,8 @@ Layers dizia que tinha dado certo.
   folhas alteradas. Mudança sem efeito sai do plano com o motivo; efeito fora do alvo avisa.
 - O que as cópias não mostram passa como `UNPROVEN`, sem recusa. Inclui o alvo de uma ligação autoral que a
   regra gravada não alcança no mock, e o alvo que saiu de uma regra do arquivo depois do ajuste (Interagir tirou a
-  classe); o alvo que ela alcança é provado. Seletor criado pelo plano que não alcança o elemento é recusado.
+  classe); o alvo que ela alcança é provado. Seletor criado pelo plano que não alcança um
+  elemento comum é recusado; o "Só este" de uma ligação autoral passa como `UNPROVEN`.
 - Uma mudança coberta por outra do mesmo plano não é recusada: a tela já mostra o valor vencedor.
 
 **Evidência.** Chromium, sem nenhuma edição, em 9 fixtures: 0 diferenças falsas entre as duas cópias,
@@ -31,9 +32,9 @@ contra 373 valores diferentes em 5 fixtures na comparação com o palco. Em 17 f
 nenhum cobre ligação autoral. Em `fixtures/traval`, com `data-src` à mão, a primeira versão recusava 347 de 354 edições em
 `.css` (padding, cor e fonte; "Todos iguais" e "Só este") que o arquivo recebe; hoje as 354 saem `UNPROVEN`, sem
 nenhuma recusa. Custo de `proveSet` (Chromium 159, contêiner de
-4 vCPU Xeon 2,10 GHz; 1ª chamada e mediana de 5): `plain-admin` (662 elementos, 48 alvos) 373 e
-99 ms; `plain-admin` repetido (1.976 elementos, 144 alvos) 364 e 120 ms; com 5 recusas, 1.072 e
-852 ms, e 1.153 e 1.130 ms.
+4 vCPU Xeon 2,10 GHz; 1ª chamada e mediana de 5): `plain-admin` (662 elementos, 48 alvos) 251 e
+154 ms; `plain-admin` repetido (1.976 elementos, 144 alvos) 581 e 133 ms; com 5 recusas, 987 e
+964 ms, e 1.246 e 1.193 ms.
 
 **Alternativas descartadas.**
 
