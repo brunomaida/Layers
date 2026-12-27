@@ -236,7 +236,7 @@ O corpo acima é o texto aprovado; esta seção registra o que saiu diferente ou
 | D18 | Fluxo de gravação | Nada sobre Salvar, Reverter e troca de projeto durante uma gravação | Uma gravação por vez: Salvar não abre durante Aprovar ou Reverter; Reverter é recusado durante Gerar ou Aprovar e com um plano ou rascunho aberto; os dois esperam a carga do projeto | review-finding | revisão | `a4cd4e8` |
 | D19 | Gravação interrompida | Nada sobre arquivo com data apagado por fora | O Reverter recusa quando o arquivo foi apagado ou não pode ser lido, também depois de um reload | review-finding | revisão | `a4cd4e8` |
 | D20 | Sem prova possível | Nada sobre regra que o navegador descarta | Ligação autoral para uma regra com seletor desconhecido (`.a, .a::-moz-focus-inner`) é julgada pela cópia e sai `NO_EFFECT` | review-finding | revisão | `09b771d` |
-| D21 | Gravação interrompida | Nada sobre o nome da cópia no histórico | `.design-history/<caminho>.<carimbo>`, com `-2`, `-3`… se o nome já existe: nenhuma cópia é sobrescrita | defeito reproduzido | revisão | `fix(S12.2)` do histórico |
+| D21 | Gravação interrompida | Nada sobre o nome da cópia no histórico | `.design-history/<caminho>.<carimbo>`, com `-2`, `-3`… se o nome já existe: nenhuma cópia é sobrescrita | defeito reproduzido | revisão | `711beb2` |
 
 ### Textos além da spec
 
@@ -271,6 +271,7 @@ O corpo acima é o texto aprovado; esta seção registra o que saiu diferente ou
 | 14 | Alvo que perdeu a classe pelo Interagir depois do ajuste sai `UNPROVEN`: a regra vale quando a classe volta, mas, se outra a vencer com a classe, a mudança passa com o aviso |
 | 15 | O Aprovar de um rascunho editado à mão não repete as linhas `UNPROVEN` nem percebe que a edição desfez uma mudança que só tinha alvos assim (lido no código, não testado) |
 | 16 | A regra descartada é a do navegador em que o Layers roda: no Chromium, `.a, .a::-moz-focus-inner` recusa uma edição que teria efeito no Firefox |
+| 17 | Depois de reverter a aprovação mais nova de um arquivo, a mais antiga é recusada, porque a data mudou; a cópia dela fica em `.design-history/` (S12.13, itens 12 a 16) |
 
 ## Model Routing
 

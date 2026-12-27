@@ -3528,6 +3528,12 @@
             "type": "spec",
             "path": "/[](superpowers/specs/2026-12-27-s12-2-effect-proof-design.md)",
             "title": "2026-12-27-s12-2-effect-proof-design.md)"
+          },
+          {
+            "name": "feature-261227-0-s12-2-effect-proof.md",
+            "type": "report",
+            "path": "/changelog.d/feature-261227-0-s12-2-effect-proof.md",
+            "title": "Added"
           }
         ],
         "reason": "A prévia é estilo direto no elemento e pode mostrar o que o arquivo não vai produzir; depende da S12.1",
@@ -3799,7 +3805,7 @@
       {
         "id": "S12.13",
         "type": "spec",
-        "name": "Pendências da revisão da S12.1",
+        "name": "Pendências das revisões da S12.1 e da S12.2",
         "start": "2026-12-25",
         "end": "2026-12-27",
         "status": "todo",
@@ -3816,7 +3822,7 @@
             "title": "2026-12-25-s12-1-origin-rule-design.md)"
           }
         ],
-        "reason": "Onze itens na seção Pendências da spec; primeiro a ordem de gravação com vários layouts e a edição recusada num dc gravado",
+        "reason": "Dezesseis itens na seção Pendências da spec; primeiro a ordem de gravação com vários layouts e a edição recusada num dc gravado",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
