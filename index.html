@@ -3620,6 +3620,7 @@ class Component extends DCLogic {
   // Every file is read and checked before the first one is written. Closing the modal cancels until then; from the first write on it runs to
   // the end. A reload or another folder stops the writes and keeps the old lists away from what is loaded now.
   async promoteDrafts() {
+    const listed = this.state.changes; // read before the first await: what is being approved, whatever is edited while it is written
     const changes = this.planChanges(), set = this.state.modal.set, { others = [], proof = null } = set || {}; const files = this.filesOf(changes); const { branch, msg } = this.state.modal; const entry = { ts: stamp(), branch, changes, layoutId: this.curLayoutId(), files: [], written: {}, text: {}, hand: [] };
     const seq = this.loadSeq, dir0 = this.state.dir, stale = () => seq !== this.loadSeq || this.state.dir !== dir0, gone = () => !this.state.modal || this.state.modal.set !== set;
     const RELOADED = 'o projeto foi recarregado durante o Aprovar', bad = [], say = l => { if (/^[✗⚠]/.test(l)) bad.push(l); if (!gone()) this.log(l); }; // bad: for the toast when the modal is no longer there
@@ -3666,8 +3667,13 @@ class Component extends DCLogic {
     if (overtaken()) return;
     const cleared = others.filter(id => !keep.has(id) && !this.pendingFiles(id).some(p => unwritten.has(p)));
     const mine = this.curLayoutId(), refusedKeys = new Set(proof ? proof.refused.flatMap(({ change: c }) => c.parts || [c]).filter(p => (p.layoutId || mine) === mine).map(p => p.key) : []); // refused by the proof: they stay too
-    let left = this.state.changes.filter(c => refusedKeys.has(c.key) || unwritten.has(ruleOf(c)[0]) || (HTML_FILE.test(ruleOf(c)[0]) && !isTplChange(c))); entry.dom = this.state.changes.filter(c => !left.includes(c)); // the active layout's own list (merging may collapse it): rollback restores THESE inline styles
-    if (entry.dom.length && left.length) { const order = this.fileOrder(entry.dom), base = (i, prop) => this.els[i] ? this.inlineBefore(this.state.changes, i, prop, order(i, entry.dom.filter(d => d.ids.includes(i)))) : ''; left = left.map(c => ({ ...c, fromInline: Object.fromEntries(c.ids.map(i => [i, base(i, c.prop)])) })); } // what is left now starts from the approved values
+    const stays = c => refusedKeys.has(c.key) || unwritten.has(ruleOf(c)[0]) || (HTML_FILE.test(ruleOf(c)[0]) && !isTplChange(c));
+    entry.dom = listed.filter(c => !stays(c)); // the active layout's own list (merging may collapse it): rollback restores THESE inline styles
+    // edits, reverts and undos made meanwhile (modal closed). Every edit clones the list, so a change is told apart by what it holds, not by identity
+    const now = this.state.changes, approved = new Map(entry.dom.map(c => [c.key, c])), isApproved = c => { const a = approved.get(c.key); return !!a && a.to === c.to && a.ids.join() === c.ids.join(); };
+    let left = now.filter(c => !isApproved(c));
+    if (entry.dom.length && left.length) { const order = this.fileOrder(entry.dom), known = [...left, ...listed], base = (i, prop) => this.els[i] ? this.inlineBefore(known, i, prop, order(i, entry.dom.filter(d => d.ids.includes(i)))) : ''; left = left.map(c => ({ ...c, ...(approved.has(c.key) ? { from: approved.get(c.key).to } : {}), fromInline: Object.fromEntries(c.ids.map(i => [i, base(i, c.prop)])) })); } // what is left now starts from the approved values
+    const takenBack = entry.dom.filter(c => !now.some(x => x.key === c.key)); if (takenBack.length) this.repaint([], [...takenBack, ...left]); // reverted or undone meanwhile, but written: the preview shows the file
     if (entry.dom.length) this.dropUndoFor(this.curLayoutId()); [...cleared, ...rewritten].forEach(id => this.dropUndoFor(id)); // S9.1d: the steps of every layout whose changes went (written) go
     others.filter(id => !cleared.includes(id) && !keep.has(id)).forEach(id => say('⚠ pendências de ' + this.layoutName(id) + ' não aplicadas (arquivo não gravado); podem ser descartadas ao abrir o layout se a fonte compartilhada mudou'));
     const badges = cleared.length || keep.size ? this.clearOtherPending(cleared) : null, pend = badges ? Object.assign(Object.create(null), this.state.layoutPend) : null; if (pend) cleared.forEach(id => { delete pend[id]; }); // the stored changes of a cleared layout are gone (its requests stay in the badge)

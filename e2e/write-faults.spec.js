@@ -248,6 +248,7 @@ for (let part = 0; part < 5; part++) {
 // number: the number of reads can vary between runs.
 const CLOSE_AT = [
   [0, 'write a.design-draft.css.tmp'], [0, 'move b.design-draft.css.tmp'],
+  // the two 'close <file>.css.<stamp>' points are the only guard of "history before the original": keep them
   [1, 'close a.css.<stamp>'], [1, 'write a.css.bak'], [1, 'close a.css.tmp'], [1, 'close b.css.<stamp>'], [1, 'close b.css.tmp'],
   [2, 'write a.css.tmp'], [2, 'move a.css.tmp'], [2, 'move b.css.tmp'],
 ];
@@ -304,7 +305,7 @@ const before = (page, method, what, arg = null) => page.evaluate(({ method, what
   const l = window.__logic, orig = l[method];
   const acts = {
     close: () => new Promise((r) => l.setState({ modal: null }, r)),
-    reload: async () => { await new Promise((r) => l.setState({ modal: null }, r)); await l.loadProject(); await new Promise((r) => l.setState({}, r)); },
+    reload: async () => { await new Promise((r) => l.setState({ modal: null }, r)); await l.loadProject(); await new Promise((r) => l.setState({}, r)); window.__reloaded = l.state.changes.map((c) => c.prop).sort(); },
   };
   l[method] = async function (...args) {
     if (arg === null || String(args[0]).startsWith(arg)) { l[method] = orig; await acts[what](); }
@@ -359,7 +360,7 @@ test('Approve_ModalClosedWhileProving_WritesNothing', async ({ page }) => {
   await run(page, 1);
   expect(await disk(page)).toEqual(OLD);
   expect(await listDisk(page, '.design-history')).toEqual([]);
-  expect(await after(page)).toMatchObject({ modal: null, history: [], toast: null });
+  expect(await after(page)).toMatchObject({ modal: null, changes: ['marginTop', 'paddingTop'], history: [], toast: null });
 });
 
 for (const [name, at] of [['BeforeTheFirstWrite', ['readText', 'a.css']], ['AfterTheFirstFile', ['writeText', '.design-history/b.css']]]) {
@@ -373,7 +374,7 @@ for (const [name, at] of [['BeforeTheFirstWrite', ['readText', 'a.css']], ['Afte
     const got = await after(page);
     expect(got.history).toEqual([]);
     expect(got.modal).toBe(null);
-    expect(got.changes, 'what the new load restored is untouched by the old list').toEqual(await page.evaluate(() => window.__logic.state.changes.map((c) => c.prop).sort()));
+    expect(got.changes, 'what the new load restored is untouched by the old list').toEqual(await page.evaluate(() => window.__reloaded));
     expect(got.toast).toContain('projeto foi recarregado durante o Aprovar');
     if (first) expect(got.toast).toContain('gravado a.css');
   });
@@ -483,4 +484,72 @@ test('Approve_ModalClosedWhileWriting_ListsHistoryAndBadgeAsWithItOpen', async (
   const open = await approveAcross(false), closed = await approveAcross(true);
   expect(open).toMatchObject({ modal: true, badge: '(1)', history: [['style.css']] });
   expect(closed).toEqual({ ...open, modal: false });
+});
+
+// What the person does, with the modal closed, after a.css is written and before b.css is.
+const meanwhile = (page, what) => page.evaluate((what) => {
+  const l = window.__logic, orig = l.writeText, commit = (s) => new Promise((r) => l.setState(s, r));
+  l.writeText = async function (p, text) {
+    if (p.startsWith('.design-history/b.css')) {
+      l.writeText = orig;
+      await commit({ modal: null });
+      if (what.undo) l.undo();
+      else {
+        const node = l.state.nodes.find((n) => l.els[n.id] === l.mockRoot.querySelector('#a'));
+        await commit({ scope: 'one', selId: node.id });
+        l.applyEdit(what.prop, what.value);
+      }
+      await commit({});
+    }
+    return orig.call(this, p, text);
+  };
+}, what);
+const listed = (page) => page.evaluate(() => {
+  const s = window.__logic.state;
+  return { changes: s.changes.map((c) => [c.prop, c.from, c.to]), dom: s.history.map((h) => h.dom.map((c) => [c.prop, c.to]).sort()) };
+});
+const inline = (page, sel, prop) => page.evaluate(([sel, prop]) => window.__logic.mockRoot.querySelector(sel).style[prop], [sel, prop]);
+const APPROVED = [['marginTop', '9px'], ['paddingTop', '8px']];
+
+test('Approve_EditMadeWhileWriting_StaysPendingAndGoesInTheNextSave', async ({ browser, page }) => {
+  const { NEW } = await countOps(browser);
+  await setup(page, 1);
+  await meanwhile(page, { prop: 'paddingBottom', value: '7px' });
+  await run(page, 1);
+  expect(await disk(page)).toEqual(NEW);
+  expect(await listed(page)).toMatchObject({ changes: [['paddingBottom', expect.any(String), '7px']], dom: [APPROVED] });
+  expect(await inline(page, '#a', 'paddingBottom')).toBe('7px');
+  await openSave(page); await run(page, 0); await run(page, 1);
+  expect(await readDisk(page, 'a.css')).toContain('padding-bottom: 7px');
+  expect((await listed(page)).changes).toEqual([]);
+});
+
+test('Approve_SamePropertyEditedWhileWriting_StaysPendingAndReverterKeepsIt', async ({ browser, page }) => {
+  const { NEW } = await countOps(browser);
+  await setup(page, 1);
+  await meanwhile(page, { prop: 'paddingTop', value: '12px' });
+  await run(page, 1);
+  expect(await disk(page)).toEqual(NEW);
+  expect(await listed(page), 'the pending change starts from what the file has').toEqual({ changes: [['paddingTop', '8px', '12px']], dom: [APPROVED] });
+  expect(await inline(page, '#a', 'paddingTop')).toBe('12px');
+  await run(page, 2);
+  expect(await disk(page)).toEqual(OLD);
+  expect((await listed(page)).changes.map((c) => [c[0], c[2]])).toEqual([['paddingTop', '12px']]);
+  expect([await inline(page, '#a', 'paddingTop'), await inline(page, '#b', 'marginTop')]).toEqual(['12px', '']);
+  await page.evaluate(() => window.__logic.revert(window.__logic.state.changes[0]));
+  await settle(page);
+  expect(await inline(page, '#a', 'paddingTop'), 'reverting it goes back to the restored file').toBe('');
+});
+
+test('Approve_UndoWhileWriting_HistoryAndPreviewFollowTheFiles', async ({ browser, page }) => {
+  const { NEW } = await countOps(browser);
+  await setup(page, 1);
+  await meanwhile(page, { undo: true }); // takes back the edit of #b, whose file is about to be written
+  await run(page, 1);
+  expect(await disk(page)).toEqual(NEW);
+  expect(await listed(page)).toEqual({ changes: [], dom: [APPROVED] });
+  expect([await inline(page, '#a', 'paddingTop'), await inline(page, '#b', 'marginTop')]).toEqual(['8px', '9px']);
+  await run(page, 2);
+  expect(await disk(page)).toEqual(OLD);
+  expect([await inline(page, '#a', 'paddingTop'), await inline(page, '#b', 'marginTop')]).toEqual(['', '']);
 });
