@@ -749,6 +749,111 @@ test('Approve_TwoEditedFilesBothFailing_RefusesTheCauseFirstAndProvesAgain', asy
   expect(await readDisk(page, 'two.css')).toBe('/* by hand */\n.b{margin-top: 4px}');
 });
 
+// An ordinary change whose target left the rule after the edit: "Usar a página" took a class off, and the rule in the file applies again when it is back.
+const flips = (...list) => ({ interactions: [{ key: 'k', label: 'Classe', groups: [{ label: 'g', items: list.map(([selector, name]) => ({ label: name, class: { selector, name } })) }] }] });
+// Presses an action of Interagir. scan:false leaves the scan that follows it for later, as when Salvar is pressed at once.
+const flip = async (page, name, { scan = true } = {}) => {
+  await page.evaluate(async ({ name, scan }) => {
+    const l = window.__logic; await new Promise((r) => l.setState({ interSel: 'k' }, r));
+    l.renderVals().interGroups.flatMap((g) => g.items).find((i) => i.label === name).go(); if (!scan) clearTimeout(l.scanT);
+  }, { name, scan });
+  if (scan) await rescan(page);
+};
+const TAB = { body: '<p id="a" class="tab active">a</p><p>b</p>', css: '.tab{padding-top:1px}\n.tab.active{padding-top:2px}', man: flips(['#a', 'active']) };
+const LEFT = 'UNPROVEN: a regra não alcança mais o elemento, e a cópia não mostra o efeito';
+const NO_LONGER = (n, of) => `UNPROVEN: a regra não alcança mais ${n} de ${of} elementos, e a cópia não mostra o efeito neles`;
+
+for (const [name, scan] of [['', true], ['BeforeTheScan', false]]) {
+  test(`Draft_TargetLostItsClass${name}_WarnsAndIsWritten`, async ({ page }) => {
+    await project(page, TAB);
+    const [change] = await edit(page, '#a', 'paddingTop', '8px', 'one');
+    expect(change).toMatchObject({ src: 'style.css|.tab.active|2', ord: 1, scopedSel: null });
+    await flip(page, 'active', { scan });
+    expect(await page.evaluate(() => window.__logic.mockRoot.querySelector('#a').className)).toBe('tab');
+    const { log } = await draft(page);
+    expect(log).toContain('⚠ style.css:2 padding-top — ' + LEFT);
+    expect(log).not.toMatch(/NO_EFFECT|SIDE_EFFECT/);
+    expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [], history: 1 });
+    expect(await readDisk(page, 'style.css')).toBe('.tab{padding-top:1px}\n.tab.active{padding-top: 8px}');
+  });
+}
+
+const GROUP = { body: ['a', 'b', 'c'].map((id) => `<p id="${id}" class="t on">${id}</p>`).join(''), css: '.t.on{padding-top:1px}\n.hard{padding-top:5px !important}\n#b{color:red !important}', man: flips(['#a', 'on'], ['#c', 'hard']) };
+test('Draft_OneOfTheGroupLostItsClass_TheOthersAreProved', async ({ page }) => {
+  await project(page, GROUP);
+  const [change] = await edit(page, '#b', 'paddingTop', '8px', 'all');
+  expect(change.ids).toHaveLength(3);
+  await flip(page, 'on');
+  await page.evaluate(() => { const l = window.__logic, real = l.proveLayout.bind(l); window.__proved = []; l.proveLayout = (ctx, list, ...a) => { window.__proved.push(list.map((c) => c.ids.map((i) => ctx.els[i].id).join(''))); return real(ctx, list, ...a); }; });
+  const { log } = await draft(page);
+  expect(await page.evaluate(() => window.__proved)).toEqual([['bc']]);
+  expect(log).toContain(NO_LONGER(1, 3));
+  expect(log).not.toMatch(/NO_EFFECT|SIDE_EFFECT/);
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [] });
+  expect(await readDisk(page, 'style.css')).toContain('.t.on{padding-top: 8px}');
+});
+
+test('Draft_OneOfTheGroupLostItsClassAndAnotherLoses_IsRefused', async ({ page }) => {
+  await project(page, GROUP);
+  await edit(page, '#b', 'paddingTop', '8px', 'all');
+  await flip(page, 'on'); await flip(page, 'hard');
+  const res = await draft(page);
+  expect(res).toMatchObject({ stage: 'plan', props: ['paddingTop'] });
+  expect(res.log).toContain('NO_EFFECT: no arquivo o valor ficaria 5px, não 8px\n    vence: .hard { padding-top: 5px !important }');
+  expect(res.log).toContain(NO_LONGER(1, 3));
+});
+
+test('Draft_GroupWithALostTargetBesideARefusal_IsKept', async ({ page }) => { // the refusal takes the plan through every round of settleProof
+  await project(page, { ...GROUP, css: GROUP.css.replace('.t.on{padding-top:1px}', '.t.on{padding-top:1px;margin:0 !important}') });
+  await edit(page, '#b', 'paddingTop', '8px', 'all');
+  await page.evaluate(async () => { const l = window.__logic, c = l.state.changes[0]; await new Promise((r) => l.setState({ changes: [c, { ...c, key: c.id + '|marginTop', prop: 'marginTop', to: '7px', ids: [...c.ids], fromInline: {} }] }, r)); });
+  await flip(page, 'on');
+  const res = await draft(page);
+  expect(res.stage).toBe('draft');
+  expect(res.log).toContain('margin-top — NO_EFFECT');
+  expect(res.log).not.toContain('padding-top — NO_EFFECT');
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: ['marginTop'] });
+  expect(await readDisk(page, 'style.css')).toContain('padding-top: 8px');
+});
+
+for (const [name, rule, wrote] of [['Harmless', '.t.on{padding-top: 8px; color: green}', true], ['KillsTheOthers', '.t.on{padding-top: 1px}', false]]) {
+  test(`Approve_HandEdit${name}WithALostTarget_ProvesTheOthers`, async ({ page }) => {
+    await project(page, GROUP);
+    await edit(page, '#b', 'paddingTop', '8px', 'all');
+    await flip(page, 'on');
+    await draft(page);
+    const text = GROUP.css.replace('.t.on{padding-top:1px}', rule);
+    await writeDisk(page, 'style.design-draft.css', text);
+    const res = await approveDraft(page);
+    expect(await readDisk(page, 'style.css')).toBe(wrote ? text : GROUP.css);
+    expect(res).toMatchObject(wrote ? { stage: 'done', props: [] } : { props: ['paddingTop'], history: 0 });
+    if (!wrote) expect(res.log).toContain(lost('style.css', 'padding-top em .t.on'));
+  });
+}
+
+// A selector the plan makes ("Só este", a rule for an element without one) must reach its element: missing it is what the proof is for.
+test('Draft_OrdinaryGeneratedSelectorMissesItsElement_IsRefused', async ({ page }) => {
+  await project(page, { body: '<div id="g" class="g"><p id="a" class="a">a</p><p class="a">b</p></div><p>c</p>', css: '.g{color:red}\n.a{padding-top:1px}', man: flips(['#g', 'g']) });
+  const [change] = await edit(page, '#a', 'paddingTop', '8px', 'one');
+  expect(change).toMatchObject({ ord: 1, scopedSel: '.g > .a:nth-child(1)' });
+  await flip(page, 'g');
+  const res = await draft(page);
+  expect(res.stage).toBe('plan');
+  expect(res.log).toContain('NO_EFFECT: no arquivo o valor ficaria 1px, não 8px');
+  expect(res.log).not.toContain('UNPROVEN');
+});
+
+test('Draft_NewRuleMissesItsElement_IsRefused', async ({ page }) => {
+  await project(page, { body: '<p id="a">a</p><p>b</p>', css: '.x{color:red}' });
+  const [change] = await edit(page, '#a', 'paddingTop', '8px', 'one');
+  expect(change).toMatchObject({ ord: null, src: 'style.css|' + change.scopedSel + '|' });
+  await page.evaluate(() => { const l = window.__logic, [c] = l.state.changes, sel = 'body > p:nth-of-type(9)'; return new Promise((r) => l.setState({ changes: [{ ...c, src: 'style.css|' + sel + '|', scopedSel: sel }] }, r)); }); // no gesture moves an element
+  const res = await draft(page);
+  expect(res.stage).toBe('plan');
+  expect(res.log).toContain('NO_EFFECT');
+  expect(res.log).not.toContain('UNPROVEN');
+});
+
 // S12.2: the stored changes of the layouts that are not on the stage are proved on copies of their own page.
 const page2 = (body) => ['two.html', `<!doctype html><html><body>${body}</body></html>`];
 const go = async (page, id) => { await act(page, 'setState', { modal: null }); await act(page, 'switchLayout', id); await expect.poll(() => page.evaluate((id) => { const l = window.__logic; return !!l.state.project && l.state.project.layoutId === id && l.loadedSeq === l.loadSeq; }, id)).toBe(true); await page.evaluate(() => new Promise((r) => window.__logic.setState({}, r))); };
@@ -788,6 +893,18 @@ test('Proof_AuthoredLinkInOtherLayout_WarnsWithItsName', async ({ page }) => {
   expect(await approveDraft(page)).toMatchObject({ stage: 'done', history: 1 });
   expect(await readDisk(page, 'style.css')).toBe('.a{color:red}\n.z{padding-top: 8px}');
   expect(await storedOf(page, 'two')).toBe(null);
+});
+
+test('Proof_ClassOnlyInteragirGaveInOtherLayout_WarnsWithItsName', async ({ page }) => { // the page of Two is mounted again, without what Interagir did there
+  const two = '<p id="z" class="z">z</p>', css = '.a{color:red}\n.z.on{padding-top:1px}';
+  await project(page, { body: TWO, css, man: { layouts: LAYOUTS, ...flips(['#z', 'on']) }, files: [page2(two + '<p class="x">x</p>')] });
+  await go(page, 'two');
+  await flip(page, 'on');
+  expect((await edit(page, '#z', 'paddingTop', '8px', 'one'))[0]).toMatchObject({ src: 'style.css|.z.on|2', ord: 1 });
+  await go(page, 'main');
+  expect((await draft(page)).log).toContain('⚠ style.css:2 padding-top [Two] — ' + LEFT);
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', history: 1 });
+  expect(await readDisk(page, 'style.css')).toContain('.z.on{padding-top: 8px}');
 });
 
 test('Proof_OtherLayoutNoEffect_NamesTheLayout', async ({ page }) => {

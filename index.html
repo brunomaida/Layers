@@ -3111,13 +3111,14 @@ class Component extends DCLogic {
     const named = ctx.origin.blocks(file).filter(b => b && b.sels.some(x => x.selector === selector));
     return ctx.origin.find(c.src) || named.find(b => !b.conds.some(x => x.kind === 'media')) || named[0] || null;
   }
-  // The targets of an authored link (no ord) that the rule it is written to does not match on this page: a mock drawn by hand need not carry the
-  // classes of the app, and there no copy shows the edit. A block's own targets match it, so what they do not show is a real NO_EFFECT.
+  // The targets that the rule the change is written to does not match on this page now, where no copy shows the edit: a mock drawn by hand need not
+  // carry the classes of the app (authored link, no ord), and Interagir may have taken off the class that a rule of the file asks for.
+  // A selector the plan makes for an ordinary element has to match it: a miss is a real NO_EFFECT.
   unreached(c, ctx) {
-    if (typeof c.ord === 'number') return [];
-    const sel = this.patchSel(c), block = LayersCore.editOf(c, sel, kebab(c.prop)).create ? null : this.blockOf(c, ctx);
+    const sel = this.patchSel(c), create = LayersCore.editOf(c, sel, kebab(c.prop)).create, block = create ? null : this.blockOf(c, ctx);
+    if (create && (typeof c.ord === 'number' || c.scopedSel === ruleOf(c)[1])) return []; // "Só este", or the rule of an element that had none
     const rule = block ? null : LayersCore.buildOrigin([{ file: '', text: sel + ' {}', whole: true }], { soloRoot: ctx.soloRoot }); // a rule the file does not have yet
-    return c.ids.filter(id => { const el = ctx.els[id] || this.elAtPath(id, ctx.root); return !!el && !(block ? ctx.hitsOf(el).some(h => h.block === block) : this.matchOn(rule, el, ctx.root, ctx.soloRoot).length); });
+    return c.ids.filter(id => { const el = ctx.els[id] || this.elAtPath(id, ctx.root); return !!el && !this.matchOn(rule || ctx.origin, el, ctx.root, ctx.soloRoot).some(h => rule || h.block === block); });
   }
   // Why the copies cannot show this change ('' = they can): a sheet the layout does not load, an @media off at this width, a target in the top layer.
   unprovable(c, ctx) {
@@ -3180,7 +3181,8 @@ class Component extends DCLogic {
         (lists[x.layoutId] || []).forEach(c => {
           const change = planOf.get(partKey(x.layoutId, c.key)); if (!change || !provable(change)) return;
           const off = this.unreached(c, x), ids = c.ids.filter(id => !off.includes(id)), cannot = this.unprovable(c, x);
-          const why = cannot || (!off.length ? '' : c.ids.length === 1 ? 'a regra não alcança o elemento no mock, e a cópia não mostra o efeito' : 'a regra não alcança ' + off.length + ' de ' + c.ids.length + ' elementos no mock, e a cópia não mostra o efeito neles');
+          const [no, where] = typeof c.ord === 'number' ? ['a regra não alcança mais ', ''] : ['a regra não alcança ', ' no mock'];
+          const why = cannot || (!off.length ? '' : c.ids.length === 1 ? no + 'o elemento' + where + ', e a cópia não mostra o efeito' : no + off.length + ' de ' + c.ids.length + ' elementos' + where + ', e a cópia não mostra o efeito neles');
           if (!cannot && (ids.length || !off.length)) x.own.set({ ...c, ids, layoutId: x.layoutId }, change); // the targets it does match are proved
           if (why && !notes.some(n => n.change === change && n.why === why)) notes.push({ code: 'UNPROVEN', change, layoutId: x.layoutId, why });
         });

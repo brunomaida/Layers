@@ -232,6 +232,7 @@ O corpo acima é o texto aprovado; esta seção registra o que saiu diferente ou
 | D14 | Outros layouts | Nada sobre a mudança do ativo que sai por um layout pulado | Ela é citada no registro | review-finding | revisão | `75e1c86` |
 | D15 | Exportar | Nada sobre Exportar e Salvar ao mesmo tempo | Exportar recusa durante Gerar ou Aprovar; nenhum dos dois substitui o diálogo do outro. Recusa mais só ligação `.ts`: nada é escrito, nem o manifesto | review-finding | revisão | `75e1c86` |
 | D16 | Fluxo de gravação | Nada sobre refazer um ajuste enquanto o Aprovar grava | O mesmo valor refeito para outra regra continua pendente; o que foi desfeito e gravado volta à tela com todos os aprovados na ordem do arquivo | review-finding | revisão | `75e1c86` |
+| D17 | Sem prova possível | Nada sobre alvo que sai da regra depois do ajuste | Alvo que uma regra do arquivo não alcança mais é `UNPROVEN`; os outros são provados. Seletor criado pelo plano ("Só este", regra nova) continua `NO_EFFECT` (ruling) | review-finding | revisão | commit desta linha |
 
 ### Textos além da spec
 
@@ -240,6 +241,7 @@ O corpo acima é o texto aprovado; esta seção registra o que saiu diferente ou
 - `(medido junto de outros ajustes recusados)`; `vence: style="" do elemento`; `1 elemento fora do ajuste também muda`
 - `UNPROVEN: a regra está numa @media inativa na largura atual, e o efeito não foi conferido`; `UNPROVEN: o elemento está num popover aberto, que a cópia não reproduz`; `UNPROVEN: a folha não faz parte deste layout, e a cópia não a mostra`
 - `UNPROVEN: a regra não alcança o elemento no mock, e a cópia não mostra o efeito`; com mais de um alvo, `a regra não alcança N de M elementos no mock, e a cópia não mostra o efeito neles`
+- `UNPROVEN: a regra não alcança mais o elemento, e a cópia não mostra o efeito`; com mais de um alvo, `a regra não alcança mais N de M elementos, e a cópia não mostra o efeito neles`
 - `✗ <arquivo>:<linha> <prop> — não gravado: o ajuste também é de <layout> (<motivo>) · continua na lista`
 - `✗ a prova falhou: <erro> — nada foi gravado`; `✗ o projeto foi recarregado durante a prova — nada foi gravado; feche e abra Salvar de novo`
 - `✗ <arquivo>: a edição à mão em <arquivos> tira o efeito de <prop> em <seletor> — nada foi gravado neste arquivo`
@@ -261,7 +263,8 @@ O corpo acima é o texto aprovado; esta seção registra o que saiu diferente ou
 | 11 | O Aprovar descarta os passos de desfazer do layout, inclusive os de edições feitas durante a gravação |
 | 12 | A mensagem de commit sugerida conta as recusadas; pasta trocada durante a prova é registrada como "projeto recarregado" |
 | 13 | Num mock desenhado à mão que não leva as classes do app, toda edição por ligação autoral sai `UNPROVEN`: a que não tem efeito passa com o aviso, e os efeitos dela em outros elementos não são medidos |
-| 14 | Alvo de uma mudança comum que perdeu a classe pelo Interagir depois da edição é recusado, embora a regra valha com a classe |
+| 14 | Alvo que perdeu a classe pelo Interagir depois do ajuste sai `UNPROVEN`: a regra vale quando a classe volta, mas, se outra a vencer com a classe, a mudança passa com o aviso |
+| 15 | O Aprovar de um rascunho editado à mão não repete as linhas `UNPROVEN` nem percebe que a edição desfez uma mudança que só tinha alvos assim (lido no código, não testado) |
 
 ## Model Routing
 

@@ -21,7 +21,8 @@ Layers dizia que tinha dado certo.
 - Comparar, por `getComputedStyle`, uma cópia com as folhas do disco mais a prévia e outra com as
   folhas alteradas. Mudança sem efeito sai do plano com o motivo; efeito fora do alvo avisa.
 - O que as cópias não mostram passa como `UNPROVEN`, sem recusa. Inclui o alvo de uma ligação autoral que a
-  regra gravada não alcança no mock; o alvo que ela alcança é provado.
+  regra gravada não alcança no mock, e o alvo que saiu de uma regra do arquivo depois do ajuste (Interagir tirou a
+  classe); o alvo que ela alcança é provado. Seletor criado pelo plano que não alcança o elemento é recusado.
 - Uma mudança coberta por outra do mesmo plano não é recusada: a tela já mostra o valor vencedor.
 
 **Evidência.** Chromium, sem nenhuma edição, em 9 fixtures: 0 diferenças falsas entre as duas cópias,
