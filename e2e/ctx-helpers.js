@@ -31,6 +31,16 @@ export async function project(page, { body, css, man = {}, files = [] }) {
   await act(page);
 }
 
+// Edits prop of the first element that matches sel; returns the changes left in the session.
+export const edit = (page, sel, prop, value, scope) => page.evaluate(async ({ sel, prop, value, scope }) => {
+  const l = window.__logic, commit = (s) => new Promise((r) => l.setState(s, r));
+  const node = l.state.nodes.find((n) => l.els[n.id] === l.mockRoot.querySelector(sel));
+  await commit({ scope, selId: node.id });
+  l.applyEdit(prop, value);
+  await commit({});
+  return l.state.changes;
+}, { sel, prop, value, scope });
+
 // On the next load, patches layers/v1/session (camera merged). A plain localStorage write would be
 // overwritten by the pagehide drain of the page being left; sessionStorage survives the reload.
 export async function open(page, fixture = 'axai') {

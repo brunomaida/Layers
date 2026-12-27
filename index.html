@@ -1260,6 +1260,13 @@ let mediaFlipped = () => {}; // the mounted project's reaction to an @media resu
 // One inline value as text, '!important' included: el.style[prop] reads without it and refuses it on writing.
 const readInline = (style, prop) => style[prop] && style.getPropertyPriority(kebab(prop)) ? style[prop] + ' !important' : style[prop];
 const writeInline = (style, prop, value) => { const v = value || '', plain = v.replace(/\s*!important$/, ''); style[prop] = plain; if (plain !== v) style.setProperty(kebab(prop), plain, 'important'); };
+// Longhands an inline write of the property leaves in el.style: logical ones under their own names as well as the physical ones.
+const writtenCache = new Map();
+const writtenLongs = prop => {
+  const name = kebab(prop); let longs = writtenCache.get(name);
+  if (!longs) { const known = expandDecl(name, 'initial'); scratchStyle.cssText = ''; scratchStyle.setProperty(name, 'initial'); writtenCache.set(name, longs = [...new Set([...scratchStyle, ...known])]); }
+  return longs;
+};
 const condActive = c => {
   if (c.kind === 'media') { let q = mediaCache.get(c.text); if (!q) { mediaCache.set(c.text, q = window.matchMedia(c.text)); q.onchange = () => mediaFlipped(); } return q.matches; }
   if (c.kind !== 'supports') return false;
@@ -1311,7 +1318,8 @@ const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, m
   const soloRoot = kids.length === 1 && kids[0].tagName !== 'DIALOG'; // no wrapper: the only child is the root
   // @font-face sai do texto que vai para o shadow root e sobe para o documento (ver hoistFaces)
   const faces = []; const scoped = [];
-  const scopeOne = (text, dir) => { const r = LayersCore.scopeAst(dropRemoteUrls(text, warn), undefined, { soloRoot }); r.faces.forEach(rule => faces.push({ dir, rule })); return r.css; };
+  const scopeSheet = (text, notes) => LayersCore.scopeAst(dropRemoteUrls(text, notes), undefined, { soloRoot });
+  const scopeOne = (text, dir) => { const r = scopeSheet(text, warn); r.faces.forEach(rule => faces.push({ dir, rule })); return r.css; };
   css.forEach(c => scoped.push({ file: c.file, text: c.text, css: scopeOne(c.text, c.file.replace(/[^/]*$/, '')) }));
   const keptScoped = kept.map(c => scopeOne(c.text, mockDir));
   // S2.22a: a folha real ocupa a posicao do 1o bloco que a copiava, preservando a ordem de cascata do mock
@@ -1325,6 +1333,7 @@ const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, m
   });
   // S12.1: the sheets in the order they are pasted, original text: cascade order for the origin index
   const sheets = scoped.map(x => ({ file: x.file, text: x.text, whole: true })).concat(inlineSheets);
+  const pasted = scoped.map(x => '/* ' + x.file + ' */\n' + x.css).concat(inlineScoped); // same order as sheets
   const origin = noOrigin ? null : LayersCore.buildOrigin(sheets, { soloRoot });
   // raiz = único filho do <body> (ou um wrapper sintético quando há vários): recebe as regras html/body reescritas e vira L0
   let rootEl; if (soloRoot) { rootEl = kids[0]; rootEl.classList.add('__layers-root'); } else { rootEl = doc.createElement('div'); rootEl.className = '__layers-root'; rootEl.setAttribute('style', 'position:relative;width:100%;min-height:100%;box-sizing:border-box'); kids.forEach(k => rootEl.appendChild(k)); [...doc.body.attributes].forEach(a => { if (a.name === 'class') rootEl.className += ' ' + a.value; }); }
@@ -1373,7 +1382,7 @@ const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, m
   if (snapMock) rootEl.dataset.name = (rootEl.dataset.name || autoName) + ' · snapshot';
   const unread = new Set(Object.values(origin ? origin.buckets : {}).flat().filter(c => c.block.conds.some(k => /^@(container|scope|starting-style)\b/.test(k.text))).map(c => c.block.file));
   if (unread.size) warn.push('regras em @container, @scope ou @starting-style não são avaliadas, a origem pode não ser a regra que vence: ' + [...unread].join(', '));
-  return { empty: false, rootEl, soloRoot, scoped, inlineScoped, sheets, origin, faces, varIdx, utility, snapMock, dc, hostAttrs: LayersCore.hostAttrsFromHtml([...doc.documentElement.attributes].map(a => ({ name: a.name, value: a.value }))), maskedCss: LayersCore.maskedSheets(snapMock, inlineCss, css.map(x => x.file)) };
+  return { empty: false, rootEl, soloRoot, scopeSheet, pasted, sheets, origin, faces, varIdx, utility, snapMock, dc, hostAttrs: LayersCore.hostAttrsFromHtml([...doc.documentElement.attributes].map(a => ({ name: a.name, value: a.value }))), maskedCss: LayersCore.maskedSheets(snapMock, inlineCss, css.map(x => x.file)) };
 };
 // Fontes do projeto sem rede. Uma folha externa NUNCA é buscada: se a URL parece pedido de
 // webfont (traz family=), as famílias são resolvidas contra fonts/projects.css, versionado e
@@ -1444,7 +1453,7 @@ class Component extends DCLogic {
   hashSpecOf(man, mb) { const phCss = {}; mb.css.forEach(c => { phCss[c.file] = this.partHash(c.text); }); return { man, mockPath: mb.mockPath, cssFiles: mb.css.map(c => c.file), dcFile: mb.dcText !== null ? mb.dcFile : null, ph: { html: this.partHash(mb.html), css: phCss, dc: this.partHash(mb.dcText) } }; } // shared by loadProject and the probe: the probe hash must equal the load hash
   srcHash(hs) { const parts = [JSON.stringify(hs.man), hs.mockPath, hs.ph.html]; hs.cssFiles.forEach(f => { parts.push(f, hs.ph.css[f]); }); parts.push(hs.dcFile, hs.ph.dc); return LayersCore.sourceHash(parts); }
   // Desce mockRoot pelo caminho do id: no de tamanho zero fica fora de this.els, o caminho segue valido.
-  elAtPath(id) { let el = this.mockRoot; if (!el) return null; const p = String(id).split('.'); for (let k = 1; k < p.length && el; k++) el = el.children[+p[k]]; return el || null; }
+  elAtPath(id, root = this.mockRoot) { let el = root; if (!el) return null; const p = String(id).split('.'); for (let k = 1; k < p.length && el; k++) el = el.children[+p[k]]; return el || null; }
   writePending() {
     if ((!this.pendingReady && !this.pendingReqOnly) || !this.pendingKey || !this.pendingDirty) return;
     const ch = this.state.changes, rq = this.state.requests;
@@ -1636,9 +1645,11 @@ class Component extends DCLogic {
     this.varIdx = mb.built.varIdx; const host = this.pageRef.current; if (!host) { this.loadedSeq = seq; return; }
     const { built, html, css, mockPath, dcFile, dcText, warn, dc } = mb; const { utility, snapMock, hostAttrs } = built; const { sh, rootEl } = this.mountMockDom(host, mb, true);
     this.applyHostAttrs(host, hostAttrs); this.mockRoot = rootEl; // host attributes first: ':host(...)' selectors depend on them
-    this.sheets = built.sheets; this.origin = built.origin; this.soloRoot = built.soloRoot; this.refreshHits();
+    this.sheets = built.sheets; this.origin = built.origin; this.soloRoot = built.soloRoot; this.styleFor = mb.styleFor; this.refreshHits();
     // the author's style="" as longhands, read before any preview is written; the wrapper's style is the loader's own
     this.authorInline = new WeakMap([...(built.soloRoot ? [rootEl] : []), ...rootEl.querySelectorAll('[style]')].map(e => [e, [...e.style].map(name => ({ name, value: 'initial', important: e.style.getPropertyPriority(name) === 'important' }))]));
+    // the same style="" as text (the wrapper's included), and the longhands any preview has written on each element since: approving does not take them out of the stage
+    this.authorStyle = new WeakMap([rootEl, ...rootEl.querySelectorAll('[style]')].map(e => [e, attrOf(e, 'style')])); this.previewed = new WeakMap();
     mediaFlipped = () => { this.hitsStale = true; this.scanSoon(); };
     if (!this.mo) this.mo = new ResizeObserver(() => this.scanSoon()); this.mo.disconnect(); this.mo.observe(rootEl);
     // interactions escritas contra o app real costumam mirar classes que o mock nao tem (S2.12)
@@ -1732,9 +1743,16 @@ class Component extends DCLogic {
     const built = buildProjectFromHtml({ doc, html, man, css, dcFile, dcText, mockPath, mockDir, warn, noOrigin: opts.noOrigin });
     if (built.empty) return { empty: true, mockPath };
     if (opts.active) { if (opts.isStale()) return { stale: true }; await this.hoistFaces(built.faces, warn); if (opts.isStale()) return { stale: true }; } // warnings written by the hoist land after the build's (utility sheet, dc map, rules): a write-disabling one outranks a missing project font for warn[0]
-    const { rootEl, scoped, inlineScoped, hostAttrs } = built;
-    const styleText = ':host{display:block}\n' + scoped.map(c => '/* ' + c.file + ' */\n' + c.css).concat(inlineScoped).concat(hostAttrs.vars.length ? [':host{' + hostAttrs.vars.map(v => v.name + ':' + v.value + ' !important').join(';') + '}'] : []).join('\n');
-    return { rootEl, styleText, dc: built.dc, built, html, css, mockPath, dcFile, dcText, warn };
+    const { rootEl, sheets, pasted, hostAttrs } = built;
+    const vars = hostAttrs.vars.length ? [':host{' + hostAttrs.vars.map(v => v.name + ':' + v.value + ' !important').join(';') + '}'] : [], redone = new Map(); // file -> Map(text -> css), the last few texts of each
+    const redo = (file, text) => {
+      const own = redone.get(file) || new Map(); redone.set(file, own); if (own.has(text)) return own.get(text);
+      const out = '/* ' + file + ' */\n' + built.scopeSheet(text, []).css; own.set(text, out); if (own.size > 8) own.delete(own.keys().next().value);
+      return out;
+    };
+    // The mock's css with the given texts ({path: text}) in place of the ones read at load.
+    const styleFor = texts => [':host{display:block}', ...sheets.map((x, i) => x.whole && Object.hasOwn(texts, x.file) && texts[x.file] !== x.text ? redo(x.file, texts[x.file]) : pasted[i]), ...vars].join('\n');
+    return { rootEl, styleText: styleFor({}), styleFor, dc: built.dc, built, html, css, mockPath, dcFile, dcText, warn };
   }
   // Synchronous mount of a buildMockDom result into host's shadow root. active:true (loadProject, right after its seq check) may target the live stage host; otherwise that host is refused, never cleared.
   mountMockDom(host, mb, active = false) {
@@ -2978,12 +2996,71 @@ class Component extends DCLogic {
   }
   // Takes the preview from one change list to another: the change that wins a node in the files shows, else its inline value from before.
   repaint(from, to, elOf = id => this.els[id]) {
-    const delta = LayersCore.inlineDelta(from, to, this.fileOrder(to, elOf)); delta.forEach(d => { const e2 = elOf(d.id); if (e2) writeInline(e2.style, d.prop, d.value); }); return delta;
+    const delta = LayersCore.inlineDelta(from, to, this.fileOrder(to, elOf)); delta.forEach(d => { const e2 = elOf(d.id); if (e2) { this.markPreview(e2, d.prop); writeInline(e2.style, d.prop, d.value); } }); return delta;
   }
+  // Every preview write is noted, one that takes a value away too.
+  markPreview(el, prop) { let set = this.previewed.get(el); if (!set) this.previewed.set(el, set = new Set()); writtenLongs(prop).forEach(p => set.add(p)); }
   // Same for one edited change of the list, on its nodes only. Every change there is painted: a shorthand wipes the sides that others set.
   paint(changes, c) {
     const order = this.fileOrder(changes);
-    c.ids.forEach(i => { const e2 = this.els[i]; if (e2) order(i, changes.filter(x => x.ids.includes(i))).forEach(x => { e2.style[x.prop] = x.to; }); });
+    c.ids.forEach(i => { const e2 = this.els[i]; if (e2) order(i, changes.filter(x => x.ids.includes(i))).forEach(x => { this.markPreview(e2, x.prop); e2.style[x.prop] = x.to; }); });
+  }
+  // S12.2: what proveLayout needs from a layout; this is the stage's. order(changes) is a fileOrder of that list.
+  activeCtx() {
+    const inTree = new Set(Object.values(this.els));
+    return { layoutId: this.curLayoutId(), root: this.mockRoot, host: this.pageRef.current, W: this.state.pageW, H: this.state.pageH, styleFor: this.styleFor, els: this.els,
+      hitsOf: e => this.hitsOf(e), order: changes => this.fileOrder(changes, id => this.elAtPath(id)), inTree: e => inTree.has(e) };
+  }
+  // Copies of the tree, one per {css(), paint?(live, copies)}, each in an offscreen host like the layout's: the author's value wherever a preview wrote,
+  // the page's own state (Interagir, form fields) kept, animations and transitions cancelled. paint writes on its copy before the mount.
+  // use(live, ...copies) gets element lists in the same order; the hosts are gone when it returns or throws.
+  twinCopies(ctx, sides, use) {
+    const list = root => [root, ...root.querySelectorAll('*')], live = list(ctx.root), hosts = [];
+    const copy = ({ css, paint }) => {
+      const root = Node.prototype.cloneNode.call(ctx.root, true), els = list(root);
+      live.forEach((from, i) => {
+        const to = els[i], tag = localNameOf.call(from), written = this.previewed.get(from);
+        if (tag === 'input') { to.checked = from.checked; to.indeterminate = from.indeterminate; }
+        if ((tag === 'textarea' || (tag === 'input' && from.type !== 'file')) && to.value !== from.value) to.value = from.value;
+        if (tag === 'select') { if (from.multiple) [...from.options].forEach((o, k) => { to.options[k].selected = o.selected; }); else to.selectedIndex = from.selectedIndex; }
+        if (!written) return;
+        const author = this.authorStyle.get(from); if (author) elProto.setAttribute.call(to, 'style', author); else elProto.removeAttribute.call(to, 'style');
+        // longhands of an author's shorthand with var() read '' on both sides, so the shorthand stays whole
+        new Set([...to.style, ...from.style]).forEach(p => {
+          const value = from.style.getPropertyValue(p), level = from.style.getPropertyPriority(p);
+          if (!written.has(p) && (value !== to.style.getPropertyValue(p) || level !== to.style.getPropertyPriority(p))) to.style.setProperty(p, value, level);
+        });
+      });
+      if (paint) paint(live, els);
+      const host = ctx.host.cloneNode(false), st = document.createElement('style'); hosts.push(host);
+      host.setAttribute('data-proof-host', ''); host.style.width = ctx.W + 'px'; host.style.height = ctx.H + 'px';
+      const sh = host.attachShadow({ mode: 'open' }); st.textContent = css(); sh.append(st, root); document.body.appendChild(host);
+      // a cancelled animation can start transitions of what inherited from it
+      getComputedStyle(root).opacity; for (let i = 0, run; i < 10 && (run = sh.getAnimations()).length; i++) { run.forEach(a => a.cancel()); getComputedStyle(root).opacity; }
+      return els;
+    };
+    try { return use(live, ...sides.map(copy)); } finally { hosts.forEach(h => h.remove()); }
+  }
+  // S12.2: does the file show what the preview promises? Copy A = the sheets before + the changes, !important so nothing of the project beats them; copy B = the sheets after.
+  // Synchronous. before, after: {path: text}. Returns {el, prop, want, got, by, near} per longhand of the changes that differs, el in ctx.root:
+  // by = the change that wins it on that target, near = the ones that write it when el is not a target of theirs. Keys: layoutId + '\n' + key.
+  proveLayout(ctx, changes, before, after) {
+    const keyOf = c => (c.layoutId || ctx.layoutId) + '\n' + c.key, longs = new Map(changes.map(c => [c, expandDecl(kebab(c.prop), 'initial')])), props = [...new Set([...longs.values()].flat())];
+    const order = ctx.order(changes), over = new Map(); // live element -> its changes, the winner last
+    new Set(changes.flatMap(c => c.ids)).forEach(id => { const el = ctx.els[id] || this.elAtPath(id, ctx.root); if (el) over.set(el, order(id, changes.filter(c => c.ids.includes(id)))); }); // a target may have left the node tree
+    // a member of an "all" block that has no size is no node, so no target: it, and what inherits from it, changes as asked
+    const asked = (el, prop) => {
+      for (let e = el; e && !ctx.inTree(e); e = e === ctx.root ? null : e.parentElement) if (ctx.hitsOf(e).some(h => changes.some(c => c.scope === 'all' && !c.scopedSel && c.ord === h.block.ord && ruleOf(c)[0] === h.block.file && longs.get(c).includes(prop)))) return true;
+      return false;
+    };
+    const paint = (live, els) => live.forEach((el, i) => (over.get(el) || []).forEach(c => els[i].style.setProperty(kebab(c.prop), dropRemoteUrls(c.to, []), 'important')));
+    return this.twinCopies(ctx, [{ css: () => ctx.styleFor(before), paint }, { css: () => ctx.styleFor(after) }], (live, a, b) => live.flatMap((el, i) => {
+      const want = getComputedStyle(a[i]), got = getComputedStyle(b[i]);
+      return props.filter(p => want.getPropertyValue(p) !== got.getPropertyValue(p)).flatMap(prop => {
+        const writes = c => longs.get(c).includes(prop), by = (over.get(el) || []).filter(writes).pop();
+        return !by && asked(el, prop) ? [] : [{ el, prop, want: want.getPropertyValue(prop), got: got.getPropertyValue(prop), by: by ? keyOf(by) : null, near: by ? [] : changes.filter(writes).map(keyOf) }];
+      });
+    }));
   }
   // An undecided change of one node, not yet painted; the new rule goes along when the scope may keep the edit to that node. null = refused, with a toast.
   newChange(changes, id, prop, target, scope) {
