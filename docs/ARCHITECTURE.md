@@ -75,6 +75,7 @@ requests[]  { id, layoutId, nodeKey, path, name, depth, alvo, caixa, estilos, us
 | `codeFor()`, `LayersCore.patchCssAll`, `LayersCore.lineDiff()` (dados puros; `index.html` só pinta) | Leitura do código da regra, patch preservando formatação, diff para revisão. |
 | `setProp()`, `applyCode()`, `revert()` | Mutação de estilo, registro de `changes`, escopo. |
 | `assignOrigins`, `targetOf`, `groupOf`, `soloSelector`, `refreshOrigin`; `LayersCore.parseSheet`, `buildOrigin`, `matchBlocks`, `resolveProp`, `wouldWin`, `ownRule`, `commonBlocks`, `patchCssAll` | Origem por propriedade e gravação por bloco (S12.1, § Origem por propriedade). |
+| `proveSet`, `proveLayout`, `twinCopies`, `activeCtx`, `layoutCtx`, `readLayout`, `movedIn`, `unprovable`, `winnerText`, `proofLines`, `proveDrafts`, `keepRefused`; `LayersCore.judgeProof`, `settleProof` | Prova de efeito antes de gravar (S12.2, § Prova de efeito). |
 | `pushUndo()`, `undo()`, `redo()`, `stepHistory()`, `LayersCore.inlineDelta`, `LayersCore.pushSnapshot` | Undo/redo global (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y) sobre snapshots `{layoutId, changes}` (S9.1d: uma pilha para o projeto todo; passo de outro layout troca o layout via `stepAcross`, `LayersCore.undoStepApplies` decide `here`/`switch`/`drop`); `inlineDelta` calcula as escritas inline entre dois snapshots. |
 | `connectDir`, `readText`, `writeText`, `exportFull` | I/O de arquivos. |
 | `checkStale`, `reloadProject`, `doReload`, `dismissStale`, `onFocus` | Recarregar projeto e aviso de "arquivos mudaram no disco" (ver § Loader de projeto). Helpers puros em `LayersCore`: `staleFiles`, `hasUnsaved`, `pickWatched`. |
@@ -213,6 +214,28 @@ grava:  patchCssAll por ord ─▶ refreshOrigin (relê, compara blocos, recalcu
 - "Só este" cria uma regra nova no fim do arquivo quando o grupo tem mais de um nó (e quando não há regra própria): seletor curto de hoje ou caminho completo com `:nth-of-type`, com as condições da regra alvo e o `!important` da vencedora.
 
 Regras, casos e limites aceitos: [spec S12.1](superpowers/specs/2026-12-25-s12-1-origin-rule-design.md).
+
+### Prova de efeito (S12.2)
+
+Antes de gravar um `.css`, o Layers monta duas cópias fora da tela e compara `getComputedStyle`: a cópia A tem as folhas do disco mais os valores da prévia, a B tem as folhas alteradas e nenhuma prévia.
+
+```
+plano (planChanges) ─▶ proveSet: lê os .css do disco e, sem await daí em diante, monta as páginas
+   │ settleProof(judge) ─▶ proveLayout por layout ─▶ twinCopies (A com prévia !important, B alterada)
+   │                        └ judgeProof: failed (alvo) · side (fora do alvo)
+   ▼
+{ kept, refused, notes, skipped, texts, failed } ─▶ proofLines no registro
+   Gerar ─▶ rascunho = texts      Aprovar ─▶ proveDrafts só se o rascunho foi editado à mão      Exportar ─▶ grava texts
+```
+
+- **Cópias.** `cloneNode` da árvore do layout. O estado de campos (`checked`, `value`, `selectedIndex`) é copiado, toda propriedade que uma prévia escreveu (`previewed`, via `markPreview`) volta ao valor do autor (`authorStyle`), animações e transições são canceladas e o host sai em `finally`. As folhas vêm do texto atual do disco (`styleFor`, só o CSS é refeito).
+- **Julgamento.** Compara as propriedades longas de cada mudança em todos os elementos. Diferença num alvo é `NO_EFFECT`; fora de todo alvo é `SIDE_EFFECT`. Membro de um "Todos iguais" sem tamanho na tela, e o que herda dele, não conta. `settleProof` tira as que falham juntas e devolve uma a uma até nenhuma voltar; nenhum plano é julgado duas vezes.
+- **Sem prova.** `unprovable`: folha que o layout não carrega, `@media` inativa na largura atual e alvo em diálogo modal ou popover aberto viram `UNPROVEN` e passam. Mudança `tpl:` passa com a nota "prova só do texto"; arquivo que não é `.css` não é provado; `.css` ilegível ou mudado fora sai em `failed`.
+- **Outros layouts.** `readLayout` e `layoutCtx` montam cada layout com mudança no plano, com a própria lista (`byLayout`); a recusa de uma parte (`parts`) tira a mudança juntada inteira. O que só outro layout muda é medido por `movedIn` e vira uma linha `SIDE_EFFECT` com contagem. Layout que não monta ou cuja fonte mudou entra em `skipped`, e as mudanças dele saem do plano.
+- **Recusada.** Fica na lista e na prévia e não entra no histórico. Num layout não ativo, `keepRefused` regrava a pendência com o hash novo e os blocos remapeados.
+- **Aprovar.** Lê e confere todos os arquivos antes da primeira gravação; `approveBusy` impede um segundo Aprovar. Com rascunho editado à mão, um arquivo é recusado por rodada (os editados primeiro) e o resto é provado de novo. Fechar o modal antes da primeira gravação cancela; depois, grava até o fim. Recarregar ou trocar de pasta ou de layout para as gravações, sem entrada no histórico (a versão anterior fica em `.design-history/`).
+
+Contrato, medições e limites: [spec S12.2](superpowers/specs/2026-12-27-s12-2-effect-proof-design.md).
 
 ## Loader de projeto
 
@@ -615,6 +638,8 @@ Salvar ─▶ buildSaveSet ─▶ refreshProbe + ensureProbe ─▶ layers/v1/pe
             ▼ sim
           mergeLayoutChanges (ativo vence; depois a ordem do layers.json) ─▶ modal.set
             ▼
+          proveSet (cópias de cada layout com mudança, § Prova de efeito)
+            ▼
           makeDraft / approve: 1 valor por arquivo + bloco (ou seletor novo) + prop ─▶ setPending por chave dos incluídos ─▶ clearProbe
 
 escopo Todos iguais / prompt ─▶ wantProbe ─▶ layoutProbe[id].uses ─▶ "também afeta Config (3 usos)"
@@ -637,7 +662,7 @@ checkStale ─▶ this.watch (+ mock de cada outro layout + arquivos da sonda) �
 
 **Watch.** `probeLayout` faz `getFile()` (sem ler conteúdo) no mock de cada outro layout e o acrescenta a `this.watch`; um mock que ainda não existe entra como `'missing'`, e a criação dele acusa. `this.watchLayouts` (`{path: [layoutId]}`) diz de qual layout é cada path, e os `files` do cache voltam ao `watch` com o mtime da sonda. O banner acrescenta "(layout Config)" quando `staleLayouts` casa, ou "(inclui layout Config)" quando a lista mistura um arquivo do layout ativo (folha compartilhada, `layers.json`).
 
-**Salvar entre layouts.** O conjunto (mudanças fundidas, origem por layout, avisos, ids incluídos) é calculado **uma vez** ao abrir, fica em `modal.set` e é o único que `modalFiles`, `makeDraft`, `discardDraft` e `approve` usam (`planStale` recusa se o projeto foi recarregado depois do plano). Salvar abre mesmo quando só outro layout tem pendência. `approve` escreve cada arquivo uma vez, guarda no histórico a lista fundida (o `rollback` restaura os arquivos de todos os layouts e os estilos inline só do ativo, a partir da lista própria dele antes da fusão) e limpa, por chave (`setPending`), só as pendências dos layouts incluídos cujos arquivos foram gravados: as requisições ficam, os passos de undo dos incluídos saem e o `layoutBadges` é refeito. A pendência de um layout ignorado ou mantido segue no storage.
+**Salvar entre layouts.** O conjunto (mudanças fundidas com as `parts` de cada uma, a lista de cada layout em `byLayout`, origem por layout, avisos, ids incluídos) é calculado **uma vez** ao abrir, fica em `modal.set` e é o único que `modalFiles`, `makeDraft`, `discardDraft` e `approve` usam (`planStale` recusa se o projeto foi recarregado depois do plano). Salvar abre mesmo quando só outro layout tem pendência. `approve` escreve cada arquivo uma vez, guarda no histórico a lista fundida (o `rollback` restaura os arquivos de todos os layouts e os estilos inline só do ativo, a partir da lista própria dele antes da fusão) e limpa, por chave (`setPending`), só as pendências dos layouts incluídos cujos arquivos foram gravados (um layout com mudança recusada pela prova é regravado por `keepRefused` só com o que não foi gravado, § Prova de efeito): as requisições ficam, os passos de undo dos incluídos saem e o `layoutBadges` é refeito. A pendência de um layout ignorado ou mantido segue no storage.
 
 **Badge, Ver diff e Exportar (S9.1e).** O badge de Salvar soma `state.changes.length` do ativo com `layoutPend` (as `changes` guardadas de cada outro layout, lidas do storage no `loadProject` e zeradas por layout no `approve`; o `rollback` não mexe no storage, então também não mexe no mapa). Ver diff e Exportar usam o mesmo conjunto fundido (`buildSaveSet`) quando algum outro layout tem pendência e, se esse conjunto sai vazio (ex.: o único pendente é de fonte velha), mostram os avisos num toast e não gravam nada (o Exportar só descobre isso depois do seletor de pasta); com 1 layout seguem o caminho de antes. Depois de `approve` (se gravou algum arquivo) e de `rollback` (com pasta), com o Espalhar ligado, `refreshSpread` esvazia `spreadFrozen` e relê os retratos LOD.
 
@@ -666,17 +691,18 @@ checkStale ─▶ this.watch (+ mock de cada outro layout + arquivos da sonda) �
 ```
 makeDraft ─▶ draftBusy = draftRun = n ; draftedPaths = {} ; modal.drafting = n
    │ por arquivo: gone()? (draftRun mudou, modal fechado ou outro drafting) ─▶ sai
-   │ css: readText + patched ─▶ writeText(draft) ─▶ draftedPaths.add(path)     (dc: draftDc, mesmo critério)
+   │ antes do laço: proveSet lê os .css e devolve os textos provados (tudo recusado ─▶ volta ao plano)
+   │ css: writeText(draft, texto provado) ─▶ draftedPaths.set(path, texto)     (dc: draftDc, mesmo critério)
    │ falha ─▶ dropDraft(draft, onlyEmpty) : só apaga o que ficou com 0 bytes
    ▼ gone() no fim ─▶ apaga os rascunhos que esta execução gravou e não loga nada no modal novo
    finally: draftBusy = 0 ; modal.drafting = false (só se ainda for o token desta execução)
 
 Aprovar / Descartar ─▶ planStale() é verdadeiro enquanto drafting ─▶ os botões nem renderizam
-Aprovar   : só o arquivo com path em draftedPaths; os demais ficam pendentes com aviso no log
+Aprovar   : só o arquivo com path em draftedPaths (os demais ficam pendentes com aviso no log); rascunho editado à mão passa por proveDrafts
 Descartar : só os drafts de draftedPaths; os outros ficam e são citados no log
 ```
 
-- Enquanto `modal.drafting` está ligado, Aprovar e Descartar não aparecem (`isDraft = stage === 'draft' && !drafting`) e `approve`/`discardDraft` voltam em `planStale()`. Fechar o modal não interrompe uma gravação em voo: `draftBusy` recusa um 2º Gerar (com uma linha no log) até a primeira terminar, e a execução superada limpa o que gravou.
+- Enquanto `modal.drafting` está ligado, Aprovar e Descartar não aparecem (`isDraft = stage === 'draft' && !drafting`) e `approve`/`discardDraft` voltam em `planStale()`. Fechar o modal não interrompe uma gravação em voo (no Gerar e no Aprovar, fechar durante a prova cancela sem gravar): `draftBusy` recusa um 2º Gerar (com uma linha no log) até a primeira terminar, e a execução superada limpa o que gravou.
 - Um rascunho que a execução atual não gravou (editado à mão e protegido pela guarda de conflito, ou de uma execução anterior) nunca é promovido nem apagado. `Rascunho paralelo pronto` só é logado se nenhum arquivo falhou ou foi recusado; senão o log diz `Rascunho incompleto` e quais arquivos ficaram sem rascunho.
 - `dropDraft` resolve a pasta sem criar nada, não age se a pasta conectada mudou e apaga `this.mtimes[draft]` junto, senão o próximo Gerar seria recusado pela guarda. `approve` (arquivo não dc) recusa um rascunho vazio quando o original não é vazio (`✗ … rascunho vazio — refaça o rascunho`).
 - Testes em `e2e/apply-flow.spec.js` (`Apply_*Draft*`, `Apply_AprovarWhileDrafting_IsNotAvailable`, `Apply_HandEditedDraft*`, `Apply_SupersededRun*`).
@@ -692,19 +718,22 @@ Aceitos na S9.1e; nenhum perde o arquivo original (`.design-history/` guarda a c
 | 3 | Fechado na S12.1: Aprovar sem nenhum arquivo gravado fica no estágio do rascunho, avisa o motivo de cada arquivo e não cria histórico nem bloco de commit | O `git add` lista só os arquivos gravados; um ajuste apontado para o mock continua na lista |
 | 4 | Descartar apaga o rascunho que esta execução gravou sem comparar o `lastModified` com `mtimes[draft]` | Um retoque feito à mão nesse rascunho depois do Gerar se perde |
 | 5 | Fechado na S12.1: `approve` compara o texto do `.css` com o da carga (ou o que o Layers gravou) | Uma edição externa entre Gerar e Aprovar é recusada com aviso, não sobrescrita |
-| 6 | `approve` e `discardDraft` não têm guarda de execução em voo | Um duplo clique pode rodá-los duas vezes |
+| 6 | `discardDraft` não tem guarda de execução em voo (`approve` ganhou `approveBusy` na S12.2) | Um duplo clique em Descartar pode rodá-lo duas vezes |
 | 7 | Os ramos simulados (`!this.state.dir`) em `makeDraft`/`approve` e o `dir0 ?` do cálculo de `missing` são código morto: `readOnlyBlock` já volta sem pasta | Sem efeito visível; ruído na leitura |
-| 8 | `writeText` lê `state.dir` tarde: a checagem `dir0` vem antes dele, não dentro | Uma troca de pasta entre a checagem e a escrita não é bloqueada; inalcançável pela UI, porque o modal cobre a tela |
+| 8 | `writeText` lê `state.dir` tarde: a checagem `dir0` vem antes dele, não dentro | Uma troca de pasta no meio de uma gravação já iniciada não é bloqueada (o Aprovar confere entre uma gravação e outra) |
 | 9 | Em `Coverage_OversizedFile_FlagsPartial` (S9.1b, pasta), o caso `Script256KB` afirma `not.toContain(path)` sobre chaves de região, e as de script são `path:dialog` | A asserção nunca falha; o teto de 256 KB é guardado por `capped` e pelo aviso de varredura parcial |
 
 ### Guarda de conflito na gravação
 
 `readText` registra em `this.mtimes[path]` o mtime lido (exceto com o 2º argumento `quiet`, usado nas leituras de layouts não ativos do Espalhar, que não podem mascarar uma edição externa); `writeText` compara o mtime atual com ele e
 **recusa** a gravação se o arquivo mudou fora do LAYERS desde a leitura (o erro pede para recarregar o projeto (`R`)
-ou reconectar a pasta e refazer o ajuste). Sem leitura prévia (`mtimes[path]` indefinido) não há recusa. Antes de sobrescrever,
+ou reconectar a pasta e refazer o ajuste). Sem leitura prévia (`mtimes[path]` indefinido) não há recusa. Só "o arquivo não existe"
+vale como arquivo novo: outro erro de leitura aborta antes de criar qualquer coisa, e um arquivo lido e depois apagado por fora é
+recusado (um rascunho apagado é recriado, `forgetGoneDraft`). Se a data não puder ser lida depois de gravar, a antiga é esquecida
+e `checkStale` adota a próxima; o Reverter então compara o conteúdo. Antes de sobrescrever,
 faz `.bak` uma vez por arquivo por sessão e grava via `.tmp` + `move`.
 
-Além do mtime, a gravação por bloco exige o texto conhecido (S12.1): rascunho, Aprovar, Ver diff e Exportar só tocam um `.css` cujo hash é o da carga (nos outros layouts, o da sonda), ou o do que o próprio Layers gravou depois. A exceção é um `.css` que o layout não carregou e é citado por uma ligação autoral: não há hash, e ele é alterado assim mesmo. Um arquivo mudado fora é recusado com aviso, porque `ord` e linha foram lidos de outro texto: nada é gravado nele e as mudanças continuam na lista. Um rascunho editado à mão é promovido como está, mas depois disso nenhum bloco daquele arquivo conta como o mesmo: as mudanças e os passos de desfazer presos a ele caem, com aviso.
+Além do mtime, a gravação por bloco exige o texto conhecido (S12.1): rascunho, Aprovar, Ver diff e Exportar só tocam um `.css` cujo hash é o da carga (nos outros layouts, o da sonda), ou o do que o próprio Layers gravou depois. A exceção é um `.css` que o layout não carregou e é citado por uma ligação autoral: não há hash, e ele é alterado assim mesmo. Um arquivo mudado fora é recusado com aviso, porque `ord` e linha foram lidos de outro texto: nada é gravado nele e as mudanças continuam na lista. Um rascunho editado à mão é provado de novo antes de substituir o arquivo (§ Prova de efeito) e, promovido, nenhum bloco daquele arquivo conta como o mesmo: as mudanças e os passos de desfazer presos a ele caem, com aviso.
 
 Depois de gravar, cada gravação entra em `this.writeLog` com tamanho em bytes UTF-8 e SHA-256 (`LayersCore.contentHash`)
 do conteúdo antes e depois; se o digest falhar, só os hashes saem como `-` (os tamanhos ficam) e a gravação segue. `exportFull` grava o registro

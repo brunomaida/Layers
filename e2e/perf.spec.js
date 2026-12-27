@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { instrument, waitForScan, orbitDrag, writeBench, planeCensus, zoomIn, memoComputedStyle, memoClientBox, markScene, hidePlanes, setWireAlpha, countPlaneHovers, groupPlanesByZ, ungroupPlanesByZ, countCompositedLayers, reapplyMarks } from './perf-helpers.js';
 import { inflateTraval, treeMode, noPlaneHits, countHoverSwaps, rowInputCost, scrollFrames } from './tree-perf-helpers.js';
 import { act, goFlat } from './ctx-helpers.js';
-import { connectEntries } from './folder-helpers.js';
+import { connectEntries, fixtureFiles } from './folder-helpers.js';
 import { coverageHtml } from '../bench/workloads.js';
 
 const EXPECTED = [
@@ -58,6 +58,10 @@ const EXPECTED = [
   'layout-switch/multi-layout-1500/reload-ms',
   'coverage/analyze-200-html-1500-tags/analyze-ms',
   'origin/plain-admin/assign-ms',
+  'proof/plain-admin/gerar-ms',
+  'proof/plain-admin/refused-ms',
+  'proof/1500-tags/gerar-ms',
+  'proof/1500-tags/refused-ms',
 ];
 const results = [];
 let runtime = 'chromium';
@@ -926,6 +930,83 @@ test('Origin_AssignPlainAdmin_UnderBudget', async ({ page }) => {
   expect(runs[0].elements).toBeGreaterThan(500);
   expect(median('assign'), `assignOrigins ${median('assign').toFixed(1)} ms`).toBeLessThan(300);
 });
+
+// S12.2: the proof as Gerar runs it (disk reads included, no write), one "Todos iguais" change on the biggest rule
+// group that passes it. Then 5 more changes that the author's style="" beats, so each one is refused (no budget).
+const PROOF_BUDGET_MS = 1000;
+const REFUSED = [1, 2, 3, 4, 5].map((i) => `<p class="zz-proof" id="zz-proof-${i}" style="color: rgb(255, 0, 0)">x</p>`).join('');
+
+async function proofCost(page, fixture, mockPath, sheetPath, tags = 0) {
+  const files = fixtureFiles(fixture).map(([rel, text]) => {
+    if (rel === sheetPath) return [rel, `${text}\n.zz-proof { margin: 0 }\n`];
+    if (rel !== mockPath) return [rel, text];
+    const m = text.match(/<body[^>]*>([\s\S]*)<\/body>/i);
+    if (!m) throw new Error(`${mockPath} has no <body>`);
+    const perCopy = (m[1].match(/<[a-z][^>]*>/gi) || []).length;
+    const body = m[1].repeat(Math.max(1, Math.ceil(tags / perCopy)));
+    return [rel, text.replace(m[1], () => body.replace(/<[a-z][^>]*>/i, (tag) => tag + REFUSED))];
+  });
+  await connectEntries(page, files);
+  await act(page);
+  return page.evaluate(async () => {
+    const l = window.__logic, commit = (s) => new Promise((r) => l.setState(s, r));
+    const prove = async () => {
+      l.openSave();
+      await commit({});
+      const { set } = l.state.modal, changes = l.planChanges(), runs = [];
+      let res;
+      for (let i = 0; i < 5; i++) {
+        const t0 = performance.now();
+        res = await l.proveSet(changes, { set, live: () => true });
+        runs.push(performance.now() - t0);
+      }
+      await commit({ modal: null });
+      return { runs, median: [...runs].sort((a, b) => a - b)[2], kept: res.kept.length, refused: res.refused.length, failed: Object.keys(res.failed), unproven: res.notes.filter((n) => n.code === 'UNPROVEN').length };
+    };
+    const edit = async (node, scope, prop, value) => {
+      await commit({ scope, selId: node.id });
+      l.applyEdit(prop, value);
+      await commit({});
+    };
+    const groups = new Map(); // block a padding-top edit would write -> its nodes
+    l.state.nodes.forEach((n) => {
+      const t = l.targetOf(n.id, 'paddingTop');
+      const file = (t.src || '').split('|')[0];
+      if (t.refuse || t.newSel || !file.endsWith('.css') || l.els[n.id].classList.contains('zz-proof')) return;
+      const key = typeof t.ord === 'number' ? `${file}#${t.ord}` : `${t.src}#${n.tag}`; // an authored link has no block
+      groups.set(key, [...(groups.get(key) || []), n]);
+    });
+    let good = null;
+    for (const nodes of [...groups.values()].sort((a, b) => b.length - a.length)) {
+      await edit(nodes[0], 'all', 'paddingTop', '13px');
+      if (!l.state.changes.length) continue;
+      good = await prove();
+      if (!good.refused && !good.unproven) break;
+      l.revert(l.state.changes[0]);
+      await commit({});
+    }
+    const targets = l.state.changes[0].ids.length;
+    for (let i = 1; i <= 5; i++) await edit(l.state.nodes.find((n) => l.els[n.id].id === `zz-proof-${i}`), 'one', 'color', 'rgb(0, 0, 255)');
+    const bad = await prove();
+    return { good, bad, targets, sel: l.state.changes[0].src, elements: l.mockRoot.querySelectorAll('*').length };
+  });
+}
+
+for (const [name, id, ...args] of [
+  ['Proof_PlainAdmin_UnderBudget', 'plain-admin', 'plain-admin', 'index.html', 'assets/css/main.css'],
+  ['Proof_1500Tags_UnderBudget', '1500-tags', 'plain-admin', 'index.html', 'assets/css/main.css', 1500], // not traval: its mock links by data-src without the classes
+]) {
+  test(name, async ({ page }) => {
+    const { good, bad, targets, sel, elements } = await proofCost(page, ...args);
+    rec(`proof/${id}/gerar-ms`, good.median, { runs: good.runs, elements, targets, sel });
+    rec(`proof/${id}/refused-ms`, bad.median, { runs: bad.runs, elements, refused: bad.refused });
+    const list = (r) => `first ${r.runs[0].toFixed(0)} ms, median ${r.median.toFixed(0)} ms (${r.runs.map((x) => x.toFixed(0))})`;
+    console.log(`proof ${id}: ${elements} elements, ${targets} targets (${sel}), ${list(good)}; with 5 refusals ${list(bad)}`);
+    expect([good.kept, good.refused, good.unproven, good.failed]).toEqual([1, 0, 0, []]);
+    expect([bad.kept, bad.refused, bad.failed]).toEqual([1, 5, []]);
+    expect(good.median, list(good)).toBeLessThanOrEqual(PROOF_BUDGET_MS);
+  });
+}
 
 test.afterAll(() => {
   const have = new Set(results.map((r) => r.benchId));

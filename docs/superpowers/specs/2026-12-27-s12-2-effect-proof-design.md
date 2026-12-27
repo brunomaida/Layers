@@ -200,6 +200,61 @@ Decisões do Claude, para conferir:
 
 Nomes de funções, onde guardar o estilo do autor, como casar elementos das cópias com os nós e como reaproveitar a montagem do mock. A comparação pura pode ir para o core, desde que ele não toque no DOM.
 
+## As-built
+
+O corpo acima é o texto aprovado; esta seção registra o que saiu diferente ou a mais.
+
+### Interfaces
+
+| Onde | Assinatura |
+|---|---|
+| `LayersCore` | `judgeProof(diffs) → {failed, side}`; `settleProof(keys, judge) → {kept, refused, side}`; `mergeLayoutChanges` devolve `parts: {layoutId, key}[]`, com o balde do storage |
+| `index.html` | `proveSet(changes, {set, live, after, read}) → null \| {kept, refused, notes, skipped, texts, failed}` |
+| `index.html` | `proveLayout(ctx, changes, before, after)` (síncrona), `twinCopies`, `activeCtx()`, `layoutCtx(layoutId, mb)`, `readLayout(id)`, `movedIn`, `proveDrafts`, `keepRefused` |
+
+### Desvios
+
+| ID | Spec ref | Spec said | As built | Cause | Found by | Commit |
+|---|---|---|---|---|---|---|
+| D1 | As duas cópias | Cada recusada volta sozinha, na ordem do documento | A volta se repete até nenhuma recusada entrar; nenhum plano é julgado duas vezes (ruling) | review-finding | revisão | `8b13971` |
+| D2 | O que é comparado | Sobreposição segue `fileOrder` | Mudança coberta por outra do mesmo plano não é recusada: pode sobrar uma declaração sem efeito no arquivo (ruling) | ruling | revisão | `e6be155` |
+| D3 | O que é comparado | Membro sem tamanho num "Todos iguais" é `ok` | Também o que herda dele; um membro que ganha tamanho depois da edição avisa `SIDE_EFFECT` (ruling) | implementação | implementação | `e6be155` |
+| D4 | Sem prova possível | Três casos | Também folha que o layout não carrega e alvo em popover: `UNPROVEN` | implementação | implementação | `8a4a299` |
+| D5 | Outros layouts | Mudança só de outro layout gera `SIDE_EFFECT` com contagem | Ela fica nas duas cópias do julgamento e é medida por um par à parte; tirá-la de `before` recusava mudança que funciona (ruling) | medição | implementação | `3c05133` |
+| D6 | Outros layouts | Nada sobre layout que não monta ou com fonte mudada na hora da prova | As mudanças dele saem do plano; na segunda prova do Aprovar, nada é gravado | implementação | implementação | `3c05133` |
+| D7 | Fluxo de gravação | Aprovar recusa o arquivo editado | Um arquivo por rodada, os editados primeiro; um não editado pode ser o recusado, com o nome do editado na linha | review-finding | revisão | `6638cd5` |
+| D8 | Fluxo de gravação | Nada sobre fechar o modal ou recarregar no Aprovar | Fechar antes da primeira gravação cancela; depois, vai até o fim. Recarregar ou trocar de pasta ou de layout para as gravações, sem entrada no histórico (ruling) | review-finding | revisão | `e783801` |
+| D9 | Fluxo de gravação | Nada sobre edição feita enquanto o Aprovar grava | Ela continua pendente | review-finding | revisão | `f5f01d1` |
+| D10 | Exportar | Recusada aparece no registro | Tudo recusado: nada é escrito (nem manifesto nem `layers-export.log`) e o diálogo diz `nada foi gravado` (ruling) | implementação | implementação | `92933c3` |
+| D11 | Gravação interrompida | Dois defeitos de `writeText` | Também: arquivo sem data apagado por fora faz o Reverter recusar, e rascunho apagado é recriado | review-finding | revisão | `b51b266`, `e783801` |
+| D12 | Verificação | "1.500 nós" | Medido com `plain-admin` repetido (1.976 elementos) | medição | medição | commit desta seção |
+
+### Textos além da spec
+
+`<prop>`, `<layout>` e `<arquivo>` são preenchidos pelo app. Na recusa, `de <lado>` aparece quando falha um lado de um atalho.
+
+- `(medido junto de outros ajustes recusados)`; `vence: style="" do elemento`; `1 elemento fora do ajuste também muda`
+- `UNPROVEN: a regra está numa @media inativa na largura atual, e o efeito não foi conferido`; `UNPROVEN: o elemento está num popover aberto, que a cópia não reproduz`; `UNPROVEN: a folha não faz parte deste layout, e a cópia não a mostra`
+- `✗ a prova falhou: <erro> — nada foi gravado`; `✗ o projeto foi recarregado durante a prova — nada foi gravado; feche e abra Salvar de novo`
+- `✗ <arquivo>: a edição à mão em <arquivos> tira o efeito de <prop> em <seletor> — nada foi gravado neste arquivo`
+- ` [<layout>]` depois da propriedade ou do seletor; `⚠ <layout> — SIDE_EFFECT: N elementos também mudam, por ajustes de outro layout`
+- `⚠ pendências de <layout> não regravadas (<motivo>)`; `⚠ N pendências de <layout> retiradas: os blocos do CSS gravado mudaram de lugar`; `✗ um layout do plano mudou durante a prova — nada foi gravado; feche e abra Salvar de novo`
+- toast `Nada foi gravado: <layout> (<motivo>). Os ajustes continuam na lista.`
+- Exportar: toast `O projeto foi recarregado durante a prova — nada foi gravado. Exporte de novo.`
+- Aprovar interrompido: toast `O projeto foi recarregado durante o Aprovar: ...` e a linha `✗ <arquivo>: o projeto foi recarregado durante o Aprovar — nada foi gravado neste arquivo`; com o modal fechado, as linhas de recusa e aviso saem no toast.
+
+### Limites conhecidos
+
+| # | Limite |
+|---|---|
+| 6 | A recusa é por arquivo no rascunho editado à mão: as mudanças boas dele também não são gravadas |
+| 7 | Dois ajustes ativos no mesmo bloco e propriedade, com valores diferentes e outro layout pendente, são recusados juntos (ruling) |
+| 8 | Propriedade escrita pela prévia e pelo Interagir (`display`) vale o valor do autor nas cópias; propriedades lógicas são lidas como numa página da esquerda para a direita |
+| 9 | Depois de uma data não lida, uma edição externa feita antes do primeiro `checkStale` vira a referência; a trava por texto do `.css` continua (ruling) |
+| 10 | Arquivo com data apagado por fora, seguido de Reverter depois de um reload, é recriado (lido no código, não testado) |
+| 11 | O Aprovar descarta os passos de desfazer do layout, inclusive os de edições feitas durante a gravação |
+| 12 | A mensagem de commit sugerida conta as recusadas; pasta trocada durante a prova é registrada como "projeto recarregado" |
+
 ## Model Routing
 
 | Step | Role | Tier | Model | Rationale |
