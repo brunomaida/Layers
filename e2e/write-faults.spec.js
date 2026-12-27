@@ -815,3 +815,52 @@ for (const [name, tail] of [
     expect(res).toEqual({ loads: 0, toast: BUSY + tail + THEN, changes: 2, dir: 'proj' });
   });
 }
+
+// S12.2: every approved file keeps its own history copy. The clock is frozen, so both Aprovar share the minute stamp.
+const T = '20261227-1000';
+const approveNow = async (page) => { await openSave(page); await run(page, 0); await run(page, 1); };
+const freeze = (page) => page.clock.setFixedTime(new Date('2026-12-27T10:00:00Z'));
+
+test('Approve_SameBasenameInTwoFolders_EachKeepsItsOwnHistoryAndRollback', async ({ page }) => {
+  const files = ['a/style.css', 'b/style.css'];
+  const man = JSON.stringify({ name: 'Faults', viewport: { width: 600, height: 400 }, mock: 'index.html', styles: files });
+  await freeze(page);
+  await connectEntries(page, [['layers.json', man], ['index.html', MOCK], [files[0], OLD['a.css']], [files[1], OLD['b.css']]]);
+  await act(page);
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await edit(page, '#b', 'marginTop', '9px', 'one');
+  await approveNow(page);
+  const hist = await page.evaluate(() => window.__logic.state.history[0].files.map((f) => f.hist));
+  expect(hist).toEqual(files.map((f) => '.design-history/' + f + '.' + T));
+  expect(await readDisk(page, hist[0])).toBe(OLD['a.css']);
+  expect(await readDisk(page, hist[1])).toBe(OLD['b.css']);
+  await run(page, 2);
+  expect(await readDisk(page, files[0])).toBe(OLD['a.css']);
+  expect(await readDisk(page, files[1])).toBe(OLD['b.css']);
+});
+
+test('Approve_SameFileTwiceInOneMinute_KeepsBothCopiesAndShowsTheWrittenName', async ({ page }) => {
+  await freeze(page);
+  await connectEntries(page, [['layers.json', MAN], ['index.html', MOCK], ...Object.entries(OLD)]);
+  await act(page);
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await approveNow(page);
+  const first = await readDisk(page, 'a.css');
+  await edit(page, '#a', 'paddingTop', '12px', 'one');
+  await openSave(page);
+  const names = [`.design-history/a.css.${T}`, `.design-history/a.css.${T}-2`];
+  await expect(page.getByText('histórico: ' + names[1])).toBeVisible(); // the plan names the copy that will be written
+  await run(page, 0);
+  await run(page, 1);
+  await expect(page.getByText('histórico: ' + names[1])).toBeVisible(); // and so does the done stage
+  expect(await page.evaluate(() => window.__logic.state.history.map((h) => h.files[0].hist))).toEqual([names[1], names[0]]);
+  expect(await readDisk(page, names[0])).toBe(OLD['a.css']);
+  expect(await readDisk(page, names[1])).toBe(first);
+  await run(page, 2);
+  expect(await readDisk(page, 'a.css'), 'the newest Reverter gives back the first approved text').toBe(first);
+  await run(page, 2); // the older entry: the file changed after its approval, so it is refused and nothing is written
+  expect(await readDisk(page, 'a.css')).toBe(first);
+  expect(await historyLength(page)).toBe(1);
+  await expect(page.getByText(/Reverter recusado: a\.css mudou fora do LAYERS/)).toBeVisible();
+  expect(await readDisk(page, names[0]), 'its copy is still the original').toBe(OLD['a.css']);
+});

@@ -3428,7 +3428,21 @@ class Component extends DCLogic {
   log(line) { this.setState(s => ({ modal: s.modal ? { ...s.modal, log: [...s.modal.log, line] } : null })); }
   filesOf(changes) {
     const map = {}; changes.forEach(c => { const file = ruleOf(c)[0]; (map[file] = map[file] || []).push(c); });
-    return Object.entries(map).map(([path, list]) => ({ path, list, count: list.length, origin: this.originTag(list), dc: !!this.dc && path === this.dc.file && list.some(isTplChange), draft: path.replace(/(\.\w+)$/, '.design-draft$1'), hist: '.design-history/' + path.split('/').pop() + '.' + stamp() }));
+    return Object.entries(map).map(([path, list]) => ({ path, list, count: list.length, origin: this.originTag(list), dc: !!this.dc && path === this.dc.file && list.some(isTplChange), draft: path.replace(/(\.\w+)$/, '.design-draft$1'), hist: (this.histNames && this.histNames[path]) || '.design-history/' + path + '.' + stamp() }));
+  }
+  // First name not taken on disk (name, name-2, name-3…): an approved copy is never written over.
+  async freeHist(name) {
+    for (let n = 1; ; n++) {
+      const path = n > 1 ? name + '-' + n : name;
+      try { await this.fileHandle(path, false); } catch (e) { if (e.name === 'NotFoundError') return path; throw e; }
+    }
+  }
+  // Fixes the history names when Salvar opens, so the plan shows the ones Aprovar writes.
+  async nameHist(changes) {
+    const names = this.histNames = {};
+    if (!this.state.dir) return;
+    for (const f of this.filesOf(changes)) { try { const free = await this.freeHist(f.hist); if (!names[f.path]) names[f.path] = free; } catch (e) {} } // Aprovar asks again and reports
+    this.setState({});
   }
   // S9.1d: " [Config, Main]" for a plan merged across layouts (its changes carry `layouts`), empty for a plain one
   originTag(list) { const ids = [...new Set(list.flatMap(c => c.layouts || []))]; if (!ids.length) return ''; const L = (this.state.project && this.state.project.layouts) || []; return ' [' + ids.map(id => (L.find(l => l.id === id) || { name: id }).name).join(', ') + ']'; }
@@ -3482,12 +3496,14 @@ class Component extends DCLogic {
     const m = this.state.modal; if (m && (m.drafting || m.stage === 'export')) return; // the button behind the dialog takes the keyboard focus
     if ((this.approveBusy || this.rollbackBusy) && this.writeBusy('o plano não foi aberto. Abra Salvar de novo')) return; // a closed Gerar still writing only stops the next Gerar
     const s = this.state, others = this.pendingLayouts(); if (!s.changes.length && !others.length || this.loadBusy()) return;
+    this.histNames = {};
     const msg = n => 'design: ' + n + ' ajuste(s) de layout via editor de camadas', where = s.dir ? 'Pasta conectada: ' + s.dirName : 'Sem pasta conectada — modo simulado.';
-    if (!others.length) { this.setState({ modal: { stage: 'plan', branch: 'design/' + stamp(), msg: msg(s.changes.length), set: { changes: s.changes, others, warnings: [], seq: this.loadSeq }, log: ['Plano: ' + this.filesOf(s.changes).length + ' arquivo(s) afetado(s). ' + where] } }); return; }
+    if (!others.length) { this.nameHist(s.changes); this.setState({ modal: { stage: 'plan', branch: 'design/' + stamp(), msg: msg(s.changes.length), set: { changes: s.changes, others, warnings: [], seq: this.loadSeq }, log: ['Plano: ' + this.filesOf(s.changes).length + ' arquivo(s) afetado(s). ' + where] } }); return; }
     const tok = {}; this.setState({ modal: { stage: 'plan', branch: 'design/' + stamp(), msg: msg(s.changes.length), loading: true, tok, log: ['contando outros layouts…'] } });
     this.buildSaveSet(others).then(set => {
       const cur = this.state.modal; if (!cur || cur.tok !== tok) return; // closed meanwhile
       if (!set || !set.changes.length) { this.setState({ modal: null }); if (set) this.toast(set.warnings.join(' · '), 'warn'); return; }
+      this.nameHist(set.changes);
       this.setState(st => ({ modal: { ...st.modal, loading: false, msg: msg(set.changes.length), set, log: ['Plano: ' + this.filesOf(set.changes).length + ' arquivo(s) afetado(s). ' + where, ...set.warnings] } }));
     }).catch(e => { console.warn('buildSaveSet', e); if (this.state.modal && this.state.modal.tok === tok) this.setState({ modal: null }); });
   }
@@ -3682,6 +3698,7 @@ class Component extends DCLogic {
     const unproved = new Set(ready.filter(r => !write.includes(r)).map(r => r.f.path)); entry.changes = changes.filter(c => !unproved.has(ruleOf(c)[0])); // what the proof refused stays out of the history
     for (const { f, orig, draft } of write) {
       try {
+        f.hist = await this.freeHist(f.hist); (this.histNames = this.histNames || {})[f.path] = f.hist;
         if (stale()) throw new Error(RELOADED + ' — nada foi gravado neste arquivo');
         await this.writeText(f.hist, orig);
         if (stale()) throw new Error(RELOADED + ' — nada foi gravado neste arquivo'); // writeText writes into the folder connected NOW
