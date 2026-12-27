@@ -3458,6 +3458,7 @@
     "status": "wip",
     "statusLabel": "In Progress",
     "tags": [
+      "bug",
       "scaffold"
     ],
     "progress": 5,
@@ -3479,6 +3480,7 @@
         "status": "wip",
         "statusLabel": "In Progress",
         "tags": [
+          "bug",
           "scaffold"
         ],
         "progress": 60,
@@ -3488,6 +3490,12 @@
             "type": "spec",
             "path": "/[](superpowers/specs/2026-12-25-s12-1-origin-rule-design.md)",
             "title": "2026-12-25-s12-1-origin-rule-design.md)"
+          },
+          {
+            "name": "fix-261225-0-s12-1-origin-rule.md",
+            "type": "report",
+            "path": "/changelog.d/fix-261225-0-s12-1-origin-rule.md",
+            "title": "Fixed"
           }
         ],
         "reason": "O índice só guarda seletores que começam por uma classe do elemento; `main .subjects > div` fica de fora e a edição cai em `.container`",
@@ -3777,6 +3785,32 @@
           }
         ],
         "reason": "Régua e inventário conferidos na tela nova antes de remover a atual; depende de todas",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.13",
+        "type": "spec",
+        "name": "Pendências da revisão da S12.1",
+        "start": "2026-12-25",
+        "end": "2026-12-27",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [
+          {
+            "name": "2026-12-25-s12-1-origin-rule-design.md)",
+            "type": "spec",
+            "path": "/[](superpowers/specs/2026-12-25-s12-1-origin-rule-design.md)",
+            "title": "2026-12-25-s12-1-origin-rule-design.md)"
+          }
+        ],
+        "reason": "Onze itens na seção Pendências da spec; primeiro a ordem de gravação com vários layouts e a edição recusada num dc gravado",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,

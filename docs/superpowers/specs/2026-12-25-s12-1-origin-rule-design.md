@@ -2,7 +2,7 @@
 title: "S12.1 — Regra de origem certa: design"
 type: spec
 solution: Layers
-status: approved
+status: implemented
 created: 2026-12-25
 ---
 
@@ -110,6 +110,8 @@ Num elemento, a especificidade do bloco é a do seletor mais forte da lista que 
 
 ## 4. Onde a edição grava
 
+> As-built: see D1, D2, D3 and D4.
+
 **Regra própria** de um elemento é um bloco ativo que casa com ele e não é universal. Universal é o seletor que termina em `*` puro e chega ali por descendência ou só por outros `*`: `*`, `body *`, `* + *`. `.card > *` não é universal.
 
 **Carga.** Depois do mount, `assignOrigins` dá `data-src` a cada elemento que não tem um: a regra própria mais forte que esteja num `.css`; uma regra de `<style>` do mock só é usada quando não há nenhuma num `.css`. A raiz (L0) não recebe, como hoje; os testes de snapshot dependem disso. Autoral, `rules` do manifesto e `tpl:` continuam vencendo. O nome na árvore não muda. O palco e a sonda dos outros layouts usam a mesma função.
@@ -149,6 +151,8 @@ O caso 5 da tabela usa o mesmo caminho, sem o `:is(…)`. O arquivo é o da regr
 
 ## 5. Gravação
 
+> As-built: see D5, D6, D7 and D8.
+
 - `patchCssAll(text, edits)` acha todos os alvos no texto original antes de escrever: por `ord`, se o bloco tiver o seletor da edição; senão por seletor e linha; senão pela escolha de hoje. Uma edição que cria regra só reaproveita uma existente com o mesmo seletor e as mesmas condições. `patchCssAt` mantém assinatura e comportamento; `DentroDeMedia_AcertaOBloco` não muda.
 - `ruleText` e `declaredIn` aceitam `ord`. As chaves de `cssRules`, do grupo da aba Elementos e de `elOpen` passam a ser `arquivo#ord`; a ligação autoral, que não tem bloco, mantém a chave de hoje.
 - Rascunho, Aprovar, diff e exportação só tocam um `.css` cujo texto tenha o mesmo hash do lido na carga (ou do que o próprio Layers gravou depois). A exceção é um `.css` que o layout não carregou, citado por uma ligação autoral: não há hash para comparar, e ele é alterado. Um arquivo mudado fora, ou que não pôde ser relido, é recusado com aviso: nada é gravado nele e as mudanças continuam na lista.
@@ -175,6 +179,8 @@ Só dados, com os componentes de hoje:
 Baselines visuais que mudarem por isso são regeradas e listadas no relatório, com a causa de cada uma.
 
 ## Verificação
+
+> As-built: see D9.
 
 | O que | Como |
 |---|---|
@@ -252,6 +258,40 @@ Encontrados na implementação e nas revisões; nenhum grava fora da pasta conec
 > Corrigir a força do `*` muda a aparência da prévia de projetos que usam `*`: ela fica igual à do navegador.
 > - **Opção A (recomendada)**: corrigir nesta folha. Sem isso, a regra apontada e o que a tela mostra divergem nesses elementos.
 > - **Opção B**: deixar para uma folha própria. A origem fica certa para o arquivo, mas a prévia continua diferente.
+
+## As-built deviations
+
+O corpo da spec já foi corrigido durante a implementação; a tabela registra o que mudou em relação ao texto aprovado em 2026-12-25.
+
+| ID | Spec ref | Spec said | As built | Cause | Found by | Commit |
+|---|---|---|---|---|---|---|
+| D1 | §4 | Caminho completo de "Só este" com `:nth-child` | `tag:nth-of-type(k)`: as tags que o loader retira não mudam a contagem | spec-error | review | `65ee986` |
+| D2 | §4 | Botões de escopo só pelo grupo da regra padrão | Aparecem também quando outro bloco próprio e ativo do nó casa com outro elemento | spec-error | review | `65ee986` |
+| D3 | §4 | Sem declaração, vale a regra própria mais forte de qualquer folha | Só entre as que estão num `.css`; o `<style>` do mock nunca é gravado. A regra mostrada também prefere um `.css` | review-finding | review | `78158c0` |
+| D4 | §4 | Nada sobre ajustes pendentes que se cruzam | A prévia mostra o que vence no arquivo, não o último editado; "Todos iguais" não descarta um "Só este" | review-finding | review | `94e94c9`, `508d0e7` |
+| D5 | §5 | Nada sobre `.css` mudado fora do Layers na sessão | Rascunho, Aprovar, diff e exportação recusam o arquivo; as mudanças ficam na lista | review-finding | review | `19267de` |
+| D6 | §5 | Rascunho editado à mão sem regra própria | Detectado pelo texto exato; as mudanças e os passos de desfazer presos àquele arquivo caem, com aviso | review-finding | review | `19267de` |
+| D7 | §5 | Aprovar sem gravar nada mostrava sucesso (limite antigo) | Fica no rascunho, sem histórico, com aviso | review-finding | review | `d274b28` |
+| D8 | §5 | Reverter engolia falha de gravação (comportamento antigo) | A entrada fica no histórico, com aviso | review-finding | review | `d274b28` |
+| D9 | Verificação | Fotografia da árvore lida com a contagem de nós estável | Espera também a altura do palco ficar 2 s sem mudar | review-finding | review | `1674b8b` |
+
+## Pendências (S12.13)
+
+Nenhuma danifica o arquivo original. As duas primeiras vêm antes, porque o arquivo gravado difere da tela ou uma edição se perde.
+
+| # | Pendência | Efeito |
+|---|---|---|
+| 1 | Salvar vários layouts junta as mudanças em outra ordem (`mergeLayoutChanges`): `margin-top` 5px e depois `margin` 4px nos dois | A tela mostra 4px e o arquivo recebe 5px |
+| 2 | Uma edição recusada dentro de um dc que foi gravado por outras edições sai da lista | Edição perdida, só com uma linha no log |
+| 3 | Aprovar `margin-top`, editar `margin` e desfazer, reverter ou voltar a aprovação (`fromInline` guarda um valor por propriedade) | Prévia errada até recarregar; o arquivo fica certo. `develop` faz igual |
+| 4 | Depois de um Aprovar parcial, o nó editado fica no grupo mesmo que a regra gravada vença ali | Prévia errada até recarregar |
+| 5 | O log de outro layout diz "não aplicadas" quando só a parte do mock ficou de fora | Mensagem enganosa; o contador do layout também erra |
+| 6 | O grupo de uma mudança pendente não é recontado quando a janela cruza um `@media` | Prévia errada até a próxima gravação |
+| 7 | A nota da aba Elementos conta os nós da lista, não os que a edição pinta | Número errado na nota |
+| 8 | Reverter depois de recarregar a página deixa o palco no valor aprovado | Prévia errada até recarregar; o arquivo fica certo |
+| 9 | "Todos iguais" e "Só este" no mesmo elemento: ele mantém o valor próprio, ou a edição atinge só a regra dele, sem aviso | Decisão do dono: avisar, substituir ou manter |
+| 10 | A carga ficou mais lenta: `plain-admin` de 859 para 1143 ms, `ecommerce-jsx` de 647 para 763 ms | Medir a parte de cada etapa antes de mexer |
+| 11 | A branch `docs/261225-0-s12-light-table-redesign` continua no GitHub: a exclusão pela sessão na nuvem devolveu HTTP 403 | Apagar pela página do GitHub ou pela máquina do dono |
 
 ## Model Routing
 
