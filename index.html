@@ -2182,7 +2182,7 @@ class Component extends DCLogic {
       if (s.dir.queryPermission && await s.dir.queryPermission({ mode: 'read' }) !== 'granted') return;
       const seq = this.loadSeq; const current = {};
       for (const p of Object.keys(this.watch)) {
-        try { current[p] = (await (await this.fileHandle(p, false)).getFile()).lastModified; }
+        try { current[p] = (await (await this.fileHandle(p, false)).getFile()).lastModified; if (this.watch[p] === null) this.watch[p] = current[p]; } // own write whose date was not read
         catch (e) { if (e && e.name === 'NotFoundError') current[p] = 'missing'; }
       }
       if (seq !== this.loadSeq || this.loadedSeq !== this.loadSeq) return;
@@ -3158,7 +3158,7 @@ class Component extends DCLogic {
       if (typeof th.move === 'function') { await th.move(path.split('/').pop()); moved = true; }
       else { await this.rawWrite(path, text); const dir = await this.dirOf(tmp); await dir.removeEntry(tmp.split('/').pop()); moved = true; }
     } catch (e) { if (!moved) await this.rawWrite(path, text); }
-    try { this.mtimes[path] = (await (await this.fileHandle(path, false)).getFile()).lastModified; if (this.watch && path in this.watch) this.watch[path] = this.mtimes[path]; } catch (e) { delete this.mtimes[path]; } // the old date would read as an outside change
+    try { this.mtimes[path] = (await (await this.fileHandle(path, false)).getFile()).lastModified; if (this.watch && path in this.watch) this.watch[path] = this.mtimes[path]; } catch (e) { delete this.mtimes[path]; if (this.watch && path in this.watch) this.watch[path] = null; } // the old date would read as an outside change; null: checkStale takes the next date as the baseline
     const [a, b] = await Promise.all([LayersCore.contentHash(before), LayersCore.contentHash(text)]);
     this.writeLog = (this.writeLog || []).concat({ path, at: new Date().toISOString(), from: a.bytes, to: b.bytes, fromHash: a.sha256, toHash: b.sha256, bak: !!this.baks[path] });
   }
@@ -3269,7 +3269,7 @@ class Component extends DCLogic {
       r.refused.forEach(x => say('✗ ' + f.path + ':' + (ruleOf(x.item.c)[2] || '?') + ' ' + x.item.prop + ' — ' + x.code + ': ' + dcWhy(x) + '\n    snippet: ' + x.item.prop + ': ' + x.item.to));
       if (!r.applied) { say('· ' + f.path + ': nenhuma edição gravável — sem rascunho'); return; }
       if (this.state.dir !== dir) throw new Error('a pasta conectada mudou — rascunho não gravado');
-      await this.writeText(f.draft, r.text); this.draftedPaths.set(f.path, r.text);
+      await this.forgetGoneDraft(f.draft); await this.writeText(f.draft, r.text); this.draftedPaths.set(f.path, r.text);
       say('✓ rascunho gravado: ' + f.draft + ' (' + r.applied + ' de ' + f.list.filter(isTplChange).length + ' edição(ões))');
     } catch (e) { say('✗ ' + f.path + ': ' + e.message); await this.dropDraft(f.draft, true, dir); }
   }
@@ -3293,7 +3293,7 @@ class Component extends DCLogic {
         if (f.dc) { await this.draftDc(f, say, dir0); if (this.draftedPaths.has(f.path)) wrote.push(f.draft); continue; }
         if (!/\.css$/.test(f.path)) { const code = this.notCssCode(f.path); say('⚠ ' + f.path + ': ' + code + ': ' + dcWhy({ code }) + ' (ajuste registrado)'); continue; }
         if (!this.state.dir) { say('· ' + f.draft + ' (simulado — conecte a pasta para gravar)'); f.list.forEach(c => say('    ' + this.patchSel(c) + ' { ' + kebab(c.prop) + ': ' + c.to + ' }')); continue; }
-        try { const orig = await this.readText(f.path); if (this.drifted(f, orig, (this.state.modal.set || {}).probed)) { say('✗ ' + f.path + ': ' + DRIFTED); continue; } const text = this.patched(orig, f.list, f.path); if (this.state.dir !== dir0) throw new Error('a pasta conectada mudou — rascunho não gravado'); await this.writeText(f.draft, text); this.draftedPaths.set(f.path, text); wrote.push(f.draft); if (gone()) break; say('✓ rascunho gravado: ' + f.draft); } catch (e) { say('✗ ' + f.path + ': ' + e.message); await this.dropDraft(f.draft, true, dir0); } // only an EMPTY leftover goes: a write that failed after creating the file; a non-empty draft may be a hand edit the guard protected
+        try { const orig = await this.readText(f.path); if (this.drifted(f, orig, (this.state.modal.set || {}).probed)) { say('✗ ' + f.path + ': ' + DRIFTED); continue; } const text = this.patched(orig, f.list, f.path); if (this.state.dir !== dir0) throw new Error('a pasta conectada mudou — rascunho não gravado'); await this.forgetGoneDraft(f.draft); await this.writeText(f.draft, text); this.draftedPaths.set(f.path, text); wrote.push(f.draft); if (gone()) break; say('✓ rascunho gravado: ' + f.draft); } catch (e) { say('✗ ' + f.path + ': ' + e.message); await this.dropDraft(f.draft, true, dir0); } // only an EMPTY leftover goes: a write that failed after creating the file; a non-empty draft may be a hand edit the guard protected
       }
       if (gone()) { for (const d of wrote) await this.dropDraft(d, false, dir0); return; } // a superseded run leaves no draft behind
       const missing = dir0 ? files.filter(f => (f.dc || /\.css$/.test(f.path)) && !this.draftedPaths.has(f.path)) : []; // exactly the files approve will refuse
@@ -3301,6 +3301,8 @@ class Component extends DCLogic {
       else this.log('Rascunho paralelo pronto. Revise e aprove para substituir o arquivo original (o atual vai para .design-history/).');
     } finally { if (this.draftBusy === run) this.draftBusy = 0; this.setState(s => ({ modal: s.modal && s.modal.drafting === run ? { ...s.modal, drafting: false } : s.modal })); } // only this run's own flag: a closed or reopened modal is left alone
   }
+  // A draft deleted outside the app has nothing to overwrite: forget its mtime so writeText creates it again. Other errors are writeText's to report.
+  async forgetGoneDraft(path) { try { await this.fileHandle(path, false); } catch (e) { if (e.name === 'NotFoundError' && this.mtimes) delete this.mtimes[path]; } }
   // Removes a draft file and forgets its mtime (writeText's external-change guard would refuse the next draft under the same name). onlyEmpty: failure cleanup, a non-empty file may be a hand edit the guard protected. Never creates folders; does nothing once the connected folder changed.
   async dropDraft(path, onlyEmpty = false, dir = this.state.dir) {
     try {

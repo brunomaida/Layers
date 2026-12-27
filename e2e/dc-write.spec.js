@@ -120,3 +120,23 @@ test('DcWrite_SemStyleInline_RecusaSemTocarOArquivo', async ({ page }) => {
   expect(sha(await readDisk(page, 'index.html'))).toBe(sha(ORIGINAL));
   expect(await listDisk(page), 'nothing written: no .bak, no history, no draft').toEqual(['index.html', 'layers', 'layers.json']);
 });
+
+// S12.2: the same draft name is written again after the draft was deleted outside the app.
+test('DcWrite_DraftDeletedByHand_WritesItAgain', async ({ page }) => {
+  await connectFixture(page, 'dc-template');
+  await selectLayer(page, 'h1');
+  await setProp(page, 'Tamanho', '22');
+  const generate = async () => {
+    await openApply(page);
+    await page.getByRole('button', { name: /Gerar rascunho paralelo/ }).click();
+    await expect.poll(() => readDisk(page, DRAFT)).not.toBeNull();
+    await expect(page.getByRole('button', { name: /Aprovar, substituir e commitar/ })).toBeVisible();
+  };
+  await generate();
+  await page.evaluate((rel) => window.__proj.removeEntry(rel), DRAFT);
+  await page.getByRole('button', { name: 'Fechar' }).first().click();
+  await generate();
+  await page.getByRole('button', { name: /Aprovar, substituir e commitar/ }).click();
+  await expect(page.getByText('3 · aprovado e substituído')).toBeVisible();
+  await expect.poll(() => readDisk(page, 'index.html')).toContain('font-size:22px');
+});

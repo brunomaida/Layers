@@ -97,3 +97,37 @@ test('Rollback_MtimeUnreadAndFileEdited_Refuses', async ({ page }) => {
   expect(await historyLength(page)).toBe(1);
   await expect(page.getByText(/Reverter recusado: style\.css mudou fora do LAYERS/)).toBeVisible();
 });
+
+test('MakeDraft_DraftDeletedByHand_WritesItAgainAndApproves', async ({ page }) => {
+  await open(page, 'plain-css');
+  await selectLayer(page, '.card');
+  await field(page).click({ clickCount: 3 });
+  await page.keyboard.type(VALUE);
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(300);
+  const openSave = async () => {
+    await page.getByText('Ações', { exact: false }).first().click();
+    await page.getByText('Aplicar nos arquivos', { exact: false }).first().click();
+    await page.getByRole('button', { name: /Gerar rascunho paralelo/ }).click();
+  };
+  const approve = page.getByRole('button', { name: /Aprovar, substituir e commitar/ });
+  await openSave();
+  await expect(approve).toBeVisible();
+  await page.evaluate(() => window.__proj.removeEntry('style.design-draft.css'));
+  await page.getByRole('button', { name: 'Fechar' }).first().click();
+  await openSave();
+  await expect(approve).toBeVisible();
+  expect(await readDisk(page, 'style.design-draft.css'), 'written on the first try').toMatch(DECL);
+  await approve.click();
+  await expect(page.getByText('3 · aprovado e substituído')).toBeVisible();
+  await expect.poll(() => readDisk(page, 'style.css')).toMatch(DECL);
+});
+
+test('CheckStale_DateUnreadAfterOwnWrite_NoBannerAndLaterEditIsNoticed', async ({ page }) => {
+  await approveWithUnreadDate(page);
+  await page.getByRole('button', { name: 'Fechar' }).first().click();
+  const check = () => page.evaluate(async () => { await window.__logic.checkStale(); await new Promise((r) => setTimeout(r, 50)); return window.__logic.state.stale; });
+  expect(await check(), 'our own write raises no banner').toBeNull();
+  await writeOutside(page, 'style.css', '.card { color: red; }\n');
+  expect(await check(), 'a later outside edit is noticed').toEqual(['style.css']);
+});
