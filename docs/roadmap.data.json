@@ -3454,7 +3454,7 @@
     "type": "phase",
     "name": "Mesa de luz: nova interface do Layers e do ve",
     "start": "2026-10-19",
-    "end": "2026-12-27",
+    "end": "2026-12-29",
     "status": "wip",
     "statusLabel": "In Progress",
     "tags": [
@@ -3514,8 +3514,8 @@
         "id": "S12.2",
         "type": "spec",
         "name": "Prova de efeito antes de gravar",
-        "start": "2026-12-25",
-        "end": "2026-12-27",
+        "start": "2026-12-27",
+        "end": "2026-12-29",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3524,10 +3524,10 @@
         "progress": 0,
         "docs": [
           {
-            "name": "2026-12-25-s12-light-table-redesign.md)",
+            "name": "2026-12-27-s12-2-effect-proof-design.md)",
             "type": "spec",
-            "path": "/[](text-specs/2026-12-25-s12-light-table-redesign.md)",
-            "title": "2026-12-25-s12-light-table-redesign.md)"
+            "path": "/[](superpowers/specs/2026-12-27-s12-2-effect-proof-design.md)",
+            "title": "2026-12-27-s12-2-effect-proof-design.md)"
           }
         ],
         "reason": "A prévia é estilo direto no elemento e pode mostrar o que o arquivo não vai produzir; depende da S12.1",
