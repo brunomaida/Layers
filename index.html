@@ -3085,10 +3085,11 @@ class Component extends DCLogic {
   // S12.2: the proof of a plan. null = live(), asked after every read, turned false. Changes of the active layout are proved on its copies; the others, and what has no proof, pass.
   // kept, refused: {change, diffs, winner, fresh}[] (fresh: the diffs are of the final plan plus this change), notes: {code, change, els | why}[],
   // texts: {path: proved text} and failed: {path: reason} of the plan's .css files. after: texts of the disk in place of the patched ones.
-  async proveSet(changes, { set, live, after = null }) {
+  // read: {path: text} the caller already read; reading them again would move the date writeText checks.
+  async proveSet(changes, { set, live, after = null, read = null }) {
     const disk = {}, failed = {}, sheets = this.sheets, files = this.filesOf(changes).filter(f => CSS_FILE.test(f.path));
     for (const f of files) {
-      try { disk[f.path] = await this.readText(f.path); } catch (e) { failed[f.path] = e.message; }
+      try { disk[f.path] = read && Object.hasOwn(read, f.path) ? read[f.path] : await this.readText(f.path); } catch (e) { failed[f.path] = e.message; }
       if (!live()) return null;
       if (!failed[f.path] && this.drifted(f, disk[f.path], (set || {}).probed)) failed[f.path] = DRIFTED;
     }
@@ -3364,7 +3365,7 @@ class Component extends DCLogic {
     }).catch(e => { console.warn('buildSaveSet', e); if (this.state.modal && this.state.modal.tok === tok) this.setState({ modal: null }); });
   }
   // A plan that spans layouts was built against one load: another load since then, or one still being built, must not write.
-  planStale() { const m = this.state.modal; if (m && (m.loading || m.drafting)) return true; if (!m || !m.set || !m.set.others.length || m.set.seq === this.loadSeq) return false; this.log('✗ o projeto foi recarregado depois do plano — feche e abra Salvar de novo'); return true; }
+  planStale() { const m = this.state.modal; if (this.approveBusy || (m && (m.loading || m.drafting))) return true; if (!m || !m.set || !m.set.others.length || m.set.seq === this.loadSeq) return false; this.log('✗ o projeto foi recarregado depois do plano — feche e abra Salvar de novo'); return true; }
   // Files the stored changes of a layout point at
   pendingFiles(id) { const e = LayersCore.getPending(LS_STORE, LayersCore.layoutPendingKey(this.baseKey, id)); return e ? e.changes.map(c => ruleOf(c)[0]) : []; }
   // The included layouts' stored changes go (their requests are user text and stay); returns the new badge map.
@@ -3478,15 +3479,46 @@ class Component extends DCLogic {
     }
     this.backToPlan(); this.log('Rascunho descartado.');
   }
+  // S12.2: a draft edited by hand is proved again, as the text about to be written. A file whose change would not show is refused and the rest
+  // is proved without it. ready: {f, orig, draft}[]; returns the ones to write, null when none may be.
+  async proveDrafts(ready, { set = {}, seq, refuse }) {
+    const edited = r => !r.f.dc && r.draft !== this.draftedPaths.get(r.f.path), side = notes => this.proofLines({ refused: [], notes: notes.filter(n => n.code === 'SIDE_EFFECT') });
+    if (!ready.some(edited)) return ready;
+    const read = Object.fromEntries(ready.map(r => [r.f.path, r.orig])), seen = set.proof ? side(set.proof.notes) : []; let write = ready;
+    try {
+      for (;;) {
+        const sheets = write.filter(r => !r.f.dc); if (!sheets.length) return write;
+        const res = await this.proveSet(sheets.flatMap(r => r.f.list), { set, live: () => seq === this.loadSeq, read, after: Object.fromEntries(sheets.map(r => [r.f.path, r.draft])) });
+        if (!res || seq !== this.loadSeq) { this.log('✗ o projeto foi recarregado durante a prova — nada foi gravado; feche e abra Salvar de novo'); return null; }
+        if (!res.refused.length) { side(res.notes).filter(l => !seen.includes(l)).forEach(l => this.log(l)); return write; }
+        const lostIn = r => res.refused.filter(x => ruleOf(x.change)[0] === r.f.path); let hit = sheets.filter(r => lostIn(r).length);
+        if (hit.some(edited)) hit = hit.filter(edited); // an untouched file may fail only because of an edited one: it is proved again without it
+        hit.forEach(r => refuse(r.f, '✗', 'o rascunho editado à mão tira o efeito de ' + lostIn(r).map(({ change: c }) => kebab(c.prop) + ' em ' + this.patchSel(c)).join(', ') + ' — nada foi gravado neste arquivo'));
+        write = write.filter(r => !hit.includes(r));
+      }
+    } catch (e) { console.warn('proveDrafts', e); this.log('✗ a prova falhou: ' + e.message + ' — nada foi gravado'); return null; }
+  }
   async approve() {
     if (this.readOnlyBlock() || this.utilityBlock() || this.planStale()) return;
+    this.approveBusy = true; // planStale() until it ends: a second press would write twice
+    try { await this.promoteDrafts(); } finally { this.approveBusy = false; }
+  }
+  // Every file is read and checked before the first one is written.
+  async promoteDrafts() {
     const changes = this.planChanges(), { others = [], proof = null } = this.state.modal.set || {}; const files = this.filesOf(changes); const { branch, msg } = this.state.modal; const entry = { ts: stamp(), branch, changes, layoutId: this.curLayoutId(), files: [], written: {}, text: {}, hand: [] };
     const why = {}, refuse = (f, mark, text) => { why[f.path] = text; this.log(mark + ' ' + f.path + ': ' + text); };
+    const ready = [], seq = this.loadSeq, set = this.state.modal.set;
     for (const f of files) {
       if (!f.dc && !/\.css$/.test(f.path)) { if (HTML_FILE.test(f.path)) why[f.path] = dcWhy({ code: this.notCssCode(f.path) }); continue; }
       if (!this.state.dir) { this.log('· ' + f.path + ' → ' + f.hist + ' (histórico) · rascunho promovido (simulado)'); entry.files.push(f); continue; }
       if (!(this.draftedPaths && this.draftedPaths.has(f.path))) { refuse(f, '⚠', 'sem rascunho gravado por este run — nada foi gravado neste arquivo'); continue; } // a draft this run did not write may be a stale or hand-edited file
-      try { const orig = await this.readText(f.path); if (!f.dc && this.drifted(f, orig, (this.state.modal.set || {}).probed)) { refuse(f, '✗', DRIFTED); continue; } const draft = await this.readText(f.draft); if (f.dc && this.patchedDc(orig, f.list).text !== draft) { refuse(f, '✗', 'o arquivo mudou depois do rascunho — refaça o rascunho (nada foi gravado)'); continue; } if (!f.dc && draft === '' && orig !== '') { refuse(f, '✗', 'rascunho vazio — refaça o rascunho (nada foi gravado)'); continue; } await this.writeText(f.hist, orig); await this.writeText(f.path, draft); entry.written[f.path] = this.mtimes[f.path]; if (entry.written[f.path] === undefined) entry.text[f.path] = draft; if (!f.dc && draft !== this.draftedPaths.get(f.path)) entry.hand.push(f.path); entry.files.push(f); if (f.dc) this.dc.text = draft; this.log('✓ ' + f.path + ' substituído · histórico em ' + f.hist); /* the file is replaced: rollback must see it even when the draft cleanup fails */ try { const dir = await this.dirOf(f.draft); delete this.mtimes[f.draft]; await dir.removeEntry(f.draft.split('/').pop()); } catch (e) { this.log('⚠ ' + f.draft + ': rascunho não removido (' + e.message + ')'); } }
+      try { const orig = await this.readText(f.path); if (!f.dc && this.drifted(f, orig, (this.state.modal.set || {}).probed)) { refuse(f, '✗', DRIFTED); continue; } const draft = await this.readText(f.draft); if (f.dc && this.patchedDc(orig, f.list).text !== draft) { refuse(f, '✗', 'o arquivo mudou depois do rascunho — refaça o rascunho (nada foi gravado)'); continue; } if (!f.dc && draft === '' && orig !== '') { refuse(f, '✗', 'rascunho vazio — refaça o rascunho (nada foi gravado)'); continue; } ready.push({ f, orig, draft }); }
+      catch (e) { refuse(f, '✗', e.message); }
+    }
+    const write = await this.proveDrafts(ready, { set, seq, refuse }); if (!write) return;
+    const unproved = new Set(ready.filter(r => !write.includes(r)).map(r => r.f.path)); entry.changes = changes.filter(c => !unproved.has(ruleOf(c)[0])); // what the proof refused stays out of the history
+    for (const { f, orig, draft } of write) {
+      try { await this.writeText(f.hist, orig); await this.writeText(f.path, draft); entry.written[f.path] = this.mtimes[f.path]; if (entry.written[f.path] === undefined) entry.text[f.path] = draft; if (!f.dc && draft !== this.draftedPaths.get(f.path)) entry.hand.push(f.path); entry.files.push(f); if (f.dc) this.dc.text = draft; this.log('✓ ' + f.path + ' substituído · histórico em ' + f.hist); /* the file is replaced: rollback must see it even when the draft cleanup fails */ try { const dir = await this.dirOf(f.draft); delete this.mtimes[f.draft]; await dir.removeEntry(f.draft.split('/').pop()); } catch (e) { this.log('⚠ ' + f.draft + ': rascunho não removido (' + e.message + ')'); } }
       catch (e) { refuse(f, '✗', e.message); }
     }
     const wrote = files.filter(f => Object.hasOwn(entry.written, f.path)), refused = Object.keys(why); // only links to a .ts and the like: nothing to write, the edit is a record

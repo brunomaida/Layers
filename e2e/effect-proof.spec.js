@@ -464,3 +464,156 @@ test('Draft_RefusedForAnotherChange_SaysTheValueIsOfAnEarlierPlan', async ({ pag
   expect(log).toContain('color — NO_EFFECT: no arquivo o valor ficaria B, não A (medido junto de outros ajustes recusados)');
   expect(log).toContain('margin-top — NO_EFFECT: no arquivo o valor ficaria B, não A\n');
 });
+
+// S12.2: Aprovar proves again only when a draft differs from the text that Gerar proved.
+const writeDisk = (page, path, text) => page.evaluate(async ([path, text]) => { const w = await (await window.__proj.getFileHandle(path)).createWritable(); await w.write(text); await w.close(); }, [path, text]);
+const PAD = '.a{color:red;padding-top:1px}';
+const TWO_FILES = { man: { styles: ['style.css', 'two.css'] }, files: [['two.css', '.b{margin-top:1px}']] };
+const lost = (file, what) => '✗ ' + file + ': o rascunho editado à mão tira o efeito de ' + what + ' — nada foi gravado neste arquivo';
+const padded = async (page) => { await project(page, { body: TWO, css: PAD }); await edit(page, '#a', 'paddingTop', '8px', 'one'); await draft(page); };
+const twoDrafts = async (page) => {
+  await project(page, { body: TWO, css: PAD, ...TWO_FILES });
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await edit(page, '#b', 'marginTop', '4px', 'one');
+  await draft(page);
+};
+
+test('Approve_HandEditHarmless_WritesTheDraft', async ({ page }) => {
+  await padded(page);
+  const hand = '/* by hand */\n.a{color:red;padding-top: 8px}\n.z{color:blue}';
+  await writeDisk(page, 'style.design-draft.css', hand);
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [], history: 1 });
+  expect(await readDisk(page, 'style.css')).toBe(hand);
+  expect(await listDisk(page)).not.toContain('style.design-draft.css');
+  expect(await hosts(page)).toBe(0);
+});
+
+test('Approve_HandEditKillsAChange_RefusesThatFile', async ({ page }) => {
+  await padded(page);
+  await writeDisk(page, 'style.design-draft.css', '.a{color:red}');
+  const res = await approveDraft(page);
+  expect(res).toMatchObject({ stage: 'draft', props: ['paddingTop'], history: 0 });
+  expect(res.log).toContain(lost('style.css', 'padding-top em .a'));
+  expect(res.toast).toContain('Nada foi gravado: style.css (o rascunho editado à mão');
+  expect(await readDisk(page, 'style.css')).toBe(PAD);
+  expect(await readDisk(page, 'style.design-draft.css')).toBe('.a{color:red}');
+  expect(await listDisk(page)).not.toContain('.design-history');
+  expect(await hosts(page)).toBe(0);
+});
+
+test('Approve_TwoFilesOneKilled_WritesTheOther', async ({ page }) => {
+  await twoDrafts(page);
+  await writeDisk(page, 'two.design-draft.css', '.b{margin-top:1px}');
+  await page.evaluate(() => {
+    const l = window.__logic, calls = window.__calls = [], prove = l.proveSet.bind(l), write = l.writeText.bind(l);
+    l.proveSet = async (changes, o) => { const r = await prove(changes, o); calls.push('proved ' + changes.map((c) => c.prop).join()); return r; };
+    l.writeText = (path, text) => { calls.push('write ' + path.replace(/\.design-history\/.*/, 'history')); return write(path, text); };
+  });
+  const res = await approveDraft(page);
+  expect(res).toMatchObject({ stage: 'done', props: ['marginTop'], history: 1 });
+  expect(res.log).toContain(lost('two.css', 'margin-top em .b'));
+  expect(await page.evaluate(() => window.__calls)).toEqual(['proved paddingTop,marginTop', 'proved paddingTop', 'write history', 'write style.css']);
+  expect([await readDisk(page, 'style.css'), await readDisk(page, 'two.css')]).toEqual(['.a{color:red;padding-top: 8px}', '.b{margin-top:1px}']);
+  expect(await page.evaluate(() => { const h = window.__logic.state.history[0]; return [h.changes, h.dom].map((l) => l.map((c) => c.prop)); })).toEqual([['paddingTop'], ['paddingTop']]);
+  // reverting the approval drops what it had written and keeps the refused change, once, with its preview
+  await page.evaluate(async () => { const l = window.__logic; await l.rollback(l.state.history[0]); await new Promise((r) => l.setState({}, r)); });
+  expect(await saved(page)).toMatchObject({ props: ['marginTop'], history: 0 });
+  expect(await inline(page, '#b', 'marginTop')).toBe('4px');
+});
+
+test('Approve_HandEditMovesOthers_WarnsAndWrites', async ({ page }) => {
+  await padded(page);
+  const hand = '.a{color:red;padding-top:8px}\n.b{padding-top:9px}';
+  await writeDisk(page, 'style.design-draft.css', hand);
+  const res = await approveDraft(page);
+  expect(res).toMatchObject({ stage: 'done', history: 1 });
+  expect(res.log).toContain('⚠ style.css:1 padding-top — SIDE_EFFECT: 1 elemento fora do ajuste também muda: p.b');
+  expect(await readDisk(page, 'style.css')).toBe(hand);
+});
+
+test('Approve_UntouchedDraft_DoesNotProveAgain', async ({ page }) => {
+  await padded(page);
+  await page.evaluate(() => { window.__proofs = 0; const l = window.__logic, real = l.proveLayout.bind(l); l.proveLayout = (...a) => { window.__proofs++; return real(...a); }; });
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', history: 1 });
+  expect(await page.evaluate(() => window.__proofs)).toBe(0);
+});
+
+// Refused together, but the child only fails while the parent's file is out of the edited draft.
+test('Approve_EditedParentKilled_UntouchedChildFileIsWritten', async ({ page }) => {
+  await project(page, { body: '<div id="p" class="p"><i class="k">a</i></div><p>c</p>', css: '.p{width:200px}', man: TWO_FILES.man, files: [['two.css', '.k{display:block;width:50%}']] });
+  await edit(page, '#p', 'width', '300px', 'one');
+  await edit(page, '.k', 'width', '40%', 'one');
+  await draft(page);
+  await writeDisk(page, 'style.design-draft.css', '.p{width:200px}');
+  const res = await approveDraft(page);
+  expect(res.log).toContain(lost('style.css', 'width em .p'));
+  expect(res.log).not.toContain('✗ two.css');
+  expect(await readDisk(page, 'two.css')).toContain('40%');
+});
+
+test('Approve_EditKillsTheOtherFile_ThatFileIsRefused', async ({ page }) => {
+  await twoDrafts(page);
+  const hand = '.b{margin-top:4px}\n.a{padding-top:2px !important}';
+  await writeDisk(page, 'two.design-draft.css', hand);
+  const res = await approveDraft(page);
+  expect(res).toMatchObject({ stage: 'done', props: ['paddingTop'], history: 1 });
+  expect(res.log).toContain(lost('style.css', 'padding-top em .a'));
+  expect([await readDisk(page, 'style.css'), await readDisk(page, 'two.css')]).toEqual([PAD, hand]);
+});
+
+test('Approve_PressedTwiceWhileProving_WritesOnce', async ({ page }) => {
+  await padded(page);
+  await writeDisk(page, 'style.design-draft.css', '.a{padding-top:8px}');
+  await page.evaluate(async () => { const l = window.__logic; await Promise.all([l.approve(), l.approve()]); await new Promise((r) => l.setState({}, r)); });
+  expect(await saved(page)).toMatchObject({ stage: 'done', history: 1 });
+  expect(await listDisk(page, '.design-history')).toHaveLength(1);
+  expect((await saved(page)).log).not.toContain('✗');
+});
+
+// The proof reads the sheets out of the plan: the hook acts in the middle of it.
+const duringProof = (page, what) => page.evaluate((what) => {
+  const l = window.__logic, real = l.readText.bind(l);
+  l.readText = async (path, quiet) => {
+    if (path === 'two.css') {
+      l.readText = real;
+      if (what === 'reload') await l.loadProject();
+      else { await new Promise((r) => setTimeout(r, 20)); const w = await (await window.__proj.getFileHandle('style.css')).createWritable(); await w.write(what); await w.close(); }
+    }
+    return real(path, quiet);
+  };
+}, what);
+const killable = async (page) => {
+  await project(page, { body: TWO, css: PAD, ...TWO_FILES });
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await draft(page);
+  await writeDisk(page, 'style.design-draft.css', '.a{padding-top:8px}');
+};
+
+test('Approve_ReloadWhileProving_WritesNothing', async ({ page }) => {
+  await killable(page);
+  await duringProof(page, 'reload');
+  const res = await approveDraft(page);
+  expect(res).toMatchObject({ history: 0 });
+  expect(res.log).toContain('✗ o projeto foi recarregado durante a prova — nada foi gravado');
+  expect(await readDisk(page, 'style.css')).toBe(PAD);
+  expect(await hosts(page)).toBe(0);
+});
+
+test('Approve_FileChangedWhileProving_IsNotOverwritten', async ({ page }) => {
+  await killable(page);
+  await duringProof(page, '.a{color:green}');
+  const res = await approveDraft(page);
+  expect(res).toMatchObject({ history: 0, stage: 'draft' });
+  expect(res.log).toContain('mudou fora do LAYERS');
+  expect(await readDisk(page, 'style.css')).toBe('.a{color:green}');
+});
+
+test('Approve_ProofThrows_WritesNothing', async ({ page }) => {
+  await padded(page);
+  await writeDisk(page, 'style.design-draft.css', '.a{padding-top:8px}');
+  await page.evaluate(() => { window.__logic.styleFor = () => { throw new Error('forced'); }; });
+  const res = await approveDraft(page);
+  expect(res).toMatchObject({ stage: 'draft', history: 0 });
+  expect(res.log).toContain('✗ a prova falhou: forced — nada foi gravado');
+  expect(await readDisk(page, 'style.css')).toBe(PAD);
+});
