@@ -953,15 +953,17 @@ async function proofCost(page, fixture, mockPath, sheetPath, tags = 0) {
     const prove = async () => {
       l.openSave();
       await commit({});
-      const { set } = l.state.modal, changes = l.planChanges(), runs = [];
+      const { set } = l.state.modal, changes = l.planChanges(), runs = [], proved = [], real = l.proveLayout; // proved: per run, what the first round compared
       let res;
+      l.proveLayout = function (ctx, list, ...rest) { proved[runs.length] ||= list.map((c) => [c.key, c.ids.length]); return real.call(this, ctx, list, ...rest); };
       for (let i = 0; i < 5; i++) {
         const t0 = performance.now();
         res = await l.proveSet(changes, { set, live: () => true });
         runs.push(performance.now() - t0);
       }
+      l.proveLayout = real;
       await commit({ modal: null });
-      return { runs, median: [...runs].sort((a, b) => a - b)[2], kept: res.kept.length, refused: res.refused.length, failed: Object.keys(res.failed), unproven: res.notes.filter((n) => n.code === 'UNPROVEN').length };
+      return { runs, proved, median: [...runs].sort((a, b) => a - b)[2], kept: res.kept.length, refused: res.refused.length, failed: Object.keys(res.failed), unproven: res.notes.filter((n) => n.code === 'UNPROVEN').length };
     };
     const edit = async (node, scope, prop, value) => {
       await commit({ scope, selId: node.id });
@@ -985,23 +987,28 @@ async function proofCost(page, fixture, mockPath, sheetPath, tags = 0) {
       l.revert(l.state.changes[0]);
       await commit({});
     }
-    const targets = l.state.changes[0].ids.length;
+    const { key, ids: { length: targets } } = l.state.changes[0];
     for (let i = 1; i <= 5; i++) await edit(l.state.nodes.find((n) => l.els[n.id].id === `zz-proof-${i}`), 'one', 'color', 'rgb(0, 0, 255)');
     const bad = await prove();
-    return { good, bad, targets, sel: l.state.changes[0].src, elements: l.mockRoot.querySelectorAll('*').length };
+    return { good, bad, key, targets, sel: l.state.changes[0].src, elements: l.mockRoot.querySelectorAll('*').length };
   });
 }
 
-for (const [name, id, ...args] of [
-  ['Proof_PlainAdmin_UnderBudget', 'plain-admin', 'plain-admin', 'index.html', 'assets/css/main.css'],
-  ['Proof_1500Tags_UnderBudget', '1500-tags', 'plain-admin', 'index.html', 'assets/css/main.css', 1500], // not traval: its mock links by data-src without the classes
+for (const [name, id, size, ...args] of [
+  ['Proof_PlainAdmin_UnderBudget', 'plain-admin', { elements: 662, targets: 48 }, 'plain-admin', 'index.html', 'assets/css/main.css'],
+  ['Proof_1500Tags_UnderBudget', '1500-tags', { elements: 1500, targets: 144 }, 'plain-admin', 'index.html', 'assets/css/main.css', 1500], // not traval: its mock links by data-src without the classes
 ]) {
   test(name, async ({ page }) => {
-    const { good, bad, targets, sel, elements } = await proofCost(page, ...args);
+    const { good, bad, key, targets, sel, elements } = await proofCost(page, ...args);
     rec(`proof/${id}/gerar-ms`, good.median, { runs: good.runs, elements, targets, sel });
     rec(`proof/${id}/refused-ms`, bad.median, { runs: bad.runs, elements, refused: bad.refused });
     const list = (r) => `first ${r.runs[0].toFixed(0)} ms, median ${r.median.toFixed(0)} ms (${r.runs.map((x) => x.toFixed(0))})`;
     console.log(`proof ${id}: ${elements} elements, ${targets} targets (${sel}), ${list(good)}; with 5 refusals ${list(bad)}`);
+    // measured on the page it says, with the change inside the comparison
+    expect(elements).toBeGreaterThanOrEqual(size.elements);
+    expect(targets).toBe(size.targets);
+    expect(good.proved).toEqual(Array(5).fill([[key, targets]]));
+    expect(bad.proved.map((p) => [p.length, p[0]])).toEqual(Array(5).fill([6, [key, targets]]));
     expect([good.kept, good.refused, good.unproven, good.failed]).toEqual([1, 0, 0, []]);
     expect([bad.kept, bad.refused, bad.failed]).toEqual([1, 5, []]);
     expect(good.median, list(good)).toBeLessThanOrEqual(PROOF_BUDGET_MS);
