@@ -795,7 +795,7 @@ for (const [name, tail] of [
   ['pickDir', 'o projeto não foi trocado. Escolha de novo'], ['pickZip', 'o projeto não foi trocado. Escolha de novo'], ['loadRepo', 'o projeto não foi trocado. Escolha de novo'],
   ['doRestructure', 'o projeto não foi reanalisado. Reanalise de novo'], ['confirm', 'nada foi feito. Confirme de novo'],
 ]) {
-  test(`Busy_StartedDuring_${name}_ProjectStays`, async ({ page }) => {
+  test(`Gesture_WriteStartedDuring${name[0].toUpperCase()}${name.slice(1)}_ProjectStays`, async ({ page }) => {
     await setup(page, 0);
     const res = await page.evaluate(async (name) => {
       const l = window.__logic, start = () => { l.approveBusy = true; }, commit = (s) => new Promise((r) => l.setState(s, r));

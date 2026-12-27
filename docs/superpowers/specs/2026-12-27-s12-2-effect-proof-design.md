@@ -265,10 +265,11 @@ O corpo acima é o texto aprovado; esta seção registra o que saiu diferente ou
 | 8 | Propriedade escrita pela prévia e pelo Interagir (`display`) vale o valor do autor nas cópias; propriedades lógicas são lidas como numa página da esquerda para a direita |
 | 9 | Depois de uma data não lida, uma edição externa feita antes do primeiro `checkStale` vira a referência; a trava por texto do `.css` continua (ruling) |
 | 11 | O Aprovar descarta os passos de desfazer do layout, inclusive os de edições feitas durante a gravação |
-| 12 | A mensagem de commit sugerida conta as recusadas |
+| 12 | A mensagem de commit sugerida conta as recusadas; pasta trocada durante a prova do Exportar é registrada como "projeto recarregado" |
 | 13 | Num mock desenhado à mão que não leva as classes do app, toda edição por ligação autoral sai `UNPROVEN`: a que não tem efeito passa com o aviso, e os efeitos dela em outros elementos não são medidos |
 | 14 | Alvo que perdeu a classe pelo Interagir depois do ajuste sai `UNPROVEN`: a regra vale quando a classe volta, mas, se outra a vencer com a classe, a mudança passa com o aviso |
 | 15 | O Aprovar de um rascunho editado à mão não repete as linhas `UNPROVEN` nem percebe que a edição desfez uma mudança que só tinha alvos assim (lido no código, não testado) |
+| 16 | A regra descartada é a do navegador em que o Layers roda: no Chromium, `.a, .a::-moz-focus-inner` recusa uma edição que teria efeito no Firefox |
 
 ## Model Routing
 
