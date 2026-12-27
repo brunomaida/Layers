@@ -3461,7 +3461,7 @@
       "bug",
       "scaffold"
     ],
-    "progress": 12,
+    "progress": 15,
     "docs": [
       {
         "name": "docs-261225-0-s12-light-table-redesign.md",
@@ -3516,12 +3516,12 @@
         "name": "Prova de efeito antes de gravar",
         "start": "2026-12-27",
         "end": "2026-12-29",
-        "status": "wip",
-        "statusLabel": "In Progress",
+        "status": "done",
+        "statusLabel": "Completed",
         "tags": [
           "scaffold"
         ],
-        "progress": 60,
+        "progress": 100,
         "docs": [
           {
             "name": "2026-12-27-s12-2-effect-proof-design.md)",
@@ -3530,10 +3530,10 @@
             "title": "2026-12-27-s12-2-effect-proof-design.md)"
           },
           {
-            "name": "feature-261227-0-s12-2-effect-proof.md",
+            "name": "feature-261227-0-s12-2-effect-proof.md)",
             "type": "report",
-            "path": "/changelog.d/feature-261227-0-s12-2-effect-proof.md",
-            "title": "Added"
+            "path": "/[](../changelog.d/feature-261227-0-s12-2-effect-proof.md)",
+            "title": "feature-261227-0-s12-2-effect-proof.md)"
           }
         ],
         "reason": "A prévia é estilo direto no elemento e pode mostrar o que o arquivo não vai produzir; depende da S12.1",
