@@ -920,3 +920,101 @@ test('Approve_RewriteThrows_TheWrittenFileStillEntersTheHistory', async ({ page 
   expect(res.log).toContain('⚠ pendências de two não regravadas (boom); podem ser descartadas ao abrir o layout');
   expect(await storedOf(page, 'two')).toHaveLength(1);
 });
+
+// Exportar: the target is an OPFS folder outside the project, handed over by a replaced picker.
+const exportTo = (page) => page.evaluate(async () => {
+  const root = await navigator.storage.getDirectory();
+  try { await root.removeEntry('export', { recursive: true }); } catch (e) { /* first run */ }
+  window.__exp = await root.getDirectoryHandle('export', { create: true });
+  window.showDirectoryPicker = async () => window.__exp;
+});
+const exported = (page) => page.evaluate(async () => {
+  const out = {};
+  for await (const [name, h] of window.__exp.entries()) out[name] = await (await h.getFile()).text();
+  return out;
+});
+const runExport = async (page) => {
+  await exportTo(page);
+  await page.evaluate(async () => { const l = window.__logic; await l.exportFull(); await new Promise((r) => l.setState({}, r)); });
+  return saved(page);
+};
+
+test('Export_RefusedChange_StaysOutOfFileAndManifest', async ({ page }) => {
+  await project(page, { body: TWO, css: NO_EFFECT });
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await edit(page, '#a', 'color', 'blue', 'one');
+  const before = await listDisk(page), res = await runExport(page), out = await exported(page);
+  expect(out['style.css']).toBe('.a{padding:1px !important;color: blue}');
+  expect(JSON.parse(out['layers-changes.json']).map((c) => c.property)).toEqual(['color']);
+  expect(res).toMatchObject({ stage: 'export', props: ['paddingTop', 'color'], history: 0 });
+  await expect(page.getByText('versões completas gravadas')).toBeVisible();
+  await expect(page.getByText('1 ajuste(s)', { exact: true })).toBeVisible(); // the file list counts what went out
+  expect(res.log).toContain('✗ style.css:1 padding-top — NO_EFFECT: no arquivo o valor ficaria 1px, não 8px');
+  expect(await listDisk(page)).toEqual(before);
+  expect(await readDisk(page, 'style.css')).toBe(NO_EFFECT);
+  expect(await inline(page, '#a', 'paddingTop')).toBe('8px');
+  expect(await hosts(page)).toBe(0);
+});
+
+test('Export_AllRefused_WritesNoSheet', async ({ page }) => {
+  await project(page, { body: TWO, css: NO_EFFECT });
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  const res = await runExport(page);
+  expect(await exported(page)).toEqual({});
+  expect(res).toMatchObject({ stage: 'export', props: ['paddingTop'], toast: 'Nada foi gravado: 1 ajuste(s) sem efeito no arquivo. Os ajustes continuam na lista.' });
+  expect(res.log).toContain('NO_EFFECT');
+  expect(res.log).not.toContain('Exportado para a pasta');
+  await expect(page.getByText('nada foi gravado', { exact: true })).toBeVisible();
+  await expect(page.getByText('versões completas gravadas')).toHaveCount(0);
+  await expect(page.getByText('histórico:', { exact: false })).toHaveCount(0);
+});
+
+test('Export_RefusedInOtherLayout_StaysOut', async ({ page }) => {
+  await twoLayouts(page, { two: '<p id="z" class="z">z</p>', css: '.a{color:red}\n.z{padding:1px !important}', edits: [['main', '#a', 'color', 'blue'], ['two', '#z', 'paddingTop', '8px']] });
+  const res = await runExport(page), out = await exported(page);
+  expect(out['style.css']).toBe('.a{color: blue}\n.z{padding:1px !important}');
+  expect(JSON.parse(out['layers-changes.json']).map((c) => c.property)).toEqual(['color']);
+  expect(res.log).toContain('✗ style.css:2 padding-top [Two] — NO_EFFECT');
+  expect(await storedOf(page, 'two')).toHaveLength(1);
+  expect(await tmpHosts(page)).toBe(0);
+});
+
+test('Export_ProofThrows_WritesNothing', async ({ page }) => {
+  await project(page, { body: TWO, css: NO_EFFECT });
+  await edit(page, '#a', 'color', 'blue', 'one');
+  await page.evaluate(() => { window.__logic.styleFor = () => { throw new Error('forced'); }; });
+  const res = await runExport(page);
+  expect(await exported(page)).toEqual({});
+  expect(res.log).toContain('✗ a prova falhou: forced — nada foi gravado');
+  await expect(page.getByText('nada foi gravado', { exact: true })).toBeVisible();
+  expect(await hosts(page)).toBe(0);
+});
+
+test('Export_ReloadWhileProving_WritesNothing', async ({ page }) => {
+  await project(page, { body: TWO, css: NO_EFFECT });
+  await edit(page, '#a', 'color', 'blue', 'one');
+  await exportTo(page);
+  await page.evaluate(async () => {
+    const l = window.__logic, real = l.readText.bind(l);
+    let go; const held = new Promise((r) => { go = r; });
+    let done;
+    await new Promise((reached) => { l.readText = async (...args) => { l.readText = real; reached(); await held; return real(...args); }; done = l.exportFull(); });
+    await l.loadProject(); go(); await done; await new Promise((r) => l.setState({}, r));
+  });
+  expect(await exported(page)).toEqual({});
+  expect((await saved(page)).toast).toBe('O projeto foi recarregado durante a prova — nada foi gravado. Exporte de novo.');
+  expect(await hosts(page)).toBe(0);
+});
+
+// Exportar needs the connected folder to read the originals: a fixture, a .zip or a public repository has none.
+test('Export_NoFolderConnected_AsksForOne', async ({ page }) => {
+  await page.goto('/?layers=fixtures/plain-css/');
+  await expect.poll(() => page.locator('[data-plane]').count()).toBeGreaterThan(0);
+  await act(page);
+  await edit(page, '.card', 'color', 'blue', 'one');
+  await page.evaluate(async () => { window.__picked = 0; window.showDirectoryPicker = async () => { window.__picked++; }; await window.__logic.exportFull(); await new Promise((r) => window.__logic.setState({}, r)); });
+  const res = await saved(page);
+  expect(res.stage).toBe(null);
+  expect(res.toast).toMatch(/somente leitura|Conecte/);
+  expect(await page.evaluate(() => window.__picked)).toBe(0);
+});

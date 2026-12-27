@@ -3532,6 +3532,11 @@ class Component extends DCLogic {
     this.toast('Projeto com folha de utilitarios (' + u[0] + '): editar uma classe utilitaria mudaria todo o projeto, entao gravar esta desabilitado. Ajuste a origem do utilitario no projeto.', 'warn');
     return true;
   }
+  // The toast of a proof that left nothing to write.
+  nothingWritten({ refused, skipped }) {
+    const weak = refused.filter(x => x.diffs.length).length; // the others belong to a layout that was skipped
+    return 'Nada foi gravado: ' + (weak ? weak + ' ajuste(s) sem efeito no arquivo.' : skipped.map(x => this.layoutName(x.layoutId) + ' (' + x.why + ')').join(' · ') + '.') + ' Os ajustes continuam na lista.';
+  }
   async makeDraft() {
     if (this.readOnlyBlock() || this.utilityBlock() || this.planStale()) return;
     if (this.draftBusy) { this.log('· o rascunho anterior ainda está sendo gravado — tente de novo em instantes'); return; } // a closed modal does not stop a write already in flight
@@ -3548,8 +3553,7 @@ class Component extends DCLogic {
         this.proofLines(proof).forEach(say); files = this.filesOf(proof.kept);
         if (proof.refused.length && !files.some(f => f.dc || Object.hasOwn(proof.texts, f.path))) {
           files.filter(f => proof.failed[f.path]).forEach(f => say('✗ ' + f.path + ': ' + proof.failed[f.path]));
-          const weak = proof.refused.filter(x => x.diffs.length).length; // the others belong to a layout that was skipped
-          this.toast('Nada foi gravado: ' + (weak ? weak + ' ajuste(s) sem efeito no arquivo.' : proof.skipped.map(x => this.layoutName(x.layoutId) + ' (' + x.why + ')').join(' · ') + '.') + ' Os ajustes continuam na lista.', 'warn'); this.backToPlan(); return;
+          this.toast(this.nothingWritten(proof), 'warn'); this.backToPlan(); return;
         }
         await new Promise(r => this.setState(s => ({ modal: s.modal && s.modal.drafting === run ? { ...s.modal, set: { ...s.modal.set, proof } } : s.modal }), r));
       }
@@ -3710,13 +3714,19 @@ class Component extends DCLogic {
     const set = others.length ? await this.buildSaveSet(others) : null; // after the picker: its user gesture must not wait for the probe
     if (others.length && !set) return; // the project changed meanwhile
     if (set && !set.changes.length) { this.toast(set.warnings.join(' · '), 'warn'); return; } // nothing to export: same answer as Salvar
-    const changes = set ? set.changes : this.state.changes, files = this.filesOf(changes); const log = set ? [...set.warnings] : [];
-    for (const f of files) { if (f.dc) { try { const r = this.patchedDc(await this.readText(f.path), f.list); if (!r.applied) { log.push('⚠ ' + f.path + ': nenhuma edição gravável'); continue; } await writeInto(target, f.path, r.text); log.push('✓ ' + f.path + ' (' + r.applied + '/' + f.list.length + ')'); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } continue; } if (!/\.css$/.test(f.path)) { log.push('⚠ ' + f.path + ': fonte TS — não exportado'); continue; } try { const orig = await this.readText(f.path); if (this.drifted(f, orig, set && set.probed)) throw new Error(DRIFTED); await writeInto(target, f.path, this.patched(orig, f.list, f.path)); log.push('✓ ' + f.path); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } }
+    // S12.2: the export is proved like a draft: a refused change stays out of the files and of the manifest. There is no modal yet: a reload is what cancels.
+    const planned = set ? set.changes : this.state.changes, log = set ? [...set.warnings] : [], seq = this.loadSeq, show = kept => this.setState({ modal: { stage: 'export', branch: '', msg: '', log, set: { changes: planned, others: [], proof: { kept } } } }); // kept: what went out, [] = nothing
+    let proof = null, failure = null; try { proof = await this.proveSet(planned, { set: set || {}, live: () => seq === this.loadSeq }); } catch (e) { console.warn('proveSet', e); failure = e; }
+    if (seq !== this.loadSeq) { this.toast('O projeto foi recarregado durante a prova — nada foi gravado. Exporte de novo.'); return; }
+    if (failure) { log.push('✗ a prova falhou: ' + failure.message + ' — nada foi gravado'); show([]); return; }
+    const changes = proof.kept, files = this.filesOf(changes); log.push(...this.proofLines(proof));
+    if (!changes.length) { this.toast(this.nothingWritten(proof), 'warn'); show([]); return; }
+    for (const f of files) { if (f.dc) { try { const r = this.patchedDc(await this.readText(f.path), f.list); if (!r.applied) { log.push('⚠ ' + f.path + ': nenhuma edição gravável'); continue; } await writeInto(target, f.path, r.text); log.push('✓ ' + f.path + ' (' + r.applied + '/' + f.list.length + ')'); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } continue; } if (!/\.css$/.test(f.path)) { log.push('⚠ ' + f.path + ': fonte TS — não exportado'); continue; } try { if (proof.failed[f.path]) throw new Error(proof.failed[f.path]); await writeInto(target, f.path, proof.texts[f.path]); log.push('✓ ' + f.path); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } }
     const manifest = changes.map(c => ({ file: ruleOf(c)[0], selector: this.patchSel(c), line: ruleOf(c)[2], property: kebab(c.prop), from: c.from, to: c.to, elements: c.ids.length, scope: c.scope }));
     try { await writeInto(target, 'layers-changes.json', JSON.stringify(manifest, null, 2)); log.push('✓ layers-changes.json (manifesto)'); } catch (e) { log.push('✗ manifesto: ' + e.message); }
     // F:70 — what this session wrote: path, when, size before/after, SHA-256 before/after (format v2)
     if ((this.writeLog || []).length) { try { await writeInto(target, 'layers-export.log', LayersCore.writeLogText(this.writeLog)); log.push('✓ layers-export.log (' + this.writeLog.length + ' gravação(ões))'); } catch (e) { log.push('✗ layers-export.log: ' + e.message); } }
-    this.setState({ modal: { stage: 'export', branch: '', msg: '', log: ['Exportado para a pasta: ' + target.name, ...log] } });
+    log.unshift('Exportado para a pasta: ' + target.name); show(changes);
   }
 
   scene() {
@@ -4116,7 +4126,7 @@ class Component extends DCLogic {
       isApply: !!m && m.stage !== 'export' && m.stage !== 'confirm',
       isConfirm: !!m && m.stage === 'confirm', confirmText: m && m.stage === 'confirm' ? m.text : '',
       confirmLabel: (m && m.label) || 'Carregar', confirmYes: () => { const go = m && m.onYes; this.setState({ modal: null }, () => { if (go) go(); }); },
-      stageLabel: m ? ({ plan: '1 · plano', draft: '2 · rascunho paralelo gerado', done: '3 · aprovado e substituído', export: 'versões completas gravadas', confirm: 'confirmação' })[m.stage] : '', isPlan: !!m && m.stage === 'plan' && !m.loading, isDraft: !!m && m.stage === 'draft' && !m.drafting,
+      stageLabel: m ? ({ plan: '1 · plano', draft: '2 · rascunho paralelo gerado', done: '3 · aprovado e substituído', export: m.stage === 'export' && !m.set.proof.kept.length ? 'nada foi gravado' : 'versões completas gravadas', confirm: 'confirmação' })[m.stage] : '', isPlan: !!m && m.stage === 'plan' && !m.loading, isDraft: !!m && m.stage === 'draft' && !m.drafting,
       branch: m ? m.branch : '', msg: m ? m.msg : '', setBranch: e => this.setState(st => ({ modal: { ...st.modal, branch: e.target.value } })), setMsg: e => this.setState(st => ({ modal: { ...st.modal, msg: e.target.value } })),
       modalFiles: m ? (m.loading ? [] : this.filesOf(m.stage === 'done' ? (s.history[0] ? s.history[0].changes : []) : this.planChanges())) : [], modalLog: m ? m.log.join('\n') : '',
       closeModal: () => this.setState({ modal: null }), makeDraft: () => this.makeDraft(), discardDraft: () => this.discardDraft(), approve: () => this.approve(),
