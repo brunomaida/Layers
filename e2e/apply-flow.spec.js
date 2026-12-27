@@ -6,7 +6,7 @@ import { act, open } from './ctx-helpers.js';
 
 // S5.6: checklist E end to end on a real connected folder (OPFS copy of plain-css): connect, select,
 // edit, view the diff, draft, approve, and read the file back. `.card` has one use and no
-// box-shadow, so the patch appends one declaration to that rule. Assertions read the folder, never
+// box-shadow, so the patch appends one declaration to its `.card` rule in the active @media. Assertions read the folder, never
 // the modal log (its wording and the write-log format are not a contract).
 const fixture = (rel) => fs.readFileSync(path.resolve('fixtures/plain-css', rel), 'utf8');
 const ORIGINAL = fixture('style.css');
@@ -37,13 +37,6 @@ async function approveAll(page) {
   await expect.poll(() => readDisk(page, 'style.css')).toMatch(DECL);
 }
 
-// Split around the top-level `.card { … }` block (the @media one comes later in the file).
-function aroundCard(css) {
-  const start = css.indexOf('.card {');
-  const end = css.indexOf('}', start) + 1;
-  return { before: css.slice(0, start), block: css.slice(start, end), after: css.slice(end) };
-}
-
 test('Apply_CardShadowOnConnectedFolder_RewritesOnlyTheRuleWithBakAndHistory', async ({ page }) => {
   await editCard(page);
   expect(await readDisk(page, 'style.css'), 'edits stay in memory until approval').toBe(ORIGINAL);
@@ -61,11 +54,10 @@ test('Apply_CardShadowOnConnectedFolder_RewritesOnlyTheRuleWithBakAndHistory', a
 
   await approveAll(page);
 
-  const now = aroundCard(await readDisk(page, 'style.css'));
-  const was = aroundCard(ORIGINAL);
-  expect(now.block).toMatch(DECL);
-  expect(now.before, 'text before .card untouched').toBe(was.before);
-  expect(now.after, 'text after .card untouched (incl. @media .card)').toBe(was.after);
+  // S12.1: nobody declares box-shadow and `@media (min-width: 700px) { .card }` is active here, so it is the strongest
+  // own rule and takes the new declaration. Before, the file always got the top-level `.card`, unlike the preview.
+  expect(await readDisk(page, 'style.css'), 'only the active @media .card changes')
+    .toBe(ORIGINAL.replace('  .card { padding: 24px; }', `  .card { padding: 24px;\n  box-shadow: ${VALUE}; }`));
 
   expect(await readDisk(page, 'style.css.bak'), '.bak keeps the original').toBe(ORIGINAL);
   const hist = await listDisk(page, '.design-history');
@@ -204,7 +196,8 @@ test('Apply_EmptyDraft_IsRefusedAndNothingIsWritten', async ({ page }) => {
   await expect.poll(() => readDisk(page, 'style.design-draft.css')).toMatch(DECL);
   await page.evaluate(async () => { const w = await (await window.__proj.getFileHandle('style.design-draft.css')).createWritable(); await w.write(''); await w.close(); }); // a draft emptied outside
   await page.getByRole('button', { name: /Aprovar, substituir e commitar/ }).click();
-  await expect(page.getByText('3 · aprovado e substituído')).toBeVisible();
+  await expect(page.getByText(/^Nada foi gravado: style\.css \(/)).toBeVisible();
+  await expect(page.getByText('2 · rascunho paralelo gerado')).toBeVisible();
   await expect(page.getByText(/style\.css: rascunho vazio/)).toBeVisible();
   expect(await readDisk(page, 'style.css'), 'the original CSS is never overwritten with nothing').toBe(ORIGINAL);
 });
@@ -249,7 +242,9 @@ test('Apply_HandEditedDraftGerarRefusedThenAprovar_KeepsOriginalAndChangesPendin
   await expect(page.getByText(/Rascunho paralelo pronto/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Descartar rascunho/ })).toBeVisible();
   await page.getByRole('button', { name: /Aprovar, substituir e commitar/ }).click();
-  await expect(page.getByText('3 · aprovado e substituído')).toBeVisible();
+  await expect(page.getByText(/^Nada foi gravado: style\.css \(/)).toBeVisible();
+  await expect(page.getByText('2 · rascunho paralelo gerado')).toBeVisible();
+  expect(await page.evaluate(() => window.__logic.state.history.length)).toBe(0);
   expect(await readDisk(page, 'style.css'), 'the hand edit is never promoted over the original').toBe(ORIGINAL);
   expect(await page.evaluate(() => window.__logic.state.changes.length), 'the change is still pending').toBe(1);
   expect(await readDisk(page, 'style.design-draft.css')).toBe(HAND);
@@ -456,7 +451,8 @@ test('Salvar_OtherLayoutStaleHash_DiffSkipsItAndWarnsLikeSalvar', async ({ page 
   await expect(page.getByRole('button', { name: 'Salvar (3)' })).toBeVisible(); // the badge is a hint of what is stored, the skipped layout still counts
   await openDiffUi(page);
   await expect(page.getByText('2 pendências de Config não aplicadas (fonte mudou); serão descartadas ao abrir o layout')).toBeVisible();
-  expect(await page.evaluate(() => window.__logic.state.diff.map((d) => d.path))).toEqual(['layers/shared.css']);
+  // the warning is shown before openDiff reads the files, so the diff may not be there yet
+  await expect.poll(() => page.evaluate(() => window.__logic.state.diff?.map((d) => d.path))).toEqual(['layers/shared.css']);
 });
 
 test('Salvar_OnlyOtherLayoutAndItIsStale_DiffAndExportToastAndWriteNothing', async ({ page }) => {
@@ -607,7 +603,9 @@ test('Apply_ActiveFileNotWritten_KeepsTheActiveChange', async ({ page }) => {
   await expect.poll(() => readDisk(page, 'layers/shared.design-draft.css')).toMatch(/box-shadow/); // real content: writeText creates an empty file before the .tmp move
   await page.evaluate(async () => { await (await window.__proj.getDirectoryHandle('layers')).removeEntry('shared.design-draft.css'); });
   await page.getByRole('button', { name: /Aprovar, substituir e commitar/ }).click();
-  await expect(page.getByText('3 · aprovado e substituído')).toBeVisible();
+  await expect(page.getByText(/^Nada foi gravado: layers\/shared\.css \(/)).toBeVisible();
+  await expect(page.getByText('2 · rascunho paralelo gerado')).toBeVisible();
+  expect(await page.evaluate(() => window.__logic.state.history.length)).toBe(0);
   expect(count(await readDisk(page, 'layers/shared.css'), /box-shadow/g)).toBe(0);
   expect(await page.evaluate(() => window.__logic.state.changes.length), 'the change whose file was not written stays').toBe(1);
 });
@@ -622,7 +620,9 @@ test('Apply_ActiveFileNotWritten_KeepsItsUndoSteps', async ({ page }) => {
   await expect.poll(() => readDisk(page, 'layers/shared.design-draft.css')).toMatch(/box-shadow/); // real content: writeText creates an empty file before the .tmp move
   await page.evaluate(async () => { await (await window.__proj.getDirectoryHandle('layers')).removeEntry('shared.design-draft.css'); });
   await page.getByRole('button', { name: /Aprovar, substituir e commitar/ }).click();
-  await expect(page.getByText('3 · aprovado e substituído')).toBeVisible();
+  await expect(page.getByText(/^Nada foi gravado: layers\/shared\.css \(/)).toBeVisible();
+  await expect(page.getByText('2 · rascunho paralelo gerado')).toBeVisible();
+  expect(await page.evaluate(() => window.__logic.state.history.length)).toBe(0);
   expect(await page.evaluate(() => window.__logic.state.changes.length)).toBe(1);
   expect(await page.evaluate(() => window.__logic.undoS.length), 'nothing was written: the step still undoes the kept change').toBe(1);
 });
@@ -664,9 +664,19 @@ test('Rollback_WrittenButDraftNotRemoved_RestoresTheFileAndTheInlineStyle', asyn
 test('Apply_OneOfTwoCssFilesNotWritten_KeepsOnlyThatChangeAndRestoresItAfterSwitch', async ({ page }) => {
   await open(page, 'multi-layout');
   await act(page);
+  // S12.1: `.box` is also in shared.css, pasted later, so it wins and both edits used to land in one file. `.own` lives in main.css only.
+  await page.evaluate(async () => {
+    const d = await window.__proj.getDirectoryHandle('layers');
+    const put = async (name, text) => { const w = await (await d.getFileHandle(name)).createWritable(); await w.write(text); await w.close(); };
+    const read = async (name) => (await (await d.getFileHandle(name)).getFile()).text();
+    await put('main.html', (await read('main.html')).replace('class="box"', 'class="own"'));
+    await put('main.css', (await read('main.css')) + '\n.own{margin:1px}\n');
+  });
+  await act(page, 'doReload');
+  await settled(page, 'main');
   await editNode(page, '0.0', SHADOW_A); // main `.title` -> layers/shared.css
-  await editNode(page, '0.1', SHADOW_B); // main `.box` -> layers/main.css
-  expect(await page.evaluate(() => window.__logic.state.changes.length)).toBe(2);
+  await editNode(page, '0.1', SHADOW_B); // main `.own` -> layers/main.css
+  expect(await page.evaluate(() => window.__logic.state.changes.map((c) => c.src.split('|')[0]))).toEqual(['layers/shared.css', 'layers/main.css']);
   await openPlan(page);
   await page.getByRole('button', { name: /Gerar rascunho paralelo/ }).click();
   await expect.poll(() => readDisk(page, 'layers/main.design-draft.css')).toMatch(/box-shadow/); // real content: writeText creates an empty file before the .tmp move
@@ -706,8 +716,10 @@ test('Apply_ActiveContributedNothing_KeepsItsRedoStack', async ({ page }) => {
 });
 
 test('Rollback_TwoActiveChangesSameRule_RestoresBothInlineStyles', async ({ page }) => {
-  // `.title` on a leaf and on a container: two changes (different use groups) that collide on file|selector|prop in the merged plan
-  const html = '<!doctype html>\n<html><head><meta charset="utf-8"><link rel="stylesheet" href="main.css"></head>\n<body><div class="title" id="main-title">Main</div><div class="title" id="main-title2"><span>in</span></div><div class="box" id="main-a">empty</div></body></html>\n';
+  // Two "Todos iguais" edits on `.title`, each on a node with its own style="" box-shadow: the group leaves the other such node out, so there are two changes
+  // on one block and the merged plan keeps one. Rollback has to restore the layout's own list (entry.dom)
+  const AUTHOR = 'rgb(5, 5, 5) 0px 0px 0px 1px';
+  const html = `<!doctype html>\n<html><head><meta charset="utf-8"><link rel="stylesheet" href="main.css"></head>\n<body><div class="title" id="main-title">Main</div><div class="title" id="main-title2" style="box-shadow: ${AUTHOR}"><span>in</span></div><div class="title" id="main-title3" style="box-shadow: ${AUTHOR}">Main 3</div><div class="box" id="main-a">empty</div></body></html>\n`;
   await open(page, 'multi-layout');
   await act(page);
   await page.evaluate(async (html) => { const d = await window.__proj.getDirectoryHandle('layers'); const w = await (await d.getFileHandle('main.html', { create: true })).createWritable(); await w.write(html); await w.close(); }, html);
@@ -718,17 +730,19 @@ test('Rollback_TwoActiveChangesSameRule_RestoresBothInlineStyles', async ({ page
   await editNode(page, '0.0', SHADOW_A); // config `.title`: another layout is included
   await act(page, 'switchLayout', 'main');
   await settled(page, 'main');
-  await editNode(page, '0.0', SHADOW_A);
-  await editNode(page, '0.1', SHADOW_B);
-  expect(await page.evaluate(() => window.__logic.state.changes.length)).toBe(2);
+  await act(page, 'select', '0.1');
+  await page.getByText('Todos iguais', { exact: false }).first().click();
+  await editNode(page, '0.1', SHADOW_A);
+  await editNode(page, '0.2', SHADOW_B);
+  expect(await page.evaluate(() => window.__logic.state.changes.map((c) => [...c.ids].sort()))).toEqual([['0.0', '0.1'], ['0.0', '0.2']]);
   await openPlan(page);
   await draftAndApprove(page);
   await page.getByRole('button', { name: 'Fechar' }).first().click();
   await page.getByRole('button', { name: 'Rollback' }).click();
   await expect.poll(() => page.evaluate(() => {
     const h = [...document.querySelectorAll('*')].find((e) => e.shadowRoot && e.shadowRoot.childElementCount);
-    return ['main-title', 'main-title2'].map((id) => h.shadowRoot.getElementById(id).style.boxShadow);
-  })).toEqual(['', '']);
+    return ['main-title', 'main-title2', 'main-title3'].map((id) => h.shadowRoot.getElementById(id).style.boxShadow);
+  })).toEqual(['', AUTHOR, AUTHOR]);
 });
 
 test('Apply_PlanWhileLoading_HasNoDraftButtonYet', async ({ page }) => {

@@ -41,9 +41,24 @@ export async function readNodes(page, { quietMs = 600, timeout = 20_000 } = {}) 
   }
 }
 
+// The count settles while images still grow the stage: also waits for the root height to hold.
+async function readSettled(page, { quietMs = 2000, timeout = 20_000 } = {}) {
+  const t0 = Date.now();
+  let snap = await readNodes(page);
+  let since = Date.now();
+  while (Date.now() - since < quietMs) {
+    if (Date.now() - t0 > timeout) throw new Error(`stage did not settle (last height ${snap.rootBox.h})`);
+    await page.waitForTimeout(150);
+    const next = await page.evaluate(collect);
+    if (next.rootBox.h !== snap.rootBox.h || next.els.length !== snap.els.length) since = Date.now();
+    snap = next;
+  }
+  return snap;
+}
+
 // Compact, diff-friendly summary used by the committed snapshot.
 export async function readTree(page) {
-  const { els, rootBox } = await readNodes(page);
+  const { els, rootBox } = await readSettled(page);
   const withSrc = els.filter((e) => e.src);
   const files = new Set(withSrc.map((e) => e.src.split('|')[0]));
   return {

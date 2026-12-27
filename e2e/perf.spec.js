@@ -57,6 +57,7 @@ const EXPECTED = [
   'layout-switch/multi-layout-1500/switch-ms',
   'layout-switch/multi-layout-1500/reload-ms',
   'coverage/analyze-200-html-1500-tags/analyze-ms',
+  'origin/plain-admin/assign-ms',
 ];
 const results = [];
 let runtime = 'chromium';
@@ -902,6 +903,29 @@ for (const [size, c] of Object.entries(SPREAD_CASES)) {
     expect(on.sceneMsPerCall, `${size} scene ${on.sceneMsPerCall.toFixed(2)} ms/call (off ${off.sceneMsPerCall.toFixed(2)})`).toBeLessThan(c.sceneMs);
   });
 }
+
+// S12.1: the first assign on load (fresh origin: nothing cached on its blocks yet); the index build is reported apart.
+test('Origin_AssignPlainAdmin_UnderBudget', async ({ page }) => {
+  await instrument(page);
+  await page.goto('/?layers=fixtures/plain-admin/');
+  await waitForScan(page);
+  await act(page);
+  const runs = await page.evaluate(() => {
+    const l = window.__logic;
+    return [0, 1, 2].map(() => {
+      const t0 = performance.now();
+      const origin = LayersCore.buildOrigin(l.sheets); // plain-admin's <body> has several children: no soloRoot
+      const t1 = performance.now();
+      const hits = l.assignOrigins(l.mockRoot, origin);
+      return { build: t1 - t0, assign: performance.now() - t1, elements: hits.size };
+    });
+  });
+  const median = (key) => runs.map((r) => r[key]).sort((a, b) => a - b)[1];
+  rec('origin/plain-admin/assign-ms', median('assign'), { buildOriginMs: median('build'), elements: runs[0].elements });
+  console.log(`plain-admin: buildOrigin ${median('build').toFixed(1)} ms, assignOrigins ${median('assign').toFixed(1)} ms, ${runs[0].elements} elements`);
+  expect(runs[0].elements).toBeGreaterThan(500);
+  expect(median('assign'), `assignOrigins ${median('assign').toFixed(1)} ms`).toBeLessThan(300);
+});
 
 test.afterAll(() => {
   const have = new Set(results.map((r) => r.benchId));

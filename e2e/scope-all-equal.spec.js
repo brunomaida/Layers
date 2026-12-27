@@ -2,8 +2,8 @@ import { test, expect } from '@playwright/test';
 import { readNodes, treeRow } from './tree-helpers.js';
 import { act, open } from './ctx-helpers.js';
 
-// S5.4: with scope "Todos iguais", one property edit reaches every use of the rule (same `src`,
-// same tag, same leaf-ness: the app's `sharedIds` grouping) and no other element. "Só este" is the
+// S5.4: with scope "Todos iguais", one property edit reaches every node the rule wins it
+// on and no other element. "Só este" is the
 // contrast: exactly the selected element. Driven through the real UI on the axai fixture, where
 // `.sum-stat` is used by 6 nodes.
 const SHADOW = 'rgb(1, 2, 3) 0px 0px 0px 3px';
@@ -18,9 +18,7 @@ function touched() {
 function group() {
   const host = [...document.querySelectorAll('*')].find((e) => e.shadowRoot && e.shadowRoot.childElementCount);
   const els = [...host.shadowRoot.querySelectorAll('*')].filter((e) => e.localName !== 'style');
-  const key = (e) => `${e.dataset.src}#${e.localName}#${e.children.length > 0}`;
-  const first = els.find((e) => e.classList.contains('sum-stat'));
-  return els.flatMap((e, i) => (key(e) === key(first) ? [i] : []));
+  return els.flatMap((e, i) => (e.matches('.sum-stat') ? [i] : []));
 }
 
 async function edit(page, scopeLabel) {
@@ -39,7 +37,7 @@ async function edit(page, scopeLabel) {
 test('Scope_AllEqual_EditReachesEveryUseAndNothingElse', async ({ page }) => {
   await edit(page, 'Todos iguais (');
   const expected = await page.evaluate(group);
-  expect(expected.length, 'uses of .sum-stat').toBeGreaterThan(1);
+  expect(expected, 'uses of .sum-stat').toHaveLength(6);
   const got = await page.evaluate(touched);
   expect(got).toEqual(expected);
 });

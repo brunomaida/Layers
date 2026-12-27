@@ -29,7 +29,7 @@
   "axai": {
     "nodes": 124,
     "maxDepth": 8,
-    "withSrc": 51,
+    "withSrc": 92,
     "srcFiles": [
       "wwwroot/painel.css"
     ],
@@ -41,7 +41,7 @@
   "marketview": {
     "nodes": 80,
     "maxDepth": 7,
-    "withSrc": 17,
+    "withSrc": 72,
     "srcFiles": [
       "index.html"
     ],
@@ -89,7 +89,7 @@
   "student-dashboard": {
     "nodes": 151,
     "maxDepth": 8,
-    "withSrc": 16,
+    "withSrc": 126,
     "srcFiles": [
       "style.css"
     ],
@@ -101,7 +101,7 @@
   "plain-admin": {
     "nodes": 658,
     "maxDepth": 16,
-    "withSrc": 293,
+    "withSrc": 579,
     "srcFiles": [
       "assets/css/bootstrap.min.css",
       "assets/css/lineicons.css",
@@ -127,7 +127,7 @@
   "todomvc-react": {
     "nodes": 40,
     "maxDepth": 7,
-    "withSrc": 14,
+    "withSrc": 34,
     "srcFiles": [
       "app.css",
       "src/app.jsx"
@@ -140,8 +140,9 @@
   "coffee-masters": {
     "nodes": 135,
     "maxDepth": 13,
-    "withSrc": 12,
+    "withSrc": 103,
     "srcFiles": [
+      "app.css",
       "home.css",
       "src/pages/home/index.ts"
     ],
@@ -153,31 +154,31 @@
   "vcard-portfolio": {
     "nodes": 413,
     "maxDepth": 10,
-    "withSrc": 256,
+    "withSrc": 395,
     "srcFiles": [
       "assets/css/style.css"
     ],
     "rootBox": {
       "w": 1200,
-      "h": 1060
+      "h": 1120
     }
   },
   "pico-css": {
     "nodes": 243,
     "maxDepth": 9,
-    "withSrc": 15,
+    "withSrc": 227,
     "srcFiles": [
       "css/pico.min.css"
     ],
     "rootBox": {
       "w": 1024,
-      "h": 3596
+      "h": 3618
     }
   },
   "slick-carousel": {
     "nodes": 34,
     "maxDepth": 5,
-    "withSrc": 13,
+    "withSrc": 25,
     "srcFiles": [
       "slick-theme.css",
       "slick.css"
@@ -190,8 +191,9 @@
   "mobile-select": {
     "nodes": 22,
     "maxDepth": 8,
-    "withSrc": 1,
+    "withSrc": 21,
     "srcFiles": [
+      "mobile-select.css",
       "src/ms-core.ts"
     ],
     "rootBox": {
@@ -202,14 +204,14 @@
   "ecommerce-jsx": {
     "nodes": 479,
     "maxDepth": 12,
-    "withSrc": 192,
+    "withSrc": 458,
     "srcFiles": [
       "app.css",
       "src/Components/Header/Header/Header.jsx"
     ],
     "rootBox": {
       "w": 1280,
-      "h": 853
+      "h": 1187
     }
   }
 }

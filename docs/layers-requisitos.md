@@ -35,8 +35,9 @@ Conclusão: o loader cobre HTML estático diretamente; tudo que é renderizado p
 - `position:fixed` no mock é contido no host.
 
 ### `.css`
-- Lido inteiro e aplicado escopado (`:root`→`:host`, `html/body`→raiz). É a **única** fonte que o editor grava (rascunho paralelo `.design-draft.css`, histórico `.design-history/`, patch por seletor).
-- Indexado por seletor de classe para gerar `data-src` (`arquivo|seletor|linha`). O índice é por AST (`css-tree`) e cobre regra top-level, dentro de `@media` (guarda o `conditionText`), dentro de `@layer` e aninhada (marca `nested`). `<style>` embutido no HTML também entra, com a linha absoluta do arquivo.
+- Lido inteiro e aplicado escopado (`:root`→`:host`, `html/body`→raiz). É a **única** fonte que o editor grava (rascunho paralelo `.design-draft.css`, histórico `.design-history/`, patch por bloco).
+- A origem de cada propriedade é a regra que vence pela cascata (S12.1: especificidade, camadas, `!important`, ordem e `@media`/`@supports` ativos), e a gravação é no bloco dela, não no primeiro bloco com o mesmo seletor. Ligação autoral e vencedora universal (`*`) seguem outra escolha de alvo ([spec S12.1](superpowers/specs/2026-12-25-s12-1-origin-rule-design.md)). Um arquivo mudado fora do Layers é recusado.
+- Um índice por classe continua para os nomes da árvore e para corrigir `data-src` autoral velho. É por AST (`css-tree`) e cobre regra top-level, dentro de `@media` (guarda o `conditionText`), dentro de `@layer` e aninhada (marca `nested`). `<style>` embutido no HTML também entra, com a linha absoluta do arquivo.
 - `@font-face` dentro de shadow root não carrega fontes: declare via `fonts` (Google) ou copie o `@font-face` para o editor (não previsto no baseline).
 - `@import` não é seguido (listar cada arquivo em `styles`).
 

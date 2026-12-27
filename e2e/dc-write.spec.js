@@ -74,7 +74,8 @@ test('DcWrite_ValorComBinding_RecusaSemTocarOArquivo', async ({ page }) => {
   await expect(page.getByText(/VALUE_HAS_BINDING/).first()).toBeVisible();
   expect(await readDisk(page, DRAFT), 'no draft for a refused edit').toBeNull();
   await page.getByRole('button', { name: /Aprovar, substituir e commitar/ }).click();
-  await expect(page.getByText('3 · aprovado e substituído')).toBeVisible();
+  await expect(page.getByText(/^Nada foi gravado: index\.html \(/)).toBeVisible();
+  await expect(page.getByText('2 · rascunho paralelo gerado')).toBeVisible();
 
   expect(sha(await readDisk(page, 'index.html'))).toBe(sha(ORIGINAL));
   expect(await listDisk(page), 'nothing written: no history, no draft').toEqual(['index.html', 'layers', 'layers.json']);
@@ -95,7 +96,8 @@ test('DcWrite_ArquivoMudouNoDisco_RecusaSourceChanged', async ({ page }) => {
   await expect(page.getByText(/SOURCE_CHANGED/).first()).toBeVisible();
   expect(await readDisk(page, DRAFT), 'no draft for a refused edit').toBeNull();
   await page.getByRole('button', { name: /Aprovar, substituir e commitar/ }).click();
-  await expect(page.getByText('3 · aprovado e substituído')).toBeVisible();
+  await expect(page.getByText(/^Nada foi gravado: index\.html \(/)).toBeVisible();
+  await expect(page.getByText('2 · rascunho paralelo gerado')).toBeVisible();
 
   expect(await readDisk(page, 'index.html'), 'the outside edit survives untouched').toBe(outside);
   expect(await listDisk(page), 'nothing written: no history, no draft').toEqual(['index.html', 'layers', 'layers.json']);
@@ -112,7 +114,8 @@ test('DcWrite_SemStyleInline_RecusaSemTocarOArquivo', async ({ page }) => {
   await expect(page.getByText(/NO_INLINE_STYLE/).first()).toBeVisible();
   expect(await readDisk(page, DRAFT), 'no draft for a refused edit').toBeNull();
   await page.getByRole('button', { name: /Aprovar, substituir e commitar/ }).click();
-  await expect(page.getByText('3 · aprovado e substituído')).toBeVisible();
+  await expect(page.getByText(/^Nada foi gravado: index\.html \(/)).toBeVisible();
+  await expect(page.getByText('2 · rascunho paralelo gerado')).toBeVisible();
 
   expect(sha(await readDisk(page, 'index.html'))).toBe(sha(ORIGINAL));
   expect(await listDisk(page), 'nothing written: no .bak, no history, no draft').toEqual(['index.html', 'layers', 'layers.json']);

@@ -1,0 +1,309 @@
+---
+title: "S12.1 — Regra de origem certa: design"
+type: spec
+solution: Layers
+status: implemented
+created: 2026-12-25
+---
+
+# S12.1 · Regra de origem certa (design)
+
+O Layers passa a gravar cada propriedade na regra que de fato manda nela, e não na primeira classe do elemento. Implementa o contrato C1 da [spec geral](2026-12-25-s12-light-table-redesign-design.md#c1--origem-por-propriedade-s121--2-4-5-6-7), na tela atual e sem elemento visual novo.
+
+## Contexto
+
+O índice atual (`buildIndex`, `lib/layers-core.js`) só guarda seletores que começam por uma classe. Um elemento sem regra no índice herda o `data-src` do ancestral. Em `student-dashboard`, `.eg` recebe os cantos de `main .subjects > div` (L213), mas aponta para `.container` (L79), e a edição é gravada lá. O teste [origin-rule.spec.js](../../../e2e/origin-rule.spec.js) reproduz o erro até o arquivo gravado.
+
+O caso não é isolado. Medido no Chromium, a 1280 × 760:
+
+| Fixture | Elementos | Seletores | Têm regra própria e hoje herdam a errada | Só casam com `*` |
+|---|---|---|---|---|
+| student-dashboard | 151 | 108 | 110 | 25 |
+| axai | 124 | 178 | 41 | 32 |
+| plain-admin | 658 | 11.465 | 286 | 79 |
+| pico-css | 243 | 693 | 212 | 16 |
+| ecommerce-jsx | 479 | 1.550 | 268 | 20 |
+
+Testar todo seletor em todo elemento levou 7,9 s em plain-admin. O filtro pela parte final do seletor é obrigatório (orçamento de scan: 300 ms para 1.500 nós).
+
+- **Reuses:** `parseSheet`, `scopeAst`, `patchCssAt`, `mergeLayoutChanges` (`lib/layers-core.js`); `buildProjectFromHtml`, `mountMockDom`, `scopedSelector`, `patchSel`, `applyEdit`, `approve`, `rollback` (`index.html`).
+- **ADRs:** 2026-12-05 (JS puro) e uma nova: origem por propriedade resolvida pela cascata.
+- **Out of scope:** a lista das regras que perderam na interface (S12.4), a prova de efeito (S12.2), estado forçado (S12.4).
+
+## Design: Architecture & Flows
+
+O core conhece o texto das folhas; o app conhece o DOM. O core não toca no DOM: recebe funções do app.
+
+```
+ folhas na ordem real da cascata (coladas pelo loader)
+        │
+        ▼
+ ┌─ lib/layers-core.js ───────────────────────────────┐
+ │ parseSheet  + ord, match, full, props        [EDIT]│
+ │ buildOrigin(sheets) ─▶ blocos + baldes        [NEW]│
+ │ matchBlocks(origin, facts, env)               [NEW]│
+ │ resolveProp ─▶ { winner, losers + motivo }    [NEW]│
+ │ patchCssAll(text, edits) por ord              [NEW]│
+ └──────────▲────────────────────────────┬────────────┘
+            │ env: matches, active,      │
+            │      expand, valid         │
+ ┌─ index.html ───────────────────────────▼───────────┐
+ │ carga:  assignOrigins(rootEl) depois do mount [NEW]│
+ │ edição: targetOf(id, prop) ─▶ src + ord       [NEW]│
+ │         groupOf(id, alvo, prop)               [NEW]│
+ │ grava:  patched() por ord · refreshOrigin     [NEW]│
+ └────────────────────────────────────────────────────┘
+```
+
+## 1. Identidade: o bloco
+
+A regra é o **bloco** `{ … }`, não o seletor. Dois fatos obrigam a isso:
+
+- Em CSS minificado, `arquivo|seletor|linha` se repete: 197 vezes em `bootstrap.min.css` e 339 em `app.css` do ecommerce-jsx, todo na linha 1.
+- Uma lista de seletores tem um corpo só. `main .subjects > div.mth span,main .subjects > div.cg span{…}` (L231): gravar por um muda os dois.
+
+Cada bloco tem `ord`, a sua posição no arquivo pela ordem do texto (os vários `<style>` de um mock contam em sequência). As gravações do Layers só acrescentam declarações dentro de blocos ou regras no fim do arquivo, então `ord` continua valendo depois delas; a linha, não. Um rascunho editado à mão ou um Reverter podem mudar a sequência; a seção 5 trata disso.
+
+- A mudança leva `ord` ao lado de `src`, também em `layers/v1/pending`. É um campo a mais, e o formato `arquivo|seletor|linha` não muda.
+- `ord` só vale se o bloco naquela posição ainda tiver o seletor que será gravado. É o que separa "Só este", cujo seletor é novo, da edição no bloco.
+- `ord` salvo só é usado se o hash da fonte for igual, que já é a regra de hoje.
+- A linha passa a ser informação de tela e alternativa quando não há `ord`.
+
+## 2. Leitura das folhas
+
+`parseSheet` mantém os campos de hoje, sai na ordem do texto (hoje a regra aninhada sai fora de ordem) e ganha:
+
+| Campo | Conteúdo |
+|---|---|
+| `ord` | Posição do bloco; todos os seletores da mesma lista têm o mesmo |
+| `match` | Seletor a testar no shadow root: escopado, com o pai resolvido (`&` vira `:is(pai)`) |
+| `full` | O mesmo, sem escopo: é o que se pode escrever num arquivo |
+| `spec` | Especificidade `[a, b, c]` do seletor **original**, com `:is`, `:not`, `:has`, `:where` e `:nth-child(… of …)` pela norma |
+| `conds` | Condições `{ kind, text }`, de fora para dentro: `media`, `supports`, `other` |
+| `layerKey` | Nome completo da camada; a anônima recebe nome único por arquivo |
+| `props` | Declarações com nome, valor e `important` |
+
+- Regras de `@keyframes`, `@font-face` e `@page` não entram.
+- `@container`, `@scope` e `@starting-style` são `other`: o core não sabe avaliá-las. Contam como inativas, com aviso na carga.
+- `buildOrigin` recebe as folhas na ordem em que o loader as cola. Hoje `css.concat(kept)` não segue essa ordem quando uma folha ocupa o lugar de um bloco de snapshot.
+- Quando o loader não cria o invólucro (o `body` tem um filho só, que não é `dialog`), esse filho é a raiz do Layers (L0), e hoje `body > #app > .x` não casa com nada na prévia. Nesse caso, `scopeAst` e `match` passam a escrever `body > X` como `X.__layers-root`: a regra do autor e a de "Só este" valem na prévia como no navegador.
+- A ordem das camadas segue a primeira aparição, incluindo `@layer a, b;`, e é hierárquica: as regras diretas de `a` vencem as de `a.b`.
+- Um seletor que o navegador recusa invalida o bloco inteiro, como no navegador. Recusado é o seletor com que `el.matches` lança erro; `CSS.supports('selector(…)')` não serve, porque recusa listas `:is(…)` que a folha aceita. A checagem é feita uma vez por bloco que chega a ser testado.
+- Os blocos são separados pela parte final de cada seletor: id, classe, tag ou nenhuma. Só os do balde do elemento são testados.
+
+`buildIndex` continua, usado para os nomes da árvore e para corrigir `data-src` autoral velho.
+
+## 3. Regra que vence
+
+Num elemento, a especificidade do bloco é a do seletor mais forte da lista que casa com ele. A precedência, da mais forte para a mais fraca:
+
+1. `!important` no `style=""` do autor.
+2. `!important` nas folhas, com a ordem das camadas invertida.
+3. `style=""` do autor.
+4. Declaração normal: sem camada, depois as camadas da última para a primeira.
+5. Empate: especificidade, e depois ordem. Dentro de uma folha, a ordem é a da declaração no texto: uma declaração do pai escrita depois de um bloco aninhado vem depois dele.
+
+- Só conta declaração de condição ativa e que o navegador aceita (`CSS.supports`).
+- Atalhos e propriedades longas são comparados pelas longas, com a expansão feita pelo navegador. Num atalho com vencedoras diferentes por longa, vale a regra mais forte, mas o `!important` só conta se cobrir todas as longas do atalho. `margin-bottom: 8px !important` sozinho não faz a regra vencer em `margin`.
+- Cada regra que perde leva o primeiro critério que a separa da vencedora: `media`, `inline`, `importante`, `camada`, `especificidade` ou `ordem`.
+- O `style=""` do autor é o de antes da prévia: `fromInline` quando há mudança, senão o do elemento.
+
+## 4. Onde a edição grava
+
+> As-built: see D1, D2, D3 and D4.
+
+**Regra própria** de um elemento é um bloco ativo que casa com ele e não é universal. Universal é o seletor que termina em `*` puro e chega ali por descendência ou só por outros `*`: `*`, `body *`, `* + *`. `.card > *` não é universal.
+
+**Carga.** Depois do mount, `assignOrigins` dá `data-src` a cada elemento que não tem um: a regra própria mais forte que esteja num `.css`; uma regra de `<style>` do mock só é usada quando não há nenhuma num `.css`. A raiz (L0) não recebe, como hoje; os testes de snapshot dependem disso. Autoral, `rules` do manifesto e `tpl:` continuam vencendo. O nome na árvore não muda. O palco e a sonda dos outros layouts usam a mesma função.
+
+**Edição.** `targetOf(id, prop)`, na ordem:
+
+| # | Situação | Alvo |
+|---|---|---|
+| 1 | O `data-src` próprio não casa com o elemento (`.ts`, `tpl:`, mapa à mão como o do traval), ou é herdado de um assim | O `data-src`, como hoje: é uma ligação feita pelo autor |
+| 2 | A vencedora entre as folhas é uma regra própria | A vencedora |
+| 3 | Ninguém declara a propriedade, ou quem vence é universal | A regra própria mais forte que venceria se a declarasse; com algum `.css` no layout, só as que estão num `.css` são candidatas |
+| 4 | Há regra própria, mas nenhuma venceria (`*` com `!important`, por exemplo) | A regra própria mais forte, com o mesmo filtro. Sem efeito no arquivo; a S12.2 recusa |
+| 5 | Não há regra própria (com algum `.css` no layout: nenhuma num `.css`) | Regra nova, só para o elemento (decisão `sem-regra-propria`) |
+
+O `<style>` do mock nunca é gravado: um ajuste apontado para ele se perderia no Aprovar. Quando é ele que declara a propriedade (caso 2), ele continua sendo o alvo, porque nenhuma regra mais fraca faria efeito: o rascunho recusa com o motivo e a mudança fica na lista. As regras dele continuam competindo no cálculo de quem vence.
+
+O `style=""` do autor não muda o alvo: gravar na folha não o vence, e quem recusa é a S12.2.
+
+**Todos iguais.** `groupOf(id, alvo, prop)` são os nós que casam com qualquer seletor do bloco e nos quais ele venceria se declarasse `prop`, contando o `style=""` do autor. Tag e "tem filhos" deixam de filtrar, porque a regra não filtra por isso. No caso 1 vale o agrupamento de hoje; no caso 5, só o próprio elemento. `sharedIds` deixa de existir, para nenhuma chamada ficar com o critério antigo sem querer. Contagem sem propriedade (painel, seleção, requisição) usa a regra padrão, de propósito: o número do cabeçalho pode diferir do de uma edição, que mostra o seu próprio. Os botões de escopo aparecem quando o grupo da regra padrão tem mais de um nó ou quando algum bloco próprio e ativo do nó casa também com outro; numa ligação autoral, só pelo grupo.
+
+**Ajustes sobrepostos.** Quando mais de um ajuste pendente define a mesma longa num nó, a prévia mostra o que vence no arquivo: importância, camada, especificidade e ordem, com a regra a criar no fim do arquivo; no mesmo bloco vale o último escrito. O core dá essa ordem (`editPlaces`, `editOrder`) e toda pintura passa por ela: edição, desfazer, refazer, reverter, Reverter do histórico, carga e mudança de `@media`. A lista continua na ordem de escrita e nenhum ajuste é descartado. Num elemento que já tem um "Só este", "Todos iguais" muda a regra comum e o elemento continua com o valor da regra dele.
+
+**Só este.** Quando o grupo tem mais de um nó, a edição vai para uma regra nova no fim do arquivo:
+
+1. O seletor de hoje (`pai > x:nth-child(k)`), se casar só com o elemento e tiver especificidade não menor que a da vencedora.
+2. Senão, o caminho completo: `body > div:nth-of-type(1) > p:nth-of-type(2):is(seletor da vencedora)`. Cada passo leva `tag:nth-of-type(k)`, e não `:nth-child`: o loader retira `script`, `link`, `template` e outras tags, que mudariam a contagem por posição mas nunca têm o tipo de um nó mostrado. Ele é sempre único e vence por especificidade. O `:is(…)` usa o seletor sem escopo (`full`) da mais forte entre a vencedora e a regra alvo. O invólucro que o loader cria quando o `body` tem vários filhos é o próprio `body`; quando o filho é um só, o trecho dele vai sem índice: `body > div > p:nth-of-type(2)`.
+
+A regra nova repete as condições `@media` e `@supports` da regra alvo, e leva `!important` se a vencedora levar. Se a vencedora for `!important` dentro de uma camada, regra nenhuma fora dela a vence: "Só este" é recusado com aviso.
+
+O caso 5 da tabela usa o mesmo caminho, sem o `:is(…)`. O arquivo é o da regra do ancestral mais próximo que esteja num `.css`; senão, a última folha `.css` do layout; sem nenhuma, a edição é recusada com aviso.
+
+**Editor de código.** No painel da direita, cada propriedade passa por `targetOf`, como nos outros campos. Nas abas Elementos e Hierarquia, a edição continua na regra mostrada, e a prévia alcança `groupOf` daquela regra e propriedade.
+
+**Outros layouts.** A sonda conta, por bloco, os nós que casam. "Também afeta" usa o bloco em que a edição grava. É uma contagem de alcance da regra: pode incluir nós em que outra regra vence.
+
+**Vários layouts num Salvar.** `mergeLayoutChanges` passa a separar por `arquivo + ord + propriedade`. Hoje a chave não tem linha, e uma edição em `.a` e outra em `.a` dentro de `@media` viram uma só.
+
+## 5. Gravação
+
+> As-built: see D5, D6, D7 and D8.
+
+- `patchCssAll(text, edits)` acha todos os alvos no texto original antes de escrever: por `ord`, se o bloco tiver o seletor da edição; senão por seletor e linha; senão pela escolha de hoje. Uma edição que cria regra só reaproveita uma existente com o mesmo seletor e as mesmas condições. `patchCssAt` mantém assinatura e comportamento; `DentroDeMedia_AcertaOBloco` não muda.
+- `ruleText` e `declaredIn` aceitam `ord`. As chaves de `cssRules`, do grupo da aba Elementos e de `elOpen` passam a ser `arquivo#ord`; a ligação autoral, que não tem bloco, mantém a chave de hoje.
+- Rascunho, Aprovar, diff e exportação só tocam um `.css` cujo texto tenha o mesmo hash do lido na carga (ou do que o próprio Layers gravou depois). A exceção é um `.css` que o layout não carregou, citado por uma ligação autoral: não há hash para comparar, e ele é alterado. Um arquivo mudado fora, ou que não pôde ser relido, é recusado com aviso: nada é gravado nele e as mudanças continuam na lista.
+- Depois de Aprovar ou Reverter, `refreshOrigin` relê as folhas gravadas, refaz o índice de origem e limpa `fileText` e `cssRules`. Roda antes de `pending` ser gravado. Os `data-src` derivados levam a marca `data-layers-derived`; `assignOrigins` apaga e recalcula só os marcados. Para cada arquivo, os blocos de antes e de agora são comparados do começo, por seletores, condições e camada:
+  - `ord` dentro do trecho igual continua valendo. É o caso normal, em que tudo é igual e só há acréscimo no fim.
+  - Depois do primeiro bloco diferente (rascunho editado à mão, Reverter que tirou uma regra criada), as mudanças que restaram são retiradas da prévia, com aviso de quantas, e os passos de desfazer e refazer que usam esses blocos são descartados.
+  - Um rascunho editado à mão pode ganhar um bloco igual ao vizinho, que essa comparação não distingue. Por isso o Layers guarda o texto exato de cada rascunho que gravou; se o lido no Aprovar for diferente, nenhum bloco daquele arquivo conta como o mesmo, nem depois do Aprovar nem depois do Reverter dessa entrada do histórico.
+- A entrada de `layers/v1/pending` ganha `v: 2`. `getPending` já devolve uma entrada sem `v` sem as mudanças em `.css` e com a contagem delas para o aviso, então nenhum caminho as grava de novo, porque podem apontar a regra errada; as requisições ficam. Nos outros layouts, Salvar as pula com o motivo "salva por versão anterior".
+- `layers/v1/pending` é dado de fora. `ord` precisa ser inteiro ≥ 0 ou `null`, `important` booleano, e `conds` só `media` ou `supports`, sem `{`, `}` nem `;` no texto. Fora disso, a entrada cai, como hoje. O seletor de regra nova é salvo (`scopedSel`, como hoje), porque Salvar grava também layouts que não estão montados. Ele só é aceito se o css-tree o ler como um único seletor (sem vírgula que faça lista), sem erro nem trecho cru (`Raw`), e sem `{`, `}`, `;` ou `/*`. A barra `\` é aceita quando passa por essa leitura: escapes válidos aparecem em nomes como `.md\:flex`, e uma mudança recusada derruba todas as mudanças salvas do layout.
+
+## O que muda na tela atual
+
+Só dados, com os componentes de hoje:
+
+- A origem mostrada no painel passa a ser a regra certa.
+- A aba Elementos ganha grupos, porque mais elementos têm regra própria.
+- "Todos iguais (N)" muda de número.
+
+```
+ antes   .eg   style.css › .container · L79               Todos iguais (N de .container)
+ depois  .eg   style.css › main .subjects > div · L213    Todos iguais (5)
+```
+
+Baselines visuais que mudarem por isso são regeradas e listadas no relatório, com a causa de cada uma.
+
+## Verificação
+
+> As-built: see D9.
+
+| O que | Como |
+|---|---|
+| Caso `.eg` | `e2e/origin-rule.spec.js`, que hoje falha, passa |
+| Mesma regra que o DevTools | 200 elementos de `student-dashboard`, `axai` e `plain-admin`: a vencedora de cada propriedade é igual à calculada sobre `CSS.getMatchedStylesForNode` na página do projeto aberta direto, sem o escopo do Layers |
+| Especificidade, camadas, `!important`, aninhamento, atalhos | Unit no core |
+| Dois blocos com o mesmo seletor na mesma linha; lista de seletores; `@media` ativo | Unit de `patchCssAll` e E2E que grava |
+| Segunda edição depois de Aprovar ou Reverter, sem recarregar | E2E com o seletor repetido no arquivo, para que a escolha de hoje erre |
+| "Todos iguais" e "Só este" | E2E: depois de gravar e recarregar, muda exatamente quem a prévia mostrou, e mais ninguém |
+| Custo | `e2e/perf.spec.js`: scan de 1.500 nós continua abaixo de 300 ms; tempo de `assignOrigins` em plain-admin registrado |
+| Nada mais quebrou | `npm test` e E2E do Chromium comparados com a base de `develop` |
+
+## Prévia igual ao arquivo: a força do `*`
+
+`scopeAst` troca `*` por `.__layers-root, .__layers-root *`. Isso sobe a especificidade de 0 para a de uma classe, e na prévia o `*` do projeto vence regras de tag que no navegador ganham dele. Então a regra que vence no arquivo não é a que aparece na tela.
+
+Comparação da prévia com a página aberta direto no Chromium (cor, exibição, e margem e respiro zerados ou não):
+
+| Fixture | Elementos diferentes hoje | Com `:where(.__layers-root, .__layers-root *)` |
+|---|---|---|
+| student-dashboard | 16 de 151 | 0 |
+| plain-admin | 76 de 658 | 29 |
+| ecommerce-jsx | 211 de 479 | 190 |
+| axai | 6 de 124 | 6 |
+| pico-css | 0 de 243 | 0 |
+
+As diferenças que sobram têm outras causas e ficam fora desta folha. A origem é sempre calculada com a especificidade do texto original.
+
+## Riscos
+
+| # | Risco | Tratamento |
+|---|---|---|
+| R1 | Parte das regras de `html` e `body` vai para o host, que não é nó da árvore | Regra que só casa com o host não é atribuída a ninguém |
+| R2 | O texto escopado difere do original (URL remota removida, `@font-face` retirado) | `ord` e linha vêm sempre do texto original; só o `match` é escopado |
+| R3 | `body` e `html` viram classe na prévia: `body .x` ganha a força de uma classe a mais que no navegador | A resolução usa o seletor original e grava no lugar certo; só a prévia pode diferir. Não ocorre nas fixtures. Fica como limite |
+| R4 | "Todos iguais" alcança mais elementos que hoje | É o que a regra já fazia no arquivo; a prévia passa a mostrar |
+| R5 | A prévia escreve sem `!important`, então não cobre uma vencedora que o tenha: o arquivo muda e a tela não | Como hoje. Fica como limite até a S12.2 |
+| R6 | No seletor curto (`pai > x:nth-child(k)`), `:nth-child` é contado no mock sem `script`, `link` e `template`; se o projeto os tiver no meio dos irmãos, o índice muda. O caminho completo usa `:nth-of-type` e não sofre disso | Já existe hoje. Fica como limite, citado na ajuda da S12.4 |
+| R7 | Regra aninhada em pai com seletor recusado: o navegador descarta as duas, a resolução pode aceitar a filha | Raro. Fica como limite |
+| R8 | Com a raiz do mock como L0, `body .x` não casa com a própria raiz, e `:nth-child` do autor na raiz conta um a mais por causa do `<style>` | Já existe hoje e não muda o que o Layers grava. Fica como limite |
+
+## Limites aceitos
+
+Encontrados na implementação e nas revisões; nenhum grava fora da pasta conectada.
+
+| Área | Limite |
+|---|---|
+| Prévia | Regra aninhada combinada com `html`, `body` ou `:root` (`.card { html.dark & {} }`) não é pintada |
+| Prévia e origem | `html:not(.a .b)` e `html:not(:has(.m))` viram um `:host(...)` inválido: o bloco cai nas duas |
+| Origem | Sem invólucro (`body` com um filho só), `body { > div {} }` aninhado não alcança a raiz |
+| Origem | Uma camada citada primeiro dentro de um `@media` ou `@supports` inativo já conta para a ordem das camadas |
+| Origem | Propriedades lógicas são tratadas como numa página horizontal da esquerda para a direita; escrita vertical ou RTL pode apontar a regra errada |
+| Origem | `@media` é avaliada na janela do Layers, não no tamanho do palco |
+| Edição sem efeito (a S12.2 recusa) | `.a{padding:1px !important}` editado em `padding-top` |
+| Edição com efeito parcial | `.a{padding:1px;padding-top:2px}` editado como `padding`: direita, baixo e esquerda mudam; o topo continua em `2px` |
+| Atalho em "Todos iguais" | `.card{padding:16px}` e `.card.featured{padding-top:0}`, com `padding` editado: a prévia muda 2 cards, e o arquivo muda também três lados do terceiro |
+| Edição sem efeito | Uma regra escrita à mão, reaproveitada por "Só este", pode vir antes da vencedora de mesma força |
+| Tela | O cabeçalho de um nó sem regra própria mostra a regra herdada |
+| Arquivo quebrado | Um `}` solto no topo pode ser lido de forma diferente entre leituras e deslocar `ord` |
+
+> [!DECISION] regra-universal
+> **Decidido pelo dono em 2026-12-25: Opção A.**
+> `*{margin:0}` é comum. Se a pessoa edita a margem de um elemento e só `*` a declara, gravar na regra que vence mudaria a página inteira.
+> - **Opção A (recomendada)**: gravar na regra própria do elemento, a mais forte que vença. A spec geral ganha essa exceção.
+> - **Opção B**: gravar em `*`, literalmente como a spec geral diz.
+
+> [!DECISION] sem-regra-propria
+> **Decidido pelo dono em 2026-12-25: Opção A.**
+> Em `student-dashboard`, 25 dos 151 elementos só casam com `*`. Hoje a edição deles cai na regra do ancestral, o mesmo erro do `.eg`.
+> - **Opção A (recomendada)**: criar no fim do arquivo uma regra só para aquele elemento, como "Só este" já faz.
+> - **Opção B**: manter a gravação no ancestral; a S12.2 recusa quando não houver efeito.
+
+> [!DECISION] forca-do-asterisco
+> **Decidido pelo dono em 2026-12-25: Opção A.**
+> Corrigir a força do `*` muda a aparência da prévia de projetos que usam `*`: ela fica igual à do navegador.
+> - **Opção A (recomendada)**: corrigir nesta folha. Sem isso, a regra apontada e o que a tela mostra divergem nesses elementos.
+> - **Opção B**: deixar para uma folha própria. A origem fica certa para o arquivo, mas a prévia continua diferente.
+
+## As-built deviations
+
+O corpo da spec já foi corrigido durante a implementação; a tabela registra o que mudou em relação ao texto aprovado em 2026-12-25.
+
+| ID | Spec ref | Spec said | As built | Cause | Found by | Commit |
+|---|---|---|---|---|---|---|
+| D1 | §4 | Caminho completo de "Só este" com `:nth-child` | `tag:nth-of-type(k)`: as tags que o loader retira não mudam a contagem | spec-error | review | `65ee986` |
+| D2 | §4 | Botões de escopo só pelo grupo da regra padrão | Aparecem também quando outro bloco próprio e ativo do nó casa com outro elemento | spec-error | review | `65ee986` |
+| D3 | §4 | Sem declaração, vale a regra própria mais forte de qualquer folha | Só entre as que estão num `.css`; o `<style>` do mock nunca é gravado. A regra mostrada também prefere um `.css` | review-finding | review | `78158c0` |
+| D4 | §4 | Nada sobre ajustes pendentes que se cruzam | A prévia mostra o que vence no arquivo, não o último editado; "Todos iguais" não descarta um "Só este" | review-finding | review | `94e94c9`, `508d0e7` |
+| D5 | §5 | Nada sobre `.css` mudado fora do Layers na sessão | Rascunho, Aprovar, diff e exportação recusam o arquivo; as mudanças ficam na lista | review-finding | review | `19267de` |
+| D6 | §5 | Rascunho editado à mão sem regra própria | Detectado pelo texto exato; as mudanças e os passos de desfazer presos àquele arquivo caem, com aviso | review-finding | review | `19267de` |
+| D7 | §5 | Aprovar sem gravar nada mostrava sucesso (limite antigo) | Fica no rascunho, sem histórico, com aviso | review-finding | review | `d274b28` |
+| D8 | §5 | Reverter engolia falha de gravação (comportamento antigo) | A entrada fica no histórico, com aviso | review-finding | review | `d274b28` |
+| D9 | Verificação | Fotografia da árvore lida com a contagem de nós estável | Espera também a altura do palco ficar 2 s sem mudar | review-finding | review | `1674b8b` |
+
+## Pendências (S12.13)
+
+Nenhuma danifica o arquivo original. As duas primeiras vêm antes, porque o arquivo gravado difere da tela ou uma edição se perde.
+
+| # | Pendência | Efeito |
+|---|---|---|
+| 1 | Salvar vários layouts junta as mudanças em outra ordem (`mergeLayoutChanges`): `margin-top` 5px e depois `margin` 4px nos dois | A tela mostra 4px e o arquivo recebe 5px |
+| 2 | Uma edição recusada dentro de um dc que foi gravado por outras edições sai da lista | Edição perdida, só com uma linha no log |
+| 3 | Aprovar `margin-top`, editar `margin` e desfazer, reverter ou voltar a aprovação (`fromInline` guarda um valor por propriedade) | Prévia errada até recarregar; o arquivo fica certo. `develop` faz igual |
+| 4 | Depois de um Aprovar parcial, o nó editado fica no grupo mesmo que a regra gravada vença ali | Prévia errada até recarregar |
+| 5 | O log de outro layout diz "não aplicadas" quando só a parte do mock ficou de fora | Mensagem enganosa; o contador do layout também erra |
+| 6 | O grupo de uma mudança pendente não é recontado quando a janela cruza um `@media` | Prévia errada até a próxima gravação |
+| 7 | A nota da aba Elementos conta os nós da lista, não os que a edição pinta | Número errado na nota |
+| 8 | Reverter depois de recarregar a página deixa o palco no valor aprovado | Prévia errada até recarregar; o arquivo fica certo |
+| 9 | "Todos iguais" e "Só este" no mesmo elemento: ele mantém o valor próprio, ou a edição atinge só a regra dele, sem aviso | Decisão do dono: avisar, substituir ou manter |
+| 10 | A carga ficou mais lenta: `plain-admin` de 859 para 1143 ms, `ecommerce-jsx` de 647 para 763 ms | Medir a parte de cada etapa antes de mexer |
+| 11 | A branch `docs/261225-0-s12-light-table-redesign` continua no GitHub: a exclusão pela sessão na nuvem devolveu HTTP 403 | Apagar pela página do GitHub ou pela máquina do dono |
+
+## Model Routing
+
+| Step | Role | Tier | Model | Rationale |
+|---|---|---|---|---|
+| Plano e implementação | gen | Standard | Workhorse | detalhe por tarefa no plano |
+| Revisão da spec, do plano e da branch | review | Architectural | Architect | verificador no nível do gerador ou acima |
+
+Executor: none — o plano separa as tarefas mecânicas.
+
+> [!DECISION] gh-issue-gate
+> Issue-worthy: **No** — o trabalho já é rastreado pela folha S12.1 do roadmap.
+
+> [!DECISION] phase-intake
+> Classificação: **meso** `S12.1` sob **S12**, já registrada e confirmada pelo dono. Destino: Unreleased. Não é fork.

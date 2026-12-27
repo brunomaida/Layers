@@ -63,7 +63,8 @@ test('Request_FromMenu_AddsEntryWithChipAndTextarea', async ({ page }) => {
   await expect(e).toContainText('.control-label');
   await expect(e).toContainText('L6');
   await expect(e.getByRole('button', { name: 'Remover requisição' })).toBeVisible();
-  await expect(e).toContainText(/painel\.css › \.control-label · L\d+/);
+  // S12.1: '.control-group .control-label' (0,2,0) wins over '.control-label' (0,1,0) on C6; the node keeps its name
+  await expect(e).toContainText(/painel\.css › \.control-group \.control-label · L133/);
   await expect(e).toContainText('texto “Ordenar”');
   await expect(e.getByText(/o que mudar/i)).toBeVisible();
   // the textarea is focused and ready: 4 rows, no spellcheck, resizable
@@ -77,7 +78,7 @@ test('Request_FromMenu_AddsEntryWithChipAndTextarea', async ({ page }) => {
   expect(await e.locator('[data-req-chips] > span').count()).toBeGreaterThan(0);
   const rec = (await requests(page))[0];
   expect(rec).toMatchObject({ id: 'R1', layoutId: 'main', nodeId: C6, name: '.control-label', depth: 6, text: '' });
-  expect(rec.nodeKey).toMatch(/^[^|]*painel\.css\|\.control-label\|\d+$/);
+  expect(rec.nodeKey).toMatch(/^[^|]*painel\.css\|\.control-group \.control-label\|133$/);
   expect(rec.path.split(' > ')).toHaveLength(7);
   expect(rec.path.endsWith(' > .control-label')).toBe(true);
   expect(rec.caixa).toMatch(/^\d+×\d+ px · texto “Ordenar”$/);
@@ -90,7 +91,7 @@ test('Request_FromMenu_AddsEntryWithChipAndTextarea', async ({ page }) => {
   const declared = [...block.matchAll(/([a-z-]+)\s*:/g)].map((m) => m[1]);
   const keys = rec.estilos.split('; ').map((p) => p.slice(0, p.indexOf(':')));
   expect(keys.length).toBeGreaterThan(0);
-  expect(declared).toContain('font-size');
+  expect(declared).toEqual(['color']); // all that '.control-group .control-label' declares
   for (const k of keys) expect(declared, `${k} is declared by the rule`).toContain(k);
   // header badge: 0 changes, 1 request
   await expect(page.locator('[title="0 ajustes · 1 requisição"]')).toHaveText('0 · 1');
