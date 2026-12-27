@@ -4,13 +4,15 @@ adr: updated
 
 ### Added
 - Antes de gravar, Gerar, Aprovar (rascunho editado à mão) e Exportar conferem em duas cópias da página se cada ajuste tem efeito; o que não tem é recusado com o motivo e continua na lista. (S12.2)
-- O registro avisa elementos fora do ajuste que também mudam e o que não pôde ser conferido.
+- O registro avisa elementos fora do ajuste que também mudam e o que não pôde ser conferido, como a edição de um mock desenhado à mão cuja regra não alcança o elemento.
 
 ### Fixed
 - Arquivo que não pode ser lido, ou apagado por fora, não é mais sobrescrito às cegas.
   Root-cause: #NA · Regression-test: e2e/write-faults.spec.js::WriteText_ReadFileDeletedOutside_Refuses
 - Fechar o modal, recarregar ou editar durante o Aprovar não quebra a tela nem perde a edição.
   Root-cause: #NA · Regression-test: e2e/write-faults.spec.js::Approve_ModalClosedWhileWriting_RunsToTheEndAsWithItOpen
+- Exportar e Salvar não substituem mais o diálogo um do outro nem param uma gravação em andamento.
+  Root-cause: #NA · Regression-test: e2e/effect-proof.spec.js::Export_SalvarOpenedMeanwhile_KeepsItsDialogAndTheRunningGerar
 
 ### Perf
 - measured — prova sem recusa, `plain-admin` (662 elementos): 1ª chamada 373 ms, mediana de 5 99 ms; repetido (1.976 elementos): 364 e 120 ms (orçamento 1.000 ms).

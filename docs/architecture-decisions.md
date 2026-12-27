@@ -20,12 +20,16 @@ Layers dizia que tinha dado certo.
 
 - Comparar, por `getComputedStyle`, uma cópia com as folhas do disco mais a prévia e outra com as
   folhas alteradas. Mudança sem efeito sai do plano com o motivo; efeito fora do alvo avisa.
-- O que as cópias não mostram passa como `UNPROVEN`, sem recusa.
+- O que as cópias não mostram passa como `UNPROVEN`, sem recusa. Inclui o alvo de uma ligação autoral que a
+  regra gravada não alcança no mock; o alvo que ela alcança é provado.
 - Uma mudança coberta por outra do mesmo plano não é recusada: a tela já mostra o valor vencedor.
 
 **Evidência.** Chromium, sem nenhuma edição, em 9 fixtures: 0 diferenças falsas entre as duas cópias,
 contra 373 valores diferentes em 5 fixtures na comparação com o palco. Em 17 fixtures com uma edição
-"Todos iguais" num bloco de `.css`: 0 diferenças. Custo de `proveSet` (Chromium 159, contêiner de
+"Todos iguais" num bloco de `.css`: 0 diferenças. O primeiro zero é sem edição e o segundo só tem mudança de bloco:
+nenhum cobre ligação autoral. Em `fixtures/traval`, com `data-src` à mão, a primeira versão recusava 347 de 354 edições em
+`.css` (padding, cor e fonte; "Todos iguais" e "Só este") que o arquivo recebe; hoje as 354 saem `UNPROVEN`, sem
+nenhuma recusa. Custo de `proveSet` (Chromium 159, contêiner de
 4 vCPU Xeon 2,10 GHz; 1ª chamada e mediana de 5): `plain-admin` (662 elementos, 48 alvos) 373 e
 99 ms; `plain-admin` repetido (1.976 elementos, 144 alvos) 364 e 120 ms; com 5 recusas, 1.072 e
 852 ms, e 1.153 e 1.130 ms.
@@ -40,7 +44,7 @@ contra 373 valores diferentes em 5 fixtures na comparação com o palco. Em 17 f
 **Consequências.**
 
 - A mudança com `NO_EFFECT` não é gravada; a coberta por outra, `UNPROVEN`, template dc e arquivo que não é
-  `.css` seguem sem essa garantia.
+  `.css` seguem sem essa garantia. Num mock todo desenhado à mão, como o `traval`, isso é toda edição.
 - Fica pior: Gerar, Exportar e o Aprovar de um rascunho editado montam cópias. Cada layout com
   mudança de outro layout monta mais um par, e cada recusa acrescenta rodadas (com 5, o custo passa de
   1 s em 1.976 elementos, sem orçamento).

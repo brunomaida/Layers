@@ -210,7 +210,7 @@ O corpo acima é o texto aprovado; esta seção registra o que saiu diferente ou
 |---|---|
 | `LayersCore` | `judgeProof(diffs) → {failed, side}`; `settleProof(keys, judge) → {kept, refused, side}`; `mergeLayoutChanges` devolve `parts: {layoutId, key}[]`, com o balde do storage |
 | `index.html` | `proveSet(changes, {set, live, after, read}) → null \| {kept, refused, notes, skipped, texts, failed}` |
-| `index.html` | `proveLayout(ctx, changes, before, after)` (síncrona), `twinCopies`, `activeCtx()`, `layoutCtx(layoutId, mb)`, `readLayout(id)`, `movedIn`, `proveDrafts`, `keepRefused` |
+| `index.html` | `proveLayout(ctx, changes, before, after)` (síncrona), `twinCopies`, `activeCtx()`, `layoutCtx(layoutId, mb)`, `readLayout(id)`, `movedIn`, `proveDrafts`, `keepRefused`; `unprovable(c, ctx) → motivo \| ''`, `unreached(c, ctx) → id[]`, `blockOf(c, ctx)`, `nothingLeft(proof)` |
 
 ### Desvios
 
@@ -227,7 +227,11 @@ O corpo acima é o texto aprovado; esta seção registra o que saiu diferente ou
 | D9 | Fluxo de gravação | Nada sobre edição feita enquanto o Aprovar grava | Ela continua pendente | review-finding | revisão | `f5f01d1` |
 | D10 | Exportar | Recusada aparece no registro | Tudo recusado: nada é escrito (nem manifesto nem `layers-export.log`) e o diálogo diz `nada foi gravado` (ruling) | implementação | implementação | `92933c3` |
 | D11 | Gravação interrompida | Dois defeitos de `writeText` | Também: arquivo sem data apagado por fora faz o Reverter recusar, e rascunho apagado é recriado | review-finding | revisão | `b51b266`, `e783801` |
-| D12 | Verificação | "1.500 nós" | Medido com `plain-admin` repetido (1.976 elementos) | medição | medição | commit desta seção |
+| D12 | Verificação | "1.500 nós" | Medido com `plain-admin` repetido (1.976 elementos) | medição | medição | `3a7c52a` |
+| D13 | Sem prova possível | Nada sobre ligação autoral | Alvo que a regra gravada não alcança no mock é `UNPROVEN`; o que ela alcança é provado, e um `style=""` do autor que vence ali recusa. Em `traval`, 347 de 354 edições em `.css` eram recusadas e hoje nenhuma é (ruling) | medição | medição | `6a7a7b1` |
+| D14 | Outros layouts | Nada sobre a mudança do ativo que sai por um layout pulado | Ela é citada no registro | review-finding | revisão | `75e1c86` |
+| D15 | Exportar | Nada sobre Exportar e Salvar ao mesmo tempo | Exportar recusa durante Gerar ou Aprovar; nenhum dos dois substitui o diálogo do outro. Recusa mais só ligação `.ts`: nada é escrito, nem o manifesto | review-finding | revisão | `75e1c86` |
+| D16 | Fluxo de gravação | Nada sobre refazer um ajuste enquanto o Aprovar grava | O mesmo valor refeito para outra regra continua pendente; o que foi desfeito e gravado volta à tela com todos os aprovados na ordem do arquivo | review-finding | revisão | `75e1c86` |
 
 ### Textos além da spec
 
@@ -235,12 +239,14 @@ O corpo acima é o texto aprovado; esta seção registra o que saiu diferente ou
 
 - `(medido junto de outros ajustes recusados)`; `vence: style="" do elemento`; `1 elemento fora do ajuste também muda`
 - `UNPROVEN: a regra está numa @media inativa na largura atual, e o efeito não foi conferido`; `UNPROVEN: o elemento está num popover aberto, que a cópia não reproduz`; `UNPROVEN: a folha não faz parte deste layout, e a cópia não a mostra`
+- `UNPROVEN: a regra não alcança o elemento no mock, e a cópia não mostra o efeito`; com mais de um alvo, `a regra não alcança N de M elementos no mock, e a cópia não mostra o efeito neles`
+- `✗ <arquivo>:<linha> <prop> — não gravado: o ajuste também é de <layout> (<motivo>) · continua na lista`
 - `✗ a prova falhou: <erro> — nada foi gravado`; `✗ o projeto foi recarregado durante a prova — nada foi gravado; feche e abra Salvar de novo`
 - `✗ <arquivo>: a edição à mão em <arquivos> tira o efeito de <prop> em <seletor> — nada foi gravado neste arquivo`
 - ` [<layout>]` depois da propriedade ou do seletor; `⚠ <layout> — SIDE_EFFECT: N elementos também mudam, por ajustes de outro layout`
 - `⚠ pendências de <layout> não regravadas (<motivo>)`; `⚠ N pendências de <layout> retiradas: os blocos do CSS gravado mudaram de lugar`; `✗ um layout do plano mudou durante a prova — nada foi gravado; feche e abra Salvar de novo`
 - toast `Nada foi gravado: <layout> (<motivo>). Os ajustes continuam na lista.`
-- Exportar: toast `O projeto foi recarregado durante a prova — nada foi gravado. Exporte de novo.`
+- Exportar: toast `O projeto foi recarregado durante a prova — nada foi gravado. Exporte de novo.`; `O Salvar ainda está gravando — nada foi exportado. Exporte de novo quando ele terminar.`; com outro diálogo aberto, `Exportado para a pasta: <pasta>` e as linhas `✗` e `⚠` saem no toast
 - Aprovar interrompido: toast `O projeto foi recarregado durante o Aprovar: ...` e a linha `✗ <arquivo>: o projeto foi recarregado durante o Aprovar — nada foi gravado neste arquivo`; com o modal fechado, as linhas de recusa e aviso saem no toast.
 
 ### Limites conhecidos
@@ -254,6 +260,8 @@ O corpo acima é o texto aprovado; esta seção registra o que saiu diferente ou
 | 10 | Arquivo com data apagado por fora, seguido de Reverter depois de um reload, é recriado (lido no código, não testado) |
 | 11 | O Aprovar descarta os passos de desfazer do layout, inclusive os de edições feitas durante a gravação |
 | 12 | A mensagem de commit sugerida conta as recusadas; pasta trocada durante a prova é registrada como "projeto recarregado" |
+| 13 | Num mock desenhado à mão que não leva as classes do app, toda edição por ligação autoral sai `UNPROVEN`: a que não tem efeito passa com o aviso, e os efeitos dela em outros elementos não são medidos |
+| 14 | Alvo de uma mudança comum que perdeu a classe pelo Interagir depois da edição é recusado, embora a regra valha com a classe |
 
 ## Model Routing
 

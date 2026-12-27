@@ -5,7 +5,7 @@ solution: Layers
 
 # LAYERS — Checklist de release v1
 
-Estados: `[ ]` aberto · `[~]` parcial · `[x]` concluído. Hoje: 64 concluídos, 7 parciais, 2 abertos.
+Estados: `[ ]` aberto · `[~]` parcial · `[x]` concluído. Hoje: 64 concluídos, 8 parciais, 1 aberto.
 
 ## A. Setup local (visual idêntico)
 
@@ -34,7 +34,7 @@ Estados: `[ ]` aberto · `[~]` parcial · `[x]` concluído. Hoje: 64 concluídos
 - [x] Persistência de `changes` pendentes entre reloads (com aviso ao reabrir): `layers/v1/pending`, validade por hash das fontes (tudo-ou-nada), toast de restaurados/descartados; `e2e/pending-persist.spec.js`.
 - [x] Patch em `.css` por recorte de bytes no intervalo da declaração (`patchCssAt`): round-trip validado por teste, formatação e `!important` preservados, `@media` acerta o bloco. Origem TS/JS aparece como "manual" no cabeçalho do painel de propriedades e na lista de Ajustes (S2.15; `e2e/manual-marker.spec.js`).
 - [ ] Gravação dc em pasta real conferida à mão (conectar pasta → editar → aprovar → diff), passos em [LOCAL-SETUP.md](LOCAL-SETUP.md) § Verificação manual da gravação dc. O E2E `e2e/dc-write.spec.js` cobre o mesmo caminho em pasta OPFS (S2.18); falta só o disco real, que o Playwright não alcança (o seletor nativo exige gesto).
-- [ ] Prova de efeito antes de gravar (S12.2): Gerar, Aprovar (rascunho editado à mão) e Exportar recusam a mudança que o arquivo não mostraria, avisam `SIDE_EFFECT` e `UNPROVEN` e mantêm a recusada na lista (`e2e/effect-proof.spec.js`; gravação interrompida em 50 pontos e 10 fechamentos, `e2e/write-faults.spec.js`; gate manual E2E). Pasta real, Chrome, Edge, Firefox e WebKit não verificados.
+- [~] Prova de efeito antes de gravar (S12.2): Gerar, Aprovar (rascunho editado à mão) e Exportar recusam a mudança que o arquivo não mostraria, avisam `SIDE_EFFECT` e `UNPROVEN` (inclui a ligação autoral que o mock não alcança, `Draft_TravalAuthoredLink_WarnsAndIsWritten`) e mantêm a recusada na lista (`e2e/effect-proof.spec.js`; gravação interrompida em 50 pontos e 10 fechamentos, `e2e/write-faults.spec.js`; gate manual E2E). Pasta real, Chrome, Edge, Firefox e WebKit não verificados.
 
 ## C. Consistência de interface
 
@@ -100,7 +100,7 @@ Cinco fixtures vendorizados de projetos públicos reais (MIT), lote 2, mesma ext
 - [x] `lineDiff` (`LayersCore.lineDiff`): contexto de 3 linhas, sem alterações, arquivo novo — 6 casos em `test/layers-core.test.js`.
 - [x] E2E funcional (Playwright): conectar pasta → selecionar → editar → ver diff → aplicar → arquivo alterado, numa cópia real do `plain-css` no OPFS (`e2e/apply-flow.spec.js`, helper `e2e/folder-helpers.js`); confere `.bak`, histórico e ausência de rascunho/`.tmp`, mais rollback e sua recusa. Gate manual (E2E): `npm run test:e2e`.
 - [~] Compatibilidade: Chrome/Edge completos; Firefox/Safari em somente leitura com mensagem. Projetos Playwright `chromium`, `chrome`, `msedge`, `firefox` e `webkit` (proxy do Safari): leitura de fixtures e de repositório GitHub (simulado), edição em memória e diff simulado nos cinco; gravação (OPFS, seletor simulado) em Chrome/Edge (`e2e/apply-flow.spec.js` nos canais instalados) + manual M1/M2 com seletor nativo e permissões; sem File System Access, cada entrada de gravação recusa nomeando o navegador (`e2e/browser-compat.spec.js`, sondas em `e2e/__snapshots__/compat-probes.json`). Versões, verificação manual (M1-M5, Safari real) e lacunas no [relatório de evidência](superpowers/reports/2026-10-14-s5-7-compat-evidence.md). Gate manual (E2E).
-- [x] Prova de efeito e gravação interrompida (S12.2): `test/layers-core.test.js` cobre `judgeProof`, `settleProof` e `parts`; `e2e/effect-proof.spec.js` e `e2e/write-faults.spec.js` (helper `e2e/fault-helpers.js`) rodam no Chromium (82 e 30 testes em 2026-12-27; Vitest com 844 no total), gate manual (E2E).
+- [x] Prova de efeito e gravação interrompida (S12.2): `test/layers-core.test.js` cobre `judgeProof`, `settleProof` e `parts`; `e2e/effect-proof.spec.js` e `e2e/write-faults.spec.js` (helper `e2e/fault-helpers.js`) rodam no Chromium (100 e 33 testes em 2026-12-27; Vitest com 844 no total), gate manual (E2E).
 
 ## F. Segurança
 
