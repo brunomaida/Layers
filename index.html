@@ -3479,8 +3479,8 @@ class Component extends DCLogic {
     }
     this.backToPlan(); this.log('Rascunho descartado.');
   }
-  // S12.2: a draft edited by hand is proved again, as the text about to be written. A file whose change would not show is refused and the rest
-  // is proved without it. ready: {f, orig, draft}[]; returns the ones to write, null when none may be.
+  // S12.2: a draft edited by hand is proved again, as the text about to be written. A file whose change would not show is refused, one per round,
+  // and the rest is proved without it. ready: {f, orig, draft}[]; returns the ones to write, null when none may be.
   async proveDrafts(ready, { set = {}, seq, refuse }) {
     const edited = r => !r.f.dc && r.draft !== this.draftedPaths.get(r.f.path), side = notes => this.proofLines({ refused: [], notes: notes.filter(n => n.code === 'SIDE_EFFECT') });
     if (!ready.some(edited)) return ready;
@@ -3491,10 +3491,10 @@ class Component extends DCLogic {
         const res = await this.proveSet(sheets.flatMap(r => r.f.list), { set, live: () => seq === this.loadSeq, read, after: Object.fromEntries(sheets.map(r => [r.f.path, r.draft])) });
         if (!res || seq !== this.loadSeq) { this.log('✗ o projeto foi recarregado durante a prova — nada foi gravado; feche e abra Salvar de novo'); return null; }
         if (!res.refused.length) { side(res.notes).filter(l => !seen.includes(l)).forEach(l => this.log(l)); return write; }
-        const lostIn = r => res.refused.filter(x => ruleOf(x.change)[0] === r.f.path); let hit = sheets.filter(r => lostIn(r).length);
-        if (hit.some(edited)) hit = hit.filter(edited); // an untouched file may fail only because of an edited one: it is proved again without it
-        hit.forEach(r => refuse(r.f, '✗', 'o rascunho editado à mão tira o efeito de ' + lostIn(r).map(({ change: c }) => kebab(c.prop) + ' em ' + this.patchSel(c)).join(', ') + ' — nada foi gravado neste arquivo'));
-        write = write.filter(r => !hit.includes(r));
+        const lostIn = r => res.refused.filter(x => ruleOf(x.change)[0] === r.f.path), hit = sheets.find(r => edited(r) && lostIn(r).length) || sheets.find(r => lostIn(r).length); // one file may fail only because of another: edited ones go first
+        const who = edited(hit) ? 'o rascunho editado à mão' : 'a edição à mão em ' + ready.filter(edited).map(r => r.f.path).join(', ');
+        refuse(hit.f, '✗', who + ' tira o efeito de ' + lostIn(hit).map(({ change: c }) => kebab(c.prop) + ' em ' + this.patchSel(c)).join(', ') + ' — nada foi gravado neste arquivo');
+        write = write.filter(r => r !== hit);
       }
     } catch (e) { console.warn('proveDrafts', e); this.log('✗ a prova falhou: ' + e.message + ' — nada foi gravado'); return null; }
   }
@@ -3512,7 +3512,7 @@ class Component extends DCLogic {
       if (!f.dc && !/\.css$/.test(f.path)) { if (HTML_FILE.test(f.path)) why[f.path] = dcWhy({ code: this.notCssCode(f.path) }); continue; }
       if (!this.state.dir) { this.log('· ' + f.path + ' → ' + f.hist + ' (histórico) · rascunho promovido (simulado)'); entry.files.push(f); continue; }
       if (!(this.draftedPaths && this.draftedPaths.has(f.path))) { refuse(f, '⚠', 'sem rascunho gravado por este run — nada foi gravado neste arquivo'); continue; } // a draft this run did not write may be a stale or hand-edited file
-      try { const orig = await this.readText(f.path); if (!f.dc && this.drifted(f, orig, (this.state.modal.set || {}).probed)) { refuse(f, '✗', DRIFTED); continue; } const draft = await this.readText(f.draft); if (f.dc && this.patchedDc(orig, f.list).text !== draft) { refuse(f, '✗', 'o arquivo mudou depois do rascunho — refaça o rascunho (nada foi gravado)'); continue; } if (!f.dc && draft === '' && orig !== '') { refuse(f, '✗', 'rascunho vazio — refaça o rascunho (nada foi gravado)'); continue; } ready.push({ f, orig, draft }); }
+      try { const orig = await this.readText(f.path); if (!f.dc && this.drifted(f, orig, (this.state.modal.set || {}).probed)) { refuse(f, '✗', DRIFTED); continue; } const draft = await this.readText(f.draft, true); if (f.dc && this.patchedDc(orig, f.list).text !== draft) { refuse(f, '✗', 'o arquivo mudou depois do rascunho — refaça o rascunho (nada foi gravado)'); continue; } if (!f.dc && draft === '' && orig !== '') { refuse(f, '✗', 'rascunho vazio — refaça o rascunho (nada foi gravado)'); continue; } ready.push({ f, orig, draft }); }
       catch (e) { refuse(f, '✗', e.message); }
     }
     const write = await this.proveDrafts(ready, { set, seq, refuse }); if (!write) return;
