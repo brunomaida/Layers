@@ -3461,7 +3461,7 @@
       "bug",
       "scaffold"
     ],
-    "progress": 8,
+    "progress": 12,
     "docs": [
       {
         "name": "docs-261225-0-s12-light-table-redesign.md",
@@ -3516,12 +3516,12 @@
         "name": "Prova de efeito antes de gravar",
         "start": "2026-12-27",
         "end": "2026-12-29",
-        "status": "todo",
-        "statusLabel": "Registered",
+        "status": "wip",
+        "statusLabel": "In Progress",
         "tags": [
           "scaffold"
         ],
-        "progress": 0,
+        "progress": 60,
         "docs": [
           {
             "name": "2026-12-27-s12-2-effect-proof-design.md)",

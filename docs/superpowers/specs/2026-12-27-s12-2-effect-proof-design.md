@@ -2,7 +2,7 @@
 title: "S12.2 — Prova de efeito antes de gravar: design"
 type: spec
 solution: Layers
-status: draft
+status: approved
 created: 2026-12-27
 ---
 
@@ -78,7 +78,7 @@ Para cada mudança, as propriedades longas que ela escreve (`padding` vira as qu
 | Qualquer | não | `ok` |
 
 - A diferença num alvo pertence à mudança que vence ali em A.
-- Largura e altura são valores usados: recusar a mudança de um pai pode fazer o filho falhar por tabela. **Regra:** uma mudança só é recusada se também falhar somada ao plano final. As recusadas são retiradas uma a uma, na ordem do documento, e testadas de novo no fim.
+- Largura e altura são valores usados: recusar a mudança de um pai pode fazer o filho falhar por tabela. **Regra:** uma mudança só é recusada se também falhar somada ao plano final. As que falham saem juntas; depois cada uma volta sozinha, na ordem do documento, e fica se o plano inteiro passar.
 - O `style=""` do autor que vence a regra dá `NO_EFFECT`: gravar na folha não muda esse elemento.
 - A prova vale pela mudança inteira: `padding` que só chega a três lados é `NO_EFFECT`, e o motivo cita o lado que falhou.
 - A regra vencedora do motivo vem de `resolveProp` sobre os textos alterados, calculada só quando há recusa.
