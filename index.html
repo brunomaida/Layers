@@ -2980,10 +2980,10 @@ class Component extends DCLogic {
   repaint(from, to, elOf = id => this.els[id]) {
     const delta = LayersCore.inlineDelta(from, to, this.fileOrder(to, elOf)); delta.forEach(d => { const e2 = elOf(d.id); if (e2) writeInline(e2.style, d.prop, d.value); }); return delta;
   }
-  // Same for one edited change of the list: only its nodes and the changes that set the same longhands.
+  // Same for one edited change of the list, on its nodes only. Every change there is painted: a shorthand wipes the sides that others set.
   paint(changes, c) {
-    const over = changes.filter(x => sameLonghand(x.prop, c.prop)), order = this.fileOrder(changes);
-    c.ids.forEach(i => { const e2 = this.els[i]; if (e2) order(i, over.filter(x => x.ids.includes(i))).forEach(x => { e2.style[x.prop] = x.to; }); });
+    const order = this.fileOrder(changes);
+    c.ids.forEach(i => { const e2 = this.els[i]; if (e2) order(i, changes.filter(x => x.ids.includes(i))).forEach(x => { e2.style[x.prop] = x.to; }); });
   }
   // An undecided change of one node, not yet painted; the new rule goes along when the scope may keep the edit to that node. null = refused, with a toast.
   newChange(changes, id, prop, target, scope) {

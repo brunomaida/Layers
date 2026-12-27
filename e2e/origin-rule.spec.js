@@ -1395,3 +1395,29 @@ test('Origin_FileOrder_LayoutSwitchAndBack_KeepsThePreviewOfTheFile', async ({ p
   expect(await shown(page, ['f', 'b', 'c'], 'color')).toEqual([V1, '', '']);
   await sameAsFile(page, DECK, 'undo from the other layout');
 });
+
+// ---- Final review, residual fix: a repainted shorthand gives back the sides that a third change set.
+const BORDER = ['borderTopColor', 'borderLeftColor', 'borderTopWidth', 'borderLeftWidth', 'borderTopStyle'];
+for (const [name, props, steps] of [
+  ['Padding', undefined, [['padding', '10px'], ['paddingLeft', '20px'], ['paddingTop', '5px']]],
+  ['Margin', undefined, [['margin', '10px'], ['marginLeft', '20px'], ['marginTop', '5px']]],
+  ['Border', BORDER, [['border', '2px solid red'], ['borderColor', 'blue'], ['borderWidth', '7px']]],
+]) {
+  for (const scope of ['all', 'one']) {
+    test(`Origin_FileOrder_${name}WithTwoSides_InScope_${scope}`, async ({ page }) => {
+      await project(page, { body: DECK, css: '.card{color:red}\n' });
+      const read = () => page.evaluate((props) => props.map((p) => getComputedStyle(window.__logic.mockRoot.querySelector('#b'))[p]), props || LONGS), states = [await read()];
+      const check = async (step) => sameAsFile(page, DECK, step, props);
+      for (const [prop, value] of steps) { await edit(page, '#b', prop, value, scope); await check(`${prop} ${value}`); states.push(await read()); }
+      expect(await changesOf(page)).toBe(3);
+      for (let i = 2; i >= 0; i--) { await call(page, 'l.undo()'); await check(`undo to ${i}`); expect(await read()).toEqual(states[i]); }
+      for (let i = 1; i <= 3; i++) { await call(page, 'l.redo()'); await check(`redo to ${i}`); expect(await read()).toEqual(states[i]); }
+      await call(page, 'l.revert(l.state.changes[1])'); // the middle change
+      expect(await changesOf(page)).toBe(2);
+      await check('middle change reverted');
+      await call(page, 'l.undo()');
+      await check('undo of the revert');
+      expect(await read()).toEqual(states[3]);
+    });
+  }
+}
