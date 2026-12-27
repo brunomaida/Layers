@@ -937,6 +937,8 @@ test('Draft_OtherLayoutGone_SkipsItAndKeepsItsChanges', async ({ page }) => {
   await page.evaluate(async () => { const l = window.__logic; await l.makeDraft(); await new Promise((r) => l.setState({}, r)); });
   const { log } = await saved(page);
   expect(log).toContain('⚠ 2 pendências de Two não aplicadas (layout indisponível); podem ser descartadas ao abrir o layout se a fonte compartilhada mudou');
+  expect(log).toContain('✗ style.css:1 color — não gravado: o ajuste também é de Two (layout indisponível) · continua na lista');
+  expect(log.match(/não gravado/g), 'a change that only Two has is in the line above').toHaveLength(1);
   expect(await readDisk(page, 'style.design-draft.css')).toBe('.a{color:red;margin-top: 4px}\n.b{color:red}');
   expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: ['color'] });
   expect(await storedOf(page, 'two')).toHaveLength(2);
@@ -962,6 +964,17 @@ test('Draft_ProofOfTheOtherLayoutThrows_LeavesNoHost', async ({ page }) => {
   const res = await draft(page);
   expect(res).toMatchObject({ stage: 'plan' });
   expect(res.log).toContain('✗ a prova falhou: boom — nada foi gravado');
+  expect(await tmpHosts(page)).toBe(0);
+});
+
+test('Draft_MountingTheOtherLayoutThrows_LeavesNoHost', async ({ page }) => {
+  await twoLayouts(page, STAYS);
+  await openSave(page);
+  await page.evaluate(async () => { // the stage's root goes through hitsOf, so the only root matched here is the other layout's
+    const l = window.__logic, real = l.matchOn; l.matchOn = function (o, el, root, solo) { if (el === root && root !== l.mockRoot) throw new Error('boom'); return real.call(l, o, el, root, solo); };
+    await l.makeDraft();
+  });
+  expect((await saved(page)).log).toContain('de Two não aplicada (layout indisponível)');
   expect(await tmpHosts(page)).toBe(0);
 });
 
@@ -1007,7 +1020,7 @@ test('Approve_RewriteThrows_TheWrittenFileStillEntersTheHistory', async ({ page 
   await page.evaluate(() => { window.__logic.readLayout = async () => { throw new Error('boom'); }; });
   const res = await approveDraft(page);
   expect(res).toMatchObject({ stage: 'done', history: 1 });
-  expect(res.log).toContain('⚠ pendências de two não regravadas (boom); podem ser descartadas ao abrir o layout');
+  expect(res.log).toContain('⚠ pendências de Two não regravadas (boom); podem ser descartadas ao abrir o layout');
   expect(await storedOf(page, 'two')).toHaveLength(1);
 });
 
@@ -1057,6 +1070,80 @@ test('Export_AllRefused_WritesNoSheet', async ({ page }) => {
   await expect(page.getByText('nada foi gravado', { exact: true })).toBeVisible();
   await expect(page.getByText('versões completas gravadas')).toHaveCount(0);
   await expect(page.getByText('histórico:', { exact: false })).toHaveCount(0);
+});
+
+test('Export_RefusedAndOnlyATsLinkLeft_WritesNothing', async ({ page }) => {
+  await project(page, { body: TWO + link('ui.ts|btn|1', 'c'), css: NO_EFFECT });
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await edit(page, '#c', 'color', 'blue', 'one');
+  expect(await draft(page)).toMatchObject({ stage: 'plan', toast: 'Nada foi gravado: 1 ajuste(s) sem efeito no arquivo. Os ajustes continuam na lista.' });
+  await act(page, 'setState', { modal: null });
+  const res = await runExport(page);
+  expect(await exported(page)).toEqual({});
+  expect(res).toMatchObject({ stage: 'export', toast: 'Nada foi gravado: 1 ajuste(s) sem efeito no arquivo. Os ajustes continuam na lista.' });
+  await expect(page.getByText('nada foi gravado', { exact: true })).toBeVisible();
+});
+
+test('Export_OnlyATsLink_StillWritesTheManifest', async ({ page }) => {
+  await project(page, { body: TWO + link('ui.ts|btn|1', 'c'), css: NO_EFFECT });
+  await edit(page, '#c', 'color', 'blue', 'one');
+  await runExport(page);
+  expect(Object.keys(await exported(page))).toEqual(['layers-changes.json']);
+});
+
+const toastOf = (page) => page.evaluate(() => window.__logic.state.toast && window.__logic.state.toast.msg);
+for (const busy of ['Gerar', 'Aprovar']) {
+  test(`Export_While${busy}Runs_IsRefused`, async ({ page }) => {
+    await project(page, { body: TWO, css: '.a{color:red}' });
+    await edit(page, '#a', 'color', 'blue', 'one');
+    await exportTo(page);
+    if (busy === 'Gerar') await startHeldDraft(page);
+    else {
+      await draft(page);
+      await page.evaluate(async () => {
+        const l = window.__logic, real = l.readText.bind(l), gate = window.__gate = {}, held = new Promise((r) => { gate.go = r; });
+        await new Promise((reached) => { l.readText = async (...args) => { l.readText = real; reached(); await held; return real(...args); }; gate.done = l.approve(); });
+      });
+    }
+    await page.evaluate(() => window.__logic.exportFull());
+    expect(await toastOf(page)).toBe('O Salvar ainda está gravando — nada foi exportado. Exporte de novo quando ele terminar.');
+    await releaseDraft(page);
+    expect(await saved(page)).toMatchObject({ stage: busy === 'Gerar' ? 'draft' : 'done' });
+    expect(await exported(page)).toEqual({});
+  });
+}
+
+test('Export_SalvarOpenedMeanwhile_KeepsItsDialogAndTheRunningGerar', async ({ page }) => {
+  await project(page, { body: TWO, css: NO_EFFECT });
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await edit(page, '#a', 'color', 'blue', 'one');
+  await exportTo(page);
+  await page.evaluate(async () => {
+    const l = window.__logic, real = l.readText.bind(l); let go; const held = new Promise((r) => { go = r; });
+    await new Promise((reached) => { l.readText = async (...args) => { l.readText = real; reached(); await held; return real(...args); }; window.__export = l.exportFull(); });
+    window.__goExport = go;
+  });
+  await startHeldDraft(page);
+  await page.evaluate(async () => { window.__goExport(); await window.__export; await new Promise((r) => window.__logic.setState({}, r)); });
+  expect((await saved(page)).stage).toBe('draft');
+  expect(await toastOf(page)).toMatch(/^Exportado para a pasta: export · ✗ style\.css:1 padding-top — NO_EFFECT/);
+  expect((await exported(page))['style.css']).toContain('color: blue');
+  await releaseDraft(page);
+  expect(await saved(page)).toMatchObject({ stage: 'draft', proof: true });
+  expect(await readDisk(page, 'style.design-draft.css')).toContain('color: blue');
+});
+
+test('Salvar_WhileGerarRunsOrAfterExportar_KeepsTheDialog', async ({ page }) => {
+  await project(page, { body: TWO, css: '.a{color:red}' });
+  await edit(page, '#a', 'color', 'blue', 'one');
+  await startHeldDraft(page);
+  await act(page, 'openSave'); // the button behind the dialog takes the keyboard focus
+  await releaseDraft(page);
+  expect(await saved(page)).toMatchObject({ stage: 'draft', proof: true });
+  await act(page, 'setState', { modal: null });
+  await runExport(page);
+  await act(page, 'openSave');
+  expect((await saved(page)).stage).toBe('export');
 });
 
 test('Export_RefusedInOtherLayout_StaysOut', async ({ page }) => {

@@ -553,3 +553,63 @@ test('Approve_UndoWhileWriting_HistoryAndPreviewFollowTheFiles', async ({ browse
   expect(await disk(page)).toEqual(OLD);
   expect([await inline(page, '#a', 'paddingTop'), await inline(page, '#b', 'marginTop')]).toEqual(['', '']);
 });
+
+// One rule, two changes that overlap: the shorthand is taken back while b.css is written, the side stays in the list.
+test('Approve_ShorthandTakenBackWhileWriting_TheApprovedSideStillShows', async ({ page }) => {
+  await project(page, { body: '<p id="a" class="a">a</p><p id="b" class="b">b</p>', css: '.a{color:red}\n.b{color:red}' });
+  await edit(page, '#a', 'padding', '4px', 'one');
+  await edit(page, '#a', 'paddingTop', '9px', 'one');
+  await openSave(page); await run(page, 0);
+  await page.evaluate(() => {
+    const l = window.__logic, orig = l.writeText;
+    l.writeText = async function (p, text) {
+      l.writeText = orig; await new Promise((r) => l.setState({ modal: null }, r));
+      l.revert(l.state.changes.find((c) => c.prop === 'padding')); await new Promise((r) => l.setState({}, r));
+      return orig.call(this, p, text);
+    };
+  });
+  await run(page, 1);
+  expect(await readDisk(page, 'style.css')).toMatch(/padding: 4px;\s*padding-top: 9px/);
+  expect(await listed(page)).toMatchObject({ changes: [] });
+  expect([await inline(page, '#a', 'paddingTop'), await inline(page, '#a', 'paddingLeft')]).toEqual(['9px', '4px']);
+});
+
+// The same key and value, made again for another rule: Interagir gave the element a stronger one in between.
+test('Approve_SameValueMadeForAnotherRuleWhileWriting_StaysPending', async ({ page }) => {
+  await project(page, { body: '<p id="a" class="a">a</p><p id="b" class="b">b</p>', css: '.a{padding-top:1px}\n.a.on{padding-top:2px}', man: { interactions: [{ label: 'On', class: { selector: '#a', name: 'on' } }] } });
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await openSave(page); await run(page, 0);
+  await page.evaluate(() => {
+    const l = window.__logic, orig = l.writeText, commit = (s) => new Promise((r) => l.setState(s, r));
+    l.writeText = async function (p, text) {
+      l.writeText = orig; await commit({ modal: null });
+      l.revert(l.state.changes[0]); await commit({});
+      l.mockRoot.querySelector('#a').classList.add('on'); l.refreshHits(); l.scan(); await commit({});
+      await commit({ scope: 'one', selId: l.state.nodes.find((n) => l.els[n.id].id === 'a').id }); l.applyEdit('paddingTop', '8px'); await commit({});
+      window.__again = l.state.changes.map((c) => [c.key, c.src]);
+      return orig.call(this, p, text);
+    };
+  });
+  await run(page, 1);
+  expect(await page.evaluate(() => window.__again)).toEqual([[expect.stringContaining('|paddingTop'), 'style.css|.a.on|2']]);
+  expect(await readDisk(page, 'style.css')).toBe('.a{padding-top: 8px}\n.a.on{padding-top:2px}');
+  expect((await listed(page)).changes.map((c) => [c[0], c[2]])).toEqual([['paddingTop', '8px']]);
+});
+
+test('Approve_GroupTakenBackAndOneEditedWhileWriting_TheOtherShowsTheFile', async ({ page }) => {
+  await project(page, { body: '<p id="a" class="a">a</p><p id="b" class="a">b</p><p>c</p>', css: '.a{padding-top:1px}' });
+  await edit(page, '#a', 'paddingTop', '8px', 'all');
+  await openSave(page); await run(page, 0);
+  await page.evaluate(() => {
+    const l = window.__logic, orig = l.writeText, commit = (s) => new Promise((r) => l.setState(s, r));
+    l.writeText = async function (p, text) {
+      l.writeText = orig; await commit({ modal: null });
+      l.revert(l.state.changes[0]); await commit({ scope: 'one', selId: l.state.nodes.find((n) => l.els[n.id].id === 'a').id }); l.applyEdit('paddingTop', '12px'); await commit({});
+      return orig.call(this, p, text);
+    };
+  });
+  await run(page, 1);
+  expect(await readDisk(page, 'style.css')).toBe('.a{padding-top: 8px}');
+  expect((await listed(page)).changes.map((c) => c[2])).toEqual(['12px']);
+  expect([await inline(page, '#a', 'paddingTop'), await inline(page, '#b', 'paddingTop')]).toEqual(['12px', '8px']);
+});
