@@ -668,3 +668,255 @@ test('Approve_TwoEditedFilesBothFailing_RefusesTheCauseFirstAndProvesAgain', asy
   expect(res.log).not.toContain('✗ two.css');
   expect(await readDisk(page, 'two.css')).toBe('/* by hand */\n.b{margin-top: 4px}');
 });
+
+// S12.2: the stored changes of the layouts that are not on the stage are proved on copies of their own page.
+const page2 = (body) => ['two.html', `<!doctype html><html><body>${body}</body></html>`];
+const go = async (page, id) => { await act(page, 'setState', { modal: null }); await act(page, 'switchLayout', id); await expect.poll(() => page.evaluate((id) => { const l = window.__logic; return !!l.state.project && l.state.project.layoutId === id && l.loadedSeq === l.loadSeq; }, id)).toBe(true); await page.evaluate(() => new Promise((r) => window.__logic.setState({}, r))); };
+const LAYOUTS = [{ id: 'main', name: 'Main', mock: 'index.html' }, { id: 'two', name: 'Two', mock: 'two.html' }];
+// Two layouts over style.css; edits = [layout, selector, prop, value, scope][] in that order. Ends on Main.
+async function twoLayouts(page, { body = TWO, two = TWO, css, edits, man = {}, files = [] }) {
+  const more = '<p class="x">x</p>'; // an only child of <body> would be the root of the page
+  await project(page, { body: body + more, css, man: { layouts: LAYOUTS, ...man }, files: [page2(two + more), ...files] });
+  let at = 'main';
+  for (const [id, sel, prop, value, scope = 'one'] of edits) { if (id !== at) await go(page, at = id); await edit(page, sel, prop, value, scope); }
+  if (at !== 'main') await go(page, 'main');
+}
+const storedOf = (page, id) => page.evaluate((id) => {
+  const l = window.__logic, by = JSON.parse(localStorage.getItem('layers/v1/pending') || '{"byProject":{}}').byProject, e = by[l.baseKey + (id === 'main' ? '' : '|' + id)];
+  return e ? e.changes.map((c) => [c.prop, c.to, c.src]) : null;
+}, id);
+const tmpHosts = (page) => page.evaluate(() => document.querySelectorAll('[data-proof-host], [data-lod-host]').length);
+const badge = (page) => page.evaluate(() => [window.__logic.badgeText(), { ...window.__logic.state.layoutPend }, { ...window.__logic.state.layoutBadges }]);
+
+test('Proof_OtherLayoutGood_IsWritten', async ({ page }) => {
+  await twoLayouts(page, { two: '<p id="z" class="z">z</p>', css: '.a{color:red}\n.z{color:red}', edits: [['two', '#z', 'color', 'blue']] });
+  await page.evaluate(() => { const l = window.__logic, real = l.proveLayout.bind(l); window.__proved = []; l.proveLayout = (ctx, list, ...a) => { window.__proved.push([ctx.layoutId, list.map((c) => c.prop).join(), ctx.els[list[0].ids[0]].id]); return real(ctx, list, ...a); }; });
+  const res = await draft(page);
+  expect(await page.evaluate(() => window.__proved)).toEqual([['two', 'color', 'z']]);
+  expect(res.log).not.toMatch(/NO_EFFECT|SIDE_EFFECT|UNPROVEN/);
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', history: 1 });
+  expect(await readDisk(page, 'style.css')).toBe('.a{color:red}\n.z{color: blue}');
+  expect(await storedOf(page, 'two')).toBe(null);
+  expect(await tmpHosts(page)).toBe(0);
+});
+
+test('Proof_OtherLayoutNoEffect_NamesTheLayout', async ({ page }) => {
+  await twoLayouts(page, { two: '<p id="z" class="z">z</p>', css: '.a{color:red}\n.z{padding:1px !important}', edits: [['main', '#a', 'color', 'blue'], ['two', '#z', 'paddingTop', '8px']] });
+  const res = await draft(page);
+  expect(res.log).toContain('✗ style.css:2 padding-top [Two] — NO_EFFECT: no arquivo o valor ficaria 1px, não 8px\n    vence: .z { padding: 1px !important } (style.css:2) · o ajuste continua na lista');
+  expect(await readDisk(page, 'style.design-draft.css')).toBe('.a{color: blue}\n.z{padding:1px !important}');
+});
+
+test('Proof_SameIdOtherElement_NoFalseRefusal', async ({ page }) => {
+  await twoLayouts(page, { two: '<p id="b" class="b">b</p><p id="a" class="a">a</p>', css: '.a{color:red}\n.b{padding:1px}', edits: [['main', '#a', 'color', 'blue'], ['two', '#b', 'paddingTop', '8px'], ['two', '#a', 'color', 'blue']] });
+  const res = await draft(page);
+  expect(res.log).not.toContain('NO_EFFECT');
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [] });
+  expect(await readDisk(page, 'style.css')).toMatch(/\.a\{color: blue\}\n\.b\{padding:1px;\s*padding-top: 8px;?\s*\}/);
+});
+
+const N = '<p id="n" class="n">n</p>';
+const ORDER = { body: N, two: N, css: '.n{color:red}', edits: [['main', '#n', 'marginTop', '5px'], ['main', '#n', 'margin', '4px'], ['two', '#n', 'margin', '4px'], ['two', '#n', 'marginTop', '5px']] };
+test('Proof_MergeOrderDiffers_IsRefused', async ({ page }) => {
+  await twoLayouts(page, ORDER);
+  const res = await draft(page);
+  expect(res.log).toContain('margin — NO_EFFECT: no arquivo o valor de margin-top ficaria 5px, não 4px');
+  expect(res.log.match(/NO_EFFECT/g)).toHaveLength(1);
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: ['margin'] });
+  expect(await readDisk(page, 'style.css')).toMatch(/^\.n\{color:red;\s*margin-top: 5px;?\s*\}$/);
+  expect((await storedOf(page, 'two')).map((c) => c[0])).toEqual(['margin']);
+});
+
+test('Proof_SameKeyInTwoLayouts_RefusesOnlyOne', async ({ page }) => {
+  await twoLayouts(page, { body: '<p id="a" class="a">a</p>', two: '<p id="b" class="b">b</p>', css: '.a{padding:1px}\n.b{padding:1px !important}', edits: [['main', '#a', 'paddingTop', '8px'], ['two', '#b', 'paddingTop', '9px']] });
+  await openSave(page);
+  expect(await page.evaluate(() => new Set(window.__logic.state.modal.set.changes.map((c) => c.key)).size)).toBe(1);
+  const res = await draft(page);
+  expect(res.log).toContain('padding-top [Two] — NO_EFFECT');
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [] });
+  const css = await readDisk(page, 'style.css');
+  expect(css).toContain('padding-top: 8px'); expect(css).not.toContain('9px');
+  expect((await storedOf(page, 'two')).map((c) => c.slice(0, 2))).toEqual([['paddingTop', '9px']]);
+});
+
+test('Proof_RefusedInOneLayout_LeavesTheWholePlan', async ({ page }) => {
+  const two = '<p id="b" class="b">b</p><p id="a" class="a" style="padding-top:3px">a</p>';
+  await twoLayouts(page, { two, css: '.a{padding-top:1px}\n.b{color:red}', edits: [['main', '#a', 'paddingTop', '8px'], ['two', '#a', 'paddingTop', '8px'], ['two', '#b', 'color', 'blue']] });
+  const res = await draft(page);
+  expect(res.log).toContain('padding-top [Two] — NO_EFFECT: no arquivo o valor ficaria 3px, não 8px');
+  expect(res.log).toContain('vence: style="" do elemento');
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: ['paddingTop'] });
+  expect(await readDisk(page, 'style.css')).toBe('.a{padding-top:1px}\n.b{color: blue}');
+  expect((await storedOf(page, 'two')).map((c) => c.slice(0, 2))).toEqual([['paddingTop', '8px']]);
+  expect(await badge(page)).toEqual(['(2)', { two: 1 }, { two: 1 }]);
+});
+
+test('Proof_ForeignChangeMovesActive_OneLinePerLayout', async ({ page }) => {
+  await twoLayouts(page, { body: TWO + '<p class="b">c</p>', two: '<p id="b" class="b">b</p>', css: '.a{color:red}\n.b{color:red;margin-top:0}', edits: [['main', '#a', 'color', 'blue'], ['two', '#b', 'color', 'green'], ['two', '#b', 'marginTop', '4px']] });
+  const res = await draft(page);
+  expect(res.log.split('\n').filter((l) => l.includes('SIDE_EFFECT'))).toEqual(['⚠ Main — SIDE_EFFECT: 2 elementos também mudam, por ajustes de outro layout']);
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [] });
+});
+
+// The parent's width comes from the other layout: the child's own % still gives what its preview promises there.
+test('Proof_ForeignParentWidth_ChildIsNotRefused', async ({ page }) => {
+  const body = '<div id="p" class="p"><i id="k" class="k">a</i></div><p>c</p>';
+  await twoLayouts(page, { body, two: body, css: '.p{width:200px}\n.k{display:block;width:50%}', edits: [['main', '#k', 'width', '40%'], ['two', '#p', 'width', '300px']] });
+  const res = await draft(page);
+  expect(res.log).not.toContain('NO_EFFECT');
+  expect(res.log).toContain('⚠ Main — SIDE_EFFECT: 2 elementos também mudam, por ajustes de outro layout');
+  expect(res.log).toContain('⚠ Two — SIDE_EFFECT: 1 elemento também muda, por ajustes de outro layout');
+});
+
+test('Proof_ConflictLoser_UsesTheWinnerValue', async ({ page }) => {
+  await twoLayouts(page, { css: '.a{padding-top:1px}', edits: [['main', '#a', 'paddingTop', '8px'], ['two', '#a', 'paddingTop', '9px']] });
+  const res = await draft(page);
+  expect(res.log).toContain('conflito em style.css');
+  expect(res.log).not.toContain('NO_EFFECT');
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [] });
+  expect(await readDisk(page, 'style.css')).toBe('.a{padding-top: 8px}');
+});
+
+test('Proof_LayoutWithoutChange_IsNotProved', async ({ page }) => {
+  await twoLayouts(page, { css: '.a{color:red}', edits: [['main', '#a', 'color', 'blue']] });
+  await page.evaluate(() => { const l = window.__logic, real = l.buildMockDom.bind(l); window.__built = 0; l.buildMockDom = (...a) => { window.__built++; return real(...a); }; });
+  await draft(page);
+  expect(await page.evaluate(() => window.__built)).toBe(0);
+});
+
+// The blocks move (a declaration goes into the first one), so the kept change has to follow its block.
+const STAYS = { two: '<p id="b" class="b">b</p><p id="z" class="z">z</p>', css: '.a{\n  color:red\n}\n.z{padding:1px !important}', edits: [['main', '#a', 'color', 'blue'], ['main', '#a', 'marginTop', '4px'], ['two', '#z', 'paddingTop', '8px']] };
+test('Approve_RefusedInOtherLayout_StaysStored', async ({ page }) => {
+  await twoLayouts(page, STAYS);
+  expect(await draft(page)).toMatchObject({ stage: 'draft' });
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [], history: 1 });
+  expect(await storedOf(page, 'two')).toEqual([['paddingTop', '8px', 'style.css|.z|5']]);
+  expect(await badge(page)).toEqual(['(1)', { two: 1 }, { two: 1 }]);
+  expect(await page.evaluate(() => window.__logic.undoS.length)).toBe(0);
+  await go(page, 'two');
+  const res = await saved(page);
+  expect(res).toMatchObject({ props: ['paddingTop'] });
+  expect(res.toast).toContain('1 ajuste(s) restaurado(s)'); expect(res.toast).not.toContain('mudou');
+  expect(await inline(page, '#z', 'paddingTop')).toBe('8px');
+  expect(await page.evaluate(() => { const l = window.__logic, c = l.state.changes[0]; return [c.ord, l.origin.block('style.css', c.ord).sels[0].selector, l.origin.block('style.css', c.ord).line]; })).toEqual([1, '.z', 5]);
+  // it is proved again, and a step made here survives a round trip
+  expect((await draft(page)).log).toContain('NO_EFFECT');
+  await page.evaluate(() => new Promise((r) => window.__logic.setState({ modal: null }, r)));
+  await edit(page, '#b', 'color', 'blue', 'one');
+  await go(page, 'main'); await go(page, 'two');
+  expect(await page.evaluate(() => window.__logic.undoS.map((x) => x.layoutId))).toEqual(['two']);
+});
+
+// The layout without a suffix in the storage: 'main', stored under the project's base.
+test('Approve_RefusedInMain_StaysUnderTheBaseKey', async ({ page }) => {
+  await twoLayouts(page, { css: '.a{padding:1px !important;color:red}\n.b{color:red}', edits: [['main', '#a', 'paddingTop', '8px'], ['two', '#b', 'color', 'blue']] });
+  await go(page, 'two');
+  await draft(page);
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [] });
+  expect((await storedOf(page, 'main')).map((c) => c[0])).toEqual(['paddingTop']);
+  await go(page, 'main');
+  expect(await saved(page)).toMatchObject({ props: ['paddingTop'] });
+});
+
+test('Approve_OtherLayoutChangedAfterThePlan_KeepsTheOldEntryAndSaysSo', async ({ page }) => {
+  await twoLayouts(page, STAYS);
+  await draft(page);
+  const before = await storedOf(page, 'two');
+  await writeDisk(page, 'two.html', '<!doctype html><html><body><p>new</p>' + STAYS.two + '</body></html>');
+  const res = await approveDraft(page);
+  expect(res).toMatchObject({ stage: 'done', history: 1 });
+  expect(res.log).toContain('⚠ pendências de Two não regravadas (fonte mudou); podem ser descartadas ao abrir o layout');
+  expect(await storedOf(page, 'two')).toEqual(before);
+  expect((await badge(page))[1]).toEqual({ two: 1 });
+});
+
+test('Approve_StorageFullOnRewrite_SaysSo', async ({ page }) => {
+  await twoLayouts(page, STAYS);
+  await draft(page);
+  await page.evaluate(() => { const real = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'layers/v1/pending') throw new Error('full'); return real.call(this, k, v); }; });
+  const res = await approveDraft(page);
+  expect(res).toMatchObject({ stage: 'done', history: 1 });
+  expect(res.log).toContain('⚠ pendências de Two não regravadas (armazenamento cheio)');
+  expect((await badge(page))[1]).toEqual({});
+});
+
+test('Draft_OtherLayoutGone_SkipsItAndKeepsItsChanges', async ({ page }) => {
+  await twoLayouts(page, { two: '<p id="b" class="b">b</p><p id="a" class="a">a</p>', css: '.a{color:red;margin-top:0}\n.b{color:red}', edits: [['main', '#a', 'color', 'blue'], ['main', '#a', 'marginTop', '4px'], ['two', '#a', 'color', 'blue'], ['two', '#b', 'color', 'green']] });
+  await openSave(page);
+  await page.evaluate(() => window.__proj.removeEntry('two.html'));
+  await page.evaluate(async () => { const l = window.__logic; await l.makeDraft(); await new Promise((r) => l.setState({}, r)); });
+  const { log } = await saved(page);
+  expect(log).toContain('⚠ 2 pendências de Two não aplicadas (layout indisponível); podem ser descartadas ao abrir o layout se a fonte compartilhada mudou');
+  expect(await readDisk(page, 'style.design-draft.css')).toBe('.a{color:red;margin-top: 4px}\n.b{color:red}');
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: ['color'] });
+  expect(await storedOf(page, 'two')).toHaveLength(2);
+  expect(await tmpHosts(page)).toBe(0);
+});
+
+test('Draft_ReloadWhileReadingTheOtherLayout_LeavesNoHost', async ({ page }) => {
+  await twoLayouts(page, STAYS);
+  await openSave(page);
+  const before = await listDisk(page);
+  await page.evaluate(async () => {
+    const l = window.__logic, real = l.buildMockDom.bind(l);
+    l.buildMockDom = async (man, layout, opts) => { const mb = await real(man, layout, opts); if (!(opts && opts.active)) { l.buildMockDom = real; await l.loadProject(); } return mb; };
+    await l.makeDraft();
+  });
+  expect(await listDisk(page)).toEqual(before);
+  expect(await tmpHosts(page)).toBe(0);
+});
+
+test('Draft_ProofOfTheOtherLayoutThrows_LeavesNoHost', async ({ page }) => {
+  await twoLayouts(page, STAYS);
+  await page.evaluate(() => { const l = window.__logic, real = l.proveLayout.bind(l); l.proveLayout = (ctx, ...a) => { if (ctx.layoutId === 'two') throw new Error('boom'); return real(ctx, ...a); }; });
+  const res = await draft(page);
+  expect(res).toMatchObject({ stage: 'plan' });
+  expect(res.log).toContain('✗ a prova falhou: boom — nada foi gravado');
+  expect(await tmpHosts(page)).toBe(0);
+});
+
+const TWO_SHEETS = { two: '<p id="b" class="b">b</p>', css: PAD, ...TWO_FILES, edits: [['main', '#a', 'paddingTop', '8px'], ['two', '#b', 'marginTop', '4px']] };
+test('Approve_HandEditKillsAnotherLayoutsChange_RefusesThatFileAndKeepsIt', async ({ page }) => {
+  await twoLayouts(page, { ...TWO_SHEETS, man: TWO_FILES.man });
+  await draft(page);
+  await writeDisk(page, 'two.design-draft.css', '.b{margin-top:1px}');
+  const res = await approveDraft(page);
+  expect(res).toMatchObject({ stage: 'done', props: [], history: 1 });
+  expect(res.log).toContain(lost('two.css', 'margin-top em .b [Two]'));
+  expect([await readDisk(page, 'style.css'), await readDisk(page, 'two.css')]).toEqual(['.a{color:red;padding-top: 8px}', '.b{margin-top:1px}']);
+  await go(page, 'two');
+  expect(await saved(page)).toMatchObject({ props: ['marginTop'] });
+});
+
+test('Approve_HandEditedFileWritten_DropsTheRefusedOfItsBlocksWithNotice', async ({ page }) => {
+  await twoLayouts(page, STAYS);
+  await draft(page);
+  await writeDisk(page, 'style.design-draft.css', '.a{color:blue;margin-top:4px}\n.x{color:red}\n.z{padding:1px !important}');
+  const res = await approveDraft(page);
+  expect(res).toMatchObject({ stage: 'done', history: 1 });
+  expect(res.log).toContain('⚠ 1 pendência de Two retirada: os blocos do CSS gravado mudaram de lugar');
+  expect(await storedOf(page, 'two')).toBe(null);
+  expect((await badge(page))[1]).toEqual({});
+});
+
+test('Approve_FileRefusedInAnEarlierRound_IsNotBlamedLater', async ({ page }) => {
+  const abc = '<p id="a" class="a">a</p><p id="b" class="b">b</p><p id="c" class="c">c</p>';
+  await project(page, { body: abc, css: '.a{padding-top:1px}', man: { styles: ['style.css', 'two.css', 'three.css'] }, files: [['two.css', '.b{margin-top:1px}'], ['three.css', '.c{color:red}']] });
+  await edit(page, '#a', 'paddingTop', '8px', 'one'); await edit(page, '#b', 'marginTop', '4px', 'one'); await edit(page, '#c', 'color', 'blue', 'one');
+  await draft(page);
+  await writeDisk(page, 'style.design-draft.css', '.a{padding-top:1px}');
+  await writeDisk(page, 'three.design-draft.css', '.c{color:blue}\n.b{margin-top:2px !important}');
+  const res = await approveDraft(page);
+  expect(res.log).toContain(lost('style.css', 'padding-top em .a'));
+  expect(res.log).toContain('✗ two.css: a edição à mão em three.css tira o efeito de margin-top em .b');
+});
+
+test('Approve_RewriteThrows_TheWrittenFileStillEntersTheHistory', async ({ page }) => {
+  await twoLayouts(page, STAYS);
+  await draft(page);
+  await page.evaluate(() => { window.__logic.readLayout = async () => { throw new Error('boom'); }; });
+  const res = await approveDraft(page);
+  expect(res).toMatchObject({ stage: 'done', history: 1 });
+  expect(res.log).toContain('⚠ pendências de two não regravadas (boom); podem ser descartadas ao abrir o layout');
+  expect(await storedOf(page, 'two')).toHaveLength(1);
+});

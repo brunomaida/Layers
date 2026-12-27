@@ -5415,4 +5415,9 @@ describe('EffectProof', () => {
     const r = core.mergeLayoutChanges({ m: [c('m', 'k1')], n: [c('n', 'k2')] }, 'm', ['m', 'n'], () => '.a');
     expect(r.changes[0].parts).toEqual([{ layoutId: 'n', key: 'k2' }, { layoutId: 'm', key: 'k1' }]);
   });
+
+  it('mergeLayoutChanges_CarimboDeOutroLayout_ParteApontaParaOBalde', () => {
+    const r = core.mergeLayoutChanges({ n: [{ key: 'k2', layoutId: 'orig', src: 'a.css|.a|1', ord: 0, prop: 'top', to: '1px' }] }, 'm', ['m', 'n'], () => '.a');
+    expect(r.changes[0].parts).toEqual([{ layoutId: 'n', key: 'k2' }]);
+  });
 });
