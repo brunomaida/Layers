@@ -3,7 +3,7 @@
 // Counted calls are kept in window.__faultOps as { op, name }, so __faultOps[at - 1] is the one hit.
 // The page also gets window.__armFaults(cfg), to arm from inside an app call.
 
-// faults(page, { at, mode: 'throw' | 'hang', only, error }) re-arms and restarts the count; faults(page, null) switches off.
+// faults(page, { at, mode: 'throw' | 'hang', only, error, sticky }) re-arms and restarts the count; faults(page, null) switches off.
 export async function faults(page, cfg) {
   await page.evaluate(install);
   await page.evaluate((cfg) => window.__armFaults(cfg), cfg);
@@ -18,11 +18,12 @@ function install() {
   // an own wrapper on the subclass prototype: close and move are inherited and stay untouched on the parent
   const wrap = (proto, op, nameOf, after) => {
     const orig = proto[op];
+    if (typeof orig !== 'function') return; // not in this engine: the app must keep seeing it missing
     proto[op] = function (...args) {
       const name = nameOf(this, args);
       if (cfg && (!cfg.only || cfg.only.includes(op))) {
         window.__faultOps.push({ op, name });
-        if (++count === cfg.at) {
+        if (++count === cfg.at || (cfg.sticky && count > cfg.at)) { // sticky: a full disk, every counted op from `at` on fails
           if (cfg.mode === 'hang') return new Promise(() => {});
           return Promise.reject(new DOMException('injected', cfg.error || 'NotReadableError'));
         }

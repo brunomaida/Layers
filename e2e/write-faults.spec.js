@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
-import { connectFixture, selectLayer, readDisk, listDisk } from './folder-helpers.js';
-import { act, open, project } from './ctx-helpers.js';
+import { connectEntries, connectFixture, selectLayer, readDisk, listDisk } from './folder-helpers.js';
+import { act, edit, open, project } from './ctx-helpers.js';
 import { faults } from './fault-helpers.js';
 
 // S12.2 Task 1: writeText never writes over a file it could not read, and Rollback still works when the
@@ -130,4 +130,357 @@ test('CheckStale_DateUnreadAfterOwnWrite_NoBannerAndLaterEditIsNoticed', async (
   expect(await check(), 'our own write raises no banner').toBeNull();
   await writeOutside(page, 'style.css', '.card { color: red; }\n');
   expect(await check(), 'a later outside edit is noticed').toEqual(['style.css']);
+});
+
+// S12.2 Task 8: Gerar, Aprovar and Reverter over two sheets, interrupted by a failed disk call or by closing the page.
+const OLD = { 'a.css': '.a { padding-top: 1px; }\n', 'b.css': '.b { margin-top: 1px; }\n' };
+const FILES = Object.keys(OLD);
+const MOCK = '<!doctype html><html><body><p id="a" class="a">a</p><p id="b" class="b">b</p></body></html>';
+const MAN = JSON.stringify({ name: 'Faults', viewport: { width: 600, height: 400 }, mock: 'index.html', styles: FILES });
+const PHASES = ['Gerar', 'Aprovar', 'Reverter'];
+
+const settle = (page) => page.evaluate(() => new Promise((r) => window.__logic.setState({}, r)));
+const openSave = (page) => page.evaluate(async () => {
+  const l = window.__logic, commit = (s) => new Promise((r) => l.setState(s, r));
+  await commit({ modal: null }); l.openSave(); await commit({});
+});
+// Arms (cfg) and starts the step of a phase in one evaluate, so nothing runs between the two.
+const run = (page, phase, cfg = null, wait = true) => page.evaluate(async ({ phase, cfg, wait }) => {
+  const l = window.__logic;
+  if (cfg) window.__armFaults(cfg);
+  const done = phase === 0 ? l.makeDraft() : phase === 1 ? l.approve() : l.rollback(l.state.history[0]);
+  if (!wait) return;
+  await done; await new Promise((r) => l.setState({}, r));
+}, { phase, cfg, wait });
+
+async function setup(page, phase) {
+  await connectEntries(page, [['layers.json', MAN], ['index.html', MOCK], ...Object.entries(OLD)]);
+  await act(page);
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await edit(page, '#b', 'marginTop', '9px', 'one');
+  await openSave(page);
+  for (let p = 0; p < phase; p++) await run(page, p);
+  await page.evaluate(() => new Promise((r) => window.__logic.setState({ toast: null }, r))); // the load's own toast
+  await faults(page, null);
+}
+
+const state = (page) => page.evaluate(() => {
+  const s = window.__logic.state;
+  return { changes: s.changes.map((c) => c.prop).sort(), history: s.history.map((h) => h.files.map((f) => f.path)) };
+});
+const PROP = { 'a.css': 'paddingTop', 'b.css': 'marginTop' };
+const opName = (o) => o.op + ' ' + o.name.replace(/\.\d{6,8}-?\d{4,6}.*$/, '.<stamp>'); // history names carry a time stamp
+
+let plan = null; // { ops: [{ phase, at, op, name }], NEW } from one pass with no fault
+async function countOps(browser) {
+  if (plan) return plan;
+  const context = await browser.newContext(), page = await context.newPage(), ops = [], NEW = {};
+  await setup(page, 0);
+  for (let phase = 0; phase < 3; phase++) {
+    await run(page, phase, { at: 0 });
+    (await page.evaluate(() => window.__faultOps)).forEach((o, i) => ops.push({ phase, at: i + 1, ...o }));
+    await faults(page, null);
+    if (phase === 1) for (const f of FILES) NEW[f] = await readDisk(page, f);
+  }
+  for (const f of FILES) {
+    expect(NEW[f], 'the clean pass changes ' + f).not.toBe(OLD[f]);
+    expect(await readDisk(page, f), 'the clean pass reverts ' + f).toBe(OLD[f]);
+  }
+  await context.close();
+  return (plan = { ops, NEW });
+}
+const spread = (list, n) => Array.from({ length: n }, (_, i) => list[Math.floor((i * list.length) / n)]);
+
+// The conditions that hold at any interruption; returns which version each file is in.
+async function wholeFiles(page, NEW) {
+  const hist = [];
+  for (const name of await listDisk(page, '.design-history')) hist.push({ name, text: await readDisk(page, '.design-history/' + name) });
+  const version = {};
+  for (const f of FILES) {
+    const text = await readDisk(page, f);
+    expect([OLD[f], NEW[f]], f + ' is whole').toContain(text);
+    version[f] = text === NEW[f] ? 'new' : 'old';
+    if (text === NEW[f]) expect(hist.filter((h) => h.name.startsWith(f + '.')).map((h) => h.text), 'the history has the old ' + f).toContain(OLD[f]);
+  }
+  expect(await readDisk(page, 'index.html')).toBe(MOCK);
+  expect(await readDisk(page, 'layers.json')).toBe(MAN);
+  return version;
+}
+
+async function throwCase(browser, point, NEW) {
+  const context = await browser.newContext(), page = await context.newPage();
+  try {
+    await setup(page, point.phase);
+    await run(page, point.phase, { at: point.at, mode: 'throw' });
+    const hit = await page.evaluate((i) => window.__faultOps[i], point.at - 1);
+    expect(hit && opName(hit), 'the fault hit the planned call').toBe(opName(point));
+    await faults(page, null);
+    const version = await wholeFiles(page, NEW), after = await state(page);
+    for (const f of FILES) {
+      if (point.phase < 2 && version[f] === 'old') expect(after.changes, 'the change of ' + f + ' stays in the list').toContain(PROP[f]);
+      if (point.phase === 2 && version[f] === 'new') expect(after.history[0], f + ' can still be reverted').toContain(f);
+    }
+    // the same action again, with no fault
+    if (point.phase === 0) { await run(page, 0); await run(page, 1); }
+    else if (point.phase === 1 && after.changes.length) { await openSave(page); await run(page, 0); await run(page, 1); }
+    else if (point.phase === 2 && after.history.length) await run(page, 2);
+    await settle(page);
+    const end = point.phase < 2 ? NEW : OLD;
+    for (const f of FILES) expect(await readDisk(page, f), f + ' after the retry').toBe(end[f]);
+    return version;
+  } finally { await context.close(); }
+}
+
+const row = (kind, i, point, version) => console.log(`| ${kind} ${i} | ${PHASES[point.phase]} #${point.at} | ${opName(point)} | a ${version['a.css']}, b ${version['b.css']} |`);
+
+for (let part = 0; part < 5; part++) {
+  test(`Faults_50Throws_EveryFileIsWhole ${part + 1}/5`, async ({ browser }) => {
+    const { ops, NEW } = await countOps(browser);
+    expect(ops.length, 'calls of Gerar, Aprovar and Reverter').toBeGreaterThanOrEqual(50);
+    for (const [i, point] of spread(ops, 50).entries()) {
+      if (Math.floor(i / 10) !== part) continue;
+      await test.step(`${PHASES[point.phase]} #${point.at} ${opName(point)}`, async () => row('throw', i + 1, point, await throwCase(browser, point, NEW)));
+    }
+  });
+}
+
+// The ten closes, as [phase, call]: the writes and the swaps (close, move) of drafts, histories, .bak and originals. By name, not by
+// number: the number of reads can vary between runs.
+const CLOSE_AT = [
+  [0, 'write a.design-draft.css.tmp'], [0, 'move b.design-draft.css.tmp'],
+  [1, 'close a.css.<stamp>'], [1, 'write a.css.bak'], [1, 'close a.css.tmp'], [1, 'close b.css.<stamp>'], [1, 'close b.css.tmp'],
+  [2, 'write a.css.tmp'], [2, 'move a.css.tmp'], [2, 'move b.css.tmp'],
+];
+
+for (let part = 0; part < 2; part++) {
+  test(`Faults_10PageCloses_EveryFileIsWhole ${part + 1}/2`, async ({ browser }) => {
+    const { ops, NEW } = await countOps(browser);
+    const points = CLOSE_AT.map(([phase, call]) => ops.find((o) => o.phase === phase && opName(o) === call));
+    expect(points.filter(Boolean), 'every close point is a call of the clean pass').toHaveLength(10);
+    for (const [i, point] of points.entries()) {
+      if (Math.floor(i / 5) !== part) continue;
+      await test.step(`${PHASES[point.phase]} #${point.at} ${opName(point)}`, async () => {
+        const context = await browser.newContext(), page = await context.newPage();
+        try {
+          await setup(page, point.phase);
+          await run(page, point.phase, { at: point.at, mode: 'hang' }, false);
+          await page.waitForFunction((at) => window.__faultOps.length >= at, point.at);
+          expect(opName(await page.evaluate((i) => window.__faultOps[i], point.at - 1))).toBe(opName(point));
+          await page.close();
+          const next = await context.newPage();
+          await next.goto('/lib/layers-core.js'); // same origin, without booting the app
+          await next.evaluate(async () => { window.__proj = await (await navigator.storage.getDirectory()).getDirectoryHandle('proj'); });
+          row('close', i + 1, point, await wholeFiles(next, NEW));
+        } finally { await context.close(); }
+      });
+    }
+  });
+}
+
+// Writes b.css with a full disk: every write() from then on fails, the fallback that rewrites the original included.
+test('Approve_DiskFullOnTheSecondFile_FirstIsNewSecondIsOldAndStaysInTheList', async ({ browser, page }) => {
+  const { NEW } = await countOps(browser);
+  await setup(page, 1);
+  await page.evaluate(() => {
+    const l = window.__logic, orig = l.writeText.bind(l);
+    l.writeText = (p, text) => { if (p === 'b.css') window.__armFaults({ at: 1, only: ['write'], sticky: true, error: 'QuotaExceededError' }); return orig(p, text); };
+  });
+  await run(page, 1);
+  await faults(page, null);
+  expect(await wholeFiles(page, NEW)).toEqual({ 'a.css': 'new', 'b.css': 'old' });
+  expect(await state(page)).toEqual({ changes: ['marginTop'], history: [['a.css']] });
+});
+
+test('Faults_OperationThePrototypeLacks_IsNotInstalled', async ({ page }) => {
+  await page.goto('/lib/layers-core.js');
+  await page.evaluate(() => { delete FileSystemHandle.prototype.move; delete FileSystemFileHandle.prototype.move; });
+  await faults(page, null);
+  expect(await page.evaluate(() => typeof FileSystemFileHandle.prototype.move)).toBe('undefined');
+});
+
+// The modal closed, the project reloaded and the deleted file, around the writes of Aprovar and Reverter.
+// Runs `what` once, right before the first call of the app method `method` that matches `arg`.
+const before = (page, method, what, arg = null) => page.evaluate(({ method, what, arg }) => {
+  const l = window.__logic, orig = l[method];
+  const acts = {
+    close: () => new Promise((r) => l.setState({ modal: null }, r)),
+    reload: async () => { await new Promise((r) => l.setState({ modal: null }, r)); await l.loadProject(); await new Promise((r) => l.setState({}, r)); },
+  };
+  l[method] = async function (...args) {
+    if (arg === null || String(args[0]).startsWith(arg)) { l[method] = orig; await acts[what](); }
+    return orig.apply(this, args);
+  };
+}, { method, what, arg });
+const after = (page) => page.evaluate(() => {
+  const l = window.__logic, s = l.state;
+  return { modal: s.modal && s.modal.stage, changes: s.changes.map((c) => c.prop).sort(), history: s.history.map((h) => h.files.map((f) => f.path)), badge: l.badgeText(), toast: s.toast && s.toast.msg };
+});
+const disk = async (page) => Object.fromEntries(await Promise.all(FILES.map(async (f) => [f, await readDisk(page, f)])));
+
+test('Approve_ModalClosedWhileWriting_RunsToTheEndAsWithItOpen', async ({ browser, page }) => {
+  const { NEW } = await countOps(browser);
+  await setup(page, 1);
+  await before(page, 'writeText', 'close', 'b.css'); // a.css is written by then
+  await run(page, 1);
+  expect(await disk(page)).toEqual(NEW);
+  expect(await after(page)).toEqual({ modal: null, changes: [], history: [FILES], badge: '', toast: null });
+});
+
+test('Approve_ModalClosedWhileWritingAndAFileFails_TheToastTells', async ({ page }) => {
+  await setup(page, 1);
+  await page.evaluate(() => {
+    const l = window.__logic, orig = l.writeText;
+    l.writeText = async function (p, text) {
+      if (p !== 'b.css') return orig.call(this, p, text);
+      await new Promise((r) => l.setState({ modal: null }, r));
+      throw new Error('disco cheio');
+    };
+  });
+  await run(page, 1);
+  expect(await after(page)).toMatchObject({ modal: null, changes: ['marginTop'], history: [['a.css']], toast: '✗ b.css: disco cheio' });
+});
+
+test('Approve_ModalClosedBeforeTheFirstWrite_WritesNothing', async ({ page }) => {
+  await setup(page, 1);
+  await before(page, 'readText', 'close');
+  await run(page, 1);
+  expect(await disk(page)).toEqual(OLD);
+  expect(await listDisk(page, '.design-history')).toEqual([]);
+  expect(await after(page)).toMatchObject({ modal: null, changes: ['marginTop', 'paddingTop'], history: [], toast: null });
+});
+
+test('Approve_ModalClosedWhileProving_WritesNothing', async ({ page }) => {
+  await setup(page, 1);
+  await page.evaluate(async () => { // an edit by hand makes Aprovar prove again
+    const w = await (await window.__proj.getFileHandle('a.design-draft.css')).createWritable();
+    await w.write('.a { padding-top: 8px; color: red; }\n'); await w.close();
+  });
+  await before(page, 'proveSet', 'close');
+  await run(page, 1);
+  expect(await disk(page)).toEqual(OLD);
+  expect(await listDisk(page, '.design-history')).toEqual([]);
+  expect(await after(page)).toMatchObject({ modal: null, history: [], toast: null });
+});
+
+for (const [name, at] of [['BeforeTheFirstWrite', ['readText', 'a.css']], ['AfterTheFirstFile', ['writeText', '.design-history/b.css']]]) {
+  test(`Approve_Reload${name}_LeavesTheNewLoadAlone`, async ({ browser, page }) => {
+    const { NEW } = await countOps(browser);
+    await setup(page, 1);
+    await before(page, at[0], 'reload', at[1]);
+    await run(page, 1);
+    const first = name === 'AfterTheFirstFile';
+    expect(await disk(page)).toEqual({ 'a.css': first ? NEW['a.css'] : OLD['a.css'], 'b.css': OLD['b.css'] });
+    const got = await after(page);
+    expect(got.history).toEqual([]);
+    expect(got.modal).toBe(null);
+    expect(got.changes, 'what the new load restored is untouched by the old list').toEqual(await page.evaluate(() => window.__logic.state.changes.map((c) => c.prop).sort()));
+    expect(got.toast).toContain('projeto foi recarregado durante o Aprovar');
+    if (first) expect(got.toast).toContain('gravado a.css');
+  });
+}
+
+test('Approve_OtherFolderWhileWriting_NothingGoesIntoIt', async ({ page }) => {
+  await setup(page, 1);
+  await page.evaluate(async () => {
+    const l = window.__logic, root = await navigator.storage.getDirectory(), other = await root.getDirectoryHandle('other', { create: true });
+    const w = await (await other.getFileHandle('b.css', { create: true })).createWritable(); await w.write('.other {}\n'); await w.close();
+    window.__other = other;
+    const orig = l.writeText;
+    l.writeText = async function (p, text) { // the folder changes right after the history of b.css
+      await orig.call(this, p, text);
+      if (p.startsWith('.design-history/b.css')) { l.loadSeq++; await new Promise((r) => l.setState({ dir: other }, r)); }
+    };
+  });
+  await run(page, 1);
+  expect(await page.evaluate(async () => { const out = []; for await (const n of window.__other.keys()) out.push(n); return [out, await (await (await window.__other.getFileHandle('b.css')).getFile()).text()]; })).toEqual([['b.css'], '.other {}\n']);
+  expect((await after(page)).history).toEqual([]);
+});
+
+// Approves with the date of a.css unread, so Reverter has only the text to compare.
+async function approveUndated(page) {
+  await setup(page, 1);
+  await page.evaluate(() => {
+    const l = window.__logic, orig = l.writeText;
+    l.writeText = async function (p, text) { await orig.call(this, p, text); if (p === 'a.css') delete this.mtimes[p]; };
+  });
+  await run(page, 1);
+  expect(await page.evaluate(() => Object.keys(window.__logic.state.history[0].text))).toEqual(['a.css']);
+}
+
+test('Rollback_UndatedFileDeletedOutside_Refuses', async ({ browser, page }) => {
+  const { NEW } = await countOps(browser);
+  await approveUndated(page);
+  await page.evaluate(() => window.__proj.removeEntry('a.css'));
+  await run(page, 2);
+  expect(await disk(page)).toEqual({ 'a.css': null, 'b.css': NEW['b.css'] });
+  expect(await after(page)).toMatchObject({ history: [FILES], toast: expect.stringContaining('Reverter recusado: a.css mudou fora do LAYERS') });
+});
+
+test('Rollback_UndatedFileUnreadable_Refuses', async ({ browser, page }) => {
+  const { NEW } = await countOps(browser);
+  await approveUndated(page);
+  await page.evaluate(() => {
+    const l = window.__logic, orig = l.readText;
+    l.readText = async function (p, quiet) { if (p === 'a.css') throw new DOMException('injected', 'NotReadableError'); return orig.call(this, p, quiet); };
+  });
+  await run(page, 2);
+  expect(await disk(page)).toEqual(NEW);
+  expect(await after(page)).toMatchObject({ history: [FILES], toast: 'Reverter recusado: não foi possível ler a.css (injected).' });
+});
+
+test('Approve_ReloadWhileRewritingStoredLayouts_LeavesTheNewLoadAlone', async ({ page }) => {
+  const layouts = [{ id: 'main', name: 'Main', mock: 'index.html' }, { id: 'two', name: 'Two', mock: 'two.html' }];
+  const body = '<p id="a" class="a">a</p><p id="b" class="b">b</p>';
+  await project(page, { body, css: '.a{padding:1px !important}\n.b{color:red}', man: { layouts }, files: [['two.html', `<!doctype html><html><body>${body}</body></html>`]] });
+  const go = async (id) => {
+    await act(page, 'switchLayout', id);
+    await expect.poll(() => page.evaluate((id) => { const l = window.__logic; return !!l.state.project && l.state.project.layoutId === id && l.loadedSeq === l.loadSeq; }, id)).toBe(true);
+    await settle(page);
+  };
+  await go('two');
+  await edit(page, '#a', 'paddingTop', '8px', 'one'); // the file cannot show it: it stays stored for Two
+  await go('main');
+  await edit(page, '#b', 'marginTop', '5px', 'one');
+  await openSave(page);
+  await expect.poll(() => page.evaluate(() => !window.__logic.state.modal.loading)).toBe(true);
+  await run(page, 0);
+  await before(page, 'keepRefused', 'reload');
+  await run(page, 1);
+  expect(await readDisk(page, 'style.css')).toContain('margin-top: 5px');
+  const got = await after(page);
+  expect(got.history).toEqual([]);
+  expect(got.toast).toContain('projeto foi recarregado durante o Aprovar: gravado style.css');
+});
+
+// The same Aprovar with the modal open and closed midway, over two layouts so that the badge has something to count.
+test('Approve_ModalClosedWhileWriting_ListsHistoryAndBadgeAsWithItOpen', async ({ browser }) => {
+  const layouts = [{ id: 'main', name: 'Main', mock: 'index.html' }, { id: 'two', name: 'Two', mock: 'two.html' }];
+  const body = '<p id="a" class="a">a</p><p id="b" class="b">b</p>';
+  const approveAcross = async (closed) => {
+    const context = await browser.newContext(), page = await context.newPage();
+    try {
+      await project(page, { body, css: '.a{padding:1px !important}\n.b{color:red}', man: { layouts }, files: [['two.html', `<!doctype html><html><body>${body}</body></html>`]] });
+      const go = async (id) => {
+        await act(page, 'switchLayout', id);
+        await expect.poll(() => page.evaluate((id) => { const l = window.__logic; return !!l.state.project && l.state.project.layoutId === id && l.loadedSeq === l.loadSeq; }, id)).toBe(true);
+        await settle(page);
+      };
+      await go('two');
+      await edit(page, '#a', 'paddingTop', '8px', 'one');
+      await go('main');
+      await edit(page, '#b', 'marginTop', '5px', 'one');
+      await openSave(page);
+      await expect.poll(() => page.evaluate(() => !window.__logic.state.modal.loading)).toBe(true);
+      await run(page, 0);
+      if (closed) await before(page, 'writeText', 'close', 'style.css');
+      await run(page, 1);
+      return await page.evaluate(() => {
+        const l = window.__logic, s = l.state;
+        return { modal: !!s.modal, changes: s.changes.map((c) => c.prop), history: s.history.map((h) => h.files.map((f) => f.path)), badge: l.badgeText(), pend: { ...s.layoutPend }, badges: { ...s.layoutBadges } };
+      });
+    } finally { await context.close(); }
+  };
+  const open = await approveAcross(false), closed = await approveAcross(true);
+  expect(open).toMatchObject({ modal: true, badge: '(1)', history: [['style.css']] });
+  expect(closed).toEqual({ ...open, modal: false });
 });
