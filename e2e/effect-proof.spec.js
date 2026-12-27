@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { act, edit, project } from './ctx-helpers.js';
+import { act, edit, project, open } from './ctx-helpers.js';
+import { listDisk, readDisk } from './folder-helpers.js';
 
 // S12.2: two offscreen copies of the page, one with the preview over the sheets of the disk, the other with the patched
 // sheets, compared through getComputedStyle.
@@ -205,4 +206,261 @@ test('StyleFor_LoadTexts_SameCssAsTheMock', async ({ page }) => {
   expect(res.same).toBe(res.mounted);
   expect(res.other).toBe(res.mounted.replace('padding:1px', 'padding:2px'));
   expect(res.other).not.toBe(res.mounted);
+});
+
+// Salvar > Gerar and Aprovar go through the proof.
+const NO_EFFECT = '.a{padding:1px !important;color:red}';
+const TWO = '<p id="a" class="a">a</p><p id="b" class="b">b</p>';
+const saved = (page) => page.evaluate(() => {
+  const { modal, toast, changes, history } = window.__logic.state;
+  return { stage: modal && modal.stage, proof: !!(modal && modal.set && modal.set.proof), log: modal ? modal.log.join('\n') : '', toast: toast && toast.msg, props: changes.map((c) => c.prop), history: history.length };
+});
+const openSave = (page) => page.evaluate(async () => {
+  const l = window.__logic, commit = () => new Promise((r) => l.setState({}, r));
+  l.openSave(); await commit();
+  for (let i = 0; i < 100 && l.state.modal && l.state.modal.loading; i++) await new Promise((r) => setTimeout(r, 50));
+});
+const draft = async (page) => { await openSave(page); await page.evaluate(async () => { const l = window.__logic; await l.makeDraft(); await new Promise((r) => l.setState({}, r)); }); return saved(page); };
+const approveDraft = async (page) => { await page.evaluate(async () => { const l = window.__logic; await l.approve(); await new Promise((r) => l.setState({}, r)); }); return saved(page); };
+const inline = (page, sel, prop) => page.evaluate(([sel, prop]) => window.__logic.mockRoot.querySelector(sel).style[prop], [sel, prop]);
+const hosts = (page) => page.evaluate(() => document.querySelectorAll('[data-proof-host]').length);
+// Holds the first read of the proof; `gate.go` lets it finish.
+const startHeldDraft = (page) => page.evaluate(async () => {
+  const l = window.__logic, real = l.readText.bind(l), gate = window.__gate = {};
+  l.openSave(); await new Promise((r) => l.setState({}, r));
+  const held = new Promise((r) => { gate.go = r; });
+  await new Promise((reached) => {
+    l.readText = async (...args) => { l.readText = real; reached(); await held; return real(...args); };
+    gate.done = l.makeDraft();
+  });
+});
+const releaseDraft = (page) => page.evaluate(async () => { window.__gate.go(); await window.__gate.done; });
+
+test('Draft_NoEffect_WritesNothing', async ({ page }) => {
+  await project(page, { body: TWO, css: NO_EFFECT });
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  const before = await listDisk(page), res = await draft(page);
+  expect(res).toMatchObject({ stage: 'plan', proof: false, props: ['paddingTop'], history: 0, toast: 'Nada foi gravado: 1 ajuste(s) sem efeito no arquivo. Os ajustes continuam na lista.' });
+  expect(res.log).toContain('✗ style.css:1 padding-top — NO_EFFECT: no arquivo o valor ficaria 1px, não 8px\n    vence: .a { padding: 1px !important } (style.css:1) · o ajuste continua na lista');
+  expect(await listDisk(page)).toEqual(before);
+  expect(await readDisk(page, 'style.css')).toBe(NO_EFFECT);
+  expect(await hosts(page)).toBe(0);
+});
+
+test('Draft_ShorthandMissesOneSide_NamesTheSide', async ({ page }) => {
+  await project(page, { body: TWO, css: '.x{color:red}\n.a{padding:1px}\np#a{padding-left:3px !important}' });
+  await edit(page, '#a', 'color', 'blue', 'one');
+  await page.evaluate(() => { const l = window.__logic, c = l.state.changes[0]; l.setState({ changes: [{ ...c, key: '0.0|padding', prop: 'padding', to: '8px', src: 'style.css|.a|2', ord: 1, scopedSel: null, conds: undefined, important: undefined }] }); });
+  expect((await draft(page)).log).toContain('✗ style.css:2 padding — NO_EFFECT: no arquivo o valor de padding-left ficaria 3px, não 8px\n    vence: p#a { padding-left: 3px !important } (style.css:3) · o ajuste');
+});
+
+test('Draft_AuthorInlineWins_SaysSo', async ({ page }) => {
+  await project(page, { body: '<p id="a" class="a" style="color:red">a</p><p>b</p>', css: '.a{padding:1px}' });
+  await edit(page, '#a', 'color', 'blue', 'one');
+  expect((await draft(page)).log).toContain('NO_EFFECT: no arquivo o valor ficaria rgb(255, 0, 0), não rgb(0, 0, 255)\n    vence: style="" do elemento · o ajuste continua na lista');
+});
+
+test('Draft_OtherSheetApprovedBefore_IsReadFromTheDisk', async ({ page }) => {
+  await project(page, { body: '<div id="p" class="p"><p id="a" class="a">a</p></div><p>b</p>', css: '.a{padding:1px !important}', man: { styles: ['style.css', 'two.css'] }, files: [['two.css', '.p{width:100px}']] });
+  await edit(page, '#p', 'width', '200px', 'one');
+  await approve(page);
+  expect(await readDisk(page, 'two.css')).toContain('200px');
+  await edit(page, '#a', 'paddingLeft', '50%', 'one');
+  expect((await draft(page)).log).toContain('no arquivo o valor ficaria 1px, não 100px'); // half of the approved width
+});
+
+test('Draft_OneOfTwoRefused_WritesTheGoodOne', async ({ page }) => {
+  await project(page, { body: TWO, css: NO_EFFECT });
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await edit(page, '#a', 'color', 'blue', 'one');
+  const res = await draft(page);
+  expect(res).toMatchObject({ stage: 'draft', proof: true });
+  expect(res.log).toContain('NO_EFFECT');
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: ['paddingTop'], history: 1 });
+  expect(await readDisk(page, 'style.css')).toBe('.a{padding:1px !important;color: blue}');
+  expect(await page.evaluate(() => { const h = window.__logic.state.history[0]; return [h.changes, h.dom].map((l) => l.map((c) => c.prop)); })).toEqual([['color'], ['color']]);
+  expect(await inline(page, '#a', 'paddingTop')).toBe('8px');
+});
+
+test('Draft_WholeFileRefused_OtherFileIsWrittenAndTheChangeStays', async ({ page }) => {
+  await project(page, { body: TWO, css: NO_EFFECT, man: { styles: ['style.css', 'two.css'] }, files: [['two.css', '.b{color:red}']] });
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await edit(page, '#b', 'color', 'blue', 'one');
+  expect((await draft(page)).stage).toBe('draft');
+  expect(await listDisk(page)).not.toContain('style.design-draft.css');
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: ['paddingTop'], history: 1 });
+  expect([await readDisk(page, 'style.css'), await readDisk(page, 'two.css')]).toEqual([NO_EFFECT, '.b{color: blue}']);
+});
+
+test('Draft_RefusedThenRevertApproval_KeepsRefusedPreview', async ({ page }) => {
+  await project(page, { body: TWO, css: NO_EFFECT });
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await edit(page, '#a', 'color', 'blue', 'one');
+  await draft(page);
+  await approveDraft(page);
+  await page.evaluate(async () => { const l = window.__logic; await l.rollback(l.state.history[0]); });
+  expect(await readDisk(page, 'style.css')).toBe(NO_EFFECT);
+  expect([await inline(page, '#a', 'paddingTop'), await inline(page, '#a', 'color')]).toEqual(['8px', '']);
+  expect(await saved(page)).toMatchObject({ props: ['paddingTop'], history: 0 });
+});
+
+test('Draft_SideEffect_WarnsAndApproves', async ({ page }) => {
+  await project(page, { body: '<p id="a" class="card">a</p><p id="b" class="card">b</p><p id="f" class="card featured">f</p>', css: '.card{padding:16px}\n.card.featured{padding-top:0}' });
+  await edit(page, '#a', 'padding', '24px', 'all');
+  const res = await draft(page);
+  expect(res.stage).toBe('draft');
+  expect(res.log).toContain('⚠ style.css:1 padding — SIDE_EFFECT: 1 elemento fora do ajuste também muda: p.card.featured');
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [] });
+  expect(await readDisk(page, 'style.css')).toContain('.card{padding: 24px}');
+});
+
+test('Draft_FiveSideElements_ShowsThreeAndTheRest', async ({ page }) => {
+  const others = ['h2', 'h3', 'h4', 'h5', 'h6'].map((t) => `<${t} class="card featured">x</${t}>`).join('');
+  await project(page, { body: '<p id="a" class="card">a</p><p id="b" class="card">b</p>' + others, css: '.card{padding:16px}\n.card.featured{padding-top:0}' });
+  await edit(page, '#a', 'padding', '24px', 'all');
+  expect((await draft(page)).log).toContain('SIDE_EFFECT: 5 elementos fora do ajuste também mudam: h2.card.featured, h3.card.featured, h4.card.featured +2');
+});
+
+test('Draft_InactiveMedia_IsUnproven', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 760 });
+  await project(page, { body: TWO, css: '@media (max-width:700px){.a{padding-top:2px}}\n.b{color:red}' });
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await rescan(page);
+  const res = await draft(page);
+  expect(res.log).toContain('⚠ style.css:1 padding-top — UNPROVEN: a regra está numa @media inativa na largura atual');
+  expect(res.log).not.toContain('NO_EFFECT');
+  await approveDraft(page);
+  expect(await readDisk(page, 'style.css')).toContain('.a{padding-top: 8px}');
+});
+
+for (const [name, tag, show, why] of [
+  ['Draft_InsideModalDialog_IsUnproven', '<dialog id="d">', 'showModal', 'num diálogo aberto'],
+  ['Draft_InsideOpenPopover_IsUnproven', '<div popover id="d">', 'showPopover', 'num popover aberto'],
+]) {
+  test(name, async ({ page }) => {
+    await project(page, { body: `${tag}<p id="a" class="a">a</p></${tag.slice(1).split(/[ >]/)[0]}><p>b</p>`, css: '#d .a{color:green}\n.a{color:red;padding:1px !important}' });
+    await page.evaluate((show) => window.__logic.mockRoot.querySelector('#d')[show](), show);
+    await rescan(page);
+    await edit(page, '#a', 'paddingTop', '8px', 'one'); // it would be refused outside
+    const res = await draft(page);
+    expect(res.log).toMatch(new RegExp(`⚠ style\\.css:\\d padding-top — UNPROVEN: o elemento está ${why}, que a cópia não reproduz`));
+    expect(res.log).not.toContain('NO_EFFECT');
+    await approveDraft(page);
+    expect(await readDisk(page, 'style.css')).toContain('padding-top: 8px');
+  });
+}
+
+test('Draft_SheetOutOfTheLayout_IsUnproven', async ({ page }) => {
+  await project(page, { body: '<p data-src="app.css|.a|1" id="a">a</p><p>b</p>', css: '.z{color:red}', files: [['app.css', '.a{color:red}']] });
+  await edit(page, '#a', 'color', 'blue', 'one');
+  const res = await draft(page);
+  expect(res.log).toContain('color — UNPROVEN: a folha não faz parte deste layout, e a cópia não a mostra');
+  expect(await listDisk(page)).toContain('app.design-draft.css');
+});
+
+test('Draft_UnprovenBesideProven_NoSideEffectOfTheOther', async ({ page }) => {
+  await project(page, { body: '<dialog id="d"><p id="m" class="m">m</p></dialog><p class="m">n</p><p id="b" class="b">b</p>', css: '.m{padding:1px}\n.b{padding:1px}' });
+  await page.evaluate(() => window.__logic.mockRoot.querySelector('#d').showModal());
+  await rescan(page);
+  await edit(page, '#m', 'padding', '8px', 'all');
+  await edit(page, '#b', 'padding', '9px', 'one');
+  const res = await draft(page);
+  expect(res.log).toContain('UNPROVEN');
+  expect(res.log).not.toContain('SIDE_EFFECT');
+});
+
+test('Draft_TemplateChange_SaysTextOnly', async ({ page }) => {
+  await open(page, 'dc-template');
+  await act(page);
+  const source = await readDisk(page, 'index.html');
+  await edit(page, 'h1', 'fontSize', '22px', 'one');
+  const res = await draft(page);
+  expect(res).toMatchObject({ stage: 'draft' });
+  expect(res.log).toContain('· index.html — prova só do texto: o template não é montado de novo');
+  await approveDraft(page);
+  expect(await readDisk(page, 'index.html')).toBe(source.replace('style="font-size:20px;margin:0"', 'style="font-size:22px;margin:0"'));
+});
+
+test('Draft_ProofThrows_WritesNothing', async ({ page }) => {
+  await project(page, { body: TWO, css: NO_EFFECT });
+  await edit(page, '#a', 'color', 'blue', 'one');
+  const before = await listDisk(page);
+  await page.evaluate(() => { window.__logic.styleFor = () => { throw new Error('forced'); }; });
+  const res = await draft(page);
+  expect(res).toMatchObject({ stage: 'plan', proof: false, props: ['color'] });
+  expect(res.log).toContain('✗ a prova falhou: forced — nada foi gravado');
+  expect(await listDisk(page)).toEqual(before);
+  expect(await hosts(page)).toBe(0);
+  expect(await page.evaluate(() => window.__logic.state.modal.drafting)).toBe(false);
+});
+
+test('Draft_ModalClosedWhileProving_WritesNothing', async ({ page }) => {
+  await project(page, { body: TWO, css: NO_EFFECT });
+  await edit(page, '#a', 'color', 'blue', 'one');
+  const before = await listDisk(page);
+  await startHeldDraft(page);
+  await page.evaluate(() => new Promise((r) => window.__logic.setState({ modal: null }, r)));
+  await releaseDraft(page);
+  expect(await listDisk(page)).toEqual(before);
+  expect(await hosts(page)).toBe(0);
+  expect(await saved(page)).toMatchObject({ stage: null, props: ['color'] });
+});
+
+test('Draft_ReloadWhileProving_WritesNothing', async ({ page }) => {
+  await project(page, { body: TWO, css: NO_EFFECT });
+  await edit(page, '#a', 'color', 'blue', 'one');
+  const before = await listDisk(page);
+  await startHeldDraft(page);
+  await page.evaluate(() => { window.__proofs = 0; const l = window.__logic, real = l.proveLayout.bind(l); l.proveLayout = (...a) => { window.__proofs++; return real(...a); }; return l.loadProject(); });
+  await releaseDraft(page);
+  expect(await listDisk(page)).toEqual(before);
+  expect(await page.evaluate(() => window.__proofs)).toBe(0);
+  expect(await hosts(page)).toBe(0);
+  expect(await saved(page)).toMatchObject({ proof: false });
+  expect((await saved(page)).stage).not.toBe('draft');
+});
+
+test('Draft_AllRefusedWithOtherLayout_KeepsItsStoredChanges', async ({ page }) => {
+  const layouts = [{ id: 'main', name: 'Main', mock: 'index.html' }, { id: 'two', name: 'Two', mock: 'two.html' }];
+  await project(page, { body: TWO, css: NO_EFFECT, man: { layouts }, files: [['two.html', '<!doctype html><html><body>' + TWO + '</body></html>']] });
+  const go = async (id) => { await act(page, 'switchLayout', id); await expect.poll(() => page.evaluate((id) => { const l = window.__logic; return l.state.project.layoutId === id && l.loadedSeq === l.loadSeq; }, id)).toBe(true); };
+  const stored = () => page.evaluate(() => JSON.stringify(Object.entries(JSON.parse(localStorage.getItem('layers/v1/pending')).byProject).filter(([k]) => /two$/.test(k)).map(([k, v]) => [k, v.hash, v.changes])));
+  await go('two');
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await go('main');
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  const before = await stored(), disk = await listDisk(page);
+  expect(before).toContain('paddingTop');
+  const res = await draft(page);
+  expect(res).toMatchObject({ stage: 'plan', props: ['paddingTop'] });
+  expect(res.log).toContain('NO_EFFECT');
+  expect(await stored()).toBe(before);
+  expect(await listDisk(page)).toEqual(disk);
+});
+
+test('Draft_DiscardAfterRefusal_PlanIsWhole', async ({ page }) => {
+  await project(page, { body: TWO, css: NO_EFFECT });
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await edit(page, '#a', 'color', 'blue', 'one');
+  await draft(page);
+  const plan = () => page.evaluate(() => window.__logic.planChanges().map((c) => c.prop));
+  expect(await plan()).toEqual(['color']);
+  await page.evaluate(async () => { const l = window.__logic; await l.discardDraft(); await new Promise((r) => l.setState({}, r)); });
+  expect(await plan()).toEqual(['paddingTop', 'color']);
+  expect(await saved(page)).toMatchObject({ stage: 'plan', proof: false });
+  expect(await listDisk(page)).not.toContain('style.design-draft.css');
+});
+
+// x and z fail together, z and y too; x alone makes only y fail, so x keeps the values of the first round.
+test('Draft_RefusedForAnotherChange_SaysTheValueIsOfAnEarlierPlan', async ({ page }) => {
+  await project(page, { body: TWO, css: '.a{color:red;opacity:1;margin-top:0}' });
+  for (const [prop, value] of [['color', 'blue'], ['opacity', '0.5'], ['marginTop', '4px']]) await edit(page, '#a', prop, value, 'one');
+  await page.evaluate(() => {
+    const l = window.__logic, el = l.mockRoot.querySelector('#a'), bad = { 'color,opacity,marginTop': ['color', 'marginTop'], 'color,opacity': ['opacity'], 'opacity,marginTop': ['marginTop'] };
+    l.proveLayout = (ctx, list) => (bad[list.map((c) => c.prop).join()] || []).map((p) => { const c = list.find((x) => x.prop === p); return { el, prop: p.replace('T', '-t'), want: 'A', got: 'B', by: ctx.layoutId + '\n' + c.key, near: [] }; });
+  });
+  const { log } = await draft(page);
+  expect(log).toContain('color — NO_EFFECT: no arquivo o valor ficaria B, não A (medido junto de outros ajustes recusados)');
+  expect(log).toContain('margin-top — NO_EFFECT: no arquivo o valor ficaria B, não A\n');
 });
