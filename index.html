@@ -1595,6 +1595,7 @@ class Component extends DCLogic {
     this.toast('Configuração importada — pastas locais precisam ser reconectadas (handles não são exportáveis).', 'warn');
   }
   useDir(dir, viaClick) {
+    if (this.writeBusy('o projeto não foi trocado. Escolha de novo')) return;
     this.driftAck = {}; // reconhecimento de deriva vale por pasta
     // F:66 — this.dirViaClick so e true quando useDir vem de um clique real (pickDir e o
     // retry de permissao); restoreSession() chama sem o 2o argumento, entao autoCreateLayersJson
@@ -1606,7 +1607,7 @@ class Component extends DCLogic {
     this.setState({ dir, dirName: dir.name, cssRules: {}, fileText: {}, cbOpen: null, ...(switched ? { explodeFrom: null, collapseAt: null } : {}) }, () => this.loadProject());
     idbPut(id, dir); this.touchHist({ id, kind: 'folder', name: dir.name, path: dir.name });
   }
-  resetUI() { this.loadSeq = (this.loadSeq || 0) + 1; const incomplete = !this.pendingReady && !!this.pendingKey; this.dropPending(true); const P = this.state.project, bk = this.baseKey === this.pendingKeyNow() ? this.baseKey : null; // baseKey only moves after layers.json parses: elsewhere it still names the PREVIOUS project
+  resetUI() { if (this.writeBusy('a interface não foi zerada. Zere de novo')) return; this.loadSeq = (this.loadSeq || 0) + 1; const incomplete = !this.pendingReady && !!this.pendingKey; this.dropPending(true); const P = this.state.project, bk = this.baseKey === this.pendingKeyNow() ? this.baseKey : null; // baseKey only moves after layers.json parses: elsewhere it still names the PREVIOUS project
     if (bk !== null) { if (!incomplete) LayersCore.clearLayoutEntries(LS_STORE, bk, !P || P.layouts.some(l => l.id === 'main')); delete this.layoutMap[bk || '-']; } this.unloadProject(); // S9.1a: the whole project goes (sibling entries, plus the base entry when main is declared or nothing is mounted) unless the load was incomplete, then only the remembered layout
  this.setState({ dir: null, dirName: '', cbOpen: null, cssRules: {}, fileText: {}, codeBuf: {}, hierCode: {}, elCode: {}, elOpen: {}, treeClosed: {}, propQ: '', yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, measure: false, bmOpen: false, bmHover: null, interact: false }); this.toast('Interface zerada — nenhum projeto carregado.', 'ok'); }
   // ---- LOADER (contrato em docs/layers-json.md): layers.json na raiz → mock HTML + folhas de estilo → shadow root do host offscreen ----
@@ -2020,6 +2021,7 @@ class Component extends DCLogic {
     return { files, capped };
   }
   async pickDir() {
+    if (this.writeBusy('o projeto não foi trocado. Escolha de novo')) return; // useDir asks again: a write can start while the picker is open
     if (!window.showDirectoryPicker) { this.toast('File System Access API indisponível — use Chrome ou Edge. Os ajustes seguem em modo simulado.'); return; }
     // conecta em modo leitura; 'readwrite' so e pedido no momento de gravar (ver ensureWrite)
     try { const dir = await window.showDirectoryPicker({ mode: 'read' }); this.useDir(dir, true); } catch (e) {}
@@ -2033,6 +2035,7 @@ class Component extends DCLogic {
   // .zip: origem somente leitura. Cada entrada passa por safePath antes de virar arquivo —
   // um zip baixado e o unico caminho por onde '../../evil.css' chegaria ao loader.
   async pickZip() {
+    if (this.writeBusy('o projeto não foi trocado. Escolha de novo')) return;
     if (!window.showOpenFilePicker) { this.toast('Abrir .zip usa a File System Access API — abra no Chrome ou Edge.'); return; }
     let file;
     try { const [h] = await window.showOpenFilePicker({ types: [{ description: 'Projeto compactado', accept: { 'application/zip': ['.zip'] } }] }); file = await h.getFile(); }
@@ -2040,6 +2043,7 @@ class Component extends DCLogic {
     let z;
     try { z = await LayersCore.openZip(await file.arrayBuffer()); }
     catch (e) { this.toast('Não deu para ler o .zip: ' + e.message); return; }
+    if (this.writeBusy('o projeto não foi trocado. Escolha de novo')) return; // started while the picker was open
     const root = LayersCore.zipRoot(z.files);
     this.zip = { files: z.files, root }; this.repo = null;
     const id = 'zip:' + file.name; const switched = this.projectId !== id; this.projectId = id; this.markTab();
@@ -2051,6 +2055,7 @@ class Component extends DCLogic {
   // Repositorio publico do GitHub. Somente leitura, sem token guardado, e com confirmacao
   // explicita por repositorio: e a unica saida de rede que o app faz.
   async useRepo(entry) {
+    if (this.writeBusy('o projeto não foi trocado. Escolha de novo')) return;
     const r = parseRepo(entry.path || entry.name); if (!r) { this.toast('URL inválida — use github.com/usuario/repo.'); return; }
     const name = r.owner + '/' + r.repo;
     this.setState({ modal: { stage: 'confirm', log: [], title: 'Carregar ' + name + ' do GitHub',
@@ -2067,6 +2072,7 @@ class Component extends DCLogic {
       if (!meta.ok) { this.toast('GitHub respondeu ' + meta.status + ' para ' + name + '.'); return; }
       ref = (await meta.json()).default_branch || 'HEAD';
     } catch (e) { this.toast('Sem resposta do GitHub: ' + e.message); return; }
+    if (this.writeBusy('o projeto não foi trocado. Escolha de novo')) return; // started during the request
     this.repo = { owner: r.owner, repo: r.repo, ref }; this.zip = null;
     const switched = this.projectId !== 'repo:' + name; this.projectId = 'repo:' + name; this.markTab();
     this.clearSpread(); this.clearProbe();
@@ -2231,6 +2237,7 @@ class Component extends DCLogic {
   reloadProject() {
     const s = this.state; if (!s.dir) return;
     if (s.modal || s.pending || s.diff || (s.coverage && s.coverage.open)) { this.toast('feche o painel aberto antes de recarregar'); return; }
+    if (this.writeBusy('o projeto não foi recarregado. Recarregue de novo')) return;
     if (this.loadedSeq !== this.loadSeq) return;
     if (LayersCore.hasUnsaved(s.changes, s.codeBuf)) { this.setState({ modal: { stage: 'confirm', log: [], title: 'Recarregar projeto?', label: 'Recarregar', text: 'Há edições não salvas; recarregar descarta todas.', onYes: () => { this.dropPending(); this.doReload(); } } }); return; }
     this.doReload();
@@ -2239,6 +2246,7 @@ class Component extends DCLogic {
   switchState(name) {
     const s = this.state; if (!s.project || (s.project.states || []).length < 2 || s.project.stateName === name) return;
     if (s.modal || s.pending || s.diff || (s.coverage && s.coverage.open)) { this.toast('feche o painel aberto antes de trocar de estado'); return; }
+    if (this.writeBusy('o estado não foi trocado. Troque de novo')) return;
     if (this.loadedSeq !== this.loadSeq) return;
     const go = () => { this.stateMap[LayersCore.stateMapKey(this.baseKey, s.project.layoutId)] = name; this.pendingSel = null; this.setState({ stale: null, drift: null }); this.loadProject(); };
     if (LayersCore.hasUnsaved(s.changes, s.codeBuf)) { this.setState({ modal: { stage: 'confirm', log: [], title: 'Trocar de estado?', label: 'Trocar', text: 'Há edições não salvas; trocar de estado descarta todas.', onYes: () => { this.dropPending(); go(); } } }); return; }
@@ -2249,6 +2257,7 @@ class Component extends DCLogic {
   switchLayout(id, selId) {
     const s = this.state; if (!s.project || (s.project.layouts || []).length < 2 || s.project.layoutId === id || !s.project.layouts.some(l => l.id === id)) return;
     if (s.modal || s.pending || s.diff || (s.coverage && s.coverage.open)) { this.toast('feche o painel aberto antes de trocar de layout'); return; }
+    if (this.writeBusy('o layout não foi trocado. Troque de novo')) return;
     if (this.loadedSeq !== this.loadSeq) return;
     const go = () => { const c = this.state, lk = LayersCore.stateMapKey(this.baseKey, s.project.layoutId), prev = this.viewCache[lk], nc = c.spread.on && this.normalCam ? (this.normalCamOwner === s.project.layoutId ? this.normalCam : prev || { yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0 }) : c; /* Espalhar on: the live camera is the overview one; the view cache gets the NORMAL camera only for the layout it belongs to, any other layout keeps the camera it had */ this.viewCache[lk] = { selId: c.selId, isoId: c.isoId, yaw: nc.yaw, tilt: nc.tilt, zoom: nc.zoom, panX: nc.panX, panY: nc.panY, flat: c.flat, explodeFrom: c.explodeFrom, collapseAt: c.collapseAt }; const cached = this.viewCache[LayersCore.stateMapKey(this.baseKey, id)] || null; if (c.spread.on && !this.normalCam) { this.normalCam = this.camOf(c); this.normalCamOwner = s.project.layoutId; this.setState({ zoom: 1, panX: 0, panY: 0, focus: null }); } /* 1-N that drew one page until now: the switch makes it two (the layout left joins the pick), so the overview camera takes over here (the active layout is still the old one, swapCam() would see one page) */ this.pendingView = { projectId: this.projectId, layoutId: id, view: selId === undefined ? cached : { ...(cached || { yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, flat: false }), selId, isoId: null, explodeFrom: null, collapseAt: null } }; this.layoutMap[this.baseKey || '-'] = id; this.pendingSel = null; let sp = c.spread; if (sp.on && sp.mode === 'pick' && !sp.picked.includes(s.project.layoutId)) { sp = { ...sp, picked: [...sp.picked, s.project.layoutId] }; this.setState({ spread: sp }); } /* 1-N, any switch (chip, LOD, keyboard): the layout left behind stays on the stage (else picked = [target] collapses it to one page) */ if (c.spread.on) this.freezeLeaving(s.project.layoutId, id, sp); this.setState({ stale: null, drift: null, lodHover: null }); this.keepUndo = true; this.loadProject(); };
     // storable pending stays under the old layout's key; only what the drain cannot persist (incomplete load, over the cap, storage full) is lost
@@ -2418,6 +2427,7 @@ class Component extends DCLogic {
   restructureProject() {
     const s = this.state; if (!s.dir) return;
     if (s.modal || s.pending || s.diff || (s.coverage && s.coverage.open)) { this.toast('feche o painel aberto antes de reanalisar'); return; }
+    if (this.writeBusy('o projeto não foi reanalisado. Reanalise de novo')) return;
     if (this.loadedSeq !== this.loadSeq) return;
     const seq = this.loadSeq, mock = (this.loaded || {}).mockPath, seen = {}, mt = (this.loaded || {}).mt || {}; // mtimes da CARGA: this.watch anda com o x e com gravacao propria
     Object.keys(mt).forEach(f => { if (typeof mt[f] === 'number') seen[f] = mt[f]; });
@@ -2436,7 +2446,7 @@ class Component extends DCLogic {
   async doRestructure() {
     const seq = this.loadSeq;
     let saved; try { saved = await this.backupLayout(); } catch (e) { this.toast('Reanálise cancelada: o backup do layout falhou — ' + e.message, 'warn'); return; }
-    if (seq !== this.loadSeq) return;
+    if (seq !== this.loadSeq || this.writeBusy('o projeto não foi reanalisado. Reanalise de novo')) return; // started during the backup
     this.bakNote = 'layout anterior salvo em ' + saved.dir + '/' + (saved.files.length ? ' (+ ' + saved.files.join(', ') + ')' : '') + (saved.warns.length ? ' · mock não lido, fora do backup: ' + saved.warns.join(', ') : ''); this.ackDrift();
     delete this.viewCache[LayersCore.stateMapKey(this.baseKey, this.state.project.layoutId)]; // S9.1a: the active layout restarts on the default view; layoutMap keeps it mounted
     this.dropPending(); if (this.pendingKey) this.rewritePending(); // dropPending so limpa com pendingReady; carga incompleta o deixa falso
@@ -3293,6 +3303,7 @@ class Component extends DCLogic {
     const where = LayersCore.undoStepApplies(step, P && P.layoutId, P ? P.layouts.map(l => l.id) : []);
     if (where === 'drop') { if (back) this.undoS = from.slice(0, -1); else this.redoS = from.slice(0, -1); this.toast('passo de outro layout indisponível', 'warn'); return; }
     if (where === 'here') { this.applyStep(back, step, null); return; }
+    if (this.writeBusy(back ? 'nada foi desfeito. Desfaça de novo' : 'nada foi refeito. Refaça de novo')) return; // before stepAcross: its own toast would take the place of switchLayout's
     this.stepAcross(back, step).catch(e => console.warn('undo', e));
   }
   // The step belongs to another live layout: switch to it, wait for the load AND its commit, then apply it exactly like a local step.
@@ -3467,8 +3478,9 @@ class Component extends DCLogic {
     return { changes: res.changes.map(c => ({ ...c, sel: selOf(c, c.layoutId) })), others, warnings, seq, probed, byLayout: own };
   }
   openSave() {
-    const m = this.state.modal; if (m && (m.drafting || this.approveBusy || m.stage === 'export')) return; // the button behind the dialog takes the keyboard focus
-    const s = this.state, others = this.pendingLayouts(); if (!s.changes.length && !others.length) return;
+    const m = this.state.modal; if (m && (m.drafting || m.stage === 'export')) return; // the button behind the dialog takes the keyboard focus
+    if ((this.approveBusy || this.rollbackBusy) && this.writeBusy('o plano não foi aberto. Abra Salvar de novo')) return; // a closed Gerar still writing only stops the next Gerar
+    const s = this.state, others = this.pendingLayouts(); if (!s.changes.length && !others.length || this.loadBusy()) return;
     const msg = n => 'design: ' + n + ' ajuste(s) de layout via editor de camadas', where = s.dir ? 'Pasta conectada: ' + s.dirName : 'Sem pasta conectada — modo simulado.';
     if (!others.length) { this.setState({ modal: { stage: 'plan', branch: 'design/' + stamp(), msg: msg(s.changes.length), set: { changes: s.changes, others, warnings: [], seq: this.loadSeq }, log: ['Plano: ' + this.filesOf(s.changes).length + ' arquivo(s) afetado(s). ' + where] } }); return; }
     const tok = {}; this.setState({ modal: { stage: 'plan', branch: 'design/' + stamp(), msg: msg(s.changes.length), loading: true, tok, log: ['contando outros layouts…'] } });
@@ -3478,6 +3490,13 @@ class Component extends DCLogic {
       this.setState(st => ({ modal: { ...st.modal, loading: false, msg: msg(set.changes.length), set, log: ['Plano: ' + this.filesOf(set.changes).length + ' arquivo(s) afetado(s). ' + where, ...set.warnings] } }));
     }).catch(e => { console.warn('buildSaveSet', e); if (this.state.modal && this.state.modal.tok === tok) this.setState({ modal: null }); });
   }
+  // Gerar, Aprovar or Reverter is running: what replaces the project or the layout, or writes the same files, is refused with a toast. tail: what was not done and what to do then.
+  writeBusy(tail) {
+    const who = this.rollbackBusy ? 'Reverter' : this.draftBusy || this.approveBusy ? 'Salvar' : ''; if (!who) return false;
+    this.toast('O ' + who + ' ainda está gravando — ' + tail + ' quando ele terminar.', 'warn'); return true;
+  }
+  // A load in flight is about to replace what a plan or Reverter would work on.
+  loadBusy() { if (this.loadedSeq === this.loadSeq) return false; this.toast('O projeto ainda está carregando — tente de novo em instantes.', 'warn'); return true; }
   // A plan that spans layouts was built against one load: another load since then, or one still being built, must not write.
   planStale() { const m = this.state.modal; if (this.approveBusy || (m && (m.loading || m.drafting))) return true; if (!m || !m.set || !m.set.others.length || m.set.seq === this.loadSeq) return false; this.log('✗ o projeto foi recarregado depois do plano — feche e abra Salvar de novo'); return true; }
   // Files the stored changes of a layout point at
@@ -3712,13 +3731,21 @@ class Component extends DCLogic {
     if (gone() && bad.length) this.toast(bad.join(' · '), 'warn');
   }
   async rollback(h) {
+    if (this.writeBusy('nada foi revertido. Reverta de novo') || this.loadBusy()) return;
+    const m = this.state.modal; if (m && (m.stage === 'plan' || m.stage === 'draft')) { this.toast('feche o painel aberto antes de reverter'); return; } // its plan and drafts were made from the approved text
+    this.rollbackBusy = true;
+    try { await this.restoreFiles(h); } finally { this.rollbackBusy = false; }
+  }
+  async restoreFiles(h) {
     // vale tambem depois de um reload (this.mtimes zerado): compara com o mtime que o approve deixou
     if (this.state.dir && h.written) {
-      const cur = {};
+      const cur = {}, moved = [];
       const undated = h.files.filter(f => h.text && Object.hasOwn(h.text, f.path)); // no date after approval: the text is compared instead
-      for (const f of h.files) { if (undated.includes(f)) continue; try { cur[f.path] = (await (await this.fileHandle(f.path, false)).getFile()).lastModified; } catch (e) {} }
-      const moved = LayersCore.movedSince(h.written, cur);
-      for (const f of undated) { try { if (await this.readText(f.path, true) !== h.text[f.path]) moved.push(f.path); } catch (e) { if (e.name !== 'NotFoundError') { this.toast('Reverter recusado: não foi possível ler ' + f.path + ' (' + e.message + ').', 'warn'); return; } moved.push(f.path); } } // deleted outside: writing would recreate it
+      for (const f of h.files) {
+        try { if (!undated.includes(f)) cur[f.path] = (await (await this.fileHandle(f.path, false)).getFile()).lastModified; else if (await this.readText(f.path, true) !== h.text[f.path]) moved.push(f.path); }
+        catch (e) { if (e.name !== 'NotFoundError') { this.toast('Reverter recusado: não foi possível ler ' + f.path + ' (' + e.message + ').', 'warn'); return; } moved.push(f.path); } // deleted outside: writing would recreate it
+      }
+      moved.push(...LayersCore.movedSince(h.written, cur));
       if (moved.length) { this.toast('Reverter recusado: ' + moved.join(', ') + ' mudou fora do LAYERS depois da aprovação. Recarregue (R) e revise.'); return; }
     }
     const failed = {}, back = []; // the files first: the preview and the history follow what was really restored
@@ -3756,7 +3783,7 @@ class Component extends DCLogic {
   }
   async exportFull() {
     if (this.readOnlyBlock() || this.utilityBlock()) return;
-    if (this.draftBusy || this.approveBusy) { this.toast('O Salvar ainda está gravando — nada foi exportado. Exporte de novo quando ele terminar.', 'warn'); return; }
+    if (this.writeBusy('nada foi exportado. Exporte de novo')) return;
     const others = this.pendingLayouts(); // S9.1e: stored adjustments of the other layouts are exported too
     if (!this.state.changes.length && !others.length) return;
     if (!window.showDirectoryPicker) { this.toast('A exportação usa a File System Access API — abra no Chrome ou Edge.'); return; }
@@ -4179,7 +4206,7 @@ class Component extends DCLogic {
       modalOpen: !!m, modalTitle: m && m.stage === 'confirm' ? m.title : m && m.stage === 'export' ? 'Exportar versões completas' : 'Aplicar nos arquivos',
       isApply: !!m && m.stage !== 'export' && m.stage !== 'confirm',
       isConfirm: !!m && m.stage === 'confirm', confirmText: m && m.stage === 'confirm' ? m.text : '',
-      confirmLabel: (m && m.label) || 'Carregar', confirmYes: () => { const go = m && m.onYes; this.setState({ modal: null }, () => { if (go) go(); }); },
+      confirmLabel: (m && m.label) || 'Carregar', confirmYes: () => { if (this.writeBusy('nada foi feito. Confirme de novo')) return; const go = m && m.onYes; this.setState({ modal: null }, () => { if (go) go(); }); },
       stageLabel: m ? ({ plan: '1 · plano', draft: '2 · rascunho paralelo gerado', done: '3 · aprovado e substituído', export: m.stage === 'export' && !m.set.proof.kept.length ? 'nada foi gravado' : 'versões completas gravadas', confirm: 'confirmação' })[m.stage] : '', isPlan: !!m && m.stage === 'plan' && !m.loading, isDraft: !!m && m.stage === 'draft' && !m.drafting,
       branch: m ? m.branch : '', msg: m ? m.msg : '', setBranch: e => this.setState(st => ({ modal: { ...st.modal, branch: e.target.value } })), setMsg: e => this.setState(st => ({ modal: { ...st.modal, msg: e.target.value } })),
       modalFiles: m ? (m.loading ? [] : this.filesOf(m.stage === 'done' ? (s.history[0] ? s.history[0].changes : []) : this.planChanges())) : [], modalLog: m ? m.log.join('\n') : '',

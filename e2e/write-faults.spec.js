@@ -306,6 +306,7 @@ const before = (page, method, what, arg = null) => page.evaluate(({ method, what
   const acts = {
     close: () => new Promise((r) => l.setState({ modal: null }, r)),
     reload: async () => { await new Promise((r) => l.setState({ modal: null }, r)); await l.loadProject(); await new Promise((r) => l.setState({}, r)); window.__reloaded = l.state.changes.map((c) => c.prop).sort(); },
+    supersede: async () => { await new Promise((r) => l.setState({ modal: null }, r)); l.loadedSeq = ++l.loadSeq; window.__reloaded = l.state.changes.map((c) => c.prop).sort(); }, // another load took over: no gesture gets here while Aprovar writes
   };
   l[method] = async function (...args) {
     if (arg === null || String(args[0]).startsWith(arg)) { l[method] = orig; await acts[what](); }
@@ -367,15 +368,16 @@ for (const [name, at] of [['BeforeTheFirstWrite', ['readText', 'a.css']], ['Afte
   test(`Approve_Reload${name}_LeavesTheNewLoadAlone`, async ({ browser, page }) => {
     const { NEW } = await countOps(browser);
     await setup(page, 1);
-    await before(page, at[0], 'reload', at[1]);
-    await run(page, 1);
     const first = name === 'AfterTheFirstFile';
+    await before(page, at[0], first ? 'supersede' : 'reload', at[1]);
+    await run(page, 1);
     expect(await disk(page)).toEqual({ 'a.css': first ? NEW['a.css'] : OLD['a.css'], 'b.css': OLD['b.css'] });
     const got = await after(page);
     expect(got.history).toEqual([]);
     expect(got.modal).toBe(null);
     expect(got.changes, 'what the new load restored is untouched by the old list').toEqual(await page.evaluate(() => window.__reloaded));
     expect(got.toast).toContain('projeto foi recarregado durante o Aprovar');
+    expect(got.changes, 'nothing leaves the list').toEqual(['marginTop', 'paddingTop']);
     if (first) expect(got.toast).toContain('gravado a.css');
   });
 }
@@ -613,3 +615,203 @@ test('Approve_GroupTakenBackAndOneEditedWhileWriting_TheOtherShowsTheFile', asyn
   expect((await listed(page)).changes.map((c) => c[2])).toEqual(['12px']);
   expect([await inline(page, '#a', 'paddingTop'), await inline(page, '#b', 'paddingTop')]).toEqual(['12px', '8px']);
 });
+
+// What replaces the project or the layout is refused while Gerar, Aprovar or Reverter runs: a file not written yet would lose its edit.
+const LAYOUTS = [{ id: 'main', name: 'Main', mock: 'index.html' }, { id: 'two', name: 'Two', mock: 'two.html' }];
+const STATES = [{ name: 'um', mock: 'index.html' }, { name: 'dois', mock: 'two.html' }];
+async function setupMore(page, man) {
+  await connectEntries(page, [['layers.json', JSON.stringify({ ...JSON.parse(MAN), ...man })], ['index.html', MOCK], ['two.html', MOCK], ...Object.entries(OLD)]);
+  await act(page);
+}
+const onLayout = async (page, id) => {
+  await act(page, 'switchLayout', id);
+  await expect.poll(() => page.evaluate((id) => { const l = window.__logic; return l.state.project.layoutId === id && l.loadedSeq === l.loadSeq; }, id)).toBe(true);
+  await settle(page);
+};
+const editBoth = async (page) => { await edit(page, '#a', 'paddingTop', '8px', 'one'); await edit(page, '#b', 'marginTop', '9px', 'one'); };
+// Runs `gesture` with the dialog closed, right before the first write whose path starts with `at`; keeps the toast it gave.
+const gestureAt = (page, gesture, at, arg = null) => page.evaluate(({ gesture, at, arg }) => {
+  const l = window.__logic, orig = l.writeText, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const zip = async () => { window.showOpenFilePicker = async () => [{ getFile: async () => new File([new Uint8Array([80, 75, 5, 6, ...Array(18).fill(0)])], 'p.zip') }]; await l.pickZip(); };
+  const gestures = {
+    keyR: () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true })),
+    menuReload: () => l.renderVals().reloadItem(),
+    layout: () => l.renderVals().layoutChips.find((c) => c.id === arg).pick(),
+    state: () => l.switchState('dois'),
+    restructure: () => l.restructureProject(),
+    reset: () => l.resetUI(),
+    pickDir: () => l.pickDir(),
+    useDir: () => l.useDir(window.__proj, true),
+    zip,
+    useRepo: () => l.useRepo({ path: 'https://github.com/o/r' }),
+    loadRepo: async () => { window.fetch = async () => ({ status: 200, ok: true, json: async () => ({ default_branch: 'main' }) }); await l.loadRepo({ owner: 'o', repo: 'r' }); },
+    undoAcross: () => l.undo(),
+    salvar: () => l.openSave(),
+    reverter: () => l.rollback(l.state.history[0]),
+  };
+  window.__got = null;
+  l.writeText = async function (p, text) {
+    if (window.__got === null && p.startsWith(at)) {
+      window.__got = '';
+      await new Promise((r) => l.setState({ modal: null, toast: null }, r));
+      const seq = l.loadSeq; await gestures[gesture](); await wait(200);
+      window.__got = { toast: l.state.toast && l.state.toast.msg, modal: l.state.modal && l.state.modal.stage, loads: l.loadSeq - seq };
+    }
+    return orig.call(this, p, text);
+  };
+}, { gesture, at, arg });
+const got = (page) => page.evaluate(() => window.__got);
+const BUSY = 'O Salvar ainda está gravando — ', THEN = ' quando ele terminar.';
+
+for (const [gesture, tail, man = {}] of [
+  ['keyR', 'o projeto não foi recarregado. Recarregue de novo'],
+  ['menuReload', 'o projeto não foi recarregado. Recarregue de novo'],
+  ['layout', 'o layout não foi trocado. Troque de novo', { layouts: LAYOUTS }],
+  ['state', 'o estado não foi trocado. Troque de novo', { states: STATES }],
+  ['restructure', 'o projeto não foi reanalisado. Reanalise de novo'],
+  ['reset', 'a interface não foi zerada. Zere de novo'],
+  ['pickDir', 'o projeto não foi trocado. Escolha de novo'],
+  ['useDir', 'o projeto não foi trocado. Escolha de novo'],
+  ['zip', 'o projeto não foi trocado. Escolha de novo'],
+  ['useRepo', 'o projeto não foi trocado. Escolha de novo'],
+  ['loadRepo', 'o projeto não foi trocado. Escolha de novo'],
+]) {
+  test(`Approve_${gesture}WhileWriting_IsRefusedAndBothFilesAreWritten`, async ({ browser, page }) => {
+    const { NEW } = await countOps(browser);
+    await setupMore(page, man);
+    await editBoth(page); await openSave(page); await run(page, 0);
+    await gestureAt(page, gesture, '.design-history/b.css', 'two');
+    await run(page, 1);
+    expect(await got(page)).toEqual({ toast: BUSY + tail + THEN, modal: null, loads: 0 });
+    expect(await disk(page)).toEqual(NEW);
+    expect(await after(page)).toMatchObject({ changes: [], history: [FILES] });
+  });
+}
+
+// The file that is not written keeps its edit, in the list and in what is stored: a switch used to drop it with the old hash.
+test('Approve_LayoutChosenWhileWritingAndTheOtherFileFails_TheEditSurvivesALaterSwitch', async ({ page }) => {
+  await setupMore(page, { layouts: LAYOUTS });
+  await editBoth(page); await openSave(page); await run(page, 0);
+  await page.evaluate(() => { const l = window.__logic, orig = l.writeText; l.writeText = async function (p, text) { if (p === 'b.css') throw new Error('disco cheio'); return orig.call(this, p, text); }; });
+  await gestureAt(page, 'layout', '.design-history/b.css', 'two');
+  await run(page, 1);
+  await expect.poll(() => page.evaluate(() => { const l = window.__logic; return l.loadedSeq === l.loadSeq; })).toBe(true);
+  await onLayout(page, 'two'); await onLayout(page, 'main');
+  expect((await state(page)).changes).toEqual(['marginTop']);
+});
+
+test('Approve_UndoOfAnotherLayoutWhileWriting_SaysWhy', async ({ browser, page }) => {
+  const { NEW } = await countOps(browser);
+  await setupMore(page, { layouts: LAYOUTS });
+  await editBoth(page); // the steps of Main are the last ones once Two has none
+  await onLayout(page, 'two');
+  await openSave(page);
+  await expect.poll(() => page.evaluate(() => !window.__logic.state.modal.loading)).toBe(true);
+  await run(page, 0);
+  await gestureAt(page, 'undoAcross', '.design-history/b.css');
+  await run(page, 1);
+  expect(await got(page)).toEqual({ toast: BUSY + 'nada foi desfeito. Desfaça de novo' + THEN, modal: null, loads: 0 });
+  expect(await disk(page)).toEqual(NEW);
+});
+
+for (const gesture of ['reset', 'useDir']) {
+  test(`Draft_${gesture}WhileWriting_IsRefused`, async ({ page }) => {
+    await setup(page, 0);
+    await gestureAt(page, gesture, 'b.design-draft.css');
+    await run(page, 0);
+    expect(await got(page)).toMatchObject({ toast: expect.stringContaining(BUSY), loads: 0 });
+    expect(await state(page)).toEqual({ changes: ['marginTop', 'paddingTop'], history: [] });
+  });
+}
+
+test('Salvar_ClosedAndOpenedWhileAprovarWrites_IsRefusedAndTheHistoryHasTheOldText', async ({ browser, page }) => {
+  const { NEW } = await countOps(browser);
+  await setup(page, 1);
+  await gestureAt(page, 'salvar', '.design-history/b.css');
+  await run(page, 1);
+  expect(await got(page)).toEqual({ toast: BUSY + 'o plano não foi aberto. Abra Salvar de novo' + THEN, modal: null, loads: 0 });
+  expect(await wholeFiles(page, NEW)).toEqual({ 'a.css': 'new', 'b.css': 'new' });
+  expect((await after(page)).history).toEqual([FILES]);
+});
+
+test('Salvar_WhileTheProjectLoads_IsRefused', async ({ page }) => {
+  await setup(page, 0);
+  const res = await page.evaluate(async () => {
+    const l = window.__logic; await new Promise((r) => l.setState({ modal: null }, r));
+    const load = l.loadProject(); l.openSave(); await new Promise((r) => l.setState({}, r));
+    const out = [l.state.modal, l.state.toast && l.state.toast.msg]; await load; return out;
+  });
+  expect(res).toEqual([null, 'O projeto ainda está carregando — tente de novo em instantes.']);
+});
+
+for (const [phase, at] of [[0, 'c.design-draft.css'], [1, '.design-history/c.css']]) {
+  test(`Rollback_While${PHASES[phase]}Runs_IsRefused`, async ({ browser, page }) => {
+    const { NEW } = await countOps(browser);
+    await connectEntries(page, [['layers.json', JSON.stringify({ ...JSON.parse(MAN), styles: [...FILES, 'c.css'] })], ['index.html', MOCK.replace('</body>', '<p id="c" class="c">c</p></body>')], ...Object.entries(OLD), ['c.css', '.c { margin-top: 1px; }\n']]);
+    await act(page);
+    await editBoth(page); await openSave(page); await run(page, 0); await run(page, 1);
+    await edit(page, '#c', 'marginTop', '4px', 'one'); await openSave(page); if (phase) await run(page, 0);
+    await gestureAt(page, 'reverter', at);
+    await run(page, phase);
+    expect((await got(page)).toast).toBe(BUSY + 'nada foi revertido. Reverta de novo' + THEN);
+    expect(await disk(page)).toEqual(NEW);
+    expect((await after(page)).history).toEqual(phase ? [['c.css'], FILES] : [FILES]);
+  });
+}
+
+for (const [gesture, tail] of [['salvar', 'o plano não foi aberto. Abra Salvar de novo'], ['keyR', 'o projeto não foi recarregado. Recarregue de novo'], ['reverter', 'nada foi revertido. Reverta de novo']]) {
+  test(`Rollback_${gesture}WhileWriting_IsRefusedAndTheNewEditStays`, async ({ page }) => {
+    await setup(page, 2);
+    await edit(page, '#a', 'paddingBottom', '7px', 'one');
+    await gestureAt(page, gesture, 'b.css');
+    await run(page, 2);
+    expect(await got(page)).toEqual({ toast: 'O Reverter ainda está gravando — ' + tail + THEN, modal: null, loads: 0 });
+    expect(await disk(page)).toEqual(OLD);
+    expect(await after(page)).toMatchObject({ changes: ['paddingBottom'], history: [] });
+  });
+}
+
+// The button of the history is behind the dialog and takes the keyboard focus.
+test('Rollback_WithADraftWaiting_IsRefusedAndAprovarKeepsBoth', async ({ page }) => {
+  await setup(page, 2);
+  await edit(page, '#a', 'paddingBottom', '7px', 'one'); await openSave(page); await run(page, 0);
+  await run(page, 2);
+  expect(await after(page)).toMatchObject({ modal: 'draft', history: [FILES], toast: 'feche o painel aberto antes de reverter' });
+  await run(page, 1);
+  expect(await readDisk(page, 'a.css')).toMatch(/padding-top: 8px[\s\S]*padding-bottom: 7px/);
+});
+
+test('Rollback_DatedFileDeletedOutsideAfterAReload_Refuses', async ({ browser, page }) => {
+  const { NEW } = await countOps(browser);
+  await setup(page, 2);
+  await page.evaluate(async () => { const l = window.__logic; await new Promise((r) => l.setState({ modal: null }, r)); await l.loadProject(); await window.__proj.removeEntry('a.css'); });
+  await run(page, 2);
+  expect(await disk(page)).toEqual({ 'a.css': null, 'b.css': NEW['b.css'] });
+  expect(await after(page)).toMatchObject({ history: [FILES], toast: expect.stringContaining('Reverter recusado: a.css mudou fora do LAYERS') });
+});
+
+// The gesture came first and the write started while it waited (picker, request, backup, an open question): asked again before anything is replaced.
+for (const [name, tail] of [
+  ['pickDir', 'o projeto não foi trocado. Escolha de novo'], ['pickZip', 'o projeto não foi trocado. Escolha de novo'], ['loadRepo', 'o projeto não foi trocado. Escolha de novo'],
+  ['doRestructure', 'o projeto não foi reanalisado. Reanalise de novo'], ['confirm', 'nada foi feito. Confirme de novo'],
+]) {
+  test(`Busy_StartedDuring_${name}_ProjectStays`, async ({ page }) => {
+    await setup(page, 0);
+    const res = await page.evaluate(async (name) => {
+      const l = window.__logic, start = () => { l.approveBusy = true; }, commit = (s) => new Promise((r) => l.setState(s, r));
+      await commit({ modal: null });
+      window.showDirectoryPicker = async () => { start(); return window.__proj; };
+      window.showOpenFilePicker = async () => { start(); return [{ getFile: async () => new File([new Uint8Array([80, 75, 5, 6, ...Array(18).fill(0)])], 'p.zip') }]; };
+      window.fetch = async () => { start(); return { status: 200, ok: true, json: async () => ({}) }; };
+      const seq = l.loadSeq;
+      if (name === 'confirm') { l.reloadProject(); await commit({}); start(); l.renderVals().confirmYes(); }
+      else {
+        const backup = l.backupLayout; l.backupLayout = async function () { const out = await backup.call(this); start(); return out; };
+        await l[name]({ owner: 'o', repo: 'r' });
+      }
+      await new Promise((r) => setTimeout(r, 200));
+      return { loads: l.loadSeq - seq, toast: l.state.toast && l.state.toast.msg, changes: l.state.changes.length, dir: l.state.dirName };
+    }, name);
+    expect(res).toEqual({ loads: 0, toast: BUSY + tail + THEN, changes: 2, dir: 'proj' });
+  });
+}
