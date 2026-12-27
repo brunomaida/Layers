@@ -3105,11 +3105,25 @@ class Component extends DCLogic {
       const was = getComputedStyle(a[i]), now = getComputedStyle(b[i]); return props.some(p => was.getPropertyValue(p) !== now.getPropertyValue(p));
     }).length);
   }
+  // The block a change is written to when it names one of the file: by ord, or for an authored link as patchCssAll finds it, by line and then the first outside @media.
+  blockOf(c, ctx) {
+    const [file, selector] = ruleOf(c); if (typeof c.ord === 'number') return ctx.origin.block(file, c.ord);
+    const named = ctx.origin.blocks(file).filter(b => b && b.sels.some(x => x.selector === selector));
+    return ctx.origin.find(c.src) || named.find(b => !b.conds.some(x => x.kind === 'media')) || named[0] || null;
+  }
+  // The targets of an authored link (no ord) that the rule it is written to does not match on this page: a mock drawn by hand need not carry the
+  // classes of the app, and there no copy shows the edit. A block's own targets match it, so what they do not show is a real NO_EFFECT.
+  unreached(c, ctx) {
+    if (typeof c.ord === 'number') return [];
+    const sel = this.patchSel(c), block = LayersCore.editOf(c, sel, kebab(c.prop)).create ? null : this.blockOf(c, ctx);
+    const rule = block ? null : LayersCore.buildOrigin([{ file: '', text: sel + ' {}', whole: true }], { soloRoot: ctx.soloRoot }); // a rule the file does not have yet
+    return c.ids.filter(id => { const el = ctx.els[id] || this.elAtPath(id, ctx.root); return !!el && !(block ? ctx.hitsOf(el).some(h => h.block === block) : this.matchOn(rule, el, ctx.root, ctx.soloRoot).length); });
+  }
   // Why the copies cannot show this change ('' = they can): a sheet the layout does not load, an @media off at this width, a target in the top layer.
   unprovable(c, ctx) {
     const file = ruleOf(c)[0], edit = LayersCore.editOf(c, this.patchSel(c), kebab(c.prop));
     if (!ctx.sheets.some(x => x.whole && x.file === file)) return 'a folha não faz parte deste layout, e a cópia não a mostra';
-    const block = edit.create ? edit : typeof c.ord === 'number' ? ctx.origin.block(file, c.ord) : ctx.origin.find(c.src);
+    const block = edit.create ? edit : this.blockOf(c, ctx);
     if (((block && block.conds) || []).some(x => x.kind === 'media' && !condActive(x))) return 'a regra está numa @media inativa na largura atual, e o efeito não foi conferido';
     const inside = sel => c.ids.some(id => { const el = ctx.els[id] || this.elAtPath(id, ctx.root); return !!el && !!elProto.closest.call(el, ':is(' + sel + ')'); }); // :is() ignores a name the browser does not know
     return inside(':modal') ? 'o elemento está num diálogo aberto, que a cópia não reproduz' : inside(':popover-open') ? 'o elemento está num popover aberto, que a cópia não reproduz' : '';
@@ -3165,8 +3179,10 @@ class Component extends DCLogic {
         x.own = new Map();
         (lists[x.layoutId] || []).forEach(c => {
           const change = planOf.get(partKey(x.layoutId, c.key)); if (!change || !provable(change)) return;
-          const why = this.unprovable(c, x);
-          if (!why) x.own.set({ ...c, layoutId: x.layoutId }, change); else if (!notes.some(n => n.change === change && n.why === why)) notes.push({ code: 'UNPROVEN', change, layoutId: x.layoutId, why });
+          const off = this.unreached(c, x), ids = c.ids.filter(id => !off.includes(id)), cannot = this.unprovable(c, x);
+          const why = cannot || (!off.length ? '' : c.ids.length === 1 ? 'a regra não alcança o elemento no mock, e a cópia não mostra o efeito' : 'a regra não alcança ' + off.length + ' de ' + c.ids.length + ' elementos no mock, e a cópia não mostra o efeito neles');
+          if (!cannot && (ids.length || !off.length)) x.own.set({ ...c, ids, layoutId: x.layoutId }, change); // the targets it does match are proved
+          if (why && !notes.some(n => n.change === change && n.why === why)) notes.push({ code: 'UNPROVEN', change, layoutId: x.layoutId, why });
         });
       });
       const patch = keep => Object.fromEntries(good.map(f => [f.path, this.patched(disk[f.path], f.list.filter(keep), f.path)]));

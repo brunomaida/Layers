@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { act, edit, project, open } from './ctx-helpers.js';
-import { listDisk, readDisk } from './folder-helpers.js';
+import { connectFixture, listDisk, readDisk } from './folder-helpers.js';
 
 // S12.2: two offscreen copies of the page, one with the preview over the sheets of the disk, the other with the patched
 // sheets, compared through getComputedStyle.
@@ -359,6 +359,86 @@ test('Draft_SheetOutOfTheLayout_IsUnproven', async ({ page }) => {
   expect(await listDisk(page)).toContain('app.design-draft.css');
 });
 
+// A hand-authored mock (fixtures/traval): the elements carry data-src and an inline style, not the classes of the rules, so no copy applies the patched rule.
+const link = (src, id, more = '') => `<p id="${id}" data-src="${src}"${more}>${id}</p>`;
+const UNREACHED = 'padding-top — UNPROVEN: a regra não alcança o elemento no mock, e a cópia não mostra o efeito';
+
+test('Draft_TravalAuthoredLink_WarnsAndIsWritten', async ({ page }) => {
+  await connectFixture(page, 'traval');
+  await act(page);
+  const [change] = await edit(page, '[data-name=".tile"]', 'paddingTop', '13px', 'all');
+  expect(change.src).toBe('src/styles/dashboard.css|.tile|147');
+  await openSave(page);
+  await page.getByRole('button', { name: /Gerar rascunho paralelo/ }).click();
+  const approveButton = page.getByRole('button', { name: /Aprovar, substituir/ });
+  await expect(approveButton).toBeVisible();
+  const { log } = await saved(page);
+  expect(log).toContain('⚠ src/styles/dashboard.css:147 padding-top — UNPROVEN: a regra não alcança 18 de 18 elementos no mock, e a cópia não mostra o efeito neles');
+  expect(log).not.toMatch(/NO_EFFECT|SIDE_EFFECT/);
+  await approveButton.click();
+  await expect.poll(async () => (await saved(page)).stage).toBe('done');
+  expect(await saved(page)).toMatchObject({ props: [], history: 1 });
+  expect(await readDisk(page, 'src/styles/dashboard.css')).toMatch(/\n\.tile \{[^}]*padding-top: 13px;?\s*\}/);
+});
+
+test('Draft_AuthoredLinkOnlyThisOne_WarnsAndIsWritten', async ({ page }) => {
+  await project(page, { body: '<div class="g">' + link('style.css|.a|1', 'a') + link('style.css|.a|1', 'b') + '</div><p>c</p>', css: '.a{padding-top:1px}\n.g{color:red}' });
+  const [change] = await edit(page, '#a', 'paddingTop', '8px', 'one');
+  expect(change).toMatchObject({ ord: null, ids: [expect.any(String)], scopedSel: expect.stringContaining('.a:nth-child(1)') });
+  const { log } = await draft(page);
+  expect(log).toContain(UNREACHED);
+  expect(log).not.toContain('NO_EFFECT');
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [] });
+  expect(await readDisk(page, 'style.css')).toContain(change.scopedSel + ' {\n  padding-top: 8px;');
+});
+
+for (const [name, css, more, refusal] of [
+  ['Good', '.a{padding-top:1px}', '', null],
+  ['BeatenByImportant', '.a{padding:1px !important}', '', 'ficaria 1px, não 8px\n    vence: .a { padding: 1px !important } (style.css:1)'],
+  ['BeatenByAuthorInline', '.a{padding-top:1px}', ' style="padding-top:3px"', 'ficaria 3px, não 8px\n    vence: style="" do elemento'],
+]) {
+  test(`Draft_AuthoredLinkOneTargetMatches${name}_ThatTargetIsProved`, async ({ page }) => {
+    await project(page, { body: link('style.css|.a|1', 'a') + link('style.css|.a|1', 'b', ' class="a"' + more) + '<p>c</p>', css });
+    const [change] = await edit(page, '#a', 'paddingTop', '8px', 'all');
+    expect(change.ids).toHaveLength(2);
+    const res = await draft(page);
+    expect(res.log).toContain('padding-top — UNPROVEN: a regra não alcança 1 de 2 elementos no mock, e a cópia não mostra o efeito neles');
+    if (refusal) expect(res.log).toContain('NO_EFFECT: no arquivo o valor ' + refusal); else expect(res.log).not.toContain('NO_EFFECT');
+    expect(res.stage).toBe(refusal ? 'plan' : 'draft');
+  });
+}
+
+test('Draft_AuthoredLinkToASelectorTheFileLacks_WarnsAndCreatesIt', async ({ page }) => {
+  await project(page, { body: link('style.css|.zz|1', 'a', ' class="a"') + '<p>c</p>', css: '.a{padding:1px}' }); // the loader keeps the link: its line opens a rule of the element
+  const [change] = await edit(page, '#a', 'paddingTop', '8px', 'one');
+  expect(change.src).toBe('style.css|.zz|1');
+  const { log } = await draft(page);
+  expect(log).toContain(UNREACHED);
+  expect(log).not.toContain('NO_EFFECT');
+  expect(await readDisk(page, 'style.design-draft.css')).toContain('.zz {\n  padding-top: 8px;');
+});
+
+for (const [name, query, line, why] of [
+  ['ActiveMedia', 'min-width:1px', 2, 'a regra não alcança o elemento no mock'],
+  ['InactiveMedia', 'max-width:1px', 2, 'a regra está numa @media inativa na largura atual'],
+  ['InactiveMediaByTheCommentAbove', 'max-width:1px', 1, 'a regra está numa @media inativa na largura atual'],
+]) {
+  test(`Draft_AuthoredLinkInto${name}_SaysWhy`, async ({ page }) => {
+    await project(page, { body: link('style.css|.a|' + (line + 1), 'a') + '<p>c</p>', css: `@media (${query}){\n/* card */\n.a{padding-top:1px}\n}` });
+    const [change] = await edit(page, '#a', 'paddingTop', '8px', 'one');
+    expect(change.src).toBe('style.css|.a|' + (line + 1));
+    const { log } = await draft(page);
+    expect(log).toContain('UNPROVEN: ' + why);
+    expect(log.match(/UNPROVEN|NO_EFFECT/g)).toHaveLength(1);
+  });
+}
+
+test('Draft_AuthoredLinkToTs_HasNoProofLine', async ({ page }) => {
+  await project(page, { body: link('ui.ts|btn|1', 'a') + '<p>c</p>', css: '.a{padding-top:1px}' });
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  expect((await draft(page)).log).not.toMatch(/UNPROVEN|NO_EFFECT/);
+});
+
 test('Draft_UnprovenBesideProven_NoSideEffectOfTheOther', async ({ page }) => {
   await project(page, { body: '<dialog id="d"><p id="m" class="m">m</p></dialog><p class="m">n</p><p id="b" class="b">b</p>', css: '.m{padding:1px}\n.b{padding:1px}' });
   await page.evaluate(() => window.__logic.mockRoot.querySelector('#d').showModal());
@@ -698,6 +778,16 @@ test('Proof_OtherLayoutGood_IsWritten', async ({ page }) => {
   expect(await readDisk(page, 'style.css')).toBe('.a{color:red}\n.z{color: blue}');
   expect(await storedOf(page, 'two')).toBe(null);
   expect(await tmpHosts(page)).toBe(0);
+});
+
+test('Proof_AuthoredLinkInOtherLayout_WarnsWithItsName', async ({ page }) => {
+  await twoLayouts(page, { two: link('style.css|.z|2', 'z'), css: '.a{color:red}\n.z{padding-top:1px}', edits: [['two', '#z', 'paddingTop', '8px']] });
+  const { log } = await draft(page);
+  expect(log).toContain('⚠ style.css:2 padding-top [Two] — UNPROVEN: a regra não alcança o elemento no mock');
+  expect(log).not.toContain('NO_EFFECT');
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', history: 1 });
+  expect(await readDisk(page, 'style.css')).toBe('.a{color:red}\n.z{padding-top: 8px}');
+  expect(await storedOf(page, 'two')).toBe(null);
 });
 
 test('Proof_OtherLayoutNoEffect_NamesTheLayout', async ({ page }) => {
