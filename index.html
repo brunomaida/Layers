@@ -3143,13 +3143,12 @@ class Component extends DCLogic {
   // se o arquivo mudou fora do LAYERS desde a leitura, e registra o que foi feito.
   async writeText(path, text) {
     await this.ensureWrite();
-    const h = await this.fileHandle(path, true);
     this.mtimes = this.mtimes || {}; this.baks = this.baks || {};
-    let before = '';
-    try { const f = await h.getFile(); before = await f.text();
-      const seen = this.mtimes[path];
-      if (seen !== undefined && f.lastModified !== seen) throw new Error('o arquivo ' + path + ' mudou fora do LAYERS desde a leitura — recarregue o projeto (R) ou reconecte a pasta e refaça o ajuste para não sobrescrever a alteração');
-    } catch (e) { if (/mudou fora do LAYERS/.test(e.message)) throw e; }
+    const seen = this.mtimes[path], changed = () => new Error('o arquivo ' + path + ' mudou fora do LAYERS desde a leitura — recarregue o projeto (R) ou reconecte a pasta e refaça o ajuste para não sobrescrever a alteração');
+    let h = null, before = ''; // only NotFoundError means a new file: any other failure to read aborts before anything is created
+    try { h = await this.fileHandle(path, false); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+    if (h) { const f = await h.getFile(); before = await f.text(); if (seen !== undefined && f.lastModified !== seen) throw changed(); }
+    else if (seen !== undefined) throw changed(); // read and then deleted outside: refuse, do not recreate it
     if (before && !this.baks[path]) { try { await this.rawWrite(path + '.bak', before); this.baks[path] = true; } catch (e) {} }
     const tmp = path + '.tmp';
     let moved = false;
@@ -3159,7 +3158,7 @@ class Component extends DCLogic {
       if (typeof th.move === 'function') { await th.move(path.split('/').pop()); moved = true; }
       else { await this.rawWrite(path, text); const dir = await this.dirOf(tmp); await dir.removeEntry(tmp.split('/').pop()); moved = true; }
     } catch (e) { if (!moved) await this.rawWrite(path, text); }
-    try { this.mtimes[path] = (await (await this.fileHandle(path, false)).getFile()).lastModified; if (this.watch && path in this.watch) this.watch[path] = this.mtimes[path]; } catch (e) {}
+    try { this.mtimes[path] = (await (await this.fileHandle(path, false)).getFile()).lastModified; if (this.watch && path in this.watch) this.watch[path] = this.mtimes[path]; } catch (e) { delete this.mtimes[path]; } // the old date would read as an outside change
     const [a, b] = await Promise.all([LayersCore.contentHash(before), LayersCore.contentHash(text)]);
     this.writeLog = (this.writeLog || []).concat({ path, at: new Date().toISOString(), from: a.bytes, to: b.bytes, fromHash: a.sha256, toHash: b.sha256, bak: !!this.baks[path] });
   }
@@ -3322,13 +3321,13 @@ class Component extends DCLogic {
   }
   async approve() {
     if (this.readOnlyBlock() || this.utilityBlock() || this.planStale()) return;
-    const changes = this.planChanges(), others = (this.state.modal.set || {}).others || []; const files = this.filesOf(changes); const { branch, msg } = this.state.modal; const entry = { ts: stamp(), branch, changes, layoutId: this.curLayoutId(), files: [], written: {}, hand: [] };
+    const changes = this.planChanges(), others = (this.state.modal.set || {}).others || []; const files = this.filesOf(changes); const { branch, msg } = this.state.modal; const entry = { ts: stamp(), branch, changes, layoutId: this.curLayoutId(), files: [], written: {}, text: {}, hand: [] };
     const why = {}, refuse = (f, mark, text) => { why[f.path] = text; this.log(mark + ' ' + f.path + ': ' + text); };
     for (const f of files) {
       if (!f.dc && !/\.css$/.test(f.path)) { if (HTML_FILE.test(f.path)) why[f.path] = dcWhy({ code: this.notCssCode(f.path) }); continue; }
       if (!this.state.dir) { this.log('· ' + f.path + ' → ' + f.hist + ' (histórico) · rascunho promovido (simulado)'); entry.files.push(f); continue; }
       if (!(this.draftedPaths && this.draftedPaths.has(f.path))) { refuse(f, '⚠', 'sem rascunho gravado por este run — nada foi gravado neste arquivo'); continue; } // a draft this run did not write may be a stale or hand-edited file
-      try { const orig = await this.readText(f.path); if (!f.dc && this.drifted(f, orig, (this.state.modal.set || {}).probed)) { refuse(f, '✗', DRIFTED); continue; } const draft = await this.readText(f.draft); if (f.dc && this.patchedDc(orig, f.list).text !== draft) { refuse(f, '✗', 'o arquivo mudou depois do rascunho — refaça o rascunho (nada foi gravado)'); continue; } if (!f.dc && draft === '' && orig !== '') { refuse(f, '✗', 'rascunho vazio — refaça o rascunho (nada foi gravado)'); continue; } await this.writeText(f.hist, orig); await this.writeText(f.path, draft); entry.written[f.path] = this.mtimes[f.path]; if (!f.dc && draft !== this.draftedPaths.get(f.path)) entry.hand.push(f.path); entry.files.push(f); if (f.dc) this.dc.text = draft; this.log('✓ ' + f.path + ' substituído · histórico em ' + f.hist); /* the file is replaced: rollback must see it even when the draft cleanup fails */ try { const dir = await this.dirOf(f.draft); delete this.mtimes[f.draft]; await dir.removeEntry(f.draft.split('/').pop()); } catch (e) { this.log('⚠ ' + f.draft + ': rascunho não removido (' + e.message + ')'); } }
+      try { const orig = await this.readText(f.path); if (!f.dc && this.drifted(f, orig, (this.state.modal.set || {}).probed)) { refuse(f, '✗', DRIFTED); continue; } const draft = await this.readText(f.draft); if (f.dc && this.patchedDc(orig, f.list).text !== draft) { refuse(f, '✗', 'o arquivo mudou depois do rascunho — refaça o rascunho (nada foi gravado)'); continue; } if (!f.dc && draft === '' && orig !== '') { refuse(f, '✗', 'rascunho vazio — refaça o rascunho (nada foi gravado)'); continue; } await this.writeText(f.hist, orig); await this.writeText(f.path, draft); entry.written[f.path] = this.mtimes[f.path]; if (entry.written[f.path] === undefined) entry.text[f.path] = draft; if (!f.dc && draft !== this.draftedPaths.get(f.path)) entry.hand.push(f.path); entry.files.push(f); if (f.dc) this.dc.text = draft; this.log('✓ ' + f.path + ' substituído · histórico em ' + f.hist); /* the file is replaced: rollback must see it even when the draft cleanup fails */ try { const dir = await this.dirOf(f.draft); delete this.mtimes[f.draft]; await dir.removeEntry(f.draft.split('/').pop()); } catch (e) { this.log('⚠ ' + f.draft + ': rascunho não removido (' + e.message + ')'); } }
       catch (e) { refuse(f, '✗', e.message); }
     }
     const wrote = files.filter(f => Object.hasOwn(entry.written, f.path)), refused = Object.keys(why); // only links to a .ts and the like: nothing to write, the edit is a record
@@ -3348,8 +3347,10 @@ class Component extends DCLogic {
     // vale tambem depois de um reload (this.mtimes zerado): compara com o mtime que o approve deixou
     if (this.state.dir && h.written) {
       const cur = {};
-      for (const f of h.files) { try { cur[f.path] = (await (await this.fileHandle(f.path, false)).getFile()).lastModified; } catch (e) {} }
+      const undated = h.files.filter(f => h.text && Object.hasOwn(h.text, f.path)); // no date after approval: the text is compared instead
+      for (const f of h.files) { if (undated.includes(f)) continue; try { cur[f.path] = (await (await this.fileHandle(f.path, false)).getFile()).lastModified; } catch (e) {} }
       const moved = LayersCore.movedSince(h.written, cur);
+      for (const f of undated) { try { if (await this.readText(f.path, true) !== h.text[f.path]) moved.push(f.path); } catch (e) { if (e.name !== 'NotFoundError') { this.toast('Reverter recusado: não foi possível ler ' + f.path + ' (' + e.message + ').', 'warn'); return; } } }
       if (moved.length) { this.toast('Reverter recusado: ' + moved.join(', ') + ' mudou fora do LAYERS depois da aprovação. Recarregue (R) e revise.'); return; }
     }
     const failed = {}, back = []; // the files first: the preview and the history follow what was really restored
