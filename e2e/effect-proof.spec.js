@@ -433,6 +433,19 @@ for (const [name, query, line, why] of [
   });
 }
 
+// One selector the browser does not know drops the whole rule: written there, the edit shows nowhere.
+for (const [name, attrs] of [['Unreached', ''], ['WithTheClass', ' class="btn"']]) {
+  test(`Draft_AuthoredLinkToARuleTheBrowserDrops${name}_IsRefused`, async ({ page }) => {
+    await project(page, { body: link('style.css|.btn|1', 'a', attrs) + '<p>c</p>', css: '.btn, .btn::-moz-focus-inner{padding-top:1px}' });
+    const [change] = await edit(page, '#a', 'paddingTop', '8px', 'one');
+    expect(change).toMatchObject({ src: 'style.css|.btn|1', ord: null });
+    const { log, stage } = await draft(page);
+    expect(log).toContain('padding-top — NO_EFFECT: no arquivo o valor ficaria 0px, não 8px');
+    expect(log).not.toContain('UNPROVEN');
+    expect(stage).toBe('plan');
+  });
+}
+
 test('Draft_AuthoredLinkToTs_HasNoProofLine', async ({ page }) => {
   await project(page, { body: link('ui.ts|btn|1', 'a') + '<p>c</p>', css: '.a{padding-top:1px}' });
   await edit(page, '#a', 'paddingTop', '8px', 'one');
@@ -1248,6 +1261,15 @@ test('Export_SalvarOpenedMeanwhile_KeepsItsDialogAndTheRunningGerar', async ({ p
   await releaseDraft(page);
   expect(await saved(page)).toMatchObject({ stage: 'draft', proof: true });
   expect(await readDisk(page, 'style.design-draft.css')).toContain('color: blue');
+});
+
+test('Export_AllRefusedWithSalvarOpen_OneToastWithTheReasons', async ({ page }) => {
+  await project(page, { body: TWO, css: NO_EFFECT });
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await openSave(page);
+  const res = await runExport(page);
+  expect(res.stage).toBe('plan');
+  expect(res.toast).toMatch(/^Nada foi gravado: 1 ajuste\(s\) sem efeito no arquivo\. Os ajustes continuam na lista\. · ✗ style\.css:1 padding-top — NO_EFFECT: no arquivo o valor ficaria 1px, não 8px/);
 });
 
 test('Salvar_WhileGerarRunsOrAfterExportar_KeepsTheDialog', async ({ page }) => {

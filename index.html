@@ -3127,6 +3127,7 @@ class Component extends DCLogic {
   unreached(c, ctx) {
     const sel = this.patchSel(c), create = LayersCore.editOf(c, sel, kebab(c.prop)).create, block = create ? null : this.blockOf(c, ctx);
     if (create && (typeof c.ord === 'number' || c.scopedSel === ruleOf(c)[1])) return []; // "Só este", or the rule of an element that had none
+    if (block && !envOf(ctx.root).valid(block.sels.map(x => x.match).join(', '))) return []; // the browser drops the rule: it matches nothing on any page, and the copy shows it
     const rule = block ? null : LayersCore.buildOrigin([{ file: '', text: sel + ' {}', whole: true }], { soloRoot: ctx.soloRoot }); // a rule the file does not have yet
     return c.ids.filter(id => { const el = ctx.els[id] || this.elAtPath(id, ctx.root); return !!el && !this.matchOn(rule || ctx.origin, el, ctx.root, ctx.soloRoot).some(h => rule || h.block === block); });
   }
@@ -3793,15 +3794,16 @@ class Component extends DCLogic {
     if (others.length && !set) return; // the project changed meanwhile
     if (set && !set.changes.length) { this.toast(set.warnings.join(' · '), 'warn'); return; } // nothing to export: same answer as Salvar
     // S12.2: the export is proved like a draft: a refused change stays out of the files and of the manifest. There is no modal yet: a reload is what cancels.
-    const planned = set ? set.changes : this.state.changes, log = set ? [...set.warnings] : [], seq = this.loadSeq, show = kept => { // kept: what went out, [] = nothing. A dialog opened meanwhile stays: the toast tells
-      const bad = log.filter(l => /^[✗⚠]/.test(l)); if (this.state.modal) { this.toast([...(kept.length ? [log[0]] : []), ...bad].join(' · '), kept.length && !bad.length ? 'ok' : 'warn'); return; }
+    const planned = set ? set.changes : this.state.changes, log = set ? [...set.warnings] : [], seq = this.loadSeq, show = (kept, note = '') => { // kept: what went out, [] = nothing. A dialog opened meanwhile stays: the toast tells
+      const bad = log.filter(l => /^[✗⚠]/.test(l)); if (this.state.modal) { this.toast([...(kept.length ? [log[0]] : []), ...(note ? [note] : []), ...bad].join(' · '), kept.length && !bad.length ? 'ok' : 'warn'); return; }
+      if (note) this.toast(note, 'warn');
       this.setState({ modal: { stage: 'export', branch: '', msg: '', log, set: { changes: planned, others: [], proof: { kept } } } });
     };
     let proof = null, failure = null; try { proof = await this.proveSet(planned, { set: set || {}, live: () => seq === this.loadSeq }); } catch (e) { console.warn('proveSet', e); failure = e; }
     if (seq !== this.loadSeq) { this.toast('O projeto foi recarregado durante a prova — nada foi gravado. Exporte de novo.'); return; }
     if (failure) { log.push('✗ a prova falhou: ' + failure.message + ' — nada foi gravado'); show([]); return; }
     const changes = proof.kept, files = this.filesOf(changes); log.push(...this.proofLines(proof));
-    if (this.nothingLeft(proof)) { files.filter(f => proof.failed[f.path]).forEach(f => log.push('✗ ' + f.path + ': ' + proof.failed[f.path])); show([]); this.toast(this.nothingWritten(proof), 'warn'); return; }
+    if (this.nothingLeft(proof)) { files.filter(f => proof.failed[f.path]).forEach(f => log.push('✗ ' + f.path + ': ' + proof.failed[f.path])); show([], this.nothingWritten(proof)); return; }
     for (const f of files) { if (f.dc) { try { const r = this.patchedDc(await this.readText(f.path), f.list); if (!r.applied) { log.push('⚠ ' + f.path + ': nenhuma edição gravável'); continue; } await writeInto(target, f.path, r.text); log.push('✓ ' + f.path + ' (' + r.applied + '/' + f.list.length + ')'); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } continue; } if (!/\.css$/.test(f.path)) { log.push('⚠ ' + f.path + ': fonte TS — não exportado'); continue; } try { if (proof.failed[f.path]) throw new Error(proof.failed[f.path]); await writeInto(target, f.path, proof.texts[f.path]); log.push('✓ ' + f.path); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } }
     const manifest = changes.map(c => ({ file: ruleOf(c)[0], selector: this.patchSel(c), line: ruleOf(c)[2], property: kebab(c.prop), from: c.from, to: c.to, elements: c.ids.length, scope: c.scope }));
     try { await writeInto(target, 'layers-changes.json', JSON.stringify(manifest, null, 2)); log.push('✓ layers-changes.json (manifesto)'); } catch (e) { log.push('✗ manifesto: ' + e.message); }
