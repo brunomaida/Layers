@@ -2,7 +2,7 @@
 title: "S12.2 · Prova de efeito antes de gravar: plano de implementação"
 type: plan
 solution: Layers
-status: draft
+status: approved
 created: 2026-12-27
 ---
 
