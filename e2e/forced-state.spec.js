@@ -26,10 +26,10 @@ for (const fixture of ['student-dashboard', 'traval', 'vcard-portfolio', 'plain-
         root.append(still);
         host.replaceWith(copy);
         const rules = [...root.querySelectorAll('style')].map((s) => (s.sheet ? count(s.sheet.cssRules) : 0));
-        const styles = [...root.querySelectorAll('*')].filter((el) => el.localName !== 'style').map((el) => {
-          const cs = getComputedStyle(el);
-          return { tag: el.localName, props: Object.fromEntries([...cs].map((p) => [p, cs.getPropertyValue(p)])) };
-        });
+        const styles = [...root.querySelectorAll('*')].filter((el) => el.localName !== 'style').flatMap((el) => ['', '::before', '::after'].map((pseudo) => {
+          const cs = getComputedStyle(el, pseudo || null);
+          return { tag: el.localName + pseudo, props: Object.fromEntries([...cs].map((p) => [p, cs.getPropertyValue(p)])) };
+        }));
         copy.replaceWith(host);
         return { rules, styles };
       };

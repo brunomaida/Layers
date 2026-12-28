@@ -45,6 +45,7 @@ describe('ForcedState', () => {
 
   it.each([
     ['.b:hover{top:0}', 1], ['.x{&:hover{top:0}}', 2], ['.x:hover{& .y{top:0}}', 2],
+    ['.a>.b:hover{top:0}', 1], ['.a/*c*/:hover{top:0}', 1], ['.x{&>.y:hover{top:0}}', 2],
   ])('buildOrigin_SoAMarca_%s_SemSegundoParse', (src, rules) => {
     const real = globalThis.csstree;
     const parsed = [];
