@@ -29,7 +29,9 @@ Outputs:
                        SRI below. Same shape as the React UMD: an IIFE defining one
                        global, loaded before support.js
 
-Both outputs are committed. Re-run only to refresh a pinned version, and review
+All outputs are committed, the three font sheets included: fonts.css,
+projects.css and mesa.css (the Light Table faces, under the private names
+'Mesa Archivo' and 'Mesa Spline Sans Mono'). Re-run only to refresh a pinned version, and review
 the resulting diff: a changed .woff2 means Google reissued the face and the
 rendering may shift.
 """

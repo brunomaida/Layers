@@ -36,6 +36,11 @@ página realmente usa.
 **gerado**, não editado à mão: os `unicode-range` precisam casar exatamente com a saída
 do Google, senão o browser escolhe o subset errado.
 
+O mesmo script gera mais duas folhas: `projects.css`, com as faces que os projetos
+carregados pedem, e `mesa.css`, com as faces da Mesa de luz (`?ui=mesa`). `mesa.css`
+declara nomes privados, `Mesa Archivo` e `Mesa Spline Sans Mono`, para que um projeto
+que peça Archivo ou Spline Sans Mono continue sem receber essas faces.
+
 ## Regenerar
 
 Só ao atualizar uma versão fixada. Rode da raiz do repositório:

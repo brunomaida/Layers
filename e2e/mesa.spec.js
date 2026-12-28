@@ -34,46 +34,52 @@ for (const [name, mesa] of [['Null', null], ['Lista', []]]) {
   for (const url of [ATUAL, MESA]) {
     test(`Mesa_PreferenciaCorrompida_NaoDerruba ${name} ${url}`, async ({ page }) => {
       const errors = [];
-      page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+      // the app ships no favicon, and Chromium asks for it only on some loads
+      page.on('console', (m) => { if (m.type() === 'error' && !m.location().url.endsWith('/favicon.ico')) errors.push(m.text()); });
       page.on('pageerror', (e) => errors.push(e.message));
-      await open(page, { mesa }, url);
+      await open(page, { mesa, spacing: 120 }, url);
       expect(await page.evaluate(() => window.__logic.state.mesa)).toEqual(DEFAULTS);
-      expect((await write(page, {})).mesa).toEqual(DEFAULTS);
+      const ui = await write(page, {});
+      expect(ui.mesa).toEqual(DEFAULTS);
+      expect(ui.spacing).toBe(120);
       expect(errors).toEqual([]);
     });
   }
 }
 
 test('Mesa_NaoMexeNaTelaAtual', async ({ page }) => {
-  const seeded = { theme: 'Dark', colOpen: true, spacing: 90, mesa: { theme: 'x' } };
+  // navR above the import range (a wide monitor) and a key this version does not know must survive too
+  const seeded = { theme: 'Dark', colOpen: true, spacing: 90, navR: 2400, doFuturo: { a: 1 }, mesa: { theme: 'x' } };
   await open(page, seeded, MESA);
   const ui = await write(page, { cfg: { theme: 'Light' }, colOpen: false, spacing: 150, mesa: DEFAULTS });
   expect(ui).toEqual({ ...seeded, mesa: DEFAULTS });
 });
 
-test('Mesa_ExportaEImporta', async ({ page }) => {
-  await open(page, null);
-  const got = await page.evaluate(async () => {
-    const logic = window.__logic;
-    let text = '';
-    window.showSaveFilePicker = async () => ({ name: 'c.json', createWritable: async () => ({ write: async (t) => { text = t; }, close: async () => {} }) });
-    logic.state.mesa = { theme: 'toString', extra: 1 };
-    await logic.exportCfg();
-    return { exported: JSON.parse(text).ui.mesa, bad: [null, [], { theme: 3 }].map((mesa) => logic.sanitizeUi({ mesa }).mesa), absent: 'mesa' in logic.sanitizeUi({}) };
+for (const [name, url] of [['Atual', ATUAL], ['Mesa', MESA]]) {
+  test(`Mesa_ExportaEImporta ${name}`, async ({ page }) => {
+    await open(page, null, url);
+    const got = await page.evaluate(async () => {
+      const logic = window.__logic;
+      let text = '';
+      window.showSaveFilePicker = async () => ({ name: 'c.json', createWritable: async () => ({ write: async (t) => { text = t; }, close: async () => {} }) });
+      logic.state.mesa = { theme: 'toString', extra: 1 };
+      await logic.exportCfg();
+      return { exported: JSON.parse(text).ui.mesa, bad: [null, [], { theme: 3 }].map((mesa) => logic.sanitizeUi({ mesa }).mesa), absent: 'mesa' in logic.sanitizeUi({}) };
+    });
+    expect(got.exported).toEqual(DEFAULTS);
+    expect(got.bad).toEqual([DEFAULTS, DEFAULTS, DEFAULTS]);
+    expect(got.absent).toBe(false);
+    const imported = await page.evaluate(async () => {
+      const logic = window.__logic, file = JSON.stringify({ schema: 1, ui: { mesa: { theme: 3, extra: 1 } } });
+      window.showOpenFilePicker = async () => [{ getFile: async () => ({ text: async () => file }) }];
+      logic.state.mesa = { theme: 'antes' };
+      await logic.importCfg();
+      await new Promise((done) => logic.setState({}, done));
+      return logic.state.mesa;
+    });
+    expect(imported).toEqual(DEFAULTS);
   });
-  expect(got.exported).toEqual(DEFAULTS);
-  expect(got.bad).toEqual([DEFAULTS, DEFAULTS, DEFAULTS]);
-  expect(got.absent).toBe(false);
-  const imported = await page.evaluate(async () => {
-    const logic = window.__logic, file = JSON.stringify({ schema: 1, ui: { mesa: { theme: 3, extra: 1 } } });
-    window.showOpenFilePicker = async () => [{ getFile: async () => ({ text: async () => file }) }];
-    logic.state.mesa = { theme: 'antes' };
-    await logic.importCfg();
-    await new Promise((done) => logic.setState({}, done));
-    return logic.state.mesa;
-  });
-  expect(imported).toEqual(DEFAULTS);
-});
+}
 
 for (const [name, url] of [['Atual', ATUAL], ['Mesa', MESA]]) {
   test(`Mesa_Fontes_SemRedeExterna ${name}`, async ({ page }) => {
