@@ -84,3 +84,21 @@ describe('ForcedState', () => {
     expect(core.parseSheet('a.css', src).filter((r) => r.match.includes('data-layers-force'))).toHaveLength(n);
   });
 });
+
+// Across layouts one declaration of a file is one change, with a state or without.
+describe('mergeLayoutChanges_ComEstado', () => {
+  const change = (ord, to, extra) => ({ src: 'a.css|.c|' + (ord + 1), ord, prop: 'color', to, key: 'k', ...extra });
+  const merge = (cfgOrd) => core.mergeLayoutChanges({ main: [change(0, 'red', { states: ['hover'] })], cfg: [change(cfgOrd, 'blue')] }, 'main', ['main', 'cfg'], () => '.c');
+
+  it('MergeLayoutChanges_EstadoENormalNaMesmaDeclaracao_GeraConflito', () => {
+    const out = merge(0);
+    expect(out.changes).toHaveLength(1);
+    expect(out.conflicts).toHaveLength(1);
+  });
+
+  it('MergeLayoutChanges_EstadoENormalEmBlocosDiferentes_SaemAsDuas', () => {
+    const out = merge(1);
+    expect(out.changes.map((c) => c.states || null)).toEqual([null, ['hover']]);
+    expect(out.conflicts).toHaveLength(0);
+  });
+});

@@ -1279,10 +1279,18 @@ const condActive = c => {
 const elProto = Element.prototype, localNameOf = Object.getOwnPropertyDescriptor(elProto, 'localName').get;
 const attrOf = (el, name) => elProto.getAttribute.call(el, name) || '';
 const factsOf = el => ({ id: attrOf(el, 'id'), classes: attrOf(el, 'class').split(/[\t\n\f\r ]+/).filter(Boolean), tag: localNameOf.call(el) });
+// Properties of the changes that differ between two lists.
+const changedProps = (a, b) => {
+  const sig = c => c.key + '\n' + c.to + '\n' + c.ids.join(), inA = new Set(a.map(sig)), inB = new Set(b.map(sig));
+  return [...a.filter(c => !inB.has(sig(c))), ...b.filter(c => !inA.has(sig(c)))].map(c => c.prop);
+};
 // The longhands of an element's style="", as declarations.
 const inlineLongs = el => [...el.style].map(name => ({ name, value: 'initial', important: el.style.getPropertyPriority(name) === 'important' }));
 const CSS_FILE = /\.css$/, HTML_FILE = /\.html?$/i; // the mock and any other page: only a tpl: edit of the dc source is ever written there
 const FORCE_ATTR = 'data-layers-force'; // the forced state's mark on the stage; never in a file or the session
+const STATE_NAMES = ['hover', 'focus', 'active'], STATE_LABELS = { hover: 'hover', focus: 'foco', active: 'clique' }; // the order of change.states
+const FIXED_RULE = 'Volte ao estado Normal para editar esta regra.';
+const sameStates = (a, b) => String(a || '') === String(b || '');
 const envOf = el => ({ matches: sel => elProto.matches.call(el, sel), active: condActive, expand: expandDecl, valid: sel => { try { elProto.matches.call(el, sel); return true; } catch (e) { return false; } } });
 // The hit of an element that a 'file|selector|line' names; the line decides between equal selectors, then the strongest active one.
 const namedHit = (hits, src) => {
@@ -2562,7 +2570,7 @@ class Component extends DCLogic {
   // this.hits: Element -> hit[] of the stage; recomputed by scan() when hitsStale (an @media flip, an Interagir action).
   refreshHits() {
     this.withForce(null, null, null, [], () => { this.hits = new WeakMap(this.assignOrigins(this.mockRoot, this.origin)); this.hitsStale = false; this.hitsOf(this.mockRoot); });
-    this.forceHits = new WeakMap();
+    this.forceHits = new WeakMap(); this.liveHits = new WeakMap();
   }
   hitsOf(el) {
     if (!el || !this.hits) return [];
@@ -2605,29 +2613,56 @@ class Component extends DCLogic {
   // Forces states on the selected element; [] releases. The mark belongs to the element, not to its positional id.
   setForce(states) {
     const el = this.els[this.state.selId], on = el && states.length ? states : [];
-    this.markForced(this.pageRef.current, this.mockRoot, on.length ? el : null, on);
+    const cur = this.state.changes, before = this.shown(cur);
+    this.markForced(this.pageRef.current, this.mockRoot, on.length ? el : null, on); this.liveHits = new WeakMap();
+    this.writeDelta(before, this.shown(cur));
     this.setState({ force: on }); this.scan();
   }
   // The page under the mark is going away, and the host that stays must not keep it.
   dropForce() { this.unmarkForced(); if (this.state.force.length) this.setState({ force: [] }); }
   releaseForce(selId) { if (this.forced.length && this.els[selId] !== this.forced[0]) this.setForce([]); }
+  // Cuts ids to what the live mark shows: a state change only on marked nodes, a normal one not where a rule of the state wins.
+  shown(changes, elOf = id => this.els[id]) {
+    if (!this.forced.length && !changes.some(c => c.states)) return changes;
+    return changes.flatMap(c => {
+      const need = c.states && LayersCore.forceMarks(c.states).self;
+      const ids = c.ids.filter(id => {
+        const el = elOf(id), mark = el ? attrOf(el, FORCE_ATTR) : '';
+        return need ? !!mark && need.every(name => mark.split(' ').includes(name)) : !mark || !this.stateRuleWins(el, c.prop);
+      });
+      return ids.length === c.ids.length ? [c] : ids.length ? [{ ...c, ids }] : [];
+    });
+  }
+  // On a marked node: the winner of prop under the live mark is a block that does not match without it.
+  stateRuleWins(el, prop) {
+    let hits = this.liveHits.get(el); if (!hits) this.liveHits.set(el, hits = this.matchOn(this.origin, el)); // the live mark: an ancestor's differs from the forced element's
+    const { winner } = LayersCore.resolveProp(hits, kebab(prop), envOf(el), this.authorInline.get(el));
+    return !!winner && !this.hitsOf(el).some(h => h.block === winner.block);
+  }
   // The rule named by the data-src an element carries or inherits: {src, ord, hit, own}; hit null = the author's link to something that is not a rule of its element.
   shownRule(el, hitsOf = e => this.hitsOf(e)) {
     let from = el; while (from && !attrOf(from, 'data-src')) from = from.parentElement; if (!from) return null;
     const src = attrOf(from, 'data-src'), hit = namedHit(hitsOf(from), src); return { src, ord: hit ? hit.block.ord : null, hit, own: from === el };
   }
   // Where an edit of prop is written: {src, ord, hit, newSel, refuse}, plus conds and important of a new rule and the winner among the sheets. `hit` given: that rule, whoever wins.
-  targetOf(id, prop, hit = null) {
+  // With states forced only a rule of the state can be the target, and target.states names what turns it on.
+  targetOf(id, prop, hit = null, force = this.state.force) {
     const el = this.els[id], shown = this.shownRule(el), target = { src: '', ord: null, hit: null, newSel: null, refuse: null, winner: null, important: false };
-    if (shown && !shown.hit) return { ...target, src: shown.src };
-    const hits = this.hitsOf(el), env = envOf(el), p = kebab(prop), { winner, important } = LayersCore.resolveProp(hits, p, env);
+    if (shown && !shown.hit) return { ...target, src: shown.src, refuse: force.length ? FIXED_RULE : null };
+    const hits = force.length ? this.stateHits(el, force) : this.hitsOf(el), env = envOf(el), p = kebab(prop), { winner, important } = LayersCore.resolveProp(hits, p, env);
     // a <style> of the mock is never written: with a .css in the layout, only a declaration there makes it the target
     const only = this.sheets.some(x => CSS_FILE.test(x.file)) ? CSS_FILE : null, own = q => LayersCore.ownRule(hits, q, env, only);
     hit = hit || (winner && !winner.universal ? winner : own(p) || own());
     Object.assign(target, { hit, winner, important });
-    if (hit) return { ...target, src: hit.block.file + '|' + hit.sel.selector + '|' + hit.block.line, ord: hit.block.ord };
+    if (hit) return { ...target, src: hit.block.file + '|' + hit.sel.selector + '|' + hit.block.line, ord: hit.block.ord, ...(force.length ? { states: this.statesOf(el, force, hit.block) } : {}) };
+    if (force.length) return { ...target, refuse: 'Nenhuma regra de ' + STATE_NAMES.filter(x => force.includes(x)).map(x => STATE_LABELS[x]).join(' + ') + ' neste elemento. Crie a regra no código para editar este estado.' };
     const file = this.newRuleFile(el); if (!file) return { ...target, refuse: 'Nenhuma regra própria neste elemento e nenhuma folha .css no layout: a edição não foi criada.' };
     const solo = this.soloSelector(id, target); return { ...target, ...solo, src: file + '|' + solo.newSel + '|' };
+  }
+  // The first state that turns the block on by itself, else all the forced ones.
+  statesOf(el, force, block) {
+    const { self } = LayersCore.forceMarks(force), alone = STATE_NAMES.find(x => self.includes(x) && this.stateHits(el, [x]).some(h => h.block === block));
+    return alone ? [alone] : STATE_NAMES.filter(x => force.includes(x));
   }
   // .css of the nearest ancestor whose rule is in one, else the last one of the layout
   newRuleFile(el) {
@@ -2640,15 +2675,28 @@ class Component extends DCLogic {
   // The nodes a write to the target reaches: those the block matches and would win prop on (without prop, those it matches); a link keeps source + tag + leaf-ness.
   groupOf(id, target, prop) {
     const { nodes, byId } = this.state, c = this.groupCache();
-    const key = [id, target.src, target.ord, prop].join('\n'); let ids = c.by.get(key); if (ids) return ids;
+    const states = target.states, key = [id, target.src, target.ord, prop, states].join('\n'); let ids = c.by.get(key); if (ids) return ids;
     const n = byId[id], block = typeof target.ord === 'number' && this.origin ? this.origin.block(ruleOf(target)[0], target.ord) : null;
-    ids = nodes.filter(m => {
+    ids = (states && block ? this.matchedMarked(block, states) : nodes).filter(m => {
       if (!block) return !!n && m.src === target.src && m.tag === n.tag && (m.kids > 0) === (n.kids > 0);
-      const el = this.els[m.id], hits = this.hitsOf(el);
+      const el = this.els[m.id];
+      if (states && !this.stateHits(el, states).some(h => h.block === block)) return false;
+      const hits = states ? this.allHits(el, states) : this.hitsOf(el);
       return hits.some(h => h.block === block) && (!prop || LayersCore.wouldWin(hits, block, kebab(prop), envOf(el), this.authorInline.get(el)));
     }).map(m => m.id);
     if (!ids.length) ids = [id];
     c.by.set(key, ids); return ids;
+  }
+  // The nodes the block matches with the whole page marked at once: the cheap first cut of a state group.
+  matchedMarked(block, states) {
+    const { self } = LayersCore.forceMarks(states), sel = block.sels.map(s => s.match).join(', ');
+    return this.withForce(null, null, null, [], () => {
+      const all = [this.pageRef.current, this.mockRoot, ...this.mockRoot.querySelectorAll('*')];
+      try {
+        all.forEach(e => elProto.setAttribute.call(e, FORCE_ATTR, self.join(' ')));
+        return this.state.nodes.filter(m => envOf(this.els[m.id]).matches(sel));
+      } finally { all.forEach(e => elProto.removeAttribute.call(e, FORCE_ATTR)); }
+    });
   }
   // Key of the rule shown for a node: 'file#ord' of its block; an authored link has none and keeps 'file|selector'.
   ruleKey(id, shown = this.shownOf(id)) {
@@ -2686,7 +2734,7 @@ class Component extends DCLogic {
       const tag = localNameOf.call(e), name = CSS.escape(tag); if (e === root) return 'body > ' + name + is;
       return step(e.parentElement, '') + ' > ' + name + ':nth-of-type(' + ([...e.parentElement.children].filter(x => localNameOf.call(x) === tag).indexOf(e) + 1) + ')' + is;
     };
-    const is = rival ? ':is(' + rival.sel.full + ')' : '', short = hit && this.scopedSelector(id), path = step(el, hit ? is : '');
+    const is = rival ? ':is(' + rival.sel.full + ')' : '', short = hit && !target.states && this.scopedSelector(id), path = step(el, hit ? is : '');
     const relative = /&|:scope\b/i.test(short || ''); // '&' and :scope lose their meaning outside the nested rule, and matches() reads them as the element itself
     const newSel = !relative && only(short) ? short : strong(path) ? path : step(el, is);
     return { newSel, conds: hit ? hit.block.conds : [], important,
@@ -2932,6 +2980,7 @@ class Component extends DCLogic {
   applyCode(rule) { const text = this.state.codeBuf[rule.key]; if (text === undefined) return; this.applyCodeText(rule, text, this.codeFor(rule).text); }
   applyCodeText(rule, text, origText) {
     const m = /[{]([^}]*)[}]/.exec(text); if (!m) return;
+    if (this.state.force.length) { this.toast(FIXED_RULE, 'warn'); return; } // the box writes a fixed rule, maybe the base one
     const camel = k => k.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
     const parse = body => { const o = {}; body.replace(/\/\*[\s\S]*?\*\//g, '').split(/;(?![^(]*\))/).forEach(d => { const i = d.indexOf(':'); if (i > 0) { const k = d.slice(0, i).trim(); const v = d.slice(i + 1).trim(); if (k && v) o[camel(k)] = v; } }); return o; };
     const decls = parse(m[1]); const om = /[{]([^}]*)[}]/.exec(origText || ''); const orig = om ? parse(om[1]) : {};
@@ -2941,7 +2990,7 @@ class Component extends DCLogic {
       if (orig[prop] === val || first.style[prop] === val || (window.CSS && CSS.supports && !CSS.supports(kebab(prop), val))) return;
       const target = rule.panel || one || !shown ? this.targetOf(id0, prop, !rule.panel && shown && shown.own ? shown.hit : null) : shown;
       const solo = one || !!target.newSel, all = solo ? [id0] : target.hit ? this.groupOf(id0, target, prop) : rule.ids, ids = rule.panel && !all.includes(id0) ? [id0, ...all] : all;
-      let c = changes.find(x => x.prop === prop && (solo ? x.ids.length === 1 && x.ids[0] === id0 : x.scope === 'all' && x.src === target.src && (x.ord ?? null) === target.ord));
+      let c = changes.find(x => x.prop === prop && !x.states && (solo ? x.ids.length === 1 && x.ids[0] === id0 : x.scope === 'all' && x.src === target.src && (x.ord ?? null) === target.ord));
       if (!c) { c = this.newChange(changes, rule.panel ? id0 : ids[0], prop, target, one ? 'one' : 'all'); if (!c) return; c.decided = true; if (!solo) c.scope = 'all'; changes.push(c); }
       touched = true;
       c.to = val; ids.forEach(i => { const e2 = this.els[i]; if (!e2) return; if (!(i in c.fromInline)) c.fromInline[i] = this.inlineBefore(changes, i, prop); if (!c.ids.includes(i)) c.ids.push(i); });
@@ -3068,25 +3117,28 @@ class Component extends DCLogic {
     if (changes.slice(i + 1).some(x => x.ids.some(id => c.ids.includes(id)) && sameLonghand(x.prop, c.prop))) changes.push(...changes.splice(i, 1));
   }
   // Sorts the changes of the list that cover one node as they win in the files, the winner last: the preview shows what the files get.
-  // at: {origin, hitsOf} of the layout the changes belong to.
+  // at: {origin, hitsOf, allHits} of the layout the changes belong to.
   fileOrder(changes, elOf = id => this.els[id], at = this) {
     let places = null;
     return (id, over) => {
       const el = elOf(id); if (over.length < 2 || !el || !at.origin) return over;
       places = places || LayersCore.editPlaces(at.origin, changes.map(c => ({ ...LayersCore.editOf(c, this.patchSel(c), kebab(c.prop)), file: isTplChange(c) ? '' : ruleOf(c)[0] })));
-      return LayersCore.editOrder(at.hitsOf(el), places, over.map(c => changes.indexOf(c)), condActive).map(i => changes[i]);
+      const states = [...new Set(over.flatMap(c => c.states || []))], hits = states.length ? at.allHits(el, states) : at.hitsOf(el);
+      return LayersCore.editOrder(hits, places, over.map(c => changes.indexOf(c)), condActive).map(i => changes[i]);
     };
   }
   // Takes the preview from one change list to another: the change that wins a node in the files shows, else its inline value from before.
-  repaint(from, to, elOf = id => this.els[id]) {
+  repaint(from, to, elOf = id => this.els[id]) { return this.writeDelta(this.shown(from, elOf), this.shown(to, elOf), elOf); }
+  // The same for lists that shown() has already cut.
+  writeDelta(from, to, elOf = id => this.els[id]) {
     const delta = LayersCore.inlineDelta(from, to, this.fileOrder(to, elOf)); delta.forEach(d => { const e2 = elOf(d.id); if (e2) { this.markPreview(e2, d.prop); writeInline(e2.style, d.prop, d.value); } }); return delta;
   }
   // Every preview write is noted, one that takes a value away too.
   markPreview(el, prop) { let set = this.previewed.get(el); if (!set) this.previewed.set(el, set = new Set()); writtenLongs(prop).forEach(p => set.add(p)); }
   // Same for one edited change of the list, on its nodes only. Every change there is painted: a shorthand wipes the sides that others set.
   paint(changes, c) {
-    const order = this.fileOrder(changes);
-    c.ids.forEach(i => { const e2 = this.els[i]; if (e2) order(i, changes.filter(x => x.ids.includes(i))).forEach(x => { this.markPreview(e2, x.prop); e2.style[x.prop] = x.to; }); });
+    const live = this.shown(changes), order = this.fileOrder(live);
+    c.ids.forEach(i => { const e2 = this.els[i]; if (e2) order(i, live.filter(x => x.ids.includes(i))).forEach(x => { this.markPreview(e2, x.prop); e2.style[x.prop] = x.to; }); });
   }
   // S12.2: what the proof needs from a layout; this is the stage's. order(changes) is a fileOrder of that list.
   activeCtx() {
@@ -3100,7 +3152,7 @@ class Component extends DCLogic {
     const { pageW: W, pageH: H } = this.state, { sheets, origin, soloRoot } = mb.built, { host, root, hits, els } = this.mountOther(mb, W, H, 'data-proof-host'), inTree = new Set(Object.values(els));
     try { hits.set(root, this.matchOn(origin, root, root, soloRoot)); } catch (e) { host.remove(); throw e; } // assignOrigins skips it
     const ctx = { layoutId, root, host, W, H, styleFor: mb.styleFor, els, sheets, origin, soloRoot, authorInline: e => e === root && !soloRoot ? undefined : inlineLongs(e), // the wrapper's style is the loader's
-      hitsOf: e => hits.get(e) || [], order: changes => this.fileOrder(changes, id => this.elAtPath(id, root), ctx), inTree: e => inTree.has(e), dispose: () => host.remove() };
+      hitsOf: e => hits.get(e) || [], allHits: (e, states) => this.hitsWith(origin, e, states, { host, root, soloRoot }), order: changes => this.fileOrder(changes, id => this.elAtPath(id, root), ctx), inTree: e => inTree.has(e), dispose: () => host.remove() };
     return ctx;
   }
   // Copies of the tree, one per {css(), paint?(live, copies)}, each in an offscreen host like the layout's: the author's value wherever a preview wrote,
@@ -3291,7 +3343,7 @@ class Component extends DCLogic {
   // An undecided change of one node, not yet painted; the new rule goes along when the scope may keep the edit to that node. null = refused, with a toast.
   newChange(changes, id, prop, target, scope) {
     const el = this.els[id], n = this.state.byId[id];
-    const c = { key: LayersCore.uniqueKey(changes, id + '|' + prop), id, layoutId: this.curLayoutId(), ids: [id], name: n.name, src: target.src, ord: target.ord, prop, from: el.style[prop] || getComputedStyle(el)[prop], fromInline: { [id]: this.inlineBefore(changes, id, prop) }, scope: 'one', decided: false, scopedSel: null };
+    const c = { key: LayersCore.uniqueKey(changes, id + '|' + prop), id, layoutId: this.curLayoutId(), ids: [id], name: n.name, src: target.src, ord: target.ord, prop, from: el.style[prop] || getComputedStyle(el)[prop], fromInline: { [id]: this.inlineBefore(changes, id, prop) }, scope: 'one', decided: false, scopedSel: null, ...(target.states ? { states: target.states } : {}) };
     const solo = target.newSel || target.refuse ? target : scope !== 'all' && this.changeGroup(c).length > 1 ? this.soloSelector(id, target) : null;
     if (solo && solo.refuse && (scope === 'one' || solo === target)) { this.toast(solo.refuse, 'warn'); return null; }
     if (solo) Object.assign(c, { scopedSel: solo.newSel, conds: solo.conds, important: solo.important });
@@ -3301,15 +3353,17 @@ class Component extends DCLogic {
     const s = this.state; const id = s.selId; const el = this.els[id]; const n = s.byId[id]; if (!el || !n) return;
     val = String(val).trim(); if (val === '' || (window.CSS && CSS.supports && !CSS.supports(kebab(prop), val))) return;
     const changes = this.cloneChanges(); // of several, the one the node shows; in "Todos iguais" the changes with a rule of their own ("Só este") come last
-    const over = this.fileOrder(changes)(id, changes.filter(x => x.prop === prop && x.ids.includes(id))), wide = s.scope === 'all' ? over.filter(x => !x.scopedSel) : [];
+    const forced = s.force.length ? this.targetOf(id, prop) : null; if (forced && forced.refuse) { this.toast(forced.refuse, 'warn'); return; }
+    const states = forced ? forced.states : undefined; // a normal change and one of a state are independent
+    const over = this.fileOrder(changes)(id, changes.filter(x => x.prop === prop && x.ids.includes(id) && sameStates(x.states, states))), wide = s.scope === 'all' ? over.filter(x => !x.scopedSel) : [];
     let c = (wide.length ? wide : over).pop();
-    if (!c) { c = this.newChange(changes, id, prop, this.targetOf(id, prop), s.scope); if (!c) return; changes.push(c); }
+    if (!c) { c = this.newChange(changes, id, prop, forced || this.targetOf(id, prop), s.scope); if (!c) return; changes.push(c); }
     const shown = () => c.ids.map(i => this.els[i] ? readInline(this.els[i].style, prop) : '').join('|'), before = shown(), old = c.to;
     const listed = [...changes]; c.to = val; this.toTop(changes, c); this.paint(changes, c);
     const same = old === val && before === shown(); if (same) changes.splice(0, changes.length, ...listed); // the same value again is an edit only if it shows: in one block the last written wins
     let pending = s.pending;
     if (!c.decided) { const sibs = this.changeGroup(c); if (sibs.length > 1) { if (s.scope === 'all') { this.extend(c, sibs, changes); this.toTop(changes, c); this.paint(changes, c); c.decided = true; } else if (s.scope === 'one') c.decided = true; else pending = { key: c.key, count: sibs.length, name: n.name, selector: ruleOf(c)[1] }; } else c.decided = true; }
-    if (!same) { const bk = id + '|' + prop; if (!this.inBurst(bk)) this.pushUndo(); this.lastEdit = { key: bk, t: Date.now() }; }
+    if (!same) { const bk = id + '|' + prop + (states ? '|' + states : ''); if (!this.inBurst(bk)) this.pushUndo(); this.lastEdit = { key: bk, t: Date.now() }; }
     this.setState({ changes, pending, buf: {} }); this.scanSoon();
     if ((pending && !s.pending) || (c.scope === 'all' && c.ids.length > 1 && this.multiLayout())) this.wantProbe(); // the edit is the gesture: a shared write is never silent
   }
@@ -3318,10 +3372,10 @@ class Component extends DCLogic {
   decide(all) {
     const s = this.state; const p = s.pending; if (!p) return; const changes = this.cloneChanges(); const c = changes.find(x => x.key === p.key);
     if (c) {
-      c.decided = true; const refuse = all ? null : this.soloSelector(c.id, this.targetOf(c.id, c.prop)).refuse;
+      c.decided = true; const refuse = all ? null : this.soloSelector(c.id, this.targetOf(c.id, c.prop, null, c.states || [])).refuse; // the change's states, not the ones forced now
       if (all) {
         // a change inside the group is replaced; one that also covers other nodes stays whole, under the answer
-        const group = this.changeGroup(c), rest = changes.filter(x => x === c || !(x.prop === c.prop && x.ids.every(i => group.includes(i))));
+        const group = this.changeGroup(c), rest = changes.filter(x => x === c || !(x.prop === c.prop && sameStates(x.states, c.states) && x.ids.every(i => group.includes(i))));
         this.extend(c, group, changes); changes.length = 0; changes.push(...rest); this.toTop(changes, c); this.repaint(s.changes, changes);
       }
       else if (refuse) { const all0 = [...changes]; changes.splice(changes.indexOf(c), 1); this.repaint(all0, changes); this.toast(refuse, 'warn'); }
@@ -3379,7 +3433,7 @@ class Component extends DCLogic {
     const target = step.changes, cur = this.cloneChanges(), rest = from.slice(0, -1), snap = { layoutId: step.layoutId, changes: cur };
     if (back) { this.undoS = rest; this.redoS = LayersCore.pushSnapshot(this.redoS, snap, UNDO_CAP); } else { this.redoS = rest; this.undoS = LayersCore.pushSnapshot(this.undoS, snap, UNDO_CAP); }
     const delta = this.repaint(cur, target);
-    const props = [...new Set(delta.map(d => d.prop))];
+    const props = [...new Set([...cur, ...target].some(c => c.states) ? changedProps(cur, target) : delta.map(d => d.prop))]; // a change of a state may paint nothing
     this.setState({ changes: target, buf: {} }); this.scanSoon();
     this.toast((back ? 'Desfeito' : 'Refeito') + (layoutName ? ' em ' + layoutName : '') + ': ' + (props.length === 1 ? props[0] : props.length + ' propriedades'), 'ok');
   }

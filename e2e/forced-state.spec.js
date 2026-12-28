@@ -266,3 +266,186 @@ test('Force_PlanosMostramOEstado', async ({ page }) => {
   await select(page, '#o');
   await expect.poll(plane).toBe('rgb(1, 1, 1)');
 });
+
+// ---- Task 3: which rule an edit writes to while a state is forced, and what the preview shows.
+const FIXED = 'Volte ao estado Normal para editar esta regra.';
+const pick = (changes) => changes.map((c) => ({ src: c.src.split('|')[1], states: c.states, to: c.to, ids: c.ids.length }));
+const session = (page) => page.evaluate(() => {
+  const l = window.__logic;
+  return { changes: l.state.changes, toast: l.state.toast && l.state.toast.msg, steps: (l.undoS || []).length };
+});
+const inline = (page, sel, prop = 'color') => page.evaluate(({ sel, prop }) => window.__logic.mockRoot.querySelector(sel).style[prop], { sel, prop });
+const release = (page) => act(page, 'setForce', []);
+// The code box of the element's rule, applied with one declaration.
+const code = (page, sel, decl) => page.evaluate(async ({ sel, decl }) => {
+  const l = window.__logic, id = l.state.nodes.find((n) => l.els[n.id] === l.mockRoot.querySelector(sel)).id;
+  l.applyCodeText({ key: 'k', ids: [id], one: false }, `.c { ${decl} }`, '.c { }');
+  await new Promise((r) => l.setState({}, r));
+}, { sel, decl });
+
+test('ForceEdit_Hover_MiraARegraDoEstado', async ({ page }) => {
+  await sheet(page);
+  await force(page, '.t');
+  const changes = await edit(page, '.t', 'color', 'rgb(9, 9, 9)', 'one');
+  expect(pick(changes)).toEqual([{ src: '.c:hover .t', states: ['hover'], to: 'rgb(9, 9, 9)', ids: 1 }]);
+  expect(await color(page, '.t')).toBe('rgb(9, 9, 9)');
+});
+
+test('ForceEdit_SemRegraDeclarando_UsaADoEstado', async ({ page }) => {
+  await sheet(page);
+  await force(page, '.c');
+  const changes = await edit(page, '.c', 'paddingTop', '5px', 'all');
+  expect(pick(changes)).toEqual([{ src: '.c:hover', states: ['hover'], to: '5px', ids: 2 }]);
+});
+
+test('ForceEdit_CliqueNumaRegraDeHover_GuardaHover', async ({ page }) => {
+  await sheet(page);
+  await force(page, '.c', ['active']);
+  const changes = await edit(page, '.c', 'color', 'rgb(9, 9, 9)', 'all');
+  expect(changes.map((c) => c.states)).toEqual([['hover']]);
+});
+
+test('ForceEdit_EstadosQueSoLigamJuntos_GuardaOsDoisEmOrdem', async ({ page }) => {
+  await sheet(page, '<div class="c">x</div><p>y</p>', '.c{color:rgb(1,1,1)} .c:hover:focus{color:rgb(2,2,2)}');
+  await force(page, '.c', ['focus', 'hover']);
+  const changes = await edit(page, '.c', 'color', 'rgb(9, 9, 9)', 'one');
+  expect(changes.map((c) => c.states)).toEqual([['hover', 'focus']]);
+});
+
+test('ForceEdit_LinkDoAutorECodigo_Recusam', async ({ page }) => {
+  await sheet(page, BODY + '<p class="c" id="a" data-src="app.ts|.c|1">z</p>');
+  await force(page, '#a');
+  await edit(page, '#a', 'color', 'rgb(9, 9, 9)', 'one');
+  expect(await session(page)).toMatchObject({ changes: [], toast: FIXED });
+  await force(page, '.c');
+  await page.evaluate(() => window.__logic.setState({ toast: null }));
+  await code(page, '.c', 'color: rgb(9, 9, 9);');
+  expect(await session(page)).toMatchObject({ changes: [], toast: FIXED });
+  expect(await inline(page, '.c')).toBe('');
+});
+
+test('ForceEdit_ArrasteComClique_UmaMudanca', async ({ page }) => {
+  await sheet(page);
+  await force(page, '.c', ['active']);
+  for (const v of ['rgb(10, 0, 0)', 'rgb(11, 0, 0)', 'rgb(12, 0, 0)']) await edit(page, '.c', 'color', v, 'one');
+  const got = await session(page);
+  expect([got.changes.length, got.changes[0].states, got.changes[0].to, got.steps]).toEqual([1, ['hover'], 'rgb(12, 0, 0)', 1]);
+});
+
+test('ForceEdit_IgualQuePerde_FicaFora', async ({ page }) => {
+  await sheet(page, BODY + '<div class="c" id="p">z</div>', SHEET + ' #p.c:hover{color:rgb(5,5,5)}');
+  await force(page, '.c');
+  const changes = await edit(page, '.c', 'color', 'rgb(9, 9, 9)', 'all');
+  expect(changes[0].ids).toHaveLength(2);
+});
+
+test('ForcePreview_NormalSobHover_MostraAoAutor', async ({ page }) => {
+  await sheet(page);
+  await select(page, '.c');
+  await edit(page, '.c', 'color', 'rgb(7, 7, 7)', 'one');
+  await act(page, 'setForce', ['hover']);
+  expect(await color(page, '.c')).toBe('rgb(2, 2, 2)');
+  await release(page);
+  expect(await color(page, '.c')).toBe('rgb(7, 7, 7)');
+});
+
+test('ForceEdit_SemRegraDoEstado_Recusa', async ({ page }) => {
+  await sheet(page);
+  await force(page, '#o', ['focus']);
+  await edit(page, '#o', 'color', 'rgb(9, 9, 9)', 'one');
+  expect(await session(page)).toMatchObject({ changes: [], toast: 'Nenhuma regra de foco neste elemento. Crie a regra no código para editar este estado.' });
+});
+
+test('ForceEdit_NormalEHover_SaoDois', async ({ page }) => {
+  await sheet(page);
+  await select(page, '.c');
+  // one evaluate, so every edit falls inside the 600 ms of an undo burst
+  const got = await page.evaluate(async () => {
+    const l = window.__logic, commit = (s = {}) => new Promise((r) => l.setState(s, r));
+    const set = async (states) => { l.setForce(states); await commit(); };
+    const type = async (v) => { l.applyEdit('color', v); await commit(); };
+    await commit({ scope: 'one' });
+    await type('rgb(7, 7, 7)'); await set(['hover']); await type('rgb(8, 8, 8)');
+    const first = [l.state.changes.length, l.undoS.length];
+    await type('rgb(8, 8, 9)'); await set([]); await type('rgb(7, 7, 8)');
+    return { first, after: l.state.changes.map((c) => [c.states || null, c.to]) };
+  });
+  expect(got.first).toEqual([2, 2]);
+  expect(got.after.sort((a, b) => String(a[1]).localeCompare(b[1]))).toEqual([[null, 'rgb(7, 7, 8)'], [['hover'], 'rgb(8, 8, 9)']]);
+});
+
+test('ForceEdit_Soltar_VoltaAoNormal', async ({ page }) => {
+  await sheet(page);
+  await force(page, '.c');
+  await edit(page, '.c', 'color', 'rgb(9, 9, 9)', 'one');
+  expect(await inline(page, '.c')).toBe('rgb(9, 9, 9)');
+  await release(page);
+  expect(await inline(page, '.c')).toBe('');
+  expect((await session(page)).changes).toHaveLength(1);
+  await act(page, 'setForce', ['hover']);
+  expect(await inline(page, '.c')).toBe('rgb(9, 9, 9)');
+});
+
+test('ForceEdit_DesfazerERefazer_ComEstadoSolto', async ({ page }) => {
+  await sheet(page);
+  await select(page, '.c');
+  await edit(page, '.c', 'paddingTop', '5px', 'one');
+  await act(page, 'setForce', ['hover']);
+  await edit(page, '.c', 'color', 'rgb(9, 9, 9)', 'one');
+  await release(page);
+  const read = async () => { const s = await session(page); return [s.changes.length, s.toast, await inline(page, '.c')]; };
+  await act(page, 'undo');
+  expect(await read()).toEqual([1, 'Desfeito: color', '']);
+  await act(page, 'redo');
+  expect(await read()).toEqual([2, 'Refeito: color', '']);
+  expect(await inline(page, '.c', 'paddingTop')).toBe('5px');
+});
+
+test('ForceEdit_TodosIguais_ContaOsDois', async ({ page }) => {
+  await sheet(page);
+  await force(page, '.c');
+  const changes = await edit(page, '.c', 'color', 'rgb(9, 9, 9)', 'all');
+  expect(changes[0].ids).toHaveLength(2);
+  expect([await inline(page, '.c'), await inline(page, '#o')]).toEqual(['rgb(9, 9, 9)', '']);
+});
+
+test('ForceEdit_PerguntaTodos_PreservaANormal', async ({ page }) => {
+  await sheet(page);
+  await select(page, '.c');
+  await edit(page, '.c', 'color', 'rgb(7, 7, 7)', 'one');
+  await act(page, 'setForce', ['hover']);
+  await edit(page, '.c', 'color', 'rgb(9, 9, 9)', 'ask');
+  await act(page, 'decide', true);
+  expect(pick((await session(page)).changes)).toEqual([
+    { src: '.c', states: undefined, to: 'rgb(7, 7, 7)', ids: 1 }, { src: '.c:hover', states: ['hover'], to: 'rgb(9, 9, 9)', ids: 2 },
+  ]);
+});
+
+test('ForceEdit_CodigoSemEstado_NaoReusaADoEstado', async ({ page }) => {
+  await sheet(page);
+  await force(page, '.c');
+  await edit(page, '.c', 'color', 'rgb(9, 9, 9)', 'all');
+  await release(page);
+  await code(page, '.c', 'color: rgb(7, 7, 7);');
+  expect((await session(page)).changes.map((c) => [c.states || null, c.to])).toEqual([[['hover'], 'rgb(9, 9, 9)'], [null, 'rgb(7, 7, 7)']]);
+});
+
+test('ForceEdit_SoEste_CarregaOEstado', async ({ page }) => {
+  await sheet(page, `<section class="w">${BODY}</section><p>p</p>`, SHEET + ' .w{margin:0}');
+  await force(page, '#o');
+  const changes = await edit(page, '#o', 'color', 'rgb(9, 9, 9)', 'one');
+  expect(changes[0].scopedSel).toContain(':is(.c:hover)');
+  const got = await page.evaluate((sel) => {
+    const l = window.__logic, root = l.mockRoot, o = root.querySelector('#o'), all = [...root.querySelectorAll('*')];
+    const [rule] = window.LayersCore.parseSheet('', sel + ' {}', 0, { soloRoot: l.soloRoot });
+    const hit = () => all.filter((e) => e.matches(rule.match)).map((e) => e.id);
+    const id = l.state.selId;
+    return {
+      short: all.filter((e) => e.matches(l.scopedSelector(id))).map((e) => e.id),
+      plain: l.withForce(null, null, null, [], hit),
+      forced: hit(),
+    };
+  }, changes[0].scopedSel);
+  // the short selector reaches only #o too, so it was passed over for not carrying the state
+  expect(got).toEqual({ short: ['o'], plain: [], forced: ['o'] });
+});
