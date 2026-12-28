@@ -3454,14 +3454,14 @@
     "type": "phase",
     "name": "Mesa de luz: nova interface do Layers e do ve",
     "start": "2026-10-19",
-    "end": "2026-12-29",
+    "end": "2026-12-30",
     "status": "wip",
     "statusLabel": "In Progress",
     "tags": [
       "bug",
       "scaffold"
     ],
-    "progress": 15,
+    "progress": 18,
     "docs": [
       {
         "name": "docs-261225-0-s12-light-table-redesign.md",
@@ -3572,8 +3572,66 @@
         "id": "S12.4",
         "type": "spec",
         "name": "Tela nova do Layers",
-        "start": "2026-12-25",
-        "end": "2026-12-27",
+        "start": "2026-12-28",
+        "end": "2026-12-30",
+        "status": "wip",
+        "statusLabel": "In Progress",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 60,
+        "docs": [
+          {
+            "name": "2026-12-28-s12-4-light-table-screen-design.md)",
+            "type": "spec",
+            "path": "/[](superpowers/specs/2026-12-28-s12-4-light-table-screen-design.md)",
+            "title": "2026-12-28-s12-4-light-table-screen-design.md)"
+          }
+        ],
+        "reason": "Atrás de uma chave, com a atual como padrão; pede mock aprovado e exceção ao visual congelado; depende de S12.1 e S12.2",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.4a",
+        "type": "spec",
+        "name": "Fundação da Mesa de luz e estado forçado",
+        "start": "2026-12-28",
+        "end": "2026-12-30",
+        "status": "wip",
+        "statusLabel": "In Progress",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 60,
+        "docs": [
+          {
+            "name": "2026-12-28-s12-4-light-table-screen-design.md)",
+            "type": "spec",
+            "path": "/[](superpowers/specs/2026-12-28-s12-4-light-table-screen-design.md)",
+            "title": "2026-12-28-s12-4-light-table-screen-design.md)"
+          },
+          {
+            "name": "2026-12-28-s12-4a-light-table-foundation.md)",
+            "type": "spec",
+            "path": "/[](superpowers/plans/2026-12-28-s12-4a-light-table-foundation.md)",
+            "title": "2026-12-28-s12-4a-light-table-foundation.md)"
+          }
+        ],
+        "reason": "Chave `?ui=mesa`, raiz nova com palco plano, preferências, fontes, `:hover`/foco/clique forçados no motor e lista de paridade",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.4b",
+        "type": "spec",
+        "name": "Abertura, projetos e aparência da Mesa",
+        "start": "2026-12-28",
+        "end": "2026-12-30",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3582,13 +3640,91 @@
         "progress": 0,
         "docs": [
           {
-            "name": "2026-12-25-s12-light-table-redesign.md)",
+            "name": "2026-12-28-s12-4-light-table-screen-design.md)",
             "type": "spec",
-            "path": "/[](text-specs/2026-12-25-s12-light-table-redesign.md)",
-            "title": "2026-12-25-s12-light-table-redesign.md)"
+            "path": "/[](superpowers/specs/2026-12-28-s12-4-light-table-screen-design.md)",
+            "title": "2026-12-28-s12-4-light-table-screen-design.md)"
           }
         ],
-        "reason": "Atrás de uma chave, com a atual como padrão; pede mock aprovado e exceção ao visual congelado; depende de S12.1 e S12.2",
+        "reason": "Até 50 controles, sete temas com contraste 4,5, claro e escuro do sistema; pede mock da abertura calma; depende de S12.4a",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.4c",
+        "type": "spec",
+        "name": "Níveis, Árvore, Regras e esqueleto na Mesa",
+        "start": "2026-12-28",
+        "end": "2026-12-30",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [
+          {
+            "name": "2026-12-28-s12-4-light-table-screen-design.md)",
+            "type": "spec",
+            "path": "/[](superpowers/specs/2026-12-28-s12-4-light-table-screen-design.md)",
+            "title": "2026-12-28-s12-4-light-table-screen-design.md)"
+          }
+        ],
+        "reason": "Busca por valor, esconder um elemento e papéis no esqueleto; pede mock do esconder; depende de S12.4b",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.4d",
+        "type": "spec",
+        "name": "Propriedades na Mesa",
+        "start": "2026-12-28",
+        "end": "2026-12-30",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [
+          {
+            "name": "2026-12-28-s12-4-light-table-screen-design.md)",
+            "type": "spec",
+            "path": "/[](superpowers/specs/2026-12-28-s12-4-light-table-screen-design.md)",
+            "title": "2026-12-28-s12-4-light-table-screen-design.md)"
+          }
+        ],
+        "reason": "Regras que perdem com o motivo e seletor de estado; pede mock do seletor; depende de S12.4b",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.4e",
+        "type": "spec",
+        "name": "Palco e aceite da tela nova",
+        "start": "2026-12-28",
+        "end": "2026-12-30",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [
+          {
+            "name": "2026-12-28-s12-4-light-table-screen-design.md)",
+            "type": "spec",
+            "path": "/[](superpowers/specs/2026-12-28-s12-4-light-table-screen-design.md)",
+            "title": "2026-12-28-s12-4-light-table-screen-design.md)"
+          }
+        ],
+        "reason": "Medir entre dois elementos, usar a página, lado a lado, cobertura e atalhos; fecha os critérios; depende de S12.4c e S12.4d",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
