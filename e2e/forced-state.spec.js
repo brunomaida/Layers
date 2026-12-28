@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readNodes } from './tree-helpers.js';
 import { act, edit, project } from './ctx-helpers.js';
+import { connectEntries, fixtureFiles, readDisk } from './folder-helpers.js';
 
 // S12.4a: with no data-layers-force anywhere, the rewritten state selectors style the stage exactly as the author's.
 for (const fixture of ['student-dashboard', 'traval', 'vcard-portfolio', 'plain-admin', 'pico-css', 'marketview']) {
@@ -529,3 +530,359 @@ test('ForceEdit_SoEste_CarregaOEstado', async ({ page }) => {
   // the short selector reaches only #o too, so it was passed over for not carrying the state
   expect(got).toEqual({ short: ['o'], plain: [], forced: ['o'] });
 });
+
+// ---- Task 4: what the proof lets into the file, and what the stage shows after a save.
+// Salvar > Gerar, and then Aprovar.
+const draft = (page) => page.evaluate(async () => {
+  const l = window.__logic, commit = (s = {}) => new Promise((r) => l.setState(s, r));
+  l.openSave(); await commit();
+  for (let i = 0; i < 100 && l.state.modal && l.state.modal.loading; i++) await new Promise((r) => setTimeout(r, 50));
+  await l.makeDraft(); await commit();
+  return l.state.modal.log.join('\n');
+});
+const approve = (page) => page.evaluate(async () => {
+  const l = window.__logic, commit = (s = {}) => new Promise((r) => l.setState(s, r));
+  await l.approve(); await commit();
+  const log = l.state.modal.log.join('\n'), stage = l.state.modal.stage;
+  await commit({ modal: null });
+  return { log, stage, left: l.state.changes.length };
+});
+async function save(page) {
+  const log = await draft(page), res = await approve(page);
+  expect(log + res.log).not.toMatch(/NO_EFFECT|SIDE_EFFECT|UNPROVEN/);
+  expect(res).toMatchObject({ stage: 'done', left: 0 });
+}
+const rollback = (page) => page.evaluate(async () => { const l = window.__logic; await l.rollback(l.state.history[0]); await new Promise((r) => l.setState({}, r)); });
+const css = (page) => readDisk(page, 'style.css');
+const styleText = (page) => page.evaluate(() => window.__logic.pageRef.current.shadowRoot.querySelector('style').textContent);
+const loaded = (page, id) => expect.poll(() => page.evaluate((id) => { const l = window.__logic; return !!l.state.project && l.state.project.layoutId === id && l.loadedSeq === l.loadSeq; }, id)).toBe(true);
+// An edit made in the states given, on the first element that matches sel; the state is released after it.
+async function stateEdit(page, sel, prop, value, { states = ['hover'], scope = 'all' } = {}) {
+  await force(page, sel, states);
+  await edit(page, sel, prop, value, scope);
+  await release(page);
+}
+
+test('ForceProof_HoverValido_Grava', async ({ page }) => {
+  await sheet(page);
+  await stateEdit(page, '.c', 'color', 'rgb(9, 9, 9)');
+  await save(page);
+  expect(await css(page)).toBe(SHEET.replace('.c:hover{color:rgb(2,2,2)}', '.c:hover{color: rgb(9, 9, 9)}'));
+});
+
+test('ForceProof_HoverPerdeParaImportant_Recusa', async ({ page }) => {
+  const text = '.c{color:red !important} .c:hover{color:blue}';
+  await sheet(page, BODY, text);
+  await stateEdit(page, '.c', 'color', 'green');
+  const log = await draft(page);
+  expect(log).toContain('NO_EFFECT: no arquivo o valor ficaria rgb(255, 0, 0), não rgb(0, 128, 0)\n    vence: .c { color: red !important } (style.css:1)');
+  expect((await session(page)).changes).toHaveLength(1);
+  expect(await css(page)).toBe(text);
+});
+
+// The change is put together by hand: the app would have aimed at the stronger rule.
+const losingHover = (page) => page.evaluate(async () => {
+  const l = window.__logic, id = l.state.nodes.find((n) => l.els[n.id].matches('.c')).id;
+  const change = { key: 'k', id, layoutId: l.curLayoutId(), ids: [id], name: '.c', src: 'style.css|.c:hover|1', ord: 1, prop: 'color', from: '', to: 'rgb(9, 9, 9)', fromInline: { [id]: '' }, scope: 'all', decided: true, scopedSel: null, states: ['hover'] };
+  await new Promise((r) => l.setState({ changes: [change] }, r));
+});
+test('ForceProof_HoverPerdeParaHover_Recusa', async ({ page }) => {
+  const text = '.c{color:red} .c:hover{color:blue} .c.c:hover{color:green}';
+  await sheet(page, BODY, text);
+  await losingHover(page);
+  expect(await draft(page)).toContain('NO_EFFECT: no arquivo o valor ficaria rgb(0, 128, 0), não rgb(9, 9, 9)\n    vence: .c.c:hover { color: green } (style.css:1)');
+  expect(await css(page)).toBe(text);
+});
+
+test('ForceProof_CliquePerdeParaHoverPendente_Recusa', async ({ page }) => {
+  // a click also hovers, so the later :hover rule beats :active
+  await sheet(page, BODY, '.c:active{color:red} .c:hover{color:blue}');
+  await stateEdit(page, '.c', 'color', 'rgb(8, 8, 8)');
+  await page.evaluate(async () => {
+    const l = window.__logic, [hover] = l.state.changes, active = { ...hover, key: 'k', src: 'style.css|.c:active|1', ord: 0, to: 'rgb(9, 9, 9)', states: ['active'] };
+    await new Promise((r) => l.setState({ changes: [hover, active] }, r));
+  });
+  expect(await draft(page)).toContain('NO_EFFECT: no arquivo o valor ficaria rgb(8, 8, 8), não rgb(9, 9, 9)\n    vence: .c:hover { color: rgb(8, 8, 8) } (style.css:1)');
+  expect(await approve(page)).toMatchObject({ stage: 'done', left: 1 });
+  expect(await css(page)).toBe('.c:active{color:red} .c:hover{color: rgb(8, 8, 8)}');
+});
+
+// Each saved text is checked through the stage: with the state on, off, and after the save is taken back.
+const HOVER_NEW = 'rgb(9, 9, 9)', NEW = 'rgb(7, 7, 7)';
+const shownIn = async (page, states) => { await select(page, '.c'); await act(page, 'setForce', states); return color(page, '.c'); };
+
+test('ForceProof_DepoisDeGravar_PalcoMostraOArquivo solto', async ({ page }) => {
+  await sheet(page);
+  await stateEdit(page, '.c', 'color', HOVER_NEW);
+  await save(page);
+  expect([await shownIn(page, ['hover']), await inline(page, '.c')]).toEqual([HOVER_NEW, '']);
+  await rollback(page);
+  expect(await css(page)).toBe(SHEET);
+  expect([await color(page, '.c'), await inline(page, '.c')]).toEqual(['rgb(2, 2, 2)', '']);
+  expect(await shownIn(page, [])).toBe('rgb(1, 1, 1)');
+});
+
+test('ForceProof_DepoisDeGravar_PalcoMostraOArquivo ligado', async ({ page }) => {
+  await sheet(page);
+  await force(page, '.c');
+  await edit(page, '.c', 'color', HOVER_NEW, 'all');
+  await save(page);
+  expect([await color(page, '.c'), await inline(page, '.c')]).toEqual([HOVER_NEW, '']);
+  expect(await shownIn(page, [])).toBe('rgb(1, 1, 1)');
+  expect(await shownIn(page, ['hover'])).toBe(HOVER_NEW);
+  await rollback(page);
+  expect(await color(page, '.c')).toBe('rgb(2, 2, 2)');
+});
+
+test('ForceProof_DepoisDeGravar_PalcoMostraOArquivo normal', async ({ page }) => {
+  await sheet(page);
+  await select(page, '.c');
+  await edit(page, '.c', 'color', NEW, 'all');
+  await save(page);
+  expect(await inline(page, '.c')).toBe(NEW); // no state forced yet: the stage of today
+  expect(await shownIn(page, ['hover'])).toBe('rgb(2, 2, 2)');
+  expect(await shownIn(page, [])).toBe(NEW);
+  await rollback(page);
+  expect(await shownIn(page, [])).toBe('rgb(1, 1, 1)');
+  expect(await shownIn(page, ['hover'])).toBe('rgb(2, 2, 2)');
+});
+
+test('ForceProof_DepoisDeGravar_PalcoMostraOArquivo pendente', async ({ page }) => {
+  await sheet(page);
+  await select(page, '.c');
+  await edit(page, '.c', 'color', NEW, 'all');
+  await save(page);
+  await edit(page, '.c', 'color', 'rgb(5, 5, 5)', 'all');
+  await page.evaluate(() => { window.__logic.lastEdit = null; }); // two undo steps
+  await edit(page, '.c', 'color', 'rgb(6, 6, 6)', 'all');
+  await shownIn(page, ['hover']);
+  expect(await shownIn(page, [])).toBe('rgb(6, 6, 6)');
+  await page.evaluate(async () => { const l = window.__logic; l.revert(l.state.changes[0]); await new Promise((r) => l.setState({}, r)); });
+  expect([await color(page, '.c'), await inline(page, '.c')]).toEqual([NEW, '']);
+  // the undo steps start from the file too
+  await act(page, 'undo');
+  expect(await color(page, '.c')).toBe('rgb(6, 6, 6)');
+  await act(page, 'undo');
+  expect(await color(page, '.c')).toBe('rgb(5, 5, 5)');
+  await act(page, 'undo');
+  expect([await color(page, '.c'), await inline(page, '.c')]).toEqual([NEW, '']);
+});
+
+test('ForceProof_DuasGravacoes_DesfazerUmaMostraAOutra', async ({ page }) => {
+  await sheet(page);
+  await select(page, '.c');
+  await edit(page, '.c', 'color', NEW, 'all');
+  await save(page);
+  await edit(page, '.c', 'color', 'rgb(6, 6, 6)', 'all');
+  await save(page);
+  await shownIn(page, ['hover']);
+  expect(await shownIn(page, [])).toBe('rgb(6, 6, 6)');
+  await rollback(page);
+  expect([await color(page, '.c'), await inline(page, '.c')]).toEqual([NEW, '']);
+});
+
+test('ForceProof_DesfazerAMaisAntiga_NaoVoltaOValorDela', async ({ page }) => {
+  await project(page, { body: BODY, css: SHEET, man: { styles: ['style.css', 'other.css'] }, files: [['other.css', '#o{padding:1px}']] });
+  await readNodes(page);
+  await edit(page, '.c', 'color', NEW, 'all');
+  await save(page);
+  await code(page, '#o', 'color: rgb(6, 6, 6);');
+  expect((await session(page)).changes.map((c) => [c.src, Object.values(c.fromInline)])).toEqual([['other.css|#o|1', [NEW]]]);
+  await save(page);
+  await shownIn(page, ['hover']);
+  await release(page);
+  await page.evaluate(async () => { const l = window.__logic; await l.rollback(l.state.history[1]); await new Promise((r) => l.setState({}, r)); });
+  expect([await inline(page, '#o'), await color(page, '#o'), await color(page, '.c')]).toEqual(['', 'rgb(6, 6, 6)', 'rgb(1, 1, 1)']);
+});
+
+test('ForceProof_LinkParaTs_FicaNoPalco', async ({ page }) => {
+  // the first change is only recorded, no file has it; the second is written
+  await sheet(page, BODY + '<p id="a" data-src="app.ts|.a|1">z</p>', SHEET + ' #a{margin:0}');
+  await edit(page, '#a', 'color', NEW, 'one');
+  await edit(page, '.c', 'color', NEW, 'all');
+  await draft(page);
+  await approve(page);
+  await shownIn(page, ['hover']);
+  expect([await inline(page, '#a'), await inline(page, '.c')]).toEqual([NEW, '']);
+});
+
+test('ForceProof_SemEstado_GravacaoComoHoje', async ({ page }) => {
+  await sheet(page);
+  const before = await styleText(page);
+  await edit(page, '.c', 'color', NEW, 'all');
+  await save(page);
+  expect([await styleText(page) === before, await inline(page, '.c')]).toEqual([true, NEW]);
+  await rollback(page);
+  expect([await styleText(page) === before, await inline(page, '.c')]).toEqual([true, '']);
+});
+
+const THREE = '.c{color:rgb(1,1,1)} .c:hover{color:rgb(2,2,2)} .c:focus{color:rgb(3,3,3)}';
+test('ForceProof_NormalHoverEFoco_OsTresGravam', async ({ page }) => {
+  await sheet(page, BODY, THREE);
+  await edit(page, '.c', 'color', NEW, 'all');
+  await stateEdit(page, '.c', 'color', 'rgb(8, 8, 8)');
+  await stateEdit(page, '.c', 'color', HOVER_NEW, { states: ['focus'] });
+  await save(page);
+  expect(await css(page)).toBe(`.c{color: ${NEW}} .c:hover{color: rgb(8, 8, 8)} .c:focus{color: ${HOVER_NEW}}`);
+});
+
+test('ForceProof_NormalQueOHoverEsconde_NaoRecusa', async ({ page }) => {
+  // the hover round compares only what the hover changes write: the normal color of #o loses to #o:hover there, as it should
+  await sheet(page, BODY, '#o{color:rgb(1,1,1)} #o:hover{color:rgb(2,2,2)} .c:hover{padding:1px} .c:not(#o):hover{color:rgb(3,3,3)}');
+  await edit(page, '#o', 'color', NEW, 'one');
+  await stateEdit(page, '.c', 'paddingTop', '9px');
+  await stateEdit(page, '.c:not(#o)', 'color', HOVER_NEW);
+  await save(page);
+});
+
+test('ForceProof_RegraDoVizinhoMarcado_NaoRecusa', async ({ page }) => {
+  // the pointer is over one element at a time: `.c:hover + .c` never styles the one that is hovered
+  await sheet(page, '<div class="c">x</div><div class="c">y</div><div class="c">z</div>', '.c:hover{color:rgb(2,2,2)} .c:hover + .c{color:rgb(3,3,3)}');
+  await stateEdit(page, '.c', 'color', HOVER_NEW);
+  expect((await session(page)).changes[0].ids).toHaveLength(3);
+  await save(page);
+});
+
+test('ForceProof_RegraDeListaMudaONormal_Avisa', async ({ page }) => {
+  await sheet(page, BODY + '<p class="d">z</p>', '.c{color:rgb(1,1,1)} .c:hover, .d{color:rgb(2,2,2)}');
+  await stateEdit(page, '.c', 'color', HOVER_NEW);
+  const log = await draft(page);
+  expect(log).toContain('SIDE_EFFECT: 1 elemento fora do ajuste também muda: p.d');
+  expect(log).not.toContain('NO_EFFECT');
+});
+
+for (const [name, states] of [['solto', []], ['ligado', ['hover']], ['foco', ['focus']]]) {
+  test(`ForceProof_EstadoSoltoOuLigado_MesmoResultado ${name}`, async ({ page }) => {
+    await sheet(page, BODY, '.c:not(:hover){color:rgb(1,1,1)} .c:hover{color:rgb(2,2,2)}');
+    await edit(page, '.c', 'color', NEW, 'all');
+    await stateEdit(page, '.c', 'color', HOVER_NEW);
+    await act(page, 'setForce', states);
+    await save(page);
+    expect(await css(page)).toBe(`.c:not(:hover){color: ${NEW}} .c:hover{color: ${HOVER_NEW}}`);
+  });
+}
+
+test('ForceProof_CopiasSemRestos', async ({ page }) => {
+  await sheet(page);
+  await stateEdit(page, '.t', 'color', HOVER_NEW);
+  await act(page, 'setForce', ['focus']);
+  const before = await page.evaluate(() => {
+    const l = window.__logic, real = l.twinCopies.bind(l), host = l.pageRef.current;
+    window.__stage = () => [host, ...host.shadowRoot.querySelectorAll('*')].map((e) => e.getAttribute('data-layers-force'));
+    window.__rounds = [];
+    l.twinCopies = (ctx, sides, use) => real(ctx, sides, (live, ...copies) => {
+      window.__rounds.push(copies.map((els) => [els[0].getRootNode().host, ...els].map((e) => e.getAttribute('data-layers-force')).filter(Boolean)));
+      return use(live, ...copies);
+    });
+    return window.__stage();
+  });
+  await draft(page);
+  const got = await page.evaluate(() => ({ stage: window.__stage(), rounds: window.__rounds, hosts: document.querySelectorAll('[data-proof-host]').length }));
+  expect(got).toEqual({ stage: before, rounds: [[[], []], Array(2).fill(Array(4).fill('hover'))], hosts: 0 });
+});
+
+test('ForceProof_DepoisDeGravar_GrupoIntacto', async ({ page }) => {
+  await project(page, { body: BODY, css: SHEET, man: { styles: ['style.css', 'other.css'] }, files: [['other.css', '.t{padding:1px}']] });
+  await readNodes(page);
+  await edit(page, '.t', 'paddingTop', '5px', 'one');
+  await draft(page);
+  // the edit comes while the file is written, with the panel already closed
+  await page.evaluate(async () => {
+    const l = window.__logic, real = l.writeText, commit = (s = {}) => new Promise((r) => l.setState(s, r));
+    l.writeText = async (...args) => {
+      l.writeText = real;
+      await commit({ modal: null, scope: 'all', selId: l.state.nodes.find((n) => l.els[n.id].matches('.c')).id });
+      l.setForce(['hover']); await commit(); l.applyEdit('color', 'rgb(9, 9, 9)'); await commit(); l.setForce([]); await commit();
+      return l.writeText(...args);
+    };
+    await l.approve(); await commit();
+  });
+  expect((await session(page)).changes.map((c) => [c.states, c.ids.length])).toEqual([[['hover'], 2]]);
+  expect([await readDisk(page, 'other.css'), await css(page)]).toEqual(['.t{padding:1px;\n  padding-top: 5px;}', SHEET]);
+  expect(await inline(page, '.t', 'paddingTop')).toBe(''); // a state was forced while it was being saved
+});
+
+const twoLayouts = (page, text) => project(page, {
+  body: BODY, css: text, man: { layouts: [{ id: 'main', name: 'Main', mock: 'index.html' }, { id: 'two', name: 'Two', mock: 'two.html' }] },
+  files: [['two.html', `<!doctype html><html><body><p style="color:red">a</p>${BODY}<div class="c" style="margin:1px">z</div></body></html>`]],
+});
+const go = async (page, id) => { await act(page, 'switchLayout', id); await loaded(page, id); await act(page); };
+
+test('ForceProof_OutroLayout_Prova', async ({ page }) => {
+  await twoLayouts(page, SHEET);
+  await go(page, 'two');
+  await stateEdit(page, '.c', 'color', HOVER_NEW);
+  await go(page, 'main');
+  await save(page);
+  expect(await css(page)).toBe(SHEET.replace('.c:hover{color:rgb(2,2,2)}', `.c:hover{color: ${HOVER_NEW}}`));
+});
+
+test('ForceProof_OutroLayoutPerde_Recusa', async ({ page }) => {
+  const text = '.c{color:red !important} .c:hover{color:blue}';
+  await twoLayouts(page, text);
+  await go(page, 'two');
+  await stateEdit(page, '.c', 'color', HOVER_NEW);
+  await go(page, 'main');
+  expect(await draft(page)).toContain('color [Two] — NO_EFFECT');
+  expect(await css(page)).toBe(text);
+});
+
+test('ForceProof_MesmaDeclaracaoNormalAquiEHoverLa_DizQuemVenceLa', async ({ page }) => {
+  // one declaration of the file, so one merged change; it is of a state only in the other layout, and that is where it loses
+  await twoLayouts(page, '.c{color:red} .c:hover, #o{color:blue} .c.c:hover{color:green}');
+  await go(page, 'two');
+  await losingHover(page);
+  await go(page, 'main');
+  await edit(page, '#o', 'color', NEW, 'one');
+  const log = await draft(page);
+  expect(log).toContain('color [Two] — NO_EFFECT');
+  expect(log).toContain('vence: .c.c:hover { color: green }');
+});
+
+test('ForceProof_GravarEmAEForcarEmB_NaoTocaB', async ({ page }) => {
+  await twoLayouts(page, SHEET);
+  await edit(page, '.c', 'color', NEW, 'all');
+  await save(page);
+  await go(page, 'two');
+  const styles = () => page.evaluate(() => [...window.__logic.mockRoot.querySelectorAll('*')].map((e) => e.getAttribute('style')));
+  const before = await styles();
+  await force(page, '.c');
+  expect(await styles()).toEqual(before);
+});
+
+test('ForcePending_Recarga_VoltaInvisivel', async ({ page }) => {
+  await sheet(page);
+  await stateEdit(page, '.c', 'color', HOVER_NEW);
+  const seq = await page.evaluate(() => { const l = window.__logic; l.writeConfig(); return l.loadSeq; });
+  await act(page, 'loadProject');
+  await expect.poll(() => page.evaluate((seq) => { const l = window.__logic; return l.loadedSeq > seq && l.loadedSeq === l.loadSeq; }, seq)).toBe(true);
+  expect(pick((await session(page)).changes)).toEqual([{ src: '.c:hover', states: ['hover'], to: HOVER_NEW, ids: 2 }]);
+  expect([await color(page, '.c'), await inline(page, '.c')]).toEqual(['rgb(1, 1, 1)', '']);
+  await save(page);
+  expect(await css(page)).toContain(`.c:hover{color: ${HOVER_NEW}}`);
+});
+
+// The mock of traval is a drawing with links and no classes, so it gets one element of the app: no other one is in a :hover rule.
+const withButton = (files) => files.map(([f, text]) => [f, f === 'layers/mock.html' ? text.replace('</body>', '<button class="btn">x</button></body>') : text]);
+for (const [fixture, file, sel, prop, value, rule] of [
+  ['student-dashboard', 'style.css', '.right .leaves .teacher', 'boxShadow', 'rgb(9, 9, 9) 0px 0px 3px 0px', '.right .leaves .teacher:hover'],
+  ['traval', 'src/styles/components.css', '.btn', 'color', HOVER_NEW, '.btn:hover'],
+  ['vcard-portfolio', 'assets/css/style.css', '.navbar-link:not(.active)', 'color', HOVER_NEW, '.navbar-link:hover'],
+]) {
+  test(`ForceReal_TresProjetos ${fixture}`, async ({ page }) => {
+    await connectEntries(page, fixture === 'traval' ? withButton(fixtureFiles(fixture)) : fixtureFiles(fixture));
+    await act(page);
+    await stateEdit(page, sel, prop, value);
+    const { changes } = await session(page);
+    expect(changes.map((c) => [c.src.split('|')[0], c.src.split('|')[1], c.states])).toEqual([[file, expect.stringContaining(rule), ['hover']]]);
+    const log = await draft(page), res = await approve(page);
+    expect(log).not.toMatch(/NO_EFFECT|UNPROVEN/);
+    expect(res).toMatchObject({ stage: 'done', left: 0 });
+    const was = fixtureFiles(fixture).find(([f]) => f === file)[1].split('\n'), now = (await readDisk(page, file)).split('\n');
+    expect(now).toHaveLength(was.length);
+    const moved = now.flatMap((l, i) => (l === was[i] ? [] : [i])), line = +changes[0].src.split('|')[2];
+    expect(moved).toHaveLength(1);
+    expect(moved[0] - (line - 1)).toBeLessThanOrEqual(3); // inside the rule, which starts at `line`
+    expect(now[moved[0]]).toContain(value);
+  });
+}

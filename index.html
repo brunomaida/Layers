@@ -1675,6 +1675,7 @@ class Component extends DCLogic {
     this.authorInline = new WeakMap([...(built.soloRoot ? [rootEl] : []), ...rootEl.querySelectorAll('[style]')].map(e => [e, inlineLongs(e)]));
     // the same style="" as text (the wrapper's included), and the longhands any preview has written on each element since: approving does not take them out of the stage
     this.authorStyle = new WeakMap([rootEl, ...rootEl.querySelectorAll('[style]')].map(e => [e, attrOf(e, 'style')])); this.previewed = new WeakMap();
+    this.synced = false; this.savedTexts = {}; // syncStage: did it run on this page, and what this page's saves wrote: {path: text}
     mediaFlipped = () => { this.hitsStale = true; this.scanSoon(); };
     if (!this.mo) this.mo = new ResizeObserver(() => this.scanSoon()); this.mo.disconnect(); this.mo.observe(rootEl);
     // interactions escritas contra o app real costumam mirar classes que o mock nao tem (S2.12)
@@ -2592,13 +2593,20 @@ class Component extends DCLogic {
   // Marks el, its ancestors up to root and then the host (':root:hover' reads ':host(...)'); el null only unmarks.
   markForced(host, root, el, states) {
     this.unmarkForced(); if (!el) return;
-    const { self, up } = LayersCore.forceMarks(states); if (!self.length) return;
-    const put = (n, names) => { elProto.setAttribute.call(n, FORCE_ATTR, names.join(' ')); this.forced.push(n); };
-    put(el, self);
-    let e = el; while (e !== root && e.parentElement) put(e = e.parentElement, up);
-    if (e === root) put(host, up);
+    this.forceNodes(host, root, [].concat(el), states).forEach((names, n) => { elProto.setAttribute.call(n, FORCE_ATTR, names.join(' ')); this.forced.push(n); });
   }
-  // Runs the synchronous fn with only el marked (null: nothing marked), then puts the live marks back.
+  // Node -> the names it carries with every one of els in the states: Map, the first of els first.
+  forceNodes(host, root, els, states) {
+    const { self, up } = LayersCore.forceMarks(states), found = new Map(); if (!self.length) return found;
+    const put = (n, names) => found.set(n, [...new Set([...(found.get(n) || []), ...names])]);
+    els.forEach(el => {
+      put(el, self);
+      let e = el; while (e !== root && e.parentElement) put(e = e.parentElement, up);
+      if (e === root) put(host, up);
+    });
+    return found;
+  }
+  // Runs the synchronous fn with only el, or each of a list, marked (null: nothing marked), then puts the live marks back.
   withForce(host, root, el, states, fn) {
     if (!el && !this.forced.length) return fn();
     const live = this.forced.map(n => [n, attrOf(n, FORCE_ATTR)]);
@@ -2619,7 +2627,7 @@ class Component extends DCLogic {
   // Forces states on the selected element; [] releases. The mark belongs to the element, not to its positional id.
   setForce(states) {
     const el = this.els[this.state.selId], on = el && states.length ? states : [];
-    const cur = this.state.changes, before = this.shown(cur);
+    const cur = on.length && !this.synced ? this.syncStage() : this.state.changes, before = this.shown(cur);
     this.markForced(this.pageRef.current, this.mockRoot, on.length ? el : null, on); this.liveHits = new WeakMap();
     this.writeDelta(before, this.shown(cur));
     this.setState({ force: on }); this.scan();
@@ -2627,6 +2635,22 @@ class Component extends DCLogic {
   // The page under the mark is going away, and the host that stays must not keep it.
   dropForce() { this.unmarkForced(); if (this.state.force.length) this.setState({ force: [] }); }
   releaseForce(selId) { if (this.forced.length && this.els[selId] !== this.forced[0]) this.setForce([]); }
+  // From the first state forced on a page, the stage shows the files: their texts in its <style>, and no inline value of an edit already saved
+  // in a .css, which would hide the rules of a state. What is on the stage only (pending, a template's, a link's) is painted again from there.
+  // Returns the pending changes, their fromInline read again.
+  syncStage() {
+    this.synced = true;
+    const style = this.mockRoot.getRootNode().querySelector('style'), text = this.styleFor(this.savedTexts); if (style.textContent !== text) style.textContent = text;
+    // positional ids name this page only while its layout and its load are the ones the entry was saved in
+    const layoutId = this.curLayoutId(), entries = this.state.history.filter(h => h.seq === this.loadedSeq && h.layoutId === layoutId && h.dom), cur = this.state.changes; if (!entries.length) return cur;
+    const at = id => this.elAtPath(id), inFile = (h, c) => CSS_FILE.test(ruleOf(c)[0]) && Object.hasOwn(h.written, ruleOf(c)[0]);
+    const width = c => expandDecl(kebab(c.prop), 'initial').length, undo = list => this.writeDelta([...list].sort((a, b) => width(b) - width(a)), [], at); // a shorthand first: it wipes its sides
+    const rebase = list => list.map(c => ({ ...c, fromInline: Object.fromEntries(Object.entries(c.fromInline).map(([id, was]) => { const el = at(id); return [id, el ? readInline(el.style, c.prop) : was]; })) }));
+    undo(cur); entries.forEach(h => undo(h.dom)); // newest first
+    entries.reverse().forEach(h => { h.dom = rebase(h.dom); this.repaint([], h.dom.filter(c => !inFile(h, c)), at); }); // in place: Reverter holds the entry itself
+    const changes = rebase(cur); [this.undoS, this.redoS] = [this.undoS, this.redoS].map(st => (st || []).map(x => x.layoutId === layoutId ? { ...x, changes: rebase(x.changes) } : x));
+    this.repaint([], changes, at); this.setState({ changes }); return changes;
+  }
   // Cuts ids to what the live mark shows: a state change only on marked nodes, a normal one not where the state beats its place.
   shown(changes, elOf = id => this.els[id]) {
     if (!this.forced.length && !changes.some(c => c.states)) return changes;
@@ -3174,12 +3198,12 @@ class Component extends DCLogic {
       hitsOf: e => hits.get(e) || [], allHits: (e, states) => this.hitsWith(origin, e, states, { host, root, soloRoot }), order: changes => this.fileOrder(changes, id => this.elAtPath(id, root), ctx), inTree: e => inTree.has(e), dispose: () => host.remove() };
     return ctx;
   }
-  // Copies of the tree, one per {css(), paint?(live, copies)}, each in an offscreen host like the layout's: the author's value wherever a preview wrote,
-  // the page's own state (Interagir, form fields) kept, animations and transitions cancelled. paint writes on its copy before the mount.
+  // Copies of the tree, one per {css(), paint?(live, copies), mark?: {els, states}}, each in an offscreen host like the layout's: the author's value wherever a preview wrote,
+  // the page's own state (Interagir, form fields) kept, animations and transitions cancelled. paint writes on its copy before the mount. The stage's forced state stays out; mark forces one on the copies of els.
   // use(live, ...copies) gets element lists in the same order; the hosts are gone when it returns or throws.
   twinCopies(ctx, sides, use) {
     const list = root => [root, ...root.querySelectorAll('*')], live = list(ctx.root), hosts = [];
-    const copy = ({ css, paint }) => {
+    const copy = ({ css, paint, mark }) => {
       const root = Node.prototype.cloneNode.call(ctx.root, true), els = list(root);
       live.forEach((from, i) => {
         const to = els[i], tag = localNameOf.call(from), written = this.previewed.get(from);
@@ -3194,10 +3218,13 @@ class Component extends DCLogic {
           if (!written.has(p) && (value !== to.style.getPropertyValue(p) || level !== to.style.getPropertyPriority(p))) to.style.setProperty(p, value, level);
         });
       });
+      const host = ctx.host.cloneNode(false); if (this.forced.length) [host, ...els].forEach(e => elProto.removeAttribute.call(e, FORCE_ATTR));
       if (paint) paint(live, els);
-      const host = ctx.host.cloneNode(false), st = document.createElement('style'); hosts.push(host);
+      const st = document.createElement('style'); hosts.push(host);
       host.setAttribute('data-proof-host', ''); host.style.width = ctx.W + 'px'; host.style.height = ctx.H + 'px';
-      const sh = host.attachShadow({ mode: 'open' }); st.textContent = css(); sh.append(st, root); document.body.appendChild(host);
+      const sh = host.attachShadow({ mode: 'open' }); st.textContent = css(); sh.append(st, root);
+      if (mark) this.forceNodes(host, root, mark.els.map(e => els[live.indexOf(e)]), mark.states).forEach((names, e) => elProto.setAttribute.call(e, FORCE_ATTR, names.join(' ')));
+      document.body.appendChild(host);
       // a cancelled animation can start transitions of what inherited from it
       getComputedStyle(root).opacity; for (let i = 0, run; i < 10 && (run = sh.getAnimations()).length; i++) { run.forEach(a => a.cancel()); getComputedStyle(root).opacity; }
       return els;
@@ -3207,23 +3234,44 @@ class Component extends DCLogic {
   // S12.2: does the file show what the preview promises? Copy A = the sheets before + the changes, !important so nothing of the project beats them; copy B = the sheets after.
   // Synchronous. before, after: {path: text}. Returns {el, prop, want, got, by, near} per longhand of the changes that differs, el in ctx.root:
   // by = the change that wins it on that target, near = the ones that write it when el is not a target of theirs. Keys: layoutId + '\n' + key.
+  // One round with no state, where a change of a state must move nothing, then one per set of states, read only on its own targets and properties.
   proveLayout(ctx, changes, before, after) {
     const keyOf = c => (c.layoutId || ctx.layoutId) + '\n' + c.key, longs = new Map(changes.map(c => [c, expandDecl(kebab(c.prop), 'initial')])), props = [...new Set([...longs.values()].flat())];
-    const order = ctx.order(changes), over = new Map(); // live element -> its changes, the winner last
-    new Set(changes.flatMap(c => c.ids)).forEach(id => { const el = ctx.els[id] || this.elAtPath(id, ctx.root); if (el) over.set(el, order(id, changes.filter(c => c.ids.includes(id)))); }); // a target may have left the node tree
+    const order = ctx.order(changes), targets = new Map(); // live element -> its id
+    new Set(changes.flatMap(c => c.ids)).forEach(id => { const el = ctx.els[id] || this.elAtPath(id, ctx.root); if (el) targets.set(el, id); }); // a target may have left the node tree
+    // the changes painted on each target, the winner last; of two lists the later stands above
+    const overOf = (...keeps) => new Map([...targets].map(([el, id]) => [el, keeps.flatMap(keep => order(id, changes.filter(c => c.ids.includes(id) && keep(c, el))))]));
     // a member of an "all" block that has no size is no node, so no target: it, and what inherits from it, changes as asked
     const asked = (el, prop) => {
-      for (let e = el; e && !ctx.inTree(e); e = e === ctx.root ? null : e.parentElement) if (ctx.hitsOf(e).some(h => changes.some(c => c.scope === 'all' && !c.scopedSel && c.ord === h.block.ord && ruleOf(c)[0] === h.block.file && longs.get(c).includes(prop)))) return true;
+      for (let e = el; e && !ctx.inTree(e); e = e === ctx.root ? null : e.parentElement) if (ctx.hitsOf(e).some(h => changes.some(c => !c.states && c.scope === 'all' && !c.scopedSel && c.ord === h.block.ord && ruleOf(c)[0] === h.block.file && longs.get(c).includes(prop)))) return true;
       return false;
     };
-    const paint = (live, els) => live.forEach((el, i) => (over.get(el) || []).forEach(c => els[i].style.setProperty(kebab(c.prop), dropRemoteUrls(c.to, []), 'important')));
-    return this.twinCopies(ctx, [{ css: () => ctx.styleFor(before), paint }, { css: () => ctx.styleFor(after) }], (live, a, b) => live.flatMap((el, i) => {
+    const paintOf = over => (live, els) => live.forEach((el, i) => (over.get(el) || []).forEach(c => els[i].style.setProperty(kebab(c.prop), dropRemoteUrls(c.to, []), 'important')));
+    const round = (over, propsOf, mark) => this.twinCopies(ctx, [{ css: () => ctx.styleFor(before), paint: paintOf(over), mark }, { css: () => ctx.styleFor(after), mark }], (live, a, b) => live.flatMap((el, i) => {
       const want = getComputedStyle(a[i]), got = getComputedStyle(b[i]);
-      return props.filter(p => want.getPropertyValue(p) !== got.getPropertyValue(p)).flatMap(prop => {
+      return propsOf(el).filter(p => want.getPropertyValue(p) !== got.getPropertyValue(p)).flatMap(prop => {
         const writes = c => longs.get(c).includes(prop), by = (over.get(el) || []).filter(writes).pop();
         return !by && asked(el, prop) ? [] : [{ el, prop, want: want.getPropertyValue(prop), got: got.getPropertyValue(prop), by: by ? keyOf(by) : null, near: by ? [] : changes.filter(writes).map(keyOf) }];
       });
     }));
+    const diffs = round(overOf(c => !c.states), () => props);
+    new Map(changes.filter(c => c.states).map(c => [String(c.states), c.states])).forEach(states => {
+      const own = c => sameStates(c.states, states), ownOf = el => changes.filter(c => own(c) && c.ids.includes(targets.get(el)));
+      this.apartWhenForced(ctx, [...targets.keys()].filter(el => ownOf(el).length), states).forEach(els => {
+        const marks = this.forceNodes(ctx.host, ctx.root, els, states), on = (c, el) => LayersCore.forceMarks(c.states).self.every(name => (marks.get(el) || []).includes(name));
+        const over = overOf(c => !c.states, (c, el) => c.states && !own(c) && on(c, el), (c, el) => own(c) && on(c, el)); // its own last: an edit that loses to another one has no effect either
+        diffs.push(...round(over, el => els.includes(el) ? [...new Set(ownOf(el).flatMap(c => longs.get(c)))] : [], { els, states }));
+      });
+    });
+    return diffs;
+  }
+  // The elements in groups that can be in the states at once, each with the rules it has when it is alone: `.tab:hover + .tab` tells neighbours apart.
+  apartWhenForced(ctx, els, states) {
+    const read = el => this.matchOn(ctx.origin, el, ctx.root, ctx.soloRoot).map(h => h.block.sheet + ' ' + h.block.ord + ' ' + h.sel.match).join('\n');
+    const alone = new Map(els.map(el => [el, this.withForce(ctx.host, ctx.root, el, states, () => read(el))]));
+    const split = list => list.length < 2 || this.withForce(ctx.host, ctx.root, list, states, () => list.every(el => read(el) === alone.get(el))) ? [list]
+      : [0, 1].flatMap(odd => split(list.filter((el, i) => i % 2 === odd)));
+    return split(els);
   }
   // How many elements of a layout compute another value, on a longhand the changes write, between two sets of texts.
   movedIn(ctx, changes, before, after) {
@@ -3246,7 +3294,7 @@ class Component extends DCLogic {
     if (create && (typeof c.ord === 'number' || c.scopedSel === ruleOf(c)[1])) return []; // "Só este", or the rule of an element that had none
     if (block && !envOf(ctx.root).valid(block.sels.map(x => x.match).join(', '))) return []; // the browser drops the rule: it matches nothing on any page, and the copy shows it
     const rule = block ? null : LayersCore.buildOrigin([{ file: '', text: sel + ' {}', whole: true }], { soloRoot: ctx.soloRoot }); // a rule the file does not have yet
-    return c.ids.filter(id => { const el = ctx.els[id] || this.elAtPath(id, ctx.root); return !!el && !this.matchOn(rule || ctx.origin, el, ctx.root, ctx.soloRoot).some(h => rule || h.block === block); });
+    return c.ids.filter(id => { const el = ctx.els[id] || this.elAtPath(id, ctx.root); return !!el && !this.hitsWith(rule || ctx.origin, el, c.states || [], ctx).some(h => rule || h.block === block); });
   }
   // Why the copies cannot show this change ('' = they can): a sheet the layout does not load, an @media off at this width, a target in the top layer.
   unprovable(c, ctx) {
@@ -3260,7 +3308,7 @@ class Component extends DCLogic {
   // The declaration that holds prop on the element in a set of texts, as text. '' when it is the change's own, when none does, or when an @container or the like could be the one.
   winnerText(c, { el, prop }, texts, disk, ctx) {
     const origin = t => LayersCore.buildOrigin(ctx.sheets.map(x => x.whole && Object.hasOwn(t, x.file) ? { ...x, text: t[x.file] } : x), { soloRoot: ctx.soloRoot });
-    const hits = this.matchOn(origin(texts), el, ctx.root, ctx.soloRoot), decl = h => { const own = h.block.props.filter(p => expandDecl(p.name, p.value).includes(prop)); return own.filter(p => p.important).pop() || own.pop(); };
+    const hits = this.hitsWith(origin(texts), el, c.states || [], ctx), decl = h => { const own = h.block.props.filter(p => expandDecl(p.name, p.value).includes(prop)); return own.filter(p => p.important).pop() || own.pop(); };
     if (hits.some(h => h.block.conds.some(x => x.kind === 'other') && decl(h))) return '';
     const { winner, inline } = LayersCore.resolveProp(hits, prop, envOf(el), ctx.authorInline(el)); if (inline) return 'style="" do elemento';
     const d = winner && decl(winner); if (!d || (d.name === kebab(c.prop) && d.value === String(c.to).trim())) return '';
@@ -3339,7 +3387,8 @@ class Component extends DCLogic {
       return { kept: changes.filter(goes), notes, failed, skipped, texts,
         refused: [...[...lost].map(change => ({ change, diffs: [], winner: '', fresh: true })), ...[...out].map(c => {
           const diffs = refused[keyOf.get(c)], { on, texts } = rounds.get(diffs), ctx = ctxOf(diffs[0].el);
-          return { change: c, diffs, layoutId: ctx.layoutId, winner: this.winnerText(c, diffs[0], texts, disk, ctx), fresh: on.size === kept.length + 1 && [...on].every(x => x === c || !out.has(x)) };
+          const part = [...ctx.own.keys()].find(p => ctx.own.get(p) === c && p.ids.some(id => (ctx.els[id] || this.elAtPath(id, ctx.root)) === diffs[0].el)); // a merged change may be of a state in one layout only
+          return { change: c, diffs, layoutId: ctx.layoutId, winner: this.winnerText({ ...c, states: part && part.states }, diffs[0], texts, disk, ctx), fresh: on.size === kept.length + 1 && [...on].every(x => x === c || !out.has(x)) };
         })] };
     } finally { ctxs.forEach(x => { if (x.dispose) x.dispose(); }); }
   }
@@ -3801,7 +3850,7 @@ class Component extends DCLogic {
   // the end. A reload or another folder stops the writes and keeps the old lists away from what is loaded now.
   async promoteDrafts() {
     const listed = this.state.changes; // read before the first await: what is being approved, whatever is edited while it is written
-    const changes = this.planChanges(), set = this.state.modal.set, { others = [], proof = null } = set || {}; const files = this.filesOf(changes); const { branch, msg } = this.state.modal; const entry = { ts: stamp(), branch, changes, layoutId: this.curLayoutId(), files: [], written: {}, text: {}, hand: [] };
+    const changes = this.planChanges(), set = this.state.modal.set, { others = [], proof = null } = set || {}; const files = this.filesOf(changes); const { branch, msg } = this.state.modal; const entry = { ts: stamp(), branch, changes, layoutId: this.curLayoutId(), seq: this.loadSeq, files: [], written: {}, text: {}, hand: [] };
     const seq = this.loadSeq, dir0 = this.state.dir, stale = () => seq !== this.loadSeq || this.state.dir !== dir0, gone = () => !this.state.modal || this.state.modal.set !== set;
     const RELOADED = 'o projeto foi recarregado durante o Aprovar', bad = [], say = l => { if (/^[✗⚠]/.test(l)) bad.push(l); if (!gone()) this.log(l); }; // bad: for the toast when the modal is no longer there
     const why = {}, refuse = (f, mark, text) => { why[f.path] = text; say(mark + ' ' + f.path + ': ' + text); };
@@ -3821,7 +3870,7 @@ class Component extends DCLogic {
         if (stale()) throw new Error(RELOADED + ' — nada foi gravado neste arquivo');
         await this.writeText(f.hist, orig);
         if (stale()) throw new Error(RELOADED + ' — nada foi gravado neste arquivo'); // writeText writes into the folder connected NOW
-        await this.writeText(f.path, draft); entry.written[f.path] = this.mtimes[f.path]; if (entry.written[f.path] === undefined) entry.text[f.path] = draft; if (!f.dc && draft !== this.draftedPaths.get(f.path)) entry.hand.push(f.path); entry.files.push(f); if (f.dc && !stale()) this.dc.text = draft; say('✓ ' + f.path + ' substituído · histórico em ' + f.hist); /* the file is replaced: rollback must see it even when the draft cleanup fails */
+        await this.writeText(f.path, draft); if (!stale()) this.savedTexts[f.path] = draft; entry.written[f.path] = this.mtimes[f.path]; if (entry.written[f.path] === undefined) entry.text[f.path] = draft; if (!f.dc && draft !== this.draftedPaths.get(f.path)) entry.hand.push(f.path); entry.files.push(f); if (f.dc && !stale()) this.dc.text = draft; say('✓ ' + f.path + ' substituído · histórico em ' + f.hist); /* the file is replaced: rollback must see it even when the draft cleanup fails */
         if (this.state.dir === dir0) { try { const dir = await this.dirOf(f.draft); delete this.mtimes[f.draft]; await dir.removeEntry(f.draft.split('/').pop()); } catch (e) { say('⚠ ' + f.draft + ': rascunho não removido (' + e.message + ')'); } }
       } catch (e) { refuse(f, '✗', e.message); }
     }
@@ -3853,7 +3902,7 @@ class Component extends DCLogic {
     // edits, reverts and undos made meanwhile (modal closed). Every edit clones the list, so a change is told apart by what it holds, not by identity
     const now = this.state.changes, approved = new Map(entry.dom.map(c => [c.key, c])), isApproved = c => { const a = approved.get(c.key); return !!a && a.src === c.src && a.ord === c.ord && a.scopedSel === c.scopedSel && a.to === c.to && a.ids.join() === c.ids.join(); };
     let left = now.filter(c => !isApproved(c));
-    if (entry.dom.length && left.length) { const order = this.fileOrder(entry.dom), known = [...left, ...listed], base = (i, prop) => this.els[i] ? this.inlineBefore(known, i, prop, order(i, entry.dom.filter(d => d.ids.includes(i)))) : ''; left = left.map(c => ({ ...c, ...(approved.has(c.key) ? { from: approved.get(c.key).to } : {}), fromInline: Object.fromEntries(c.ids.map(i => [i, base(i, c.prop)])) })); } // what is left now starts from the approved values
+    if (entry.dom.length && left.length) { const order = this.fileOrder(entry.dom), known = [...left, ...listed], base = (i, prop) => this.els[i] ? this.inlineBefore(known, i, prop, order(i, entry.dom.filter(d => !d.states && d.ids.includes(i)))) : ''; left = left.map(c => ({ ...c, ...(approved.has(c.key) ? { from: approved.get(c.key).to } : {}), fromInline: Object.fromEntries(c.ids.map(i => [i, base(i, c.prop)])) })); } // what is left now starts from the approved values
     const kept = new Set(now.filter(isApproved).map(c => c.key)); if (entry.dom.some(c => !kept.has(c.key))) this.repaint([], [...entry.dom, ...left]); // reverted, undone or made again meanwhile, but written: the preview shows the file
     if (entry.dom.length) this.dropUndoFor(this.curLayoutId()); [...cleared, ...rewritten].forEach(id => this.dropUndoFor(id)); // S9.1d: the steps of every layout whose changes went (written) go
     others.filter(id => !cleared.includes(id) && !keep.has(id)).forEach(id => say('⚠ pendências de ' + this.layoutName(id) + ' não aplicadas (arquivo não gravado); podem ser descartadas ao abrir o layout se a fonte compartilhada mudou'));
@@ -3865,7 +3914,14 @@ class Component extends DCLogic {
     this.clearProbe(); if (Object.keys(entry.written).length) this.refreshSpread(); // the files changed on disk
     await new Promise(r => this.setState(s => ({ modal: s.modal && s.modal.set === set ? { ...s.modal, stage: 'done' } : s.modal, history: [entry, ...s.history], changes: left, ...(badges ? { layoutBadges: badges, layoutPend: pend } : {}) }), r));
     if (this.state.dir && Object.keys(entry.written).length) await this.refreshPendingHash(Object.keys(entry.written), entry.hand); // awaited: a next save must see the new hashes
+    await this.syncAfterWrite(seq);
     if (gone() && bad.length) this.toast(bad.join(' · '), 'warn');
+  }
+  // After a save or its rollback, once a state was forced on this page.
+  async syncAfterWrite(seq) {
+    if (!this.synced) return;
+    await new Promise(r => this.setState({}, r)); // refreshOrigin may have changed the list
+    if (this.synced && seq === this.loadSeq && this.mockRoot) { this.syncStage(); this.scanSoon(); }
   }
   async rollback(h) {
     if (this.writeBusy('nada foi revertido. Reverta de novo') || this.loadBusy()) return;
@@ -3874,6 +3930,7 @@ class Component extends DCLogic {
     try { await this.restoreFiles(h); } finally { this.rollbackBusy = false; }
   }
   async restoreFiles(h) {
+    const seq = this.loadSeq;
     // vale tambem depois de um reload (this.mtimes zerado): compara com o mtime que o approve deixou
     if (this.state.dir && h.written) {
       const cur = {}, moved = [];
@@ -3886,7 +3943,7 @@ class Component extends DCLogic {
       if (moved.length) { this.toast('Reverter recusado: ' + moved.join(', ') + ' mudou fora do LAYERS depois da aprovação. Recarregue (R) e revise.'); return; }
     }
     const failed = {}, back = []; // the files first: the preview and the history follow what was really restored
-    if (this.state.dir) for (const f of h.files) { try { await this.writeText(f.path, await this.readText(f.hist)); back.push(f); } catch (e) { failed[f.path] = e.message; } }
+    if (this.state.dir) for (const f of h.files) { try { const text = await this.readText(f.hist); await this.writeText(f.path, text); if (seq === this.loadSeq) this.savedTexts[f.path] = text; back.push(f); } catch (e) { failed[f.path] = e.message; } }
     const lost = Object.keys(failed), stays = c => Object.hasOwn(failed, ruleOf(c)[0]);
     if (lost.length) this.toast('Reverter não gravou ' + lost.map(p => p + ' (' + failed[p] + ')').join(', ') + ': o valor aprovado continua lá e a entrada fica no histórico.' + (back.length ? ' Restaurado: ' + back.map(f => f.path).join(', ') + '.' : ''), 'warn');
     if (lost.length && !back.length) return;
@@ -3898,6 +3955,7 @@ class Component extends DCLogic {
     this.clearProbe(); if (this.state.dir) this.refreshSpread(); // the files changed on disk
     await new Promise(r => this.setState(s => ({ history: lost.length ? s.history.map(x => x === h ? { ...h, files: h.files.filter(f => Object.hasOwn(failed, f.path)), changes: h.changes.filter(stays), dom: all.filter(stays) } : x) : s.history.filter(x => x !== h) }), r));
     if (this.state.dir) await this.refreshPendingHash(back.map(f => f.path), h.hand);
+    await this.syncAfterWrite(seq);
     this.scanSoon();
   }
   async openDiff() {

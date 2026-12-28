@@ -102,3 +102,14 @@ describe('mergeLayoutChanges_ComEstado', () => {
     expect(out.conflicts).toHaveLength(0);
   });
 });
+
+// A change saved with the session: `states` is absent, or the state names it depends on in the order the app writes them.
+describe('validPendingChange_ComEstado', () => {
+  const change = (extra) => ({ key: 'k', id: '0', ids: ['0'], prop: 'color', to: 'red', src: 'a.css|.c:hover|1', ord: 0, fromInline: { 0: '' }, ...extra });
+
+  it.each([[undefined], [['hover']], [['focus']], [['active']], [['hover', 'focus']], [['hover', 'active']], [['hover', 'focus', 'active']]])(
+    'ValidPendingChange_Estados_%j_Aceita', (states) => expect(core.validPendingChange(change(states && { states }))).toBe(true));
+
+  it.each([[[]], ['hover'], [['checked']], [['active', 'hover']], [['hover', 'hover']], [null], [[1]], [{ 0: 'hover', length: 1 }]])(
+    'ValidPendingChange_Estados_%j_Recusa', (states) => expect(core.validPendingChange(change({ states }))).toBe(false));
+});
