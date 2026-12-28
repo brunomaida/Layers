@@ -5,7 +5,7 @@ import { readNodes, treeRow } from './tree-helpers.js';
 // A fixture copied into the origin-private file system and handed to the app through a stubbed
 // showDirectoryPicker, so the real connected-folder paths (read, mtime guard, write) run unchanged.
 // Text fixtures only: every file is read as UTF-8.
-function fixtureFiles(name) {
+export function fixtureFiles(name) {
   const root = path.resolve('fixtures', name);
   return fs
     .readdirSync(root, { recursive: true, withFileTypes: true })

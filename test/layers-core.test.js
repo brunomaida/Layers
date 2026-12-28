@@ -5308,3 +5308,116 @@ describe('S12.1 gravação por bloco', () => {
     expect(core.editOf({ src: 'a.css|.t|1', ord: null, scope: 'all', to: 'red' }, '.t', 'color').create).toBe(false);
   });
 });
+
+describe('EffectProof', () => {
+  it('judgeProof_AlvoEVizinho_SeparaFalhaDeEfeito', () => {
+    const r = core.judgeProof([
+      { el: 1, prop: 'padding-top', want: '8px', got: '1px', by: 'a', near: ['a'] },
+      { el: 2, prop: 'padding-top', want: '0px', got: '8px', by: null, near: ['a', 'b'] },
+      { el: 3, prop: 'color', want: 'red', got: 'blue', by: null, near: [] },
+    ]);
+    expect(r.failed).toEqual({ a: [{ el: 1, prop: 'padding-top', want: '8px', got: '1px' }] });
+    expect(r.side).toEqual({ a: [{ el: 2, prop: 'padding-top' }] });
+  });
+
+  it('judgeProof_ChaveProto_ViraEntradaPropria', () => {
+    const r = core.judgeProof([{ el: 1, prop: 'top', want: '1px', got: '0px', by: '__proto__', near: [] }]);
+    expect(Object.keys(r.failed)).toEqual(['__proto__']);
+  });
+
+  it('settleProof_FalhaPorTabela_SoORuimSai', () => {
+    const judge = (ks) => ({ failed: ks.includes('pai') ? { pai: [1], ...(ks.includes('filho') ? { filho: [1] } : {}) } : {}, side: {} });
+    const r = core.settleProof(['pai', 'filho', 'x'], judge);
+    expect(r.kept).toEqual(['filho', 'x']);
+    expect(Object.keys(r.refused)).toEqual(['pai']);
+  });
+
+  it('settleProof_UmaFalha_DuasRodadas', () => {
+    let n = 0;
+    core.settleProof(['a', 'b'], (ks) => { n++; return { failed: ks.includes('a') ? { a: [1] } : {}, side: {} }; });
+    expect(n).toBe(2);
+  });
+
+  it('settleProof_FalhaNovaNaSegundaRodada_TambemSai', () => {
+    const seen = [];
+    const judge = (ks) => { seen.push(ks.join()); return { failed: ks.includes('a') ? { a: [1] } : ks.includes('b') ? { b: [1] } : {}, side: {} }; };
+    const r = core.settleProof(['a', 'b', 'c'], judge);
+    expect(r.kept).toEqual(['c']);
+    expect(Object.keys(r.refused).sort()).toEqual(['a', 'b']);
+    // the same plan is never mounted twice
+    expect(new Set(seen).size).toBe(seen.length);
+  });
+
+  it('settleProof_NadaSobra_PlanoVazio', () => {
+    const r = core.settleProof(['a'], (ks) => ({ failed: ks.length ? { a: [1] } : {}, side: {} }));
+    expect(r.kept).toEqual([]);
+    expect(r.side).toEqual({});
+  });
+
+  it('settleProof_VoltaSemFalha_LevaOSideDoPlanoFinal', () => {
+    const judge = (ks) => ({ failed: ks.includes('pai') && ks.includes('filho') ? { pai: [1], filho: [1] } : ks.includes('pai') ? { pai: [1] } : {}, side: { plano: [ks.join()] } });
+    const r = core.settleProof(['pai', 'filho'], judge);
+    expect(r.kept).toEqual(['filho']);
+    expect(r.side).toEqual({ plano: ['filho'] });
+  });
+
+  it('settleProof_PassaComOPlanoFinal_Volta', () => {
+    // i is a child with a % width, j its parent's width: i passes only once j is back
+    const table = { '': '', i: 'i', j: '', k: 'k', ij: '', ik: 'ik', jk: 'j', ijk: 'jk' };
+    const judge = (ks) => ({ failed: Object.fromEntries([...table[ks.join('')]].map((k) => [k, [1]])), side: {} });
+    const r = core.settleProof(['i', 'j', 'k'], judge);
+    expect(r.kept).toEqual(['i', 'j']);
+    expect(Object.keys(r.refused)).toEqual(['k']);
+  });
+
+  it('settleProof_QualquerJuizDeTresChaves_RecusadaFalhaSobreAsMantidas', () => {
+    const keys = ['a', 'b', 'c'];
+    // one verdict per non-empty plan (bit mask), each a subset of that plan: 4096 judges
+    const subsets = (mask) => [0, 1, 2, 3, 4, 5, 6, 7].filter((f) => (f & mask) === f);
+    let tables = [[0]];
+    for (let mask = 1; mask < 8; mask++) tables = tables.flatMap((t) => subsets(mask).map((f) => [...t, f]));
+    const bad = tables.filter((table) => {
+      const judge = (ks) => {
+        const f = table[ks.reduce((m, k) => m | (1 << keys.indexOf(k)), 0)];
+        return { failed: Object.fromEntries(keys.filter((k, i) => f & (1 << i)).map((k) => [k, [1]])), side: {} };
+      };
+      const r = core.settleProof(keys, judge), passes = (ks) => !ks.length || !Object.keys(judge(ks).failed).length;
+      return !passes(r.kept) || Object.keys(r.refused).length + r.kept.length !== 3
+        || Object.keys(r.refused).some((k) => passes(keys.filter((x) => x === k || r.kept.includes(x))));
+    });
+    expect(tables.length).toBe(4096);
+    expect(bad).toEqual([]);
+  });
+
+  it('settleProof_RetornoFalha_GuardaODiffDoPlanoEmVigor', () => {
+    const judge = (ks) => ({ failed: Object.fromEntries(ks.map((k) => [k, [ks.join()]])), side: {} });
+    expect(core.settleProof(['a', 'c'], judge).refused).toEqual({ a: ['a'], c: ['c'] });
+  });
+
+  it('settleProof_FalhaForaDoPlano_IgnoraETermina', () => {
+    let n = 0;
+    const r = core.settleProof(['a'], () => { n++; return { failed: { fantasma: [1] }, side: {} }; });
+    expect(r.kept).toEqual(['a']);
+    expect(r.refused).toEqual({});
+    expect(n).toBe(1);
+  });
+
+  it('settleProof_PlanoVazio_NaoChamaOJuiz', () => {
+    const sizes = [];
+    const judge = (ks) => { sizes.push(ks.length); return { failed: Object.fromEntries(ks.map((k) => [k, [1]])), side: {} }; };
+    core.settleProof(['a', 'b'], judge);
+    core.settleProof([], judge);
+    expect(sizes).toEqual([2, 1, 1]);
+  });
+
+  it('mergeLayoutChanges_MesmaRegra_GuardaAsPartes', () => {
+    const c = (layoutId, key) => ({ key, layoutId, src: 'a.css|.a|1', ord: 0, prop: 'top', to: '1px', scope: 'all', ids: ['0.0'] });
+    const r = core.mergeLayoutChanges({ m: [c('m', 'k1')], n: [c('n', 'k2')] }, 'm', ['m', 'n'], () => '.a');
+    expect(r.changes[0].parts).toEqual([{ layoutId: 'n', key: 'k2' }, { layoutId: 'm', key: 'k1' }]);
+  });
+
+  it('mergeLayoutChanges_CarimboDeOutroLayout_ParteApontaParaOBalde', () => {
+    const r = core.mergeLayoutChanges({ n: [{ key: 'k2', layoutId: 'orig', src: 'a.css|.a|1', ord: 0, prop: 'top', to: '1px' }] }, 'm', ['m', 'n'], () => '.a');
+    expect(r.changes[0].parts).toEqual([{ layoutId: 'n', key: 'k2' }]);
+  });
+});

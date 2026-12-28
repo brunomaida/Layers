@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
-import { act, open, project } from './ctx-helpers.js';
+import { act, edit, open, project } from './ctx-helpers.js';
 import { readDisk, selectLayer } from './folder-helpers.js';
 import { readNodes } from './tree-helpers.js';
 
@@ -39,15 +39,6 @@ async function student(page) {
   await act(page);
 }
 
-// Edits prop of the first element that matches sel; returns the changes left in the session.
-const edit = (page, sel, prop, value, scope) => page.evaluate(async ({ sel, prop, value, scope }) => {
-  const l = window.__logic, commit = (s) => new Promise((r) => l.setState(s, r));
-  const node = l.state.nodes.find((n) => l.els[n.id] === l.mockRoot.querySelector(sel));
-  await commit({ scope, selId: node.id });
-  l.applyEdit(prop, value);
-  await commit({});
-  return l.state.changes;
-}, { sel, prop, value, scope });
 const decide = (page, all) => page.evaluate(async (all) => { const l = window.__logic; l.decide(all); await new Promise((r) => l.setState({}, r)); return l.state.changes; }, all);
 // Indexes, in document order, of the elements a CSS selector matches and of those whose inline style has the value.
 const matching = (page, sel) => page.evaluate((sel) => [...window.__logic.mockRoot.querySelectorAll('*')].flatMap((e, i) => (e.matches(sel) ? [i] : [])), sel);

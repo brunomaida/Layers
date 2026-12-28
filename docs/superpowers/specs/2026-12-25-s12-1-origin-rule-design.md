@@ -281,7 +281,7 @@ Nenhuma danifica o arquivo original. As duas primeiras vêm antes, porque o arqu
 
 | # | Pendência | Efeito |
 |---|---|---|
-| 1 | Salvar vários layouts junta as mudanças em outra ordem (`mergeLayoutChanges`): `margin-top` 5px e depois `margin` 4px nos dois | A tela mostra 4px e o arquivo recebe 5px |
+| 1 | Salvar vários layouts junta as mudanças em outra ordem (`mergeLayoutChanges`): `margin-top` 5px e depois `margin` 4px nos dois | Desde a S12.2 a mudança é recusada com o motivo, em vez de gravada diferente da tela; falta gravar na ordem certa |
 | 2 | Uma edição recusada dentro de um dc que foi gravado por outras edições sai da lista | Edição perdida, só com uma linha no log |
 | 3 | Aprovar `margin-top`, editar `margin` e desfazer, reverter ou voltar a aprovação (`fromInline` guarda um valor por propriedade) | Prévia errada até recarregar; o arquivo fica certo. `develop` faz igual |
 | 4 | Depois de um Aprovar parcial, o nó editado fica no grupo mesmo que a regra gravada vença ali | Prévia errada até recarregar |
@@ -292,6 +292,11 @@ Nenhuma danifica o arquivo original. As duas primeiras vêm antes, porque o arqu
 | 9 | "Todos iguais" e "Só este" no mesmo elemento: ele mantém o valor próprio, ou a edição atinge só a regra dele, sem aviso | Decisão do dono: avisar, substituir ou manter |
 | 10 | A carga ficou mais lenta: `plain-admin` de 859 para 1143 ms, `ecommerce-jsx` de 647 para 763 ms | Medir a parte de cada etapa antes de mexer |
 | 11 | A branch `docs/261225-0-s12-light-table-redesign` continua no GitHub: a exclusão pela sessão na nuvem devolveu HTTP 403 | Apagar pela página do GitHub ou pela máquina do dono |
+| 12 | S12.2: o nome da cópia no histórico é conferido arquivo a arquivo, não antes da primeira gravação | Se o nome do segundo não puder ser conferido, o primeiro já foi gravado; o segundo é recusado, sem perda |
+| 13 | S12.2: depois de reverter a aprovação mais nova de um arquivo, a lista mostra o nome da cópia dela na linha da mais antiga | Nome errado na tela; o Reverter lê a cópia certa |
+| 14 | S12.2: `.design-history/` apagado por fora e novo Aprovar no mesmo minuto | Gravação recusada até o minuto virar ou até recarregar |
+| 15 | S12.2: depois de reverter a aprovação mais nova de um arquivo, a mais antiga não pode ser revertida, porque a data mudou | Nada é gravado; o texto original fica em `.design-history/` |
+| 16 | S12.2: Reverter depois de zerar a interface, sem pasta conectada, tira a entrada do histórico sem gravar | O texto antigo fica em `.design-history/` |
 
 ## Model Routing
 

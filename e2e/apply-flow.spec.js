@@ -735,6 +735,7 @@ test('Rollback_TwoActiveChangesSameRule_RestoresBothInlineStyles', async ({ page
   await editNode(page, '0.1', SHADOW_A);
   await editNode(page, '0.2', SHADOW_B);
   expect(await page.evaluate(() => window.__logic.state.changes.map((c) => [...c.ids].sort()))).toEqual([['0.0', '0.1'], ['0.0', '0.2']]);
+  await page.evaluate(() => { window.__logic.proveLayout = () => []; }); // the author's style="" beats the file here, so the proof refuses both (S12.2); this test is about the rollback
   await openPlan(page);
   await draftAndApprove(page);
   await page.getByRole('button', { name: 'Fechar' }).first().click();

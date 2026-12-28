@@ -10,6 +10,50 @@ Registrar o que foi **descartado** e por quê — é o que evita refazer a anál
 
 ---
 
+## 2026-12-27 · Provar o efeito em duas cópias da página antes de gravar
+
+**Contexto.** A prévia é estilo direto no elemento e vence quase tudo; o arquivo depende da cascata.
+Com `.a{padding:1px !important}`, editar `padding-top` gerava um rascunho que não mudava nada, e o
+Layers dizia que tinha dado certo.
+
+**Decisão.**
+
+- Comparar, por `getComputedStyle`, uma cópia com as folhas do disco mais a prévia e outra com as
+  folhas alteradas. Mudança sem efeito sai do plano com o motivo; efeito fora do alvo avisa.
+- O que as cópias não mostram passa como `UNPROVEN`, sem recusa. Inclui o alvo de uma ligação autoral que a
+  regra gravada não alcança no mock, e o alvo que saiu de uma regra do arquivo depois do ajuste (Interagir tirou a
+  classe); o alvo que ela alcança é provado. Seletor criado pelo plano que não alcança um
+  elemento comum é recusado; o "Só este" de uma ligação autoral passa como `UNPROVEN`.
+- Uma mudança coberta por outra do mesmo plano não é recusada: a tela já mostra o valor vencedor.
+
+**Evidência.** Chromium, sem nenhuma edição, em 9 fixtures: 0 diferenças falsas entre as duas cópias,
+contra 373 valores diferentes em 5 fixtures na comparação com o palco. Em 17 fixtures com uma edição
+"Todos iguais" num bloco de `.css`: 0 diferenças. O primeiro zero é sem edição e o segundo só tem mudança de bloco:
+nenhum cobre ligação autoral. Em `fixtures/traval`, com `data-src` à mão, a primeira versão recusava 347 de 354 edições em
+`.css` (padding, cor e fonte; "Todos iguais" e "Só este") que o arquivo recebe; hoje as 354 saem `UNPROVEN`, sem
+nenhuma recusa. Custo de `proveSet` (Chromium 159, contêiner de
+4 vCPU Xeon 2,10 GHz; 1ª chamada e mediana de 5): `plain-admin` (662 elementos, 48 alvos) 251 e
+154 ms; `plain-admin` repetido (1.976 elementos, 144 alvos) 581 e 133 ms; com 5 recusas, 987 e
+964 ms, e 1.246 e 1.193 ms.
+
+**Alternativas descartadas.**
+
+| Opção | Por que não |
+|---|---|
+| Uma cópia contra o palco | Largura e altura divergem sem edição: recusaria edições corretas |
+| Só o texto (`resolveProp` sobre o arquivo alterado) | O motor que escolheu a regra conferiria a si mesmo; o navegador não opina |
+
+**Consequências.**
+
+- A mudança com `NO_EFFECT` não é gravada; a coberta por outra, `UNPROVEN`, template dc e arquivo que não é
+  `.css` seguem sem essa garantia. Num mock todo desenhado à mão, como o `traval`, isso é toda edição.
+- Fica pior: Gerar, Exportar e o Aprovar de um rascunho editado montam cópias. Cada layout com
+  mudança de outro layout monta mais um par, e cada recusa acrescenta rodadas (com 5, o custo passa de
+  1 s em 1.976 elementos, sem orçamento).
+- Os limites estão na [spec S12.2](superpowers/specs/2026-12-27-s12-2-effect-proof-design.md#as-built).
+
+---
+
 ## 2026-12-26 · Resolver a origem por propriedade pela cascata, com o bloco como identidade
 
 **Contexto.** O índice só guardava seletores que começam por classe, e um elemento sem regra nele
