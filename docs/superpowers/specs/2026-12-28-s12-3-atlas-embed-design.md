@@ -176,10 +176,11 @@ Layers · Wave · 2026-10-19
 - Com fases, abre em text-spec, o único destino que grava algo, com a primeira fase escolhida. Sem fases, abre em Nome livre, com o outro segmento desabilitado e a dica "O Atlas não informou fases ativas.".
 - Se a fase escolhida some de uma lista nova, volta para a primeira; se não resta nenhuma, para Nome livre.
 - Título enviado: `Ajustes Layers: <projeto>`, em uma linha, até 60 unidades UTF-16 (a medida do Atlas), sem partir um emoji.
-- O caminho aparece como `docs/text-specs/<data>-<fase>-‹n›-ajustes-layers-<projeto>.md`, pela mesma regra de nome do Atlas (`normTitle`), com a nota de que ele define o número.
+- O caminho aparece como `docs/text-specs/<data>-<fase>-‹n›-ajustes-layers-<projeto>.md`, pela mesma regra de nome do Atlas (`normTitle`), com a nota "o Atlas define o número".
 - Acima de 32 KiB em UTF-8, "Criar text-spec…" fica desabilitado com a dica "Texto acima de 32 KiB: use Copiar texto.". Nada é cortado.
+- Se a mensagem não passa nos limites do Atlas, nada é enviado e o aviso diz "O Atlas não aceitaria este texto. Use Copiar texto.". Copiar confirma com "Texto copiado.".
 - Enviar não limpa os ajustes. O Atlas fecha o Layers e abre o formulário preenchido.
-- Aplicar e Gravar ficam **sempre** desabilitados no modo embutido, não só com `?project=`: o navegador bloqueia o seletor de pasta.
+- `Aplicar nos arquivos…` e `Gravar` ficam **sempre** desabilitados no modo embutido, não só com `?project=`: o navegador bloqueia o seletor de pasta.
 
 Dicas fixas:
 
