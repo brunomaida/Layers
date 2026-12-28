@@ -118,6 +118,33 @@ test('Force_BlocoMisto_NaoERegraDoEstado', async ({ page }) => {
   expect(got).toEqual([true, []]);
 });
 
+test('Force_EstadosSomados_UmaEntradaDeCache', async ({ page }) => {
+  await sheet(page);
+  const same = await page.evaluate(() => {
+    const l = window.__logic, t = l.mockRoot.querySelector('.t');
+    return l.allHits(t, ['focus', 'hover']) === l.allHits(t, ['hover', 'focus']);
+  });
+  expect(same).toBe(true);
+});
+
+test('Force_ExcecaoNaLeitura_RestauraAsMarcas', async ({ page }) => {
+  await sheet(page);
+  await force(page, '.t');
+  const got = await page.evaluate(() => {
+    const l = window.__logic, host = l.pageRef.current;
+    const read = () => [host, ...host.shadowRoot.querySelectorAll('*')].map((e) => e.getAttribute('data-layers-force'));
+    const before = read(), nodes = l.forced.slice();
+    let thrown = '';
+    try {
+      l.withForce(host, l.mockRoot, l.mockRoot.querySelector('#o'), ['focus'], () => { throw new Error('boom'); });
+    } catch (e) { thrown = e.message; }
+    return { thrown, before, after: read(), same: l.forced.length === nodes.length && nodes.every((n, i) => l.forced[i] === n) };
+  });
+  expect(got.thrown).toBe('boom');
+  expect(got.after).toEqual(got.before);
+  expect(got.same).toBe(true);
+});
+
 test('Force_TrocaDeSelecao_Solta', async ({ page }) => {
   await sheet(page);
   await force(page, '.t');
@@ -145,6 +172,39 @@ test('Force_RecargaELayout_Soltam', async ({ page }) => {
   await released(page);
 });
 
+test('Force_RecargaELayout_NaoRepoeAMarca', async ({ page }) => {
+  await page.goto('/?layers=fixtures/multi-layout/');
+  await readNodes(page);
+  await act(page);
+  // a record with no old value is the attribute being added: the old mark put back on the shared host
+  const readded = async (method, ...args) => {
+    await act(page, 'select', await page.evaluate(() => window.__logic.state.nodes.find((n) => n.depth === 1).id));
+    await act(page, 'setForce', ['hover']);
+    await page.evaluate(() => {
+      window.__records = [];
+      window.__mo = new MutationObserver((list) => window.__records.push(...list));
+      window.__mo.observe(window.__logic.pageRef.current, { attributeFilter: ['data-layers-force'], attributeOldValue: true });
+    });
+    await act(page, method, ...args);
+    await released(page);
+    return page.evaluate(() => { window.__mo.disconnect(); return [...window.__records, ...window.__mo.takeRecords()].filter((r) => r.oldValue === null).length; });
+  };
+  expect(await readded('loadProject')).toBe(0);
+  expect(await readded('switchLayout', 'config')).toBe(0);
+});
+
+test('Force_Descarga_Solta', async ({ page }) => {
+  await sheet(page);
+  await force(page, '.t');
+  const got = await page.evaluate(() => {
+    const l = window.__logic;
+    l.unloadProject();
+    return [l.pageRef.current.hasAttribute('data-layers-force'), l.forced.length];
+  });
+  expect(got).toEqual([false, 0]);
+  await released(page);
+});
+
 test('Force_ElementoSumiu_Solta', async ({ page }) => {
   await sheet(page);
   await force(page, '.t');
@@ -168,9 +228,26 @@ test('Force_SemMarca_NaoEscreveNoDom', async ({ page }) => {
     window.__mo.observe(host, opts);
     window.__mo.observe(host.shadowRoot, opts);
   });
+  // the mark's own calls and every DOM call that could name it; the wrap with nothing marked makes none
+  await page.evaluate(() => {
+    const l = window.__logic;
+    window.__calls = [];
+    ['setAttribute', 'removeAttribute', 'querySelectorAll'].forEach((name) => {
+      const real = Element.prototype[name];
+      Element.prototype[name] = function (...args) {
+        if (String(args[0]).includes('data-layers-force')) window.__calls.push(name);
+        return real.apply(this, args);
+      };
+    });
+    ['markForced', 'unmarkForced'].forEach((name) => {
+      const real = l[name];
+      l[name] = function (...args) { window.__calls.push(name); return real.apply(this, args); };
+    });
+  });
   // both reads are made to miss, so the unmarked wrap runs
   await page.evaluate(() => { const l = window.__logic; l.hitsStale = true; l.scan(); l.hits.delete(l.mockRoot.querySelector('.t')); });
   await edit(page, '.t', 'color', 'rgb(9, 9, 9)', 'one');
+  expect(await page.evaluate(() => window.__calls)).toEqual([]);
   await act(page, 'setForce', []);
   expect(await page.evaluate(() => window.__writes + window.__mo.takeRecords().length)).toBe(0);
 });

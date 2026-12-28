@@ -31,6 +31,13 @@ describe('ForcedState', () => {
     [[], { self: [], up: [] }],
   ])('forceMarks_%s', (a, b) => expect(core.forceMarks(a)).toEqual(b));
 
+  const HOVER_FOCUS = { self: ['hover', 'focus', 'focus-visible', 'focus-within'], up: ['hover', 'focus-within'] };
+  it.each([
+    [['hover', 'active'], { self: ['hover', 'active'], up: ['hover', 'active'] }],
+    [['focus', 'hover'], HOVER_FOCUS],
+    [['hover', 'focus'], HOVER_FOCUS],
+  ])('forceMarks_Somados_%s', (a, b) => expect(core.forceMarks(a)).toEqual(b));
+
   it('FORCE_NAMES_Exportados_SaoOsCinco', () => {
     expect(core.FORCE_NAMES).toEqual(['hover', 'active', 'focus', 'focus-visible', 'focus-within']);
   });
