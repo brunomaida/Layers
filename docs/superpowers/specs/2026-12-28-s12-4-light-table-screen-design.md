@@ -185,7 +185,7 @@ Uma fatia com "falta" começa pelo board, no canvas da S12, e só vira código d
 ### b · Abertura e aparência
 
 - **Controle à vista** é cada `button`, `input`, `select`, `textarea`, `a[href]` e elemento com `tabindex="0"` ou papel de botão, deslizador, divisória, caixa de seleção, aba ou item de menu, habilitado ou não, com 2 px ou mais, cujo centro está na janela e responde a `elementFromPoint` nele, num filho ou num pai. Um elemento conta uma vez.
-- Linhas que repetem dados do projeto não contam, nem os botões dentro delas: níveis, elementos da árvore, regras, layouts e mudanças. Sem isso, o limite dependeria do tamanho do projeto. É a decisão D1, abaixo.
+- Linhas que repetem dados do projeto não contam, nem os botões dentro delas: níveis, elementos da árvore, regras, layouts e mudanças. Sem isso, o limite dependeria do tamanho do projeto. Decisão D1 do dono, abaixo.
 - **Medição:** 1440 × 900, `student-dashboard`, `.eg` selecionado, armazenamento vazio. A Mesa só usa elementos nativos ou com papel; a tela atual tem alguns `div` com clique, que ficam fora, e por isso o número dela é só referência.
 - O gate é até 50. O mock mira em 40, para a S12.6 pôr as alças sem estourar. Candidatos a sair da vista, com acesso por tecla, menu ou cursor: os quatro ângulos, Caixa, Usar a página, a explicação de Mudanças vazia, o controle numérico repetido ao lado do deslizador. O que sai é decisão do mock.
 - O protótipo mostra Pedir ao Claude e Mudanças. Até a S12.7 e a S12.5, o lugar fica livre; a Mesa não mostra botão sem função. Até a S12.5, Revisar e Salvar ficam na tela atual: a mudança feita na Mesa é uma pendência do projeto e aparece lá ao abrir sem `?ui`. Ctrl+Z funciona na Mesa.
@@ -279,17 +279,17 @@ As dez buscas do dono, as três pessoas em 60 segundos e os 50 quadros por segun
 | Mock | O canvas da S12 vira a fonte da Mesa; `docs/design/s12-light-table` continua separado de `ui-mock` até a S12.12 | O teste de cobertura do `ui-mock` descreve a tela atual | ADR de 2026-12-25 |
 | Visual congelado e skill | Na fatia a: a exceção para `?ui=mesa` entra no `CLAUDE.md`, ou completa a da S12.3; a skill `layers-ui-mock` passa a citar os dois canvases | ADR | ADR de 2026-12-25 |
 
-Nada abaixo bloqueia a fatia a. As três fecham antes do mock da fatia b.
+Nada abaixo bloqueia a fatia a. D1 e D3 estão fechadas; D2 fecha no mock da fatia b.
 
 > [!DECISION] D1 contagem de controles
-> - **Opção A**: linhas de dados do projeto não contam; gate de 50, mock em 40 (recomendada)
+> - **Opção A**: linhas de dados do projeto não contam; gate de 50, mock em 40 (**escolhida pelo dono em 2026-12-28**)
 > - **Opção B**: contam; o protótipo plano, com 69, precisa perder 19 no mesmo projeto
 
 > [!DECISION] D2 abertura calma e cores
 > O dono aprova, no canvas, o que sai da vista e as cores que falharam no contraste.
 
 > [!DECISION] D3 cores de seleção
-> - **Opção A**: as quatro do protótipo na Mesa; as sete continuam na tela atual até a S12.12 (recomendada)
+> - **Opção A**: as quatro do protótipo na Mesa; as sete continuam na tela atual até a S12.12 (**escolhida pelo dono em 2026-12-28**)
 > - **Opção B**: as sete nas duas telas
 
 ## Model Routing
