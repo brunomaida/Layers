@@ -36,6 +36,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </style>
 </helmet>
 
+<sc-if value="{{ uiAtual }}" hint-placeholder-val="{{ true }}">
 <div style="position:relative;display:grid;grid-template-rows:36px 1fr;grid-template-columns:minmax(0,1fr) auto;width:100vw;height:100vh;background:var(--bg0);color:var(--fg0)">
 
   <div style="grid-column:1 / -1;position:relative;z-index:{{ hdrZ }};display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;height:36px;padding:0 12px;background:var(--bg1);border-bottom:1px solid var(--line1);white-space:nowrap">
@@ -1037,6 +1038,28 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
     </div>
   </div>
 </sc-if>
+</sc-if>
+
+<sc-if value="{{ uiMesa }}" hint-placeholder-val="{{ false }}">
+<div data-ui="mesa" style="position:relative;display:grid;grid-template-rows:55px minmax(0,1fr);grid-template-columns:minmax(0,1fr);width:100vw;height:100vh;background:#D3DCE1;color:#13222C;font:400 14px/1.4 'Mesa Archivo','Helvetica Neue',Arial,sans-serif">
+  <header style="display:flex;align-items:center;gap:14px;min-width:0;padding:0 16px;background:#F6F9FA;border-bottom:1px solid #C5D0D6;white-space:nowrap">
+    <span style="font-size:19px;font-weight:700;letter-spacing:-.01em">Layers</span>
+    <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;padding:0 10px;font-weight:600">{{ mesaProject }}</span>
+  </header>
+  <div ref="{{ stageRef }}" tabIndex="0" aria-label="Página" onWheel="{{ onWheel }}" onMouseMove="{{ onMove }}" onMouseDown="{{ onDown }}" onMouseUp="{{ onUp }}" onMouseLeave="{{ onUp }}" onDoubleClick="{{ onStageDbl }}" style="grid-area:2 / 1;position:relative;overflow:hidden;outline-offset:-2px;cursor:{{ stageCursor }}">
+    {{ scene }}
+  </div>
+  <sc-if value="{{ mesaError }}" hint-placeholder-val="{{ false }}">
+    <div role="alert" style="grid-area:2 / 1;place-self:center;z-index:8;box-sizing:border-box;width:460px;max-width:calc(100% - 40px);padding:22px 24px;border-radius:12px;background:#F6F9FA">
+      <div style="margin-bottom:12px;font-size:19px;font-weight:700">{{ mesaErrorTitle }}</div>
+      <div style="color:#465864;white-space:pre-line;text-wrap:pretty">{{ mesaErrorBody }}</div>
+    </div>
+  </sc-if>
+  <sc-if value="{{ toastOpen }}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:110;box-sizing:border-box;width:max-content;max-width:min(520px,calc(100vw - 32px));padding:10px 14px;border:1px solid #C5D0D6;border-radius:8px;background:#F6F9FA;box-shadow:0 10px 26px rgba(19,34,44,.18)">{{ toastMsg }}</div>
+  </sc-if>
+</div>
+</sc-if>
 
 <!-- Host do mock do projeto: o loader (layers.json) injeta HTML + CSS num shadow root aqui; fica fora da tela e o motor lê o DOM + data-src. -->
 <div ref="{{ pageRef }}" style="position:fixed;left:-20000px;top:0;width:{{ pageWpx }};height:{{ pageHpx }};transform:translate(0,0);contain:layout;pointer-events:none"></div>
@@ -1211,6 +1234,9 @@ const HIST_DB = 'layers-hist';
 // nem handle de pasta (F:68) — handle mora no IndexedDB, conteúdo não sai do disco.
 const UI_KEYS = ['interSize', 'rightPx', 'splitPct', 'colScale', 'treeOpen', 'ajOpen', 'colOpen', 'navMin', 'navR', 'navB',
   'wire', 'wireAlpha', 'layerFocus', 'focusStr', 'othersOp', 'spacing', 'treeTab', 'treeMode', 'propMode', 'scope', 'remember', 'mesa'];
+// Light Table: the actions whose effect it draws, and the values of the variables the stage reads there.
+const MESA_KEYS = ['panLeft', 'panRight', 'panUp', 'panDown', 'layerUp', 'layerDown', 'orbitLeft', 'orbitRight', 'tiltUp', 'tiltDown', 'zoomIn', 'zoomOut', 'frame', 'center', 'resetView', 'escape'];
+const MESA_VARS = { scheme: 'light', bg0: '#D3DCE1', bg1: '#F6F9FA', bg1Rgb: '246,249,250', bg2: '#E4EBEE', fg0: '#13222C', fg1: '#13222C', fg3: '#465864', line1: '#C5D0D6', acc: '#C4154A', sel: '#C4154A', selHover: '#C4154A', selRgb: '196,21,74', onSel: '#FFFFFF', hlFg: '#13222C' };
 // A escada de chaves tem dois degraus: 'traval-layer-editor-*' -> 'layers-*' (v2.24) e
 // 'layers-*' -> 'layers/v1/*' (aqui). O primeiro continua valendo para quem nunca abriu a v2.24.
 const migrateLS = (o, n) => { try { if (LS_STORE.getItem(n) === null && LS_STORE.getItem(o) !== null) LS_STORE.setItem(n, LS_STORE.getItem(o)); } catch (e) {} };
@@ -1422,7 +1448,7 @@ const useLocalFaces = (href, warn) => {
 const loadInterSize = () => { const o = CONF.ui.interSize; return o && o.w ? { split: 210, ...o } : { w: 580, h: 0, split: 210 }; };
 class Component extends DCLogic {
   state = { cfg: loadCfg(), hist: loadHist(), menu: null, menuPin: false, rightOpen: true, persp: 1600, nodes: [], byId: {}, maxDepth: 0, selId: '0', force: [], hoverId: null, isoId: null, active: 0, solo: false,
-    yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null, spacing: 90, flat: false, explodeFrom: null, collapseAt: null, ctx: null, dragging: false, stageW: 800, stageH: 600, interact: false,
+    yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null, spacing: 90, flat: UI === 'mesa', explodeFrom: null, collapseAt: null, ctx: null, dragging: false, stageW: 800, stageH: 600, interact: false,
     project: null, coverage: null, spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadRev: 0, spreadMenu: false, lodHover: null, pageW: 1280, pageH: 760, interSel: 'mode', interSize: loadInterSize(), gearAnchor: null, interResizing: false, cbOpen: null, cbHover: null, measure: false, bmOpen: false, bmHover: null,
     buf: {}, units: {}, changes: [], history: [], modal: null, dir: null, dirName: '', scope: 'ask', pending: null, remember: true, ajOpen: true, diff: null, requests: [], reqSel: null, mdOpen: false,
     layoutBadges: Object.create(null), layoutPend: Object.create(null), toast: null, loadError: null, hoverLayer: null, wire: true, wireAlpha: 35, treeOpen: true, treeClosed: {}, grpClosed: {}, shortcuts: false, layerFocus: true, focusStr: 55, othersOp: 40, cssRules: {}, treeQ: '', treeMode: 'hl', splitPct: 65, splitDrag: false, pcOpen: false, elCode: {}, propQ: '', propMode: 'hl', originSel: {}, treeTab: 'hier', treeWin: { top: 0, h: 0, v: 0 }, elOpen: {}, codeBuf: {}, fileText: {}, hierCode: {}, topBarH: 38, colOpen: true, colScale: 1, rightPx: 340, navMin: false, navR: 12, navB: 52, navDrag: false, hovSl: null, mesa: LayersCore.mesaPrefs(CONF.ui.mesa),
@@ -1460,7 +1486,15 @@ class Component extends DCLogic {
   // do state, que ja e a fonte de verdade — nao existe copia paralela para dessincronizar.
   // The two screens share this key: the Light Table writes only `mesa`, the rest goes back as it was loaded.
   uiSnapshot() { const s = this.state, mesa = LayersCore.mesaPrefs(s.mesa); if (UI === 'mesa') return { ...CONF.ui, mesa }; const ui = { ...s.cfg }; UI_KEYS.forEach(k => { ui[k] = s[k]; }); ui.mesa = mesa; return ui; }
-  sessionSnapshot() { const s = this.state; const sp = this.multiLayout() ? LayersCore.spreadSessionEntry({ ...s.spread, cam: this.camOf(s) }, s.project.layouts.length) : null, nc = sp && this.normalCam ? this.normalCam : s; /* Espalhar on: `camera` holds the NORMAL camera (a later restore with Espalhar off is sane), the overview one rides in spread.cam */ return { lastProjectId: this.projectId || null, states: this.stateMap, ...(Object.keys(this.layoutMap).length ? { layouts: this.layoutMap } : {}), ...(this.multiLayout() ? { viewLayout: s.project.layoutId } : {}), selId: s.selId, isoId: s.isoId, camera: { yaw: nc.yaw, tilt: nc.tilt, zoom: nc.zoom, panX: nc.panX, panY: nc.panY, flat: s.flat }, explodeFrom: this.fixtureBase ? null : s.explodeFrom, collapseAt: this.fixtureBase ? null : s.collapseAt, ...(sp && !this.fixtureBase ? { spread: sp } : {}) }; } /* fixture mode never writes `spread`: a later own project must not inherit it */
+  sessionSnapshot() { const s = this.state; const sp = this.multiLayout() ? LayersCore.spreadSessionEntry({ ...s.spread, cam: this.camOf(s) }, s.project.layouts.length) : null, nc = sp && this.normalCam ? this.normalCam : s; /* Espalhar on: `camera` holds the NORMAL camera (a later restore with Espalhar off is sane), the overview one rides in spread.cam */ const out = { lastProjectId: this.projectId || null, states: this.stateMap, ...(Object.keys(this.layoutMap).length ? { layouts: this.layoutMap } : {}), ...(this.multiLayout() ? { viewLayout: s.project.layoutId } : {}), selId: s.selId, isoId: s.isoId, camera: { yaw: nc.yaw, tilt: nc.tilt, zoom: nc.zoom, panX: nc.panX, panY: nc.panY, flat: s.flat }, explodeFrom: this.fixtureBase ? null : s.explodeFrom, collapseAt: this.fixtureBase ? null : s.collapseAt, ...(sp && !this.fixtureBase ? { spread: sp } : {}) }; return UI === 'mesa' ? this.mesaSession(out) : out; } /* fixture mode never writes `spread`: a later own project must not inherit it */
+  // The Light Table opens flat: what it did not open or change goes back as it was loaded.
+  mesaOpen = { yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0 }; // the camera it opened with
+  mesaSession(out) {
+    const was = CONF.session, own = was.lastProjectId === out.lastProjectId;
+    if (own) Object.assign(out, { explodeFrom: was.explodeFrom, collapseAt: was.collapseAt }, was.spread ? { spread: was.spread } : null);
+    if (Object.keys(this.mesaOpen).every(k => out.camera[k] === this.mesaOpen[k])) out.camera = own ? was.camera : undefined;
+    return out;
+  }
   // S9.1a: the mounted project declares 2+ layouts (the only case where the session stamp and pending keys carry the layout)
   multiLayout() { const p = this.state.project; return !!(p && p.layouts && p.layouts.length >= 2); }
   // Uma escrita por rajada, não uma por evento: orbitar a câmera dispara ~60 setState por
@@ -1542,9 +1576,10 @@ class Component extends DCLogic {
     const own = !!id && sess.lastProjectId === id && (!sess.viewLayout || !vl || sess.viewLayout === vl);
     const cam = own ? sess.camera : null;
     if (cam && !this.fixtureBase) this.setState({ yaw: +cam.yaw || 0, tilt: +cam.tilt || 0, zoom: +cam.zoom || 1, panX: +cam.panX || 0, panY: +cam.panY || 0, flat: !!cam.flat });
+    if (cam && !this.fixtureBase && UI === 'mesa') { this.mesaOpen = { yaw: 0, tilt: 0, zoom: +cam.zoom || 1, panX: +cam.panX || 0, panY: +cam.panY || 0 }; this.setState({ ...this.mesaOpen, flat: true }); }
     // S3.5: ramo explodido, como a camera: so do projeto da aba e nunca em fixture (o id e validado no scan)
-    if (own && !this.fixtureBase && typeof sess.explodeFrom === 'string') this.setState({ explodeFrom: sess.explodeFrom, collapseAt: typeof sess.collapseAt === 'number' && isFinite(sess.collapseAt) ? sess.collapseAt : null });
-    this.pendingSpread = own && !this.fixtureBase && id && sess.spread && typeof sess.spread === 'object' ? { id, raw: sess.spread, stamp: sess.viewLayout || null } : null; // S9.1c Task 6: applied after the project loads (R10 resets the spread on a project change)
+    if (own && !this.fixtureBase && UI !== 'mesa' && typeof sess.explodeFrom === 'string') this.setState({ explodeFrom: sess.explodeFrom, collapseAt: typeof sess.collapseAt === 'number' && isFinite(sess.collapseAt) ? sess.collapseAt : null });
+    this.pendingSpread = own && !this.fixtureBase && UI !== 'mesa' && id && sess.spread && typeof sess.spread === 'object' ? { id, raw: sess.spread, stamp: sess.viewLayout || null } : null; // S9.1c Task 6: applied after the project loads (R10 resets the spread on a project change)
     if (this.fixtureBase || !id) return; // #layers= manda no projeto
     const entry = (this.state.hist || []).find(x => x.id === id); if (!entry) return;
     this.markTab();
@@ -2169,6 +2204,7 @@ class Component extends DCLogic {
   setCfg(k, v) { this.setState(st => ({ cfg: { ...st.cfg, [k]: v } }), () => this.applyTheme()); }
   resetCfg() { this.setState({ cfg: {} }, () => { this.applyTheme(); this.writeConfig(); }); }
   applyTheme() {
+    if (UI === 'mesa') { Object.keys(MESA_VARS).forEach(k => document.documentElement.style.setProperty('--' + k, MESA_VARS[k])); return; }
     const t = THEMES[this.cfg('theme')] || THEMES[APPEARANCE_DEFAULTS.theme]; const a = ACCENTS[APPEARANCE_DEFAULTS.accent]; const light = t.scheme === 'light';
     const acc = a ? a[light ? 1 : 0] : t.acc; const sel = SELECTS[this.cfg('selectColor')] || t.acc;
     const oc = this.cfg('originColors') || ''; const base = /seleção/.test(oc) ? sel : acc; let oD = t.ok, oH = t.warn, oE = acc;
@@ -2215,6 +2251,7 @@ class Component extends DCLogic {
       if (!typing && (e.ctrlKey || e.metaKey) && !e.altKey) { const k = String(e.key).toLowerCase(); if (k === 'z' || k === 'y') { e.preventDefault(); if (k === 'y' || e.shiftKey) this.redo(); else this.undo(); return; } }
       if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
       const id = LayersCore.keyAction(e.key), s = this.state; // an open overlay owns the keyboard: only Escape, Atalhos' own toggle and the reload guard (it toasts) get through
+      if (UI === 'mesa' && !MESA_KEYS.includes(id)) return;
       if (id && id !== 'escape' && id !== 'reload' && (s.modal || s.diff || (s.coverage && s.coverage.open) || s.shortcuts) && !(id === 'shortcuts' && s.shortcuts)) return;
       const fn = id && this.keyRun[id]; if (fn && !e.ctrlKey && !e.metaKey) { if (this.state.ctx && id !== 'escape') this.closeCtx(); e.preventDefault(); fn(e); }
     };
@@ -4105,7 +4142,34 @@ class Component extends DCLogic {
     return React.createElement('div', { style: { position: 'absolute', inset: 0, perspective: P + 'px', perspectiveOrigin: '50% 50%' } }, world);
   }
 
+  // Only the screen on the page computes its values; the host, the stage and its events are common to both.
   renderVals() {
+    const mesa = UI === 'mesa'; const own = mesa ? this.mesaVals() : this.atualVals();
+    return { ...own, ...this.stageVals(), uiAtual: !mesa, uiMesa: mesa };
+  }
+
+  stageVals() {
+    const s = this.state;
+    const stageRect = () => { const st = this.stageRef.current; return st ? st.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 }; };
+    return { pageRef: this.pageRef, pageWpx: s.pageW + 'px', pageHpx: s.pageH + 'px', stageRef: this.stageRef, scene: this.scene(),
+      onWheel: e => { const r = stageRect(); this.zoomBy(e.deltaY > 0 ? 0.9 : 1.1, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2); },
+      onDown: e => { if (e.button === 2) { this.rdown = { x: e.clientX, y: e.clientY }; return; } if (e.button === 1) e.preventDefault(); const mode = e.button === 1 || e.shiftKey ? 'pan' : (e.ctrlKey || e.metaKey) ? 'plane' : 'orbit'; this.down = { x: e.clientX, y: e.clientY, yaw: s.yaw, tilt: s.tilt, panX: s.panX, panY: s.panY, focus: s.focus, mode }; this.dragged = false; },
+      onMove: e => { const d = this.down; if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; if (!this.dragged && Math.abs(dx) < 3 && Math.abs(dy) < 3) return; this.dragged = true;
+        if (d.mode === 'orbit') { const { base } = this.cam(); this.setState({ dragging: true, yaw: clamp(d.yaw + dx * .35, -85 - base, 85 - base), tilt: clamp(d.tilt - dy * .35, -70, 70) }); }
+        else if (d.mode === 'pan') this.setState({ dragging: true, panX: d.panX + dx, panY: d.panY + dy });
+        else { const { S } = this.cam(); const f = d.focus || this.defFocus(); this.setState({ dragging: true, ...this.panFocus(f, f.x - dx / S, f.y - dy / S) }); } },
+      onUp: e => { if (e && e.type === 'mouseup' && this.rdown) { const r = this.rdown; setTimeout(() => { if (this.rdown === r) this.rdown = null; }, 0); } if (this.down) { this.down = null; this.setState({ dragging: false }); setTimeout(() => { this.dragged = false; }, 0); } },
+      onStageDbl: () => { if (s.isoId) this.setState({ isoId: null }, () => this.resetView()); else this.resetView(); },
+    };
+  }
+
+  mesaVals() {
+    const s = this.state, err = s.loadError;
+    return { mesaProject: s.project ? s.project.name : '', stageCursor: s.dragging ? 'grabbing' : 'grab', mesaError: !!err, mesaErrorTitle: err ? err.title : '', mesaErrorBody: err ? err.body : '',
+      toastOpen: !!s.toast, toastMsg: s.toast ? s.toast.msg : '' };
+  }
+
+  atualVals() {
     const s = this.state; const sel = s.byId[s.selId] || { name: '—', depth: 0, src: '||', w: 0, h: 0, parent: null };
     const [selFile, selSelector, selLine] = ruleOf(sel);
     const el = this.els[s.selId]; const cs = el ? getComputedStyle(el) : null;
@@ -4250,7 +4314,7 @@ class Component extends DCLogic {
       return { ...c, cssProp: kebab(c.prop), file, selector: psel, line: line || '?', manual: LayersCore.isManualSource(file) ? 'patch manual · ' : '', countLabel: c.ids.length > 1 ? '×' + c.ids.length + ' ' : '', warn: warn ? '⚠' : '', warnTitle: warn ? 'Regra compartilhada por ' + n + ' elementos — o patch fica restrito a este via ' + psel + '. Confira o seletor gerado.' : '', select: () => this.select(c.id), revert: () => this.revert(c) }; });
     const history = s.history.map(h => ({ label: h.branch + ' · ' + h.changes.length + ' ajuste(s) · ' + h.ts, rollback: () => this.rollback(h) }));
     const flip = key => () => this.setState(st => ({ [key]: !st[key] }), () => this.scanSoon());
-    const p = s.pending; const stageRect = () => { const st = this.stageRef.current; return st ? st.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 }; };
+    const p = s.pending;
     const hs = 'B', ph = String(this.cfg('panelHeader'))[0];
     const menuOn = { apar: Object.keys(s.cfg).length > 0 };
     const mk = (k, on) => { const open = s.menu === k; return { [k+'Open']: open, [k+'Chev']: open ? '▴' : '▾', [k+'Dot']: open ? 'var(--sel)' : (on ? 'var(--fg1)' : 'var(--line2)'), [k+'Bg']: open ? 'var(--bg2)' : 'rgba(var(--bg1Rgb),.7)', [k+'Color']: open ? 'var(--fg0)' : 'var(--fg2)',
@@ -4321,7 +4385,7 @@ class Component extends DCLogic {
       emptyBody: s.loadError ? s.loadError.body : (window.showDirectoryPicker ? 'Abra Projetos recentes (canto superior esquerdo) e conecte uma pasta que tenha layers.json na raiz.' : 'Este navegador não tem a File System Access API — use Chrome ou Edge para conectar uma pasta. O modo fixture (#layers=) continua funcionando aqui.'),
       emptyShowCreateBtn: !!(s.loadError && s.loadError.canCreate), emptyCreateAction: () => this.retryCreateLayersJson(),
       showHint: !s.project || !!s.loadError,
-      hasProject: !!s.project, hasDirProject: !!(s.dir && s.project), noProject: !s.project, pageWpx: s.pageW + 'px', pageHpx: s.pageH + 'px',
+      hasProject: !!s.project, hasDirProject: !!(s.dir && s.project), noProject: !s.project,
       hdrA: hs === 'A', hdrB: hs === 'B', hdrC: hs === 'C', ...gear, ...topMenus, ...interModel, ...cfgVals, cbBlur: this.cbBlur, preventBlur: this.preventBlur, phA: ph === 'A', phB: ph === 'B', phC: ph === 'C',
       rightOpen: s.rightOpen, rightClosed: !s.rightOpen, rightW: s.rightOpen ? s.rightPx + 'px' : '30px', ...(() => { const rw = s.rightOpen ? s.rightPx : 30; const vw = typeof window !== 'undefined' ? window.innerWidth : 1280; const band = vw - 2 * (rw + 12); return band >= 420 ? { dockLeft: '50vw', dockMaxW: band + 'px' } : { dockLeft: 'calc((100vw - ' + rw + 'px) / 2)', dockMaxW: Math.max(360, vw - rw - 24) + 'px' }; })(),  toggleRight: () => this.setState(st => ({ rightOpen: !st.rightOpen })),
       startRightResize: e => this.startRightResize(e), resetRightW: () => this.setState({ rightPx: 340 }), rightGripBg: s.rightDrag ? 'rgba(var(--selRgb),.4)' : 'transparent',
@@ -4331,7 +4395,7 @@ class Component extends DCLogic {
       explBg: 'transparent', explColor: s.flat ? 'var(--fg2)' : 'var(--sel)', explBdr: s.flat ? 'var(--line1)' : 'var(--sel)', focusBdr2: s.layerFocus ? 'var(--sel)' : 'var(--line1)', focusColor2: s.layerFocus ? 'var(--sel)' : 'var(--fg2)', explLabel: 'Explodido', explGlyph: s.flat ? '▤' : '▧',
       explTitle: s.flat ? 'Vista plana (camadas no mesmo plano) — clique para explodir' : 'Vista explodida (camadas separadas em profundidade) — clique para achatar', toggleFlat: () => this.setState(st => ({ flat: !st.flat })),
       measOn: s.measure, toggleMeasure: () => this.setState(st => ({ measure: !st.measure })), measBdr: s.measure ? 'var(--sel)' : 'var(--line1)', measColor: s.measure ? 'var(--sel)' : 'var(--fg2)', measTitle: s.measure ? TIP.measOn : TIP.measOff, tipShortcuts: TIP.shortcuts, tipReload: TIP.reload, tipRightOpen: TIP.rightOpen, tipRightClose: TIP.rightClose, tipFrame: TIP.frame, tipCodeApply: TIP.codeApply, tipClear: TIP.clear,
-      branchOn: !!exBr, explodeHere: id => this.explodeHere(id), collapseHere: id => this.collapseHere(id), scene: this.scene(), stageRef: this.stageRef, pageRef: this.pageRef,
+      branchOn: !!exBr, explodeHere: id => this.explodeHere(id), collapseHere: id => this.collapseHere(id),
       treeQ: s.treeQ, setTreeQ: e => this.setState({ treeQ: e.target.value }), clearTreeQ: () => this.setState({ treeQ: '' }), treeQOn: !!tq, treeQKey: e => { if (e.key === 'Escape') { this.setState({ treeQ: '' }); e.target.blur(); } e.stopPropagation(); },
       treeQHits: tq ? (s.treeTab === 'hier' ? treeHits + ' de ' + s.nodes.length : elemHits + ' de ' + ruleCount) : '', treeQPlaceholder: s.treeTab === 'hier' ? 'Buscar camada…' : 'Buscar arquivo, regra ou uso…',
       collapseAllCode: () => this.setState(s.treeTab === 'hier' ? { hierCode: {} } : { elCode: {} }), noCodeOpen, collapseCodeColor: noCodeOpen ? 'var(--line2)' : 'var(--fg2)', collapseCodeCursor: noCodeOpen ? 'default' : 'pointer', collapseCodeTitle: noCodeOpen ? 'Nenhum código aberto' : (s.treeTab === 'hier' ? 'Recolher todos os códigos abertos na árvore' : 'Recolher todos os códigos de regra abertos'),
@@ -4411,14 +4475,6 @@ class Component extends DCLogic {
       branch: m ? m.branch : '', msg: m ? m.msg : '', setBranch: e => this.setState(st => ({ modal: { ...st.modal, branch: e.target.value } })), setMsg: e => this.setState(st => ({ modal: { ...st.modal, msg: e.target.value } })),
       modalFiles: m ? (m.loading ? [] : this.filesOf(m.stage === 'done' ? (s.history[0] ? s.history[0].changes : []) : this.planChanges())) : [], modalLog: m ? m.log.join('\n') : '',
       closeModal: () => this.setState({ modal: null }), makeDraft: () => this.makeDraft(), discardDraft: () => this.discardDraft(), approve: () => this.approve(),
-      onWheel: e => { const r = stageRect(); this.zoomBy(e.deltaY > 0 ? 0.9 : 1.1, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2); },
-      onDown: e => { if (e.button === 2) { this.rdown = { x: e.clientX, y: e.clientY }; return; } if (e.button === 1) e.preventDefault(); const mode = e.button === 1 || e.shiftKey ? 'pan' : (e.ctrlKey || e.metaKey) ? 'plane' : 'orbit'; this.down = { x: e.clientX, y: e.clientY, yaw: s.yaw, tilt: s.tilt, panX: s.panX, panY: s.panY, focus: s.focus, mode }; this.dragged = false; },
-      onMove: e => { const d = this.down; if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; if (!this.dragged && Math.abs(dx) < 3 && Math.abs(dy) < 3) return; this.dragged = true;
-        if (d.mode === 'orbit') { const { base } = this.cam(); this.setState({ dragging: true, yaw: clamp(d.yaw + dx * .35, -85 - base, 85 - base), tilt: clamp(d.tilt - dy * .35, -70, 70) }); }
-        else if (d.mode === 'pan') this.setState({ dragging: true, panX: d.panX + dx, panY: d.panY + dy });
-        else { const { S } = this.cam(); const f = d.focus || this.defFocus(); this.setState({ dragging: true, ...this.panFocus(f, f.x - dx / S, f.y - dy / S) }); } },
-      onUp: e => { if (e && e.type === 'mouseup' && this.rdown) { const r = this.rdown; setTimeout(() => { if (this.rdown === r) this.rdown = null; }, 0); } if (this.down) { this.down = null; this.setState({ dragging: false }); setTimeout(() => { this.dragged = false; }, 0); } },
-      onStageDbl: () => { if (s.isoId) this.setState({ isoId: null }, () => this.resetView()); else this.resetView(); },
     };
   }
 }

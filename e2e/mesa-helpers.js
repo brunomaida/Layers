@@ -2,8 +2,11 @@ import { readNodes } from './tree-helpers.js';
 import { act } from './ctx-helpers.js';
 
 // The Light Table on a fixture, with the component on window.__logic.
-export async function openMesa(page, fixture) {
-  await page.goto(`/?layers=fixtures/${fixture}/&ui=mesa`);
+export const openMesa = (page, fixture) => openMesaHere(page, `/?layers=fixtures/${fixture}/&ui=mesa`);
+
+// With no fixture: the Light Table on the folder the tab had connected.
+export async function openMesaHere(page, url = '/?ui=mesa') {
+  await page.goto(url);
   await page.locator('[data-ui="mesa"] [data-plane]').first().waitFor();
   await readNodes(page);
   await act(page);
