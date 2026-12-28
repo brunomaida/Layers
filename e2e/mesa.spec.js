@@ -211,7 +211,7 @@ test('Mesa_Abertura_Plana', async ({ page }) => {
   const camera = { yaw: 30, tilt: 20, zoom: 1.4, panX: 12, panY: -8, flat: false };
   await set(page, camera);
   await openMesaHere(page);
-  expect(await state(page)).toMatchObject({ ...camera, flat: true, yaw: 0, tilt: 0 });
+  expect(await state(page)).toMatchObject({ flat: true, yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0 });
   // looking is not moving: the current screen reopens with the camera it stored
   expect((await stored(page)).camera).toEqual(camera);
   await openAtualHere(page);
@@ -227,6 +227,32 @@ test('Mesa_CameraMovida_VaiParaASessao', async ({ page }) => {
   await openAtualHere(page);
   expect(await state(page)).toMatchObject({ flat: true, yaw: -10, tilt: 0 });
 });
+
+// back at the opening values the camera was still moved: the last one used is written
+const OPENING = { flat: true, yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0 };
+for (const [name, move] of [
+  ['Teclas', async (page) => { await page.keyboard.press('q'); await page.keyboard.press('0'); }],
+  ['Arrasto', async (page) => {
+    const box = await page.locator('[data-ui="mesa"] [aria-label="Página"]').boundingBox();
+    await page.mouse.move(box.x + 20, box.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 80, box.y + 20);
+    await page.mouse.move(box.x + 20, box.y + 20);
+    await page.mouse.up();
+  }],
+]) {
+  test(`Mesa_CameraDeVoltaAoInicio_VaiParaASessao ${name}`, async ({ page }) => {
+    await openFolder(page, FIXTURE);
+    await act(page);
+    await set(page, { yaw: 30, tilt: 20, zoom: 1.4, panX: 12, panY: -8, flat: false });
+    await openMesaHere(page);
+    await move(page);
+    await expect.poll(async () => await state(page)).toMatchObject(OPENING);
+    expect((await stored(page)).camera).toEqual(OPENING);
+    await openAtualHere(page);
+    expect(await state(page)).toMatchObject(OPENING);
+  });
+}
 
 test('Mesa_RamoExplodido_NaoAbreNemSePerde', async ({ page }) => {
   await openFolder(page, FIXTURE);
@@ -286,14 +312,22 @@ test('Mesa_Selecao_PorClique', async ({ page }) => {
 
 test('Mesa_Teclas_SoAsQueMostram', async ({ page }) => {
   const errors = watchErrors(page);
-  await openMesa(page, FIXTURE);
+  // a connected folder: in fixture mode `r` returns before asking to reload
+  await openFolder(page, FIXTURE);
+  await openMesaHere(page);
   expect(await edit(page, 'h1, h2, h3', 'color', 'rgb(255, 0, 0)', 'one')).toHaveLength(1);
   const overlays = () => page.evaluate(() => {
     const s = window.__logic.state;
     return { shortcuts: s.shortcuts, rightOpen: s.rightOpen, measure: s.measure, modal: s.modal, ctx: s.ctx, changes: s.changes.length };
   });
   const before = await overlays();
-  for (const key of ['?', 'p', 'm', 'r']) await page.keyboard.press(key);
+  // registered after the app's handler, so it reads what that one left
+  await page.evaluate(() => {
+    window.__keys = [];
+    window.addEventListener('keydown', (e) => window.__keys.push([e.key, e.defaultPrevented]));
+  });
+  const filtered = ['?', 'p', 'm', 'r', 'h', ' '];
+  for (const key of filtered) await page.keyboard.press(key === ' ' ? 'Space' : key);
   // the middle of the stage is on the page, so the click lands on a plane
   const box = await page.locator('[data-ui="mesa"] [aria-label="Página"]').boundingBox();
   const x = box.x + box.width / 2, y = box.y + box.height / 2;
@@ -301,6 +335,7 @@ test('Mesa_Teclas_SoAsQueMostram', async ({ page }) => {
   await page.mouse.click(x, y, { button: 'right' });
   await act(page);
   expect(await overlays()).toEqual(before);
+  expect(await page.evaluate(() => window.__keys)).toEqual(filtered.map((key) => [key, false]));
   await page.keyboard.press('q');
   await expect.poll(async () => (await state(page)).yaw).toBe(-10);
   await page.keyboard.press('Control+z');
@@ -319,7 +354,8 @@ test('Mesa_Teclas_SoAsQueMostram', async ({ page }) => {
 
 test('Mesa_ControlesDaAtual_Inalcancaveis', async ({ page }) => {
   await openMesa(page, FIXTURE);
-  await expect(page.getByText('Importar configuração')).toHaveCount(0);
+  // the trigger of the current screen's project menu, which holds "Importar configuração"
+  await expect(page.locator('[data-menu="hist"]')).toHaveCount(0);
   // scoped to the screen: the mock in the page host has its own controls
   await expect(page.locator('[data-ui="mesa"] :is(button, input, select, textarea, a[href])')).toHaveCount(0);
   const focused = [];

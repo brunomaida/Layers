@@ -1488,11 +1488,11 @@ class Component extends DCLogic {
   uiSnapshot() { const s = this.state, mesa = LayersCore.mesaPrefs(s.mesa); if (UI === 'mesa') return { ...CONF.ui, mesa }; const ui = { ...s.cfg }; UI_KEYS.forEach(k => { ui[k] = s[k]; }); ui.mesa = mesa; return ui; }
   sessionSnapshot() { const s = this.state; const sp = this.multiLayout() ? LayersCore.spreadSessionEntry({ ...s.spread, cam: this.camOf(s) }, s.project.layouts.length) : null, nc = sp && this.normalCam ? this.normalCam : s; /* Espalhar on: `camera` holds the NORMAL camera (a later restore with Espalhar off is sane), the overview one rides in spread.cam */ const out = { lastProjectId: this.projectId || null, states: this.stateMap, ...(Object.keys(this.layoutMap).length ? { layouts: this.layoutMap } : {}), ...(this.multiLayout() ? { viewLayout: s.project.layoutId } : {}), selId: s.selId, isoId: s.isoId, camera: { yaw: nc.yaw, tilt: nc.tilt, zoom: nc.zoom, panX: nc.panX, panY: nc.panY, flat: s.flat }, explodeFrom: this.fixtureBase ? null : s.explodeFrom, collapseAt: this.fixtureBase ? null : s.collapseAt, ...(sp && !this.fixtureBase ? { spread: sp } : {}) }; return UI === 'mesa' ? this.mesaSession(out) : out; } /* fixture mode never writes `spread`: a later own project must not inherit it */
   // The Light Table opens flat: what it did not open or change goes back as it was loaded.
-  mesaOpen = { yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0 }; // the camera it opened with
+  camMoved = false; // set by every user camera move; the current screen writes the camera either way
   mesaSession(out) {
     const was = CONF.session, own = was.lastProjectId === out.lastProjectId;
     if (own) Object.assign(out, { explodeFrom: was.explodeFrom, collapseAt: was.collapseAt }, was.spread ? { spread: was.spread } : null);
-    if (Object.keys(this.mesaOpen).every(k => out.camera[k] === this.mesaOpen[k])) out.camera = own ? was.camera : undefined;
+    if (!this.camMoved) out.camera = own ? was.camera : undefined;
     return out;
   }
   // S9.1a: the mounted project declares 2+ layouts (the only case where the session stamp and pending keys carry the layout)
@@ -1575,8 +1575,7 @@ class Component extends DCLogic {
     const vl = this.layoutMap[id || '-'];
     const own = !!id && sess.lastProjectId === id && (!sess.viewLayout || !vl || sess.viewLayout === vl);
     const cam = own ? sess.camera : null;
-    if (cam && !this.fixtureBase) this.setState({ yaw: +cam.yaw || 0, tilt: +cam.tilt || 0, zoom: +cam.zoom || 1, panX: +cam.panX || 0, panY: +cam.panY || 0, flat: !!cam.flat });
-    if (cam && !this.fixtureBase && UI === 'mesa') { this.mesaOpen = { yaw: 0, tilt: 0, zoom: +cam.zoom || 1, panX: +cam.panX || 0, panY: +cam.panY || 0 }; this.setState({ ...this.mesaOpen, flat: true }); }
+    if (cam && !this.fixtureBase && UI !== 'mesa') this.setState({ yaw: +cam.yaw || 0, tilt: +cam.tilt || 0, zoom: +cam.zoom || 1, panX: +cam.panX || 0, panY: +cam.panY || 0, flat: !!cam.flat });
     // S3.5: ramo explodido, como a camera: so do projeto da aba e nunca em fixture (o id e validado no scan)
     if (own && !this.fixtureBase && UI !== 'mesa' && typeof sess.explodeFrom === 'string') this.setState({ explodeFrom: sess.explodeFrom, collapseAt: typeof sess.collapseAt === 'number' && isFinite(sess.collapseAt) ? sess.collapseAt : null });
     this.pendingSpread = own && !this.fixtureBase && UI !== 'mesa' && id && sess.spread && typeof sess.spread === 'object' ? { id, raw: sess.spread, stamp: sess.viewLayout || null } : null; // S9.1c Task 6: applied after the project loads (R10 resets the spread on a project change)
@@ -3156,20 +3155,21 @@ class Component extends DCLogic {
   }
   isolate(id) { const n = this.state.byId[id]; if (!n) return; this.setState({ isoId: id, selId: id, active: n.depth, solo: false, buf: {}, units: {} }, () => this.frame(id)); }
   frame(id, keepZoom) {
-    const s = this.state; const n = s.byId[id]; if (!n) return; const set = s.nodes.filter(m => m.id === id || m.id.startsWith(id + '.'));
+    const s = this.state; const n = s.byId[id]; if (!n) return; this.camMoved = true; const set = s.nodes.filter(m => m.id === id || m.id.startsWith(id + '.'));
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, d1 = n.depth; set.forEach(m => { x0 = Math.min(x0, m.x); y0 = Math.min(y0, m.y); x1 = Math.max(x1, m.x + m.w); y1 = Math.max(y1, m.y + m.h); d1 = Math.max(d1, m.depth); });
     const { spacing, yr, fit } = this.cam(); const tr = Math.abs(s.tilt) * Math.PI / 180; const zspan = (d1 - n.depth) * spacing;
     const ex = (x1 - x0) * Math.cos(yr) + zspan * Math.sin(yr) + 60, ey = (y1 - y0) * Math.cos(tr) + zspan * Math.sin(tr) + 60;
     const zoom = keepZoom ? s.zoom : clamp(Math.min(s.stageW * .85 / ex, s.stageH * .85 / ey) / fit, .2, 12);
     this.setState({ focus: { x: (x0 + x1) / 2, y: (y0 + y1) / 2, zd: (n.depth + d1) / 2 }, panX: 0, panY: 0, zoom, active: n.depth });
   }
-  resetView() { this.setState({ yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null }); }
+  resetView() { this.camMoved = true; this.setState({ yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null }); }
   pan(dx, dy, mode) {
+    this.camMoved = true;
     if (mode === 'plane') { const { S } = this.cam(); const f = this.state.focus || this.defFocus(); this.setState(this.panFocus(f, f.x - dx / S, f.y - dy / S)); }
     else this.setState(st => ({ panX: st.panX + dx, panY: st.panY + dy }));
   }
-  orbit(dy, dt) { const { base } = this.cam(); this.setState(st => ({ yaw: clamp(st.yaw + dy, -85 - base, 85 - base), tilt: clamp(st.tilt + dt, -70, 70) })); }
-  zoomBy(f, cx = 0, cy = 0) { const { shiftX: sx, shiftY: sy } = this.cam(); this.setState(st => { const z = clamp(st.zoom * f, .2, 12); const r = z / st.zoom; const ex = sx + st.panX, ey = sy + st.panY; return { zoom: z, panX: cx - (cx - ex) * r - sx, panY: cy - (cy - ey) * r - sy }; }); }
+  orbit(dy, dt) { this.camMoved = true; const { base } = this.cam(); this.setState(st => ({ yaw: clamp(st.yaw + dy, -85 - base, 85 - base), tilt: clamp(st.tilt + dt, -70, 70) })); }
+  zoomBy(f, cx = 0, cy = 0) { this.camMoved = true; const { shiftX: sx, shiftY: sy } = this.cam(); this.setState(st => { const z = clamp(st.zoom * f, .2, 12); const r = z / st.zoom; const ex = sx + st.panX, ey = sy + st.panY; return { zoom: z, panX: cx - (cx - ex) * r - sx, panY: cy - (cy - ey) * r - sy }; }); }
   escape() {
     const s = this.state;
     if (s.ctx) this.closeCtx(); else if (s.shortcuts) this.setState({ shortcuts: false }); else if (s.pending) this.decide(false); else if (s.diff) this.setState({ diff: null }); else if (s.coverage && s.coverage.open) this.closeCoverage(); else if (s.modal) this.setState({ modal: null }); else if (s.cbOpen) this.setState({ cbOpen: null }); else if (this.menuCur.menu) this.menuEscape(); else if (s.spreadMenu) this.setState({ spreadMenu: false });
@@ -4154,7 +4154,7 @@ class Component extends DCLogic {
     return { pageRef: this.pageRef, pageWpx: s.pageW + 'px', pageHpx: s.pageH + 'px', stageRef: this.stageRef, scene: this.scene(),
       onWheel: e => { const r = stageRect(); this.zoomBy(e.deltaY > 0 ? 0.9 : 1.1, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2); },
       onDown: e => { if (e.button === 2) { this.rdown = { x: e.clientX, y: e.clientY }; return; } if (e.button === 1) e.preventDefault(); const mode = e.button === 1 || e.shiftKey ? 'pan' : (e.ctrlKey || e.metaKey) ? 'plane' : 'orbit'; this.down = { x: e.clientX, y: e.clientY, yaw: s.yaw, tilt: s.tilt, panX: s.panX, panY: s.panY, focus: s.focus, mode }; this.dragged = false; },
-      onMove: e => { const d = this.down; if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; if (!this.dragged && Math.abs(dx) < 3 && Math.abs(dy) < 3) return; this.dragged = true;
+      onMove: e => { const d = this.down; if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; if (!this.dragged && Math.abs(dx) < 3 && Math.abs(dy) < 3) return; this.dragged = this.camMoved = true;
         if (d.mode === 'orbit') { const { base } = this.cam(); this.setState({ dragging: true, yaw: clamp(d.yaw + dx * .35, -85 - base, 85 - base), tilt: clamp(d.tilt - dy * .35, -70, 70) }); }
         else if (d.mode === 'pan') this.setState({ dragging: true, panX: d.panX + dx, panY: d.panY + dy });
         else { const { S } = this.cam(); const f = d.focus || this.defFocus(); this.setState({ dragging: true, ...this.panFocus(f, f.x - dx / S, f.y - dy / S) }); } },
