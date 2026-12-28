@@ -161,7 +161,7 @@ A marca é o atributo `data-layers-force` e imita o navegador: o mouse sobre um 
 
 Uma mudança com `states` só aparece no elemento que tem as marcas desses estados. O filtro fica nos dois pontos por onde passa toda pintura, `paint` e `repaint`; desfazer, reverter, decidir, regravar e restaurar pendências passam por eles. Num nó marcado, a prévia de uma mudança normal também sai quando uma regra do estado vence a dela: o estilo direto esconderia o `:hover` do autor. Ao soltar o estado, a prévia volta ao valor normal, e a mudança continua na lista. Em "Os N iguais", a prévia aparece no elemento forçado, e a gravação vale para os N.
 
-Depois de gravar ou de desfazer uma gravação, o CSS do palco passa a ser o dos arquivos, e o estilo direto das mudanças gravadas em `.css` sai, normais e de estado. Assim, forçar um estado mostra o que o arquivo tem.
+Na primeira vez que um estado é forçado depois da carga, e daí em diante a cada gravação ou volta de gravação, o CSS do palco passa a ser o dos arquivos, e o estilo direto das mudanças gravadas em `.css` sai, normais e de estado. Assim, forçar um estado mostra o que o arquivo tem. Quem nunca força um estado, como a tela atual, grava pelo caminho de hoje.
 
 ### Prova
 

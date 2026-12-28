@@ -243,7 +243,8 @@ it.each([
 | `ForceProof_HoverValido_Grava` | A regra do estado recebe o valor; o resto do arquivo é igual byte a byte |
 | `ForceProof_HoverPerdeParaImportant_Recusa` | `.c{color:red !important} .c:hover{color:blue}`: recusa `NO_EFFECT`, `vence:` cita `.c`, arquivo intacto |
 | `ForceProof_HoverPerdeParaHover_Recusa` | `.c.c:hover{color:green}` também está na folha. Com uma mudança montada no teste, em `state.changes`, para o bloco de `.c:hover`, a prova recusa e `vence:` cita `.c.c:hover`. |
-| `ForceProof_DepoisDeGravar_PalcoMostraOArquivo` | Gravada com o estado solto, forçar mostra o valor novo; gravada com ele ligado, soltar mostra o normal; gravada uma mudança normal de `.c`, forçar hover mostra a cor de `.c:hover`; desfazer a gravação volta aos valores antigos |
+| `ForceProof_DepoisDeGravar_PalcoMostraOArquivo` | Gravada com o estado solto, forçar mostra o valor novo; gravada com ele ligado, soltar mostra o normal; gravada uma mudança normal de `.c`, forçar hover mostra a cor de `.c:hover`; desfazer a gravação volta aos valores antigos. Com uma edição pendente na mesma propriedade, revertê-la mostra o valor do arquivo |
+| `ForceProof_SemEstado_GravacaoComoHoje` | Sem estado forçado desde a carga, gravar e desfazer não mudam o texto do `<style>` do palco, e o estilo direto fica como hoje |
 | `ForceProof_NormalHoverEFoco_OsTresGravam` | Mesma propriedade em `.c`, `.c:hover` e `.c:focus`, uma gravação, nenhuma recusa |
 | `ForceProof_RegraDeListaMudaONormal_Avisa` | `.c:hover, .d{…}` com um `.d` na página: `SIDE_EFFECT` |
 | `ForceProof_EstadoSoltoOuLigado_MesmoResultado` | Salvar com o estado solto e com ele ligado grava o mesmo texto; uma mudança normal salva com o estado ligado também |
@@ -257,8 +258,9 @@ it.each([
   - `twinCopies` tira as marcas da raiz clonada e do host antes de `paint`, e aplica `mark` antes de cancelar as animações.
   - `proveLayout`: primeiro a rodada de hoje, com `paint` só das mudanças sem `states` e `props` de todas; depois uma por conjunto distinto de `states`. Na de estado, `mark` nas duas cópias com os alvos; `paint` aplica as normais e as que têm `forceMarks(c.states).self` contido no da rodada, as de estado por último; a comparação fica nos alvos e propriedades das mudanças daquele conjunto. Os resultados são concatenados.
   - A ordem, `unreached` e `winnerText` usam `hitsWith` com os `states` da mudança e a origem que cada um já usa hoje: a do layout, a de uma regra só e a dos textos novos.
-  - Depois de gravar e em `restoreFiles`: `textContent` do `<style>` do palco recebe `styleFor(textos atuais)`, e o estilo direto das mudanças de `entry.dom` gravadas em `.css`, normais e de estado, volta a `fromInline`, sem passar pelo filtro. Isso substitui o `repaint` de `entry.dom` para elas; mudanças de template (`isTplChange`) seguem com o estilo direto. As edições feitas durante a gravação partem do `fromInline` de antes.
-- [ ] **Step 4:** `forced-state`, `effect-proof`, `apply-flow`, `pending-persist`, `layouts` e `npm test` verdes.
+  - `syncStage()`: `textContent` do `<style>` do palco recebe `styleFor(textos atuais dos arquivos)`, e o estilo direto das mudanças já gravadas em `.css`, normais e de estado, volta a `fromInline`, sem passar pelo filtro. Mudanças de template (`isTplChange`) ficam. As pendentes são repintadas depois, com `fromInline` rebaseado para o valor de antes das gravadas.
+  - `setForce` chama `syncStage()` na primeira vez que liga um estado desde a carga do layout. A partir daí, até a próxima carga, `approve` e `restoreFiles` também a chamam no fim. Sem nenhum estado forçado desde a carga, o caminho de gravação é o de hoje, linha por linha; a tela atual não força estados.
+- [ ] **Step 4:** `forced-state`, `effect-proof`, `apply-flow`, `write-faults`, `undo-redo`, `pending-persist`, `layouts` e `npm test` verdes.
 - [ ] **Step 5:** anotar no relatório da task o tempo de `proveLayout` com 0 e com 1 mudança de estado em `plain-admin`, mediana de 5.
 - [ ] **Step 6:** commit `feat(S12.4a): prove and restore edits of a forced state (S12.4a Task 4)`.
 
