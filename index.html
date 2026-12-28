@@ -1282,6 +1282,7 @@ const factsOf = el => ({ id: attrOf(el, 'id'), classes: attrOf(el, 'class').spli
 // The longhands of an element's style="", as declarations.
 const inlineLongs = el => [...el.style].map(name => ({ name, value: 'initial', important: el.style.getPropertyPriority(name) === 'important' }));
 const CSS_FILE = /\.css$/, HTML_FILE = /\.html?$/i; // the mock and any other page: only a tpl: edit of the dc source is ever written there
+const FORCE_ATTR = 'data-layers-force'; // the forced state's mark on the stage; never in a file or the session
 const envOf = el => ({ matches: sel => elProto.matches.call(el, sel), active: condActive, expand: expandDecl, valid: sel => { try { elProto.matches.call(el, sel); return true; } catch (e) { return false; } } });
 // The hit of an element that a 'file|selector|line' names; the line decides between equal selectors, then the strongest active one.
 const namedHit = (hits, src) => {
@@ -1297,6 +1298,7 @@ const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, m
   // URL remota e removido. data: e blob: ficam (nao vao a rede); <use href> so aceita fragmento.
   const REMOTE = /^\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i;
   doc.querySelectorAll('*').forEach(e => { [...e.attributes].forEach(a => {
+    if (a.name === FORCE_ATTR) { e.removeAttribute(a.name); return; } // the mark is the editor's alone
     if (/^on/i.test(a.name)) { e.removeAttribute(a.name); return; }
     if (/^(href|src|xlink:href|formaction|action|data|poster|srcset|imagesrcset)$/i.test(a.name)) {
       if (/^\s*javascript:/i.test(a.value)) { e.removeAttribute(a.name); return; }
@@ -1403,7 +1405,7 @@ const useLocalFaces = (href, warn) => {
 // documento, com cada url() relativa lida da pasta e trocada por blob. url() remota é descartada.
 const loadInterSize = () => { const o = CONF.ui.interSize; return o && o.w ? { split: 210, ...o } : { w: 580, h: 0, split: 210 }; };
 class Component extends DCLogic {
-  state = { cfg: loadCfg(), hist: loadHist(), menu: null, menuPin: false, rightOpen: true, persp: 1600, nodes: [], byId: {}, maxDepth: 0, selId: '0', hoverId: null, isoId: null, active: 0, solo: false,
+  state = { cfg: loadCfg(), hist: loadHist(), menu: null, menuPin: false, rightOpen: true, persp: 1600, nodes: [], byId: {}, maxDepth: 0, selId: '0', force: [], hoverId: null, isoId: null, active: 0, solo: false,
     yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null, spacing: 90, flat: false, explodeFrom: null, collapseAt: null, ctx: null, dragging: false, stageW: 800, stageH: 600, interact: false,
     project: null, coverage: null, spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadRev: 0, spreadMenu: false, lodHover: null, pageW: 1280, pageH: 760, interSel: 'mode', interSize: loadInterSize(), gearAnchor: null, interResizing: false, cbOpen: null, cbHover: null, measure: false, bmOpen: false, bmHover: null,
     buf: {}, units: {}, changes: [], history: [], modal: null, dir: null, dirName: '', scope: 'ask', pending: null, remember: true, ajOpen: true, diff: null, requests: [], reqSel: null, mdOpen: false,
@@ -2164,6 +2166,7 @@ class Component extends DCLogic {
   }
   componentDidUpdate(pp) {
     this.observeTopBar(); this.observeTree();
+    this.releaseForce(this.state.selId);
     if (pp.fixture !== this.props.fixture && this.fixtureBase && !this.state.dir) this.setState({ dirName: this.fixtureBase.replace(/\/$/, '').split('/').pop() + ' (fixture)' }, () => this.loadProject());
     // Um ponto de gravação em vez de um por editor: a assinatura do que é persistido decide.
     const sig = JSON.stringify([this.uiSnapshot(), this.state.hist, this.sessionSnapshot()]);
@@ -2557,15 +2560,55 @@ class Component extends DCLogic {
     this.setState({ cssRules: {}, fileText: {} }, () => { const n = this.state.byId[this.state.selId]; if (n) this.loadRule(n); shownFiles.forEach(f => this.loadFile(f)); });
   }
   // this.hits: Element -> hit[] of the stage; recomputed by scan() when hitsStale (an @media flip, an Interagir action).
-  refreshHits() { this.hits = new WeakMap(this.assignOrigins(this.mockRoot, this.origin)); this.hitsStale = false; this.hitsOf(this.mockRoot); }
+  refreshHits() {
+    this.withForce(null, null, null, [], () => { this.hits = new WeakMap(this.assignOrigins(this.mockRoot, this.origin)); this.hitsStale = false; this.hitsOf(this.mockRoot); });
+    this.forceHits = new WeakMap();
+  }
   hitsOf(el) {
     if (!el || !this.hits) return [];
     let found = this.hits.get(el);
-    if (!found) this.hits.set(el, found = this.matchOn(this.origin, el));
+    if (!found) this.hits.set(el, found = this.withForce(null, null, null, [], () => this.matchOn(this.origin, el))); // never marked
     return found;
   }
   // the root (assignOrigins skips it): the synthetic wrapper stands for <body>, so its own tag matches nothing; the only child of <body> does not own the page's rules
   matchOn(origin, el, root = this.mockRoot, soloRoot = this.soloRoot) { return LayersCore.matchBlocks(origin, { ...factsOf(el), ...(el !== root ? null : soloRoot ? { notPage: true } : { tag: '' }) }, envOf(el)); }
+  // Forced state. this.forced: the nodes that carry the mark, the forced element first.
+  forced = [];
+  unmarkForced() { this.forced.forEach(n => elProto.removeAttribute.call(n, FORCE_ATTR)); this.forced = []; }
+  // Marks el, its ancestors up to root and then the host (':root:hover' reads ':host(...)'); el null only unmarks.
+  markForced(host, root, el, states) {
+    this.unmarkForced(); if (!el) return;
+    const { self, up } = LayersCore.forceMarks(states); if (!self.length) return;
+    const put = (n, names) => { elProto.setAttribute.call(n, FORCE_ATTR, names.join(' ')); this.forced.push(n); };
+    put(el, self);
+    let e = el; while (e !== root && e.parentElement) put(e = e.parentElement, up);
+    if (e === root) put(host, up);
+  }
+  // Runs the synchronous fn with only el marked (null: nothing marked), then puts the live marks back.
+  withForce(host, root, el, states, fn) {
+    if (!el && !this.forced.length) return fn();
+    const live = this.forced.map(n => [n, attrOf(n, FORCE_ATTR)]);
+    try { this.markForced(host, root, el, states); return fn(); }
+    finally { this.unmarkForced(); this.forced = live.map(([n, v]) => { elProto.setAttribute.call(n, FORCE_ATTR, v); return n; }); }
+  }
+  // at: {host, root, soloRoot} of the page el is on.
+  hitsWith(origin, el, states, at) { return this.withForce(at.host, at.root, el, states, () => this.matchOn(origin, el, at.root, at.soloRoot)); }
+  allHits(el, states) {
+    if (!el || !this.hits) return [];
+    let byStates = this.forceHits.get(el); if (!byStates) this.forceHits.set(el, byStates = new Map());
+    const key = [...states].sort().join(' '); let found = byStates.get(key);
+    if (!found) byStates.set(key, found = this.hitsWith(this.origin, el, states, { host: this.pageRef.current, root: this.mockRoot, soloRoot: this.soloRoot }));
+    return found;
+  }
+  // The rules of the state: blocks that match only with the mark.
+  stateHits(el, states) { const base = new Set(this.hitsOf(el).map(h => h.block)); return this.allHits(el, states).filter(h => !base.has(h.block)); }
+  // Forces states on the selected element; [] releases. The mark belongs to the element, not to its positional id.
+  setForce(states) {
+    const el = this.els[this.state.selId], on = el && states.length ? states : [];
+    this.markForced(this.pageRef.current, this.mockRoot, on.length ? el : null, on);
+    this.setState({ force: on }); this.scan();
+  }
+  releaseForce(selId) { if (this.forced.length && this.els[selId] !== this.forced[0]) this.setForce([]); }
   // The rule named by the data-src an element carries or inherits: {src, ord, hit, own}; hit null = the author's link to something that is not a rule of its element.
   shownRule(el, hitsOf = e => this.hitsOf(e)) {
     let from = el; while (from && !attrOf(from, 'data-src')) from = from.parentElement; if (!from) return null;
@@ -2678,6 +2721,7 @@ class Component extends DCLogic {
     const selId = byId[this.state.selId] ? this.state.selId : '0';
     const ef = this.state.explodeFrom; // S3.5: raiz do ramo que sumiu no scan desfaz o ramo
     this.setState({ nodes, byId, maxDepth, selId, isoId: this.state.isoId && byId[this.state.isoId] ? this.state.isoId : null, ...(ef && !byId[ef] ? { explodeFrom: null, collapseAt: null } : {}), ...(this.state.ctx && !byId[this.state.ctx.id] ? { ctx: null } : {}) });
+    this.releaseForce(selId); // the forced element may be gone, or its id taken by another
   }
 
   // memoizados: cam() é chamado várias vezes por render e visibleMax() percorre todos os nós

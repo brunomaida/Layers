@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readNodes } from './tree-helpers.js';
-import { act } from './ctx-helpers.js';
+import { act, edit, project } from './ctx-helpers.js';
 
 // S12.4a: with no data-layers-force anywhere, the rewritten state selectors style the stage exactly as the author's.
 for (const fixture of ['student-dashboard', 'traval', 'vcard-portfolio', 'plain-admin', 'pico-css', 'marketview']) {
@@ -45,3 +45,147 @@ for (const fixture of ['student-dashboard', 'traval', 'vcard-portfolio', 'plain-
     expect(got.diffs).toEqual([]);
   });
 }
+
+// ---- Task 2: the mark on the selected element and the rules of the forced state.
+const SHEET = '.c{color:rgb(1,1,1)} .c:hover{color:rgb(2,2,2)} .c:hover .t{color:rgb(3,3,3)} .t:focus-visible{color:rgb(4,4,4)}';
+const BODY = '<div class="c"><p class="t">x</p></div><div class="c" id="o">y</div>';
+
+const idOf = (page, sel) => page.evaluate((sel) => {
+  const l = window.__logic;
+  return l.state.nodes.find((n) => l.els[n.id] === l.mockRoot.querySelector(sel)).id;
+}, sel);
+const select = async (page, sel) => act(page, 'select', await idOf(page, sel));
+async function force(page, sel, states = ['hover']) {
+  await select(page, sel);
+  await act(page, 'setForce', states);
+}
+const color = (page, sel) => page.evaluate((s) => getComputedStyle(window.__logic.mockRoot.querySelector(s)).color, sel);
+// The forced state and how many nodes of the page, host included, carry the mark.
+const marks = (page) => page.evaluate(() => {
+  const l = window.__logic, host = l.pageRef.current;
+  return { force: l.state.force, marked: [host, ...host.shadowRoot.querySelectorAll('*')].filter((e) => e.hasAttribute('data-layers-force')).length };
+});
+const released = (page) => expect.poll(() => marks(page)).toEqual({ force: [], marked: 0 });
+
+async function sheet(page, body = BODY, css = SHEET) {
+  await project(page, { body, css });
+  await readNodes(page);
+}
+
+test('Force_HoverNoFilho_LigaOPai', async ({ page }) => {
+  await sheet(page);
+  await force(page, '.t');
+  expect(await color(page, '.t')).toBe('rgb(3, 3, 3)');
+  expect(await color(page, '.c')).toBe('rgb(2, 2, 2)');
+  expect(await color(page, '#o')).toBe('rgb(1, 1, 1)');
+});
+
+test('Force_Foco_LigaFocusVisible', async ({ page }) => {
+  await sheet(page);
+  await force(page, '.t', ['focus']);
+  expect(await color(page, '.t')).toBe('rgb(4, 4, 4)');
+});
+
+test('Force_Regras_SeparadasDasNormais', async ({ page }) => {
+  await sheet(page);
+  await select(page, '.t');
+  // hitsOf is read on an emptied cache, so the miss runs while the state is on
+  const read = () => page.evaluate(() => {
+    const l = window.__logic, t = l.mockRoot.querySelector('.t');
+    l.hits.delete(t);
+    const miss = l.hitsOf(t).map((h) => h.sel.selector);
+    l.refreshHits();
+    return { miss, hits: l.hitsOf(t).map((h) => h.sel.selector), src: [...l.mockRoot.querySelectorAll('*')].map((e) => e.getAttribute('data-src')) };
+  });
+  const before = await read();
+  await act(page, 'setForce', ['hover']);
+  expect(await read()).toEqual(before);
+  expect(await color(page, '.t')).toBe('rgb(3, 3, 3)');
+  const state = await page.evaluate(() => {
+    const l = window.__logic;
+    return l.stateHits(l.mockRoot.querySelector('.t'), ['hover']).map((h) => h.sel.selector);
+  });
+  expect(state).toEqual(['.c:hover .t']);
+  expect((await marks(page)).force).toEqual(['hover']);
+});
+
+test('Force_BlocoMisto_NaoERegraDoEstado', async ({ page }) => {
+  await sheet(page, '<div class="m">m</div>', '.m, .m:hover{top:0}');
+  const got = await page.evaluate(() => {
+    const l = window.__logic, m = l.mockRoot.matches('.m') ? l.mockRoot : l.mockRoot.querySelector('.m');
+    return [l.allHits(m, ['hover']).length > 0, l.stateHits(m, ['hover'])];
+  });
+  expect(got).toEqual([true, []]);
+});
+
+test('Force_TrocaDeSelecao_Solta', async ({ page }) => {
+  await sheet(page);
+  await force(page, '.t');
+  expect(await marks(page)).toEqual({ force: ['hover'], marked: 4 });
+  await select(page, '#o');
+  await released(page);
+});
+
+test('Force_RecargaELayout_Soltam', async ({ page }) => {
+  await page.goto('/?layers=fixtures/multi-layout/');
+  await readNodes(page);
+  await act(page);
+  const first = () => page.evaluate(() => window.__logic.state.nodes.find((n) => n.depth === 1).id);
+  const forceFirst = async () => {
+    await act(page, 'select', await first());
+    await act(page, 'setForce', ['hover']);
+    expect((await marks(page)).marked).toBeGreaterThan(0);
+  };
+  await forceFirst();
+  await act(page, 'loadProject');
+  await released(page);
+  await forceFirst();
+  await act(page, 'switchLayout', 'config');
+  await expect.poll(() => page.evaluate(() => window.__logic.state.project.layoutId)).toBe('config');
+  await released(page);
+});
+
+test('Force_ElementoSumiu_Solta', async ({ page }) => {
+  await sheet(page);
+  await force(page, '.t');
+  await page.evaluate(() => { const l = window.__logic; l.mockRoot.querySelector('.t').remove(); l.scan(); });
+  await released(page);
+});
+
+test('Force_IrmaoSumiu_Solta', async ({ page }) => {
+  await sheet(page, BODY + '<div class="c">z</div>');
+  await force(page, '#o');
+  await page.evaluate(() => { const l = window.__logic; l.mockRoot.querySelector('.c').remove(); l.scan(); });
+  await released(page);
+});
+
+test('Force_SemMarca_NaoEscreveNoDom', async ({ page }) => {
+  await sheet(page);
+  await page.evaluate(() => {
+    const host = window.__logic.pageRef.current, opts = { subtree: true, attributeFilter: ['data-layers-force'] };
+    window.__writes = 0;
+    window.__mo = new MutationObserver((list) => { window.__writes += list.length; });
+    window.__mo.observe(host, opts);
+    window.__mo.observe(host.shadowRoot, opts);
+  });
+  // both reads are made to miss, so the unmarked wrap runs
+  await page.evaluate(() => { const l = window.__logic; l.hitsStale = true; l.scan(); l.hits.delete(l.mockRoot.querySelector('.t')); });
+  await edit(page, '.t', 'color', 'rgb(9, 9, 9)', 'one');
+  await act(page, 'setForce', []);
+  expect(await page.evaluate(() => window.__writes + window.__mo.takeRecords().length)).toBe(0);
+});
+
+test('Force_AtributoDoAutor_Removido', async ({ page }) => {
+  await sheet(page, '<div class="c" data-layers-force="hover">x</div><p>y</p>');
+  expect((await marks(page)).marked).toBe(0);
+  expect(await color(page, '.c')).toBe('rgb(1, 1, 1)');
+});
+
+test('Force_PlanosMostramOEstado', async ({ page }) => {
+  await sheet(page);
+  await force(page, '.t');
+  const plane = async () => page.evaluate((id) => window.__logic.state.byId[id].color, await idOf(page, '.t'));
+  await expect.poll(plane).toBe('rgb(3, 3, 3)');
+  await select(page, '#o');
+  await expect.poll(plane).toBe('rgb(1, 1, 1)');
+});

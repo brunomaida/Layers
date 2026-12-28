@@ -24,6 +24,13 @@ describe('ForcedState', () => {
   it.each(['.x, .a::before:hover', '.x, .a:first-line:hover', '.a:hover(x)', '.a::-webkit-scrollbar-thumb:hover', '.a::-webkit-scrollbar-thumb:not(:hover)', '[title=":hover"]', '.hover'])(
     'scopeAst_%s_NaoMuda', (s) => expect(css(s)).toBe(s));
 
+  it.each([
+    [['hover'], { self: ['hover'], up: ['hover'] }],
+    [['focus'], { self: ['focus', 'focus-visible', 'focus-within'], up: ['focus-within'] }],
+    [['active'], { self: ['hover', 'active'], up: ['hover', 'active'] }],
+    [[], { self: [], up: [] }],
+  ])('forceMarks_%s', (a, b) => expect(core.forceMarks(a)).toEqual(b));
+
   it('FORCE_NAMES_Exportados_SaoOsCinco', () => {
     expect(core.FORCE_NAMES).toEqual(['hover', 'active', 'focus', 'focus-visible', 'focus-within']);
   });
