@@ -92,8 +92,38 @@ for (const [name, url] of [['Atual', ATUAL], ['Mesa', MESA]]) {
 test('Mesa_Fontes_CarregamDoRepositorio', async ({ page }) => {
   await open(page, null, MESA);
   const loaded = await page.evaluate(async () => [
-    (await document.fonts.load("500 14px 'Archivo'")).length,
-    (await document.fonts.load("500 11px 'Spline Sans Mono'")).length,
+    (await document.fonts.load("500 14px 'Mesa Archivo'")).length,
+    (await document.fonts.load("500 11px 'Mesa Spline Sans Mono'")).length,
   ]);
   expect(loaded.every((n) => n > 0)).toBe(true);
 });
+
+// the mock's stylesheet as served, plus rules that name the public families
+const PUBLIC_NAMES = "*{font-family:'Archivo' !important}h2,h3{font-family:'Spline Sans Mono' !important}";
+
+for (const [name, url] of [['Atual', ATUAL], ['Mesa', MESA]]) {
+  test(`Mesa_Fontes_NomePublicoNoMock_NaoBaixaAsDaMesa ${name}`, async ({ page }) => {
+    let extra = '', faces = [];
+    page.on('request', (r) => { if (/\/fonts\/[^/]+\.woff2$/.test(r.url())) faces.push(r.url().split('/').pop()); });
+    await page.route('**/fixtures/student-dashboard/style.css', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: (await response.text()) + extra });
+    });
+    const requested = async () => {
+      faces = [];
+      await open(page, null, url);
+      await page.waitForLoadState('networkidle');
+      await page.evaluate(() => document.fonts.ready);
+      return [...new Set(faces)].sort();
+    };
+    // compared with the same screen without the rules: the Light Table's own faces are not the mock's
+    const base = await requested();
+    extra = PUBLIC_NAMES;
+    const named = await requested();
+    const used = await page.evaluate(() => [...window.__logic.pageRef.current.shadowRoot.querySelectorAll('h2, h3')].map((el) => getComputedStyle(el).fontFamily));
+    expect(used.join(), 'the mock names the family').toContain('Spline Sans Mono');
+    expect(named.filter((f) => !base.includes(f))).toEqual([]);
+    const loaded = await page.evaluate(async () => (await document.fonts.load("500 14px 'Mesa Archivo'")).length);
+    expect(loaded, 'the private name loads').toBeGreaterThan(0);
+  });
+}
