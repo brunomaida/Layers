@@ -3453,8 +3453,8 @@
     "id": "S12",
     "type": "phase",
     "name": "Mesa de luz: nova interface do Layers e do ve",
-    "start": "2026-10-19",
-    "end": "2026-12-29",
+    "start": "2026-12-25",
+    "end": "2026-12-30",
     "status": "wip",
     "statusLabel": "In Progress",
     "tags": [
@@ -3546,8 +3546,8 @@
         "id": "S12.3",
         "type": "spec",
         "name": "Layers embutido no Atlas",
-        "start": "2026-10-19",
-        "end": "2026-10-21",
+        "start": "2026-12-28",
+        "end": "2026-12-30",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3556,13 +3556,13 @@
         "progress": 0,
         "docs": [
           {
-            "name": "2026-10-19-atlas-embed-mode.md)",
+            "name": "2026-12-28-s12-3-atlas-embed-design.md)",
             "type": "spec",
-            "path": "/[](text-specs/2026-10-19-atlas-embed-mode.md)",
-            "title": "2026-10-19-atlas-embed-mode.md)"
+            "path": "/[](superpowers/specs/2026-12-28-s12-3-atlas-embed-design.md)",
+            "title": "2026-12-28-s12-3-atlas-embed-design.md)"
           }
         ],
-        "reason": "`?embed=atlas` e ponte postMessage; pedido de 2026-10-19 que estava sem folha",
+        "reason": "`?embed=atlas` e ponte postMessage; [pedido de 2026-10-19](text-specs/2026-10-19-atlas-embed-mode.md) que estava sem folha",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
@@ -3844,6 +3844,12 @@
     ],
     "progress": 0,
     "docs": [
+      {
+        "name": "2026-10-19-atlas-embed-mode.md",
+        "type": "spec",
+        "path": "/docs/text-specs/2026-10-19-atlas-embed-mode.md",
+        "title": "Text spec — Atlas embed mode (Layers dentro do Atlas)"
+      },
       {
         "name": "layers-specs.md",
         "type": "spec",
