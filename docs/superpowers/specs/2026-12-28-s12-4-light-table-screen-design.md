@@ -131,19 +131,19 @@ Uma classe e um estado. O endereço escolhe qual raiz do template é montada e q
 | Foco | `focus focus-visible focus-within` | `focus-within` |
 | Clique | `active hover` | `active hover` |
 
-A marca é o atributo `data-layers-force` e imita o navegador: o mouse sobre um filho também liga `:hover` no pai, e quem clica está sobre o elemento. Estados podem ser somados. A marca vale para a seleção atual; trocar de seleção, de layout ou de projeto a remove. Ela nunca vai para arquivo, exportação, requisição ou sessão.
+A marca é o atributo `data-layers-force` e imita o navegador: o mouse sobre um filho também liga `:hover` no pai, e quem clica está sobre o elemento. Estados podem ser somados. A marca vale para o elemento selecionado, e não para o id, que é posicional; trocar de seleção, de layout ou de projeto a remove. Ela nunca vai para arquivo, exportação, requisição ou sessão.
 
 ### Seletor
 
 - `scopeSelector` troca, quando não têm argumento nem vêm depois de um pseudo-elemento no mesmo composto, `:hover`, `:active`, `:focus`, `:focus-visible` e `:focus-within` por `:is(<pseudo>, [data-layers-force~="<nome>"])`, pela árvore sintática. Texto igual dentro de string, comentário ou seletor de atributo não muda.
-- Vale dentro de `:is`, `:not`, `:has`, `:host()` e regra aninhada.
+- Vale dentro de `:is`, `:not`, `:has`, `:host()` e na regra aninhada que começa por `&`. O CSS mostrado e `match` são trocados sempre juntos: onde um não pode ser, o outro também não é, e a regra não vira destino.
 - A troca acontece nas duas telas. Sem a marca, o resultado é igual ao de hoje, e assim a tela atual também consegue provar e gravar uma mudança de estado que ficou pendente.
 - `spec`, `selector` e `full` continuam os do autor. Só `match` e o CSS mostrado mudam.
 
 ### Regras com e sem a marca
 
 - `hitsOf(el)`, o cache de hoje, é sempre calculado **sem** marca, mesmo com um estado ligado: a marca sai e volta na mesma chamada síncrona. O `data-src` derivado, o nome na árvore e o seletor curto não mudam quando um estado é forçado.
-- `stateHits(el, states)` calcula as regras com a marca posta só naquele elemento e nos ancestrais dele, num cache próprio que cai junto com o outro.
+- `stateHits(el, states)` calcula as regras com a marca posta só naquele elemento e nos ancestrais dele, num cache próprio que cai junto com o outro. Sem nada marcado, ler regras não escreve no DOM.
 - **Regra do estado** é um bloco que está em `stateHits` e não está em `hitsOf`. Um bloco como `.a, .a:hover` vale também no estado normal, e por isso não é regra do estado de `.a`.
 - Toda leitura de regras feita para uma mudança com `states` usa `stateHits`: destino, ordem entre mudanças, grupo dos iguais, reagrupamento depois de gravar, alcance e texto de quem vence.
 
@@ -151,14 +151,17 @@ A marca é o atributo `data-layers-force` e imita o navegador: o mouse sobre um 
 
 1. Com um estado forçado, o destino sai só das regras do estado: a que vence a propriedade entre elas; se nenhuma a declara, a mais forte ativa. Se uma regra normal mais forte vence no fim, a prova recusa e diz qual.
 2. A mudança leva `states`, com nomes de `hover`, `focus` e `active`: o primeiro estado forçado que sozinho liga a regra, ou todos os forçados se nenhum liga sozinho. Ajuste normal não tem o campo.
-3. Sem regra para o estado, a edição é recusada: `Nenhuma regra de <estado> neste elemento. Crie a regra no código para editar este estado.` Criar a regra sozinha fica fora desta folha.
-4. "Só este" não usa o seletor curto, que vem da regra base; usa o caminho do elemento mais `:is(<seletor da regra>)`, que carrega o estado.
-5. "Os N iguais": N são os elementos em que o bloco é regra do estado, testados um a um com a marca em cada um.
-6. Uma mudança normal e uma de estado na mesma propriedade são independentes: `states` faz parte da busca pela mudança existente, da rajada de desfazer e da junção entre layouts.
+3. Com um estado forçado, o vínculo do autor (`data-src` que não aponta uma regra do elemento) e a caixa de código recusam a edição: `Volte ao estado Normal para editar esta regra.` Eles miram uma regra fixa, que pode ser a base.
+4. Sem regra para o estado, a edição é recusada: `Nenhuma regra de <estado> neste elemento. Crie a regra no código para editar este estado.` Criar a regra sozinha fica fora desta folha.
+5. "Só este" não usa o seletor curto, que vem da regra base; usa o caminho do elemento mais `:is(<seletor da regra>)`, que carrega o estado.
+6. "Os N iguais": N são os elementos em que o bloco é regra do estado e venceria a propriedade, testados um a um com a marca em cada um.
+7. Uma mudança normal e uma de estado na mesma propriedade são independentes: `states` faz parte da busca pela mudança existente e da rajada de desfazer. Entre layouts, duas mudanças na mesma declaração do arquivo continuam sendo conflito, tenham estado ou não.
 
 ### Prévia
 
-Uma mudança com `states` só aparece no elemento que tem as marcas desses estados. O filtro fica nos dois pontos por onde passa toda pintura, `paint` e `repaint`; desfazer, reverter, decidir, regravar e restaurar pendências passam por eles. Ao soltar o estado, a prévia volta ao valor normal, e a mudança continua na lista. Em "Os N iguais", a prévia aparece no elemento forçado, e a gravação vale para os N.
+Uma mudança com `states` só aparece no elemento que tem as marcas desses estados. O filtro fica nos dois pontos por onde passa toda pintura, `paint` e `repaint`; desfazer, reverter, decidir, regravar e restaurar pendências passam por eles. Num nó marcado, a prévia de uma mudança normal também sai quando uma regra do estado vence a dela: o estilo direto esconderia o `:hover` do autor. Ao soltar o estado, a prévia volta ao valor normal, e a mudança continua na lista. Em "Os N iguais", a prévia aparece no elemento forçado, e a gravação vale para os N.
+
+Depois de gravar ou de desfazer uma gravação, o CSS do palco passa a ser o dos arquivos, e o estilo direto das mudanças de estado gravadas sai. Assim, forçar de novo mostra o que o arquivo tem.
 
 ### Prova
 
@@ -211,7 +214,7 @@ Uma fatia com "falta" começa pelo board, no canvas da S12, e só vira código d
 
 ## Lista de paridade
 
-`docs/s12-parity.md`, criada na fatia a: seção Layers, uma linha por função das 58, com `Função`, `Grupo`, `Folha ou fatia`, `Teste na tela nova` e `Situação` (`na Mesa` ou `só na atual`). Um teste confere que a seção Layers tem 58 linhas, sem repetição, e que toda linha `na Mesa` cita um teste que existe. A S12.8 acrescenta a seção do ve. Para fechar a fatia e, toda linha da S12.4 está `na Mesa`. A S12.12 só fecha com todas `na Mesa`.
+`docs/s12-parity.md`, criada na fatia a: seção Layers, uma linha por função das 58, com `Função`, `Grupo`, `Folha`, `Teste na tela nova` e `Situação` (`na Mesa` ou `só na atual`). Um teste confere que a seção Layers tem 58 linhas, sem repetição, e que toda linha `na Mesa` cita um teste que existe. A S12.8 acrescenta a seção do ve. Para fechar a fatia e, toda linha da S12.4 está `na Mesa`. A S12.12 só fecha com todas `na Mesa`.
 
 ## Falhas e casos de borda
 
@@ -247,7 +250,7 @@ Uma fatia com "falta" começa pelo board, no canvas da S12, e só vira código d
 | Coberto em até dois cliques | E2E em três projetos | c |
 | Nenhuma caixa sem nome | E2E em três projetos | c |
 | Medida igual à do navegador | 100 pares sorteados com semente fixa | e |
-| Órbita até 1,1 × a da tela atual | Mediana de 5 rodadas alternadas, mesma execução | a (palco), e |
+| Órbita até 1,1 × a da tela atual | Mediana de 5 rodadas alternadas, mesma execução, mesma câmera e separação | a (palco), e |
 | Paridade | Teste da lista | a, e em todas |
 | Interface | Captura no Chromium em toda task de tela, comparada ao board | todas |
 
@@ -258,6 +261,7 @@ As dez buscas do dono, as três pessoas em 60 segundos e os 50 quadros por segun
 - Estado forçado cobre hover, foco e clique. `:checked`, `:disabled` e `:target` ficam com Usar a página.
 - Animações disparadas pelo estado aparecem no palco, mas são canceladas nas cópias da prova.
 - Efeito colateral de uma mudança de estado fora dos alvos não é medido na rodada do estado.
+- Regra aninhada que não começa por `&` não pode ser forçada: o css-tree não lê o seletor dela.
 - Estado depois de pseudo-elemento, como `::-webkit-slider-thumb:active`, e estado de um irmão, como `.campo:focus + .rotulo`, não podem ser forçados.
 - Forçar Foco liga sempre `:focus-visible`; `:focus:not(:focus-visible)` nunca casa. Forçar Clique não liga foco; os dois podem ser somados.
 - Uma folha que usa `[data-layers-force]` nos próprios seletores deixa de casar.

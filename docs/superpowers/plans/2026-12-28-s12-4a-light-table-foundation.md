@@ -88,7 +88,7 @@ created: 2026-12-28
 ### Task 1: Seletor com estado no core
 
 **Files:**
-- Modify: `lib/layers-core.js` (`scopeSelector` L851, `dropRootName` L897)
+- Modify: `lib/layers-core.js` (`scopeSelector`, `dropRootName`, `readSelectors`, `buildOrigin`)
 - Test: `test/forced-state.test.js`, `e2e/forced-state.spec.js`
 
 **Interfaces:**
@@ -107,7 +107,7 @@ it.each([
   [':root:hover .b', `:host(${H}) .b`],
   ['body:hover', `.__layers-root${H}`],
 ])('scopeAst_Estado_GanhaAMarca', (a, b) => expect(css(a)).toBe(b));
-it.each(['.x, .a::before:hover', '.a:hover(x)', '.a::-webkit-scrollbar-thumb:hover', '[title=":hover"]', '.hover'])(
+it.each(['.x, .a::before:hover', '.x, .a:first-line:hover', '.a:hover(x)', '.a::-webkit-scrollbar-thumb:hover', '[title=":hover"]', '.hover'])(
   'scopeAst_%s_NaoMuda', (s) => expect(css(s)).toBe(s));
 it('scopeAst_TextoEComentario_NaoMudam', () => {
   const src = '.a{content:":hover"} /* a:hover */';
@@ -123,26 +123,34 @@ it('buildOrigin_PseudoSozinho_FicaNoBaldeGeral', () => {
 });
 ```
 
-  E uma regra aninhada: em `.b{&:hover{top:0}}`, o CSS mostrado contém `&` seguido de `H`.
+```js
+it.each([['.x{&:hover{top:0}}', true], ['.x{& .y:hover{top:0}}', true], ['.x{.y:hover{top:0}}', false], ['.x{body &:hover{top:0}}', false]])(
+  'scopeAst_Aninhada_%s_MostradoEMatchJuntos', (src, marked) => {
+    const has = (t) => t.includes('data-layers-force');
+    expect(has(core.scopeAst(src).css)).toBe(marked);
+    expect(has(core.parseSheet('a.css', src)[1].match)).toBe(marked);
+  });
+```
 
 - [ ] **Step 2:** E2E `Force_SemMarca_EstiloIgual`, em `student-dashboard`, `traval`, `vcard-portfolio`, `plain-admin`, `pico-css` e `marketview`: numa cópia do shadow root, trocar no texto do `<style>` cada `:is(:X, [data-layers-force~="X"])` por `:X`. O número de `cssRules` e o estilo calculado de todos os elementos são iguais nas duas.
 - [ ] **Step 3:** rodar e ver falhar o unit.
-- [ ] **Step 4:** implementar `forceArg(part)`, chamada no laço de `scopeSelector` e em `dropRootName`, para `PseudoClassSelector` sem `children`, com o nome em minúsculas em `FORCE_NAMES` e sem `PseudoElementSelector` antes no mesmo composto. `::before`, `:before` e `:after` contam como pseudo-elemento. O texto do autor fica dentro do `:is`.
+- [ ] **Step 4:** implementar `forceArg(part)`, chamada no laço de `scopeSelector` e em `dropRootName`, para `PseudoClassSelector` sem `children`, com o nome em minúsculas em `FORCE_NAMES` e sem `PseudoElementSelector` antes no mesmo composto. `:before`, `:after`, `:first-line` e `:first-letter` contam como pseudo-elemento, pela lista que `nodeSpecificity` já usa. Em `readSelectors`, seletor aninhado que não começa por `&` fica sem marca. `buildOrigin` escolhe o balde pelos nós do autor quando a única mudança foi a marca, sem segundo parse. O texto do autor fica dentro do `:is`.
 - [ ] **Step 5:** `npm test` e o E2E verdes. Um teste antigo só pode mudar se a entrada dele tiver um dos cinco pseudos.
 - [ ] **Step 6:** commit `feat(S12.4a): scope state pseudo-classes with a forced mark (S12.4a Task 1)`.
 
 ### Task 2: Marca no palco e regras do estado
 
 **Files:**
-- Modify: `lib/layers-core.js`; `index.html` (`refreshHits` L2560, `hitsOf` L2561, `buildProjectFromHtml` L1293, estado L1406)
+- Modify: `lib/layers-core.js`; `index.html` (`refreshHits`, `hitsOf`, `scan`, `buildProjectFromHtml`, estado inicial)
 - Test: `test/forced-state.test.js`, `e2e/forced-state.spec.js`
 
 **Interfaces:**
 - Produces:
   - `LayersCore.forceMarks(states) -> { self: string[], up: string[] }`, com `states` de `'hover' | 'focus' | 'active'`, na ordem de `FORCE_NAMES`;
   - `state.force: string[]`, `[]` no início; `setForce(states)`;
-  - `withForce(ctx, el, states, fn)`: tira todas as marcas de `ctx.root` e `ctx.host`, marca `el` e os ancestrais, roda `fn` síncrona e restaura o que havia, também se ela lançar; `el` nulo só tira;
-  - `stateHits(el, states, ctx = activeCtx()) -> hit[]`, só os blocos ausentes de `ctx.hitsOf(el)`; `allHits(el, states, ctx) -> hit[]`, todos com a marca posta.
+  - `withForce(host, root, el, states, fn)`: tira as marcas vivas, marca `el` e os ancestrais até `host`, roda `fn` síncrona e restaura o que havia, também se ela lançar; `el` nulo só tira. Os nós marcados ficam na lista `this.forced`, sem busca no DOM; sem marca viva e com `el` nulo, nenhuma escrita;
+  - `hitsWith(origin, el, states, at) -> hit[]`, `matchOn` dentro de `withForce`, sem cache; `at = { host, root, soloRoot }`;
+  - `allHits(el, states) -> hit[]`, `hitsWith` da página viva com `this.origin`, em cache; `stateHits(el, states) -> hit[]`, os de `allHits` cujo bloco não está em `hitsOf(el)`.
 
 - [ ] **Step 1:** unit.
 
@@ -166,24 +174,26 @@ it.each([
 | `Force_TrocaDeSelecao_Solta` | Depois de selecionar `#o`: `state.force` é `[]` e nenhum nó da página nem o host tem `data-layers-force` |
 | `Force_RecargaELayout_Soltam` | O mesmo após `loadProject()` e após trocar de layout em `multi-layout` |
 | `Force_ElementoSumiu_Solta` | Elemento removido do DOM e `scan()`: `force` é `[]` |
+| `Force_IrmaoSumiu_Solta` | Um irmão anterior sai e outro nó herda o id selecionado: `force` é `[]` e nenhuma marca fica |
+| `Force_SemMarca_NaoEscreveNoDom` | Sem estado forçado, um `scan()` e um `edit` não geram mutação de `data-layers-force` (`MutationObserver`) |
 | `Force_AtributoDoAutor_Removido` | Mock com `data-layers-force="hover"`: o atributo não chega ao palco |
 | `Force_PlanosMostramOEstado` | O plano de `.t` no palco 3D usa a cor nova depois do `scan` |
 
-- [ ] **Step 3:** implementar. `hitsOf` e `refreshHits` calculam dentro de `withForce(ctx, null, [], …)`. O cache de `allHits` é por elemento e estados e cai em `refreshHits`. `setForce` escreve as marcas e chama `scan()`. A troca de seleção é tratada em `componentDidUpdate`, comparando `selId`. `buildProjectFromHtml` remove o atributo do documento antes de montar.
+- [ ] **Step 3:** implementar. Em `hitsOf`, só a falha de cache roda dentro de `withForce(…, null, [], …)`; em `refreshHits`, a chamada inteira, uma vez. O cache de `allHits` é por elemento e estados e cai em `refreshHits`. `setForce` escreve as marcas e chama `scan()`. A marca é solta quando `this.els[selId]` deixa de ser o elemento marcado, conferido em `componentDidUpdate` e no fim de `scan()`. `buildProjectFromHtml` remove o atributo do documento antes de montar.
 - [ ] **Step 4:** os testes, `origin-rule`, `origin-sample` e `npm test` verdes.
 - [ ] **Step 5:** commit `feat(S12.4a): force hover, focus and active on the selected element (S12.4a Task 2)`.
 
 ### Task 3: Destino e prévia da edição de estado
 
 **Files:**
-- Modify: `lib/layers-core.js` (`mergeLayoutChanges` L3062); `index.html` (`refreshOrigin` L2545, `targetOf` L2575, `groupOf` L2598, `soloSelector` L2630, `fileOrder` L3027, `repaint` L3035, `paint` L3041, `newChange` L3246, `applyEdit` L3255, `applyStep` L3331)
+- Modify: `lib/layers-core.js` (só se o unit abaixo falhar); `index.html` (`refreshOrigin`, `targetOf`, `groupOf`, `groupCache`, `soloSelector`, edição da caixa de código, `fileOrder`, `repaint`, `paint`, `newChange`, `applyEdit`, `applyStep`)
 - Test: `test/forced-state.test.js`, `e2e/forced-state.spec.js`
 
 **Interfaces:**
 - Consumes: `state.force`, `forceMarks`, `stateHits`, `allHits`.
-- Produces: `change.states?: string[]`, subconjunto não vazio de `['hover', 'focus', 'active']`; `target.states`, igual; `shown(changes) -> changes`: cópias rasas com `ids` filtrados aos nós cuja marca viva contém `forceMarks(states).self`, sem as que ficam vazias; mudança sem `states` passa inteira.
+- Produces: `change.states?: string[]`, subconjunto não vazio de `['hover', 'focus', 'active']`, sempre nessa ordem; `target.states`, igual; `shown(changes) -> changes`: cópias rasas com `ids` filtrados aos nós cuja marca viva contém `forceMarks(states).self`, sem as que ficam vazias; de uma mudança sem `states` saem só os nós marcados em que, por `resolveProp` sobre `allHits`, uma regra do estado vence a propriedade.
 
-- [ ] **Step 1:** unit de `mergeLayoutChanges`: duas mudanças com o mesmo arquivo, `ord` e `prop`, uma com `states: ['hover']` e outra sem, não se juntam nem geram conflito.
+- [ ] **Step 1:** unit de `mergeLayoutChanges`: duas mudanças com o mesmo arquivo, `ord` e `prop`, uma com `states: ['hover']` e outra sem, em layouts diferentes e com valores diferentes, geram conflito, como hoje; com `ord` diferente, as duas saem.
 - [ ] **Step 2:** E2E, folha da Task 2.
 
 | Teste | Asserção |
@@ -191,41 +201,48 @@ it.each([
 | `ForceEdit_Hover_MiraARegraDoEstado` | `edit('.t','color',…)` com hover: `src` aponta `.c:hover .t`, `states` é `['hover']` |
 | `ForceEdit_SemRegraDeclarando_UsaADoEstado` | `paddingTop` em `.c` com hover: `src` aponta `.c:hover`, não `.c` |
 | `ForceEdit_CliqueNumaRegraDeHover_GuardaHover` | Com `['active']` em `.c`: `states` é `['hover']` |
+| `ForceEdit_LinkDoAutorECodigo_Recusam` | Com hover, num elemento com `data-src` de um `.ts` e pela caixa de código: nenhuma mudança e o toast `Volte ao estado Normal para editar esta regra.` |
+| `ForceEdit_ArrasteComClique_UmaMudanca` | Com `['active']`, três valores seguidos numa regra de hover: 1 mudança e 1 passo de desfazer |
+| `ForceEdit_IgualQuePerde_FicaFora` | Um terceiro `.c` com `#p.c:hover{color:…}`: `ids` continua com 2 |
+| `ForcePreview_NormalSobHover_MostraAoAutor` | `.c` com cor normal pendente; com hover, calcula a cor de `.c:hover`; solto, a pendente |
 | `ForceEdit_SemRegraDoEstado_Recusa` | Com `['focus']` em `#o`: nenhuma mudança e o toast `Nenhuma regra de foco neste elemento. Crie a regra no código para editar este estado.` |
-| `ForceEdit_NormalEHover_SaoDois` | Mesma propriedade nos dois estados, em menos de um segundo: 2 mudanças e 2 passos de desfazer; a segunda edição de cada estado altera só a sua |
+| `ForceEdit_NormalEHover_SaoDois` | Mesma propriedade nos dois estados, no mesmo `evaluate`, dentro dos 600 ms de `inBurst`: 2 mudanças e 2 passos de desfazer; a segunda edição de cada estado altera só a sua |
 | `ForceEdit_Soltar_VoltaAoNormal` | Sem o estado: `style.color` do elemento volta ao valor de antes e a mudança continua em `state.changes` |
 | `ForceEdit_DesfazerERefazer_ComEstadoSolto` | A mudança invisível sai e volta sem pintar; o toast diz `Desfeito: color` |
 | `ForceEdit_TodosIguais_ContaOsDois` | Dois `.c`: `ids` tem 2 e só o forçado mostra a cor |
 | `ForceEdit_SoEste_CarregaOEstado` | `scope: 'one'`: `scopedSel` contém `:is(.c:hover)`, mesmo quando o seletor curto venceria; o arquivo só muda aquele elemento sob hover |
 
 - [ ] **Step 3:** implementar.
+  - Com `force` ligado, a caixa de código recusa antes de criar mudanças, e `targetOf` trata o estado antes do retorno do vínculo do autor, que recusa.
   - `targetOf` com `force` ligado: `resolveProp` e, sem vencedor, `ownRule`, sobre `stateHits` e com o mesmo filtro de arquivo de hoje; nada sobra: recusa. No aviso, `hover`, `foco` ou `clique`, juntos por ` + `.
   - `states`: o primeiro de `hover`, `focus`, `active`, entre os ligados por `forceMarks(force).self`, que sozinho traz o bloco em `stateHits`; senão, `force` inteiro.
-  - `groupOf` com `states`: candidatos que casam com todos os nós marcados, depois confirmados um a um por `stateHits`.
-  - `applyEdit` só reaproveita uma mudança com os mesmos `states`, e a chave de `inBurst` os inclui.
+  - `groupOf` com `states`: candidatos que casam com todos os nós marcados, depois confirmados um a um: o bloco está em `stateHits` e `wouldWin` a propriedade sobre `allHits` daquele nó. `states` entra na chave do cache.
+  - `applyEdit` só reaproveita uma mudança cujos `states` são os de `target.states`, e não os de `state.force`, e a chave de `inBurst` os inclui.
   - `soloSelector` com destino de estado pula o seletor curto e usa o caminho com `is`.
-  - `fileOrder` usa `allHits` com a união dos `states` da lista daquele nó. `refreshOrigin` reagrupa por `groupOf` com `states`.
-  - `paint` e `repaint` trabalham sobre `shown(...)`, nos dois lados. `setForce` repinta de `shown` antes para `shown` depois. O toast de `applyStep` usa as propriedades da lista inteira, não as do delta.
+  - `fileOrder` recebe em `at` a função de regras: `allHits` na página viva, `hitsWith` com a origem do layout na prova, com a união dos `states` da lista daquele nó. `refreshOrigin` reagrupa por `groupOf` com `states`.
+  - `paint` e `repaint` trabalham sobre `shown(...)`, nos dois lados. `setForce` repinta de `shown` antes para `shown` depois. O toast de `applyStep` usa as propriedades das mudanças cujo `key`, `to` ou `ids` difere entre as duas listas.
 - [ ] **Step 4:** `forced-state`, `undo-redo`, `scope-all-equal`, `origin-rule`, `layouts` e `npm test` verdes.
 - [ ] **Step 5:** commit `feat(S12.4a): edit the rule of the forced state (S12.4a Task 3)`.
 
 ### Task 4: Prova, gravação e pendentes de estado
 
 **Files:**
-- Modify: `lib/layers-core.js` (`validPendingChange` L2037); `index.html` (`twinCopies` L3063, `proveLayout` L3093, `unreached` L3128, `winnerText` L3144)
+- Modify: `lib/layers-core.js` (`validPendingChange`); `index.html` (`twinCopies`, `proveLayout`, `unreached`, `winnerText`, `approve` depois de gravar, `restoreFiles`)
 - Test: `test/forced-state.test.js`, `e2e/forced-state.spec.js`
 
 **Interfaces:**
-- Consumes: `change.states`, `withForce`, `allHits`, `forceMarks`.
+- Consumes: `change.states`, `hitsWith`, `shown`, `forceMarks`.
 - Produces: `twinCopies(ctx, sides, use)`, com `mark?: { els: Element[], states: string[] }` por lado, `els` da página viva; `proveLayout` com a mesma assinatura e o mesmo retorno.
 
-- [ ] **Step 1:** unit: `validPendingChange` aceita `states` ausente ou lista não vazia, sem repetição, de `hover`, `focus`, `active`; recusa `[]`, `'hover'`, `['checked']` e `['hover','hover']`.
+- [ ] **Step 1:** unit: `validPendingChange` aceita `states` ausente ou subconjunto não vazio de `['hover', 'focus', 'active']` nessa ordem; recusa `[]`, `'hover'`, `['checked']`, `['active','hover']` e `['hover','hover']`.
 - [ ] **Step 2:** E2E.
 
 | Teste | Asserção |
 |---|---|
 | `ForceProof_HoverValido_Grava` | A regra do estado recebe o valor; o resto do arquivo é igual byte a byte |
 | `ForceProof_HoverPerdeParaImportant_Recusa` | `.c{color:red !important} .c:hover{color:blue}`: recusa `NO_EFFECT`, `vence:` cita `.c`, arquivo intacto |
+| `ForceProof_HoverPerdeParaHover_Recusa` | `.c.c:hover{color:green}` também está na folha. Com uma mudança montada no teste, em `state.changes`, para o bloco de `.c:hover`, a prova recusa e `vence:` cita `.c.c:hover`. Sem a marca nas cópias, o caso passaria |
+| `ForceProof_DepoisDeGravar_PalcoMostraOArquivo` | Gravada com o estado solto, forçar mostra o valor novo; gravada com ele ligado, soltar mostra o normal; desfazer a gravação volta aos dois valores antigos |
 | `ForceProof_NormalHoverEFoco_OsTresGravam` | Mesma propriedade em `.c`, `.c:hover` e `.c:focus`, uma gravação, nenhuma recusa |
 | `ForceProof_RegraDeListaMudaONormal_Avisa` | `.c:hover, .d{…}` com um `.d` na página: `SIDE_EFFECT` |
 | `ForceProof_EstadoSoltoOuLigado_MesmoResultado` | Salvar com o estado solto e com ele ligado grava o mesmo texto; uma mudança normal salva com o estado ligado também |
@@ -238,7 +255,8 @@ it.each([
 - [ ] **Step 3:** implementar.
   - `twinCopies` tira as marcas da raiz clonada e do host antes de `paint`, e aplica `mark` antes de cancelar as animações.
   - `proveLayout`: primeiro a rodada de hoje, com `paint` só das mudanças sem `states` e `props` de todas; depois uma por conjunto distinto de `states`. Na de estado, `mark` nas duas cópias com os alvos; `paint` aplica as normais e as que têm `forceMarks(c.states).self` contido no da rodada, as de estado por último; a comparação fica nos alvos e propriedades das mudanças daquele conjunto. Os resultados são concatenados.
-  - A ordem, `unreached` e `winnerText` usam `allHits` com os `states` da mudança e o contexto do layout.
+  - A ordem, `unreached` e `winnerText` usam `hitsWith` com os `states` da mudança e a origem que cada um já usa hoje: a do layout, a de uma regra só e a dos textos novos.
+  - Depois de gravar e em `restoreFiles`: `textContent` do `<style>` do palco recebe `styleFor(textos atuais)`, e o estilo direto das mudanças com `states` de `entry.dom` volta a `fromInline`, sem passar pelo filtro.
 - [ ] **Step 4:** `forced-state`, `effect-proof`, `apply-flow`, `pending-persist`, `layouts` e `npm test` verdes.
 - [ ] **Step 5:** anotar no relatório da task o tempo de `proveLayout` com 0 e com 1 mudança de estado em `plain-admin`, mediana de 5.
 - [ ] **Step 6:** commit `feat(S12.4a): prove and restore edits of a forced state (S12.4a Task 4)`.
@@ -246,7 +264,7 @@ it.each([
 ### Task 5: Chave, preferências e fontes
 
 **Files:**
-- Modify: `lib/layers-core.js`; `index.html` (`UI_KEYS` L1211, `loadUi` L1222, estado L1406, `uiSnapshot` L1443, `sanitizeUi` L1552); `scripts/vendor-assets.py`, `fonts/`
+- Modify: `lib/layers-core.js`; `index.html` (`UI_KEYS`, `loadUi`, estado inicial, `uiSnapshot`, `sanitizeUi`); `scripts/vendor-assets.py`, `fonts/`
 - Test: `test/mesa.test.js`, `e2e/mesa.spec.js`
 
 **Interfaces:**
@@ -270,7 +288,7 @@ it.each([[undefined], [null], [[]], ['x'], [{}], [{ theme: 'toString' }], [{ the
 ### Task 6: Raiz da Mesa com palco plano
 
 **Files:**
-- Modify: `index.html` (template L38–1041, `renderVals` L3927, `onKey` L2191, `applyTheme` L2150, `restoreSession` L1525)
+- Modify: `index.html` (template, da raiz em L38 até o host da página em L1041, `renderVals`, `onKey`, `applyTheme`, `restoreSession`)
 - Create: `e2e/mesa-helpers.js`
 - Test: `e2e/mesa.spec.js`
 
@@ -278,7 +296,7 @@ it.each([[undefined], [null], [[]], ['x'], [{}], [{ theme: 'toString' }], [{ the
 - Consumes: `UI`, `state.mesa`.
 - Produces: `atualVals()` e `mesaVals()`; `data-ui="mesa"` na raiz nova; `MESA_KEYS`, lista de ids de `ACTIONS`; `openMesa(page, fixture)` em `mesa-helpers.js`.
 
-- [ ] **Step 1:** guardar a referência: antes de mexer no template, o teste `Atual_SemUi_DomIgual` grava o `outerHTML` do app, sem o host da página, em `student-dashboard` e `multi-layout`, e a versão alterada é comparada a ele, com os atributos `data-dc-tpl` e as classes `scp…` retirados dos dois lados. O arquivo de referência é gerado no commit-base e fica em `e2e/data/`.
+- [ ] **Step 1:** guardar a referência: num worktree do commit-base, um script grava o `outerHTML` do app, sem o host da página, em `student-dashboard` e `multi-layout`, e os dois arquivos entram em commit antes de o template mudar. O teste `Atual_SemUi_DomIgual` só lê e falha se o arquivo faltar. A comparação é feita com os atributos `data-dc-tpl` e as classes `scp…` retirados dos dois lados. Os arquivos ficam em `e2e/data/`.
 - [ ] **Step 2:** E2E.
 
 | Teste | Asserção |
@@ -286,18 +304,18 @@ it.each([[undefined], [null], [[]], ['x'], [{}], [{ theme: 'toString' }], [{ the
 | `Mesa_ComUi_SoUmaRaiz` | Um `[data-ui="mesa"]`; nenhum nó da raiz atual; sem erro no console |
 | `Mesa_Abertura_Plana` | `state.flat` é `true`, giro e inclinação 0, também com uma sessão gravada em 3D |
 | `Mesa_Selecao_PorClique` | Clique real num plano muda `selId` |
-| `Mesa_Teclas_SoAsQueMostram` | `?`, `p` e `m` não mudam o estado; depois delas, `q` ainda gira |
+| `Mesa_Teclas_SoAsQueMostram` | `?`, `p`, `m` e `r` com pendência não mudam o estado; botão direito não abre `ctx`; depois disso, `q` ainda gira e Ctrl+Z desfaz |
 | `Mesa_ErroDeCarga_Aparece` | Pasta sem `layers.json`: o texto de `loadError` está na tela |
 | `Mesa_Aviso_Aparece` | `toast('x')` aparece com `role="status"` |
-| `Mesa_ForcaEGrava` | O fluxo de `ForceProof_HoverValido_Grava` com `ui=mesa` |
+| `Mesa_EditaHover_AtualGrava` | Editar um hover com `ui=mesa`, abrir sem `?ui`, salvar lá: a regra `:hover` do arquivo muda |
 | `Mesa_ComEmbed_MesmaTela` | `ui=mesa&embed=atlas` abre a Mesa |
 
 - [ ] **Step 3:** implementar.
   - As raízes de L38 a L1040 ficam num `<sc-if value="{{ uiAtual }}">`; a nova, em `<sc-if value="{{ uiMesa }}">`; `pageRef` fora das duas.
-  - `renderVals()` devolve os valores comuns (`uiAtual`, `uiMesa`, `pageRef`, `pageWpx`, `pageHpx`) mais os da tela ativa. `atualVals()` é o corpo de hoje, só movido.
-  - Raiz: grade `55px 1fr`; cabeçalho `Layers` e nome do projeto; palco com `stageRef`, os mesmos eventos de L202 e `{{ scene }}`; aviso e erro de carga.
+  - `renderVals()` devolve os valores comuns (`uiAtual`, `uiMesa`, `pageRef`, `pageWpx`, `pageHpx`, `stageRef`, `scene` e os eventos do palco, extraídos para `stageVals()`) mais os da tela ativa. `atualVals()` é o corpo de hoje, só movido.
+  - Raiz: grade `55px 1fr`; cabeçalho `Layers` e nome do projeto; palco com `stageRef`, os mesmos eventos de L202, menos `onContextMenu`, e `{{ scene }}`; aviso e erro de carga.
   - Cores de `Main.dc.html`, tema Mesa de luz: mesa `#D3DCE1`, painel `#F6F9FA`, campo `#E4EBEE`, tinta `#13222C`, sub `#465864`, linha `#C5D0D6`, seleção `#C4154A`; Archivo 14 px. `applyTheme`, na Mesa, dá às variáveis lidas por `scene` e `Plane` os valores desta tabela.
-  - `MESA_KEYS`: `panLeft`, `panRight`, `panUp`, `panDown`, `layerUp`, `layerDown`, `orbitLeft`, `orbitRight`, `tiltUp`, `tiltDown`, `zoomIn`, `zoomOut`, `frame`, `center`, `resetView`, `reload`, `escape`. Desfazer e refazer seguem ligados.
+  - `MESA_KEYS`: `panLeft`, `panRight`, `panUp`, `panDown`, `layerUp`, `layerDown`, `orbitLeft`, `orbitRight`, `tiltUp`, `tiltDown`, `zoomIn`, `zoomOut`, `frame`, `center`, `resetView`, `escape`. `reload` fica fora: com pendência, abre uma confirmação que a Mesa ainda não desenha. Desfazer e refazer seguem ligados.
 - [ ] **Step 4:** capturas em 1440 × 900 de `student-dashboard` e `plain-admin`, comparadas ao palco e ao cabeçalho de `Main.dc.html` no estado plano. As diferenças vão para o relatório da task.
 - [ ] **Step 5:** `mesa.spec.js`, `menu-open`, `onkey-keys`, `appearance-defaults`, `tooltips` e `npm test` verdes.
 - [ ] **Step 6:** commit `feat(S12.4a): Light Table root with a flat stage (S12.4a Task 6)`.
@@ -307,7 +325,7 @@ it.each([[undefined], [null], [[]], ['x'], [{}], [{ theme: 'toString' }], [{ the
 **Files:**
 - Modify: `e2e/perf.spec.js`, `e2e/perf-helpers.js`
 
-- [ ] **Step 1:** `Orbit_Mesa_NoMaximo1p1DaAtual`: projeto `traval`, mesmo arrasto de `Orbit_Drag_RecordsFrameInterval`, 5 rodadas alternadas por tela na mesma execução. Asserção: mediana da Mesa ≤ 1,1 × a da atual. Registra as duas medianas.
+- [ ] **Step 1:** `Orbit_Mesa_NoMaximo1p1DaAtual`: projeto `traval`, as duas telas com `flat: false`, a mesma separação e a mesma câmera, o mesmo arrasto de `Orbit_Drag_RecordsFrameInterval`, 5 rodadas alternadas por tela na mesma execução. Asserção: mediana da Mesa ≤ 1,1 × a da atual. Registra as duas medianas.
 - [ ] **Step 2:** rodar três vezes. Se falhar, a causa é medida antes de qualquer mudança; o limite não muda.
 - [ ] **Step 3:** commit `test(S12.4a): orbit cost of the Light Table against the current screen (S12.4a Task 7)`.
 
@@ -322,7 +340,7 @@ it.each([[undefined], [null], [[]], ['x'], [{}], [{ theme: 'toString' }], [{ the
 - [ ] **Step 2:** escrever a lista a partir do inventário do [text-spec](../../text-specs/2026-12-25-s12-light-table-redesign.md), separando por ponto e vírgula. São 58, porque "Mostrar só um nível; realce ao pousar no nível" é uma função só. Só ficam `na Mesa` as funções que a Task 6 testa.
 - [ ] **Step 3:** documentos. `CLAUDE.md`: exceção ao visual congelado para `?ui=mesa`, completando a linha da S12.3 se ela existir. `layers-ui-mock`: dois canvases, `TMb683EkXdmuLXLHqCvcLm` para a Mesa e `YAjnzs8CsEDpSbwpn5CCuJ` para a tela atual até a S12.12. ARCHITECTURE: raízes, estado forçado, prova. LOCAL-SETUP: `fonts/mesa.css` e a chave `mesa`. Checklist § E: `?ui=mesa` e o caso de `:hover`. Fragmento com `### Perf` medido nas Tasks 4 e 7.
 - [ ] **Step 4:** `npm test` e a suíte E2E do Chromium; devolver `exit_code`, totais e nomes dos que falharam.
-- [ ] **Step 5:** comparar as falhas com as de `develop` já conhecidas (`Orbit_*` e a guarda de resultados de `perf.spec.js`). Qualquer outra é investigada.
+- [ ] **Step 5:** comparar as falhas, nome a nome, com as de `develop` rodada no commit-base com o mesmo comando. Um nome que só falha na branch é investigado; `Orbit_Mesa_NoMaximo1p1DaAtual` nunca é tratado como conhecido.
 - [ ] **Step 6:** commit `docs(S12.4a): parity list, Light Table exception and as-built (S12.4a Task 8)`. A linha da folha só vira `done` no fechamento.
 
 ## Model Routing
