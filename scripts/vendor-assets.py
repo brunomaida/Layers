@@ -20,6 +20,8 @@ Outputs:
                        not already carry. A project's layers.json may name a
                        fonts.googleapis.com URL; the loader never fetches it, it
                        resolves the family against this sheet instead
+    fonts/mesa.css     the faces of the Light Table screen (Archivo / Spline
+                       Sans Mono)
     vendor/*.js        React + ReactDOM UMD, verified against the SRI hashes that
                        support.js declares, so the local copies provably match what
                        the app loaded from the CDN
@@ -73,6 +75,16 @@ FONT_SETS = [
         "fonts/projects.css",
         "Newsreader (ital, opsz 6..72, wght 400;500;600) + Geist:wght@400;500;600;700"
         " + JetBrains Mono:wght@600, display=swap",
+    ),
+    (
+        # The Light Table (?ui=mesa). The current screen links the sheet too; its
+        # own UI uses neither family, so only a project naming one downloads it.
+        "https://fonts.googleapis.com/css2"
+        "?family=Archivo:wght@400;500;600;700"
+        "&family=Spline+Sans+Mono:wght@400;500"
+        "&display=swap",
+        "fonts/mesa.css",
+        "Archivo:wght@400;500;600;700 + Spline Sans Mono:wght@400;500, display=swap",
     ),
 ]
 

@@ -19,6 +19,7 @@
 <x-dc>
 <helmet>
 <link href="./fonts/fonts.css" rel="stylesheet">
+<link href="./fonts/mesa.css" rel="stylesheet">
 <style>
 :root{--bg0:#0e1116;--bg1:#161b22;--bg2:#1c2230;--line0:#212936;--line1:#2a3340;--line2:#3a4452;--fg3:#5a636e;--fg2:#8b949e;--fg1:#c9d1d9;--fg0:#e6edf3;--acc:#60a5fa;--accHover:#7db8ff;--onAcc:#06101f;--pri:#60a5fa;--onPri:#06101f;--ok:#26c281;--warn:#f5a623;--err:#ef5350;--violet:#a78bfa;--stageA:#151a22;--faint:rgba(255,255,255,.03);--shadow:rgba(0,0,0,.5);--shadow2:rgba(0,0,0,.6);--hlFg:#ffffff;--accRgb:96,165,250;--bg0Rgb:14,17,22;--bg1Rgb:22,27,34;--okRgb:38,194,129;--warnRgb:245,166,35;--errRgb:239,83,80;--violetRgb:167,139,250;--sel:#60a5fa;--onSel:#06101f;--selLight:#a8cdfc;--selDark:#3e6ba2;--selHover:#7db8ff;--selRgb:96,165,250;--oD:#26c281;--oH:#f5a623;--oE:#60a5fa;--oDRgb:38,194,129;--oHRgb:245,166,35;--oERgb:96,165,250;--sliderS:.85;--fs:1;--scheme:dark}
 input[type=range][data-ed]{-webkit-appearance:none;appearance:none;background:transparent;height:calc(16px*var(--sliderS));cursor:pointer}
@@ -1209,7 +1210,7 @@ const HIST_DB = 'layers-hist';
 // Chaves de estado de interface que voltam num reload. Nenhuma guarda conteúdo de arquivo
 // nem handle de pasta (F:68) — handle mora no IndexedDB, conteúdo não sai do disco.
 const UI_KEYS = ['interSize', 'rightPx', 'splitPct', 'colScale', 'treeOpen', 'ajOpen', 'colOpen', 'navMin', 'navR', 'navB',
-  'wire', 'wireAlpha', 'layerFocus', 'focusStr', 'othersOp', 'spacing', 'treeTab', 'treeMode', 'propMode', 'scope', 'remember'];
+  'wire', 'wireAlpha', 'layerFocus', 'focusStr', 'othersOp', 'spacing', 'treeTab', 'treeMode', 'propMode', 'scope', 'remember', 'mesa'];
 // A escada de chaves tem dois degraus: 'traval-layer-editor-*' -> 'layers-*' (v2.24) e
 // 'layers-*' -> 'layers/v1/*' (aqui). O primeiro continua valendo para quem nunca abriu a v2.24.
 const migrateLS = (o, n) => { try { if (LS_STORE.getItem(n) === null && LS_STORE.getItem(o) !== null) LS_STORE.setItem(n, LS_STORE.getItem(o)); } catch (e) {} };
@@ -1217,9 +1218,10 @@ migrateLS('traval-layer-editor-cfg', 'layers-cfg');
 migrateLS('traval-layer-editor-hist', 'layers-hist');
 migrateLS('traval-layer-editor-inter-size', 'layers-inter-size');
 const CONF = LayersCore.migrateConfig(LS_STORE);
+const UI = LayersCore.uiMode(location.search); // 'mesa' | 'atual', read once per load and never stored
 const loadCfg = () => { const out = {}; CFG_KEYS.forEach(k => { if (CONF.ui[k] !== undefined) out[k] = CONF.ui[k]; }); return out; };
 const loadHist = () => CONF.projects;
-const loadUi = () => { const out = {}; UI_KEYS.forEach(k => { if (k !== 'interSize' && CONF.ui[k] !== undefined) out[k] = CONF.ui[k]; }); return out; };
+const loadUi = () => { const out = {}; UI_KEYS.forEach(k => { if (k !== 'interSize' && k !== 'mesa' && CONF.ui[k] !== undefined) out[k] = CONF.ui[k]; }); return out; };
 const idb = () => new Promise((res, rej) => { if (!window.indexedDB) return rej(new Error('no idb')); const r = indexedDB.open(HIST_DB, 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 const idbPut = async (k, v) => { try { const d = await idb(); const t = d.transaction('h', 'readwrite'); t.objectStore('h').put(v, k); await new Promise(r => { t.oncomplete = r; t.onerror = r; }); } catch (e) {} };
 const idbGet = async k => { try { const d = await idb(); return await new Promise((res, rej) => { const q = d.transaction('h').objectStore('h').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); } catch (e) { return null; } };
@@ -1423,7 +1425,7 @@ class Component extends DCLogic {
     yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null, spacing: 90, flat: false, explodeFrom: null, collapseAt: null, ctx: null, dragging: false, stageW: 800, stageH: 600, interact: false,
     project: null, coverage: null, spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadRev: 0, spreadMenu: false, lodHover: null, pageW: 1280, pageH: 760, interSel: 'mode', interSize: loadInterSize(), gearAnchor: null, interResizing: false, cbOpen: null, cbHover: null, measure: false, bmOpen: false, bmHover: null,
     buf: {}, units: {}, changes: [], history: [], modal: null, dir: null, dirName: '', scope: 'ask', pending: null, remember: true, ajOpen: true, diff: null, requests: [], reqSel: null, mdOpen: false,
-    layoutBadges: Object.create(null), layoutPend: Object.create(null), toast: null, loadError: null, hoverLayer: null, wire: true, wireAlpha: 35, treeOpen: true, treeClosed: {}, grpClosed: {}, shortcuts: false, layerFocus: true, focusStr: 55, othersOp: 40, cssRules: {}, treeQ: '', treeMode: 'hl', splitPct: 65, splitDrag: false, pcOpen: false, elCode: {}, propQ: '', propMode: 'hl', originSel: {}, treeTab: 'hier', treeWin: { top: 0, h: 0, v: 0 }, elOpen: {}, codeBuf: {}, fileText: {}, hierCode: {}, topBarH: 38, colOpen: true, colScale: 1, rightPx: 340, navMin: false, navR: 12, navB: 52, navDrag: false, hovSl: null,
+    layoutBadges: Object.create(null), layoutPend: Object.create(null), toast: null, loadError: null, hoverLayer: null, wire: true, wireAlpha: 35, treeOpen: true, treeClosed: {}, grpClosed: {}, shortcuts: false, layerFocus: true, focusStr: 55, othersOp: 40, cssRules: {}, treeQ: '', treeMode: 'hl', splitPct: 65, splitDrag: false, pcOpen: false, elCode: {}, propQ: '', propMode: 'hl', originSel: {}, treeTab: 'hier', treeWin: { top: 0, h: 0, v: 0 }, elOpen: {}, codeBuf: {}, fileText: {}, hierCode: {}, topBarH: 38, colOpen: true, colScale: 1, rightPx: 340, navMin: false, navR: 12, navB: 52, navDrag: false, hovSl: null, mesa: LayersCore.mesaPrefs(CONF.ui.mesa),
     ...loadUi() };
   // Semeado da sessao salva: sem isto, uma carga em que o projeto nao reabre sozinho grava
   // lastProjectId: null em cima do ponteiro e o ultimo projeto se perde de vez.
@@ -1456,7 +1458,8 @@ class Component extends DCLogic {
   saveHist(h) { this.setState({ hist: h }); }
   // 'ui' e preferencia de interface; 'session' e o que esta aba estava fazendo. Os dois saem
   // do state, que ja e a fonte de verdade — nao existe copia paralela para dessincronizar.
-  uiSnapshot() { const s = this.state; const ui = { ...s.cfg }; UI_KEYS.forEach(k => { ui[k] = s[k]; }); return ui; }
+  // The two screens share this key: the Light Table writes only `mesa`, the rest goes back as it was loaded.
+  uiSnapshot() { const s = this.state, mesa = LayersCore.mesaPrefs(s.mesa); if (UI === 'mesa') return { ...this.sanitizeUi(CONF.ui), mesa }; const ui = { ...s.cfg }; UI_KEYS.forEach(k => { ui[k] = s[k]; }); ui.mesa = mesa; return ui; }
   sessionSnapshot() { const s = this.state; const sp = this.multiLayout() ? LayersCore.spreadSessionEntry({ ...s.spread, cam: this.camOf(s) }, s.project.layouts.length) : null, nc = sp && this.normalCam ? this.normalCam : s; /* Espalhar on: `camera` holds the NORMAL camera (a later restore with Espalhar off is sane), the overview one rides in spread.cam */ return { lastProjectId: this.projectId || null, states: this.stateMap, ...(Object.keys(this.layoutMap).length ? { layouts: this.layoutMap } : {}), ...(this.multiLayout() ? { viewLayout: s.project.layoutId } : {}), selId: s.selId, isoId: s.isoId, camera: { yaw: nc.yaw, tilt: nc.tilt, zoom: nc.zoom, panX: nc.panX, panY: nc.panY, flat: s.flat }, explodeFrom: this.fixtureBase ? null : s.explodeFrom, collapseAt: this.fixtureBase ? null : s.collapseAt, ...(sp && !this.fixtureBase ? { spread: sp } : {}) }; } /* fixture mode never writes `spread`: a later own project must not inherit it */
   // S9.1a: the mounted project declares 2+ layouts (the only case where the session stamp and pending keys carry the layout)
   multiLayout() { const p = this.state.project; return !!(p && p.layouts && p.layouts.length >= 2); }
@@ -1579,6 +1582,7 @@ class Component extends DCLogic {
     UI_KEYS.forEach(k => {
       const v = raw[k]; if (v === undefined) return;
       if (k === 'interSize') { if (v && +v.w) out[k] = { w: +v.w, h: +v.h || 0, split: +v.split || 210 }; return; }
+      if (k === 'mesa') { out[k] = LayersCore.mesaPrefs(v); return; }
       if (typeof v !== typeof this.state[k]) return;
       if (typeof v === 'number' && !(isFinite(v) && v >= 0 && v <= 2000)) return;
       out[k] = v;

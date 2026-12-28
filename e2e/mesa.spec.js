@@ -1,0 +1,99 @@
+import { test, expect } from '@playwright/test';
+import { readNodes } from './tree-helpers.js';
+import { act } from './ctx-helpers.js';
+
+// S12.4a Task 5: the ?ui=mesa key, the new screen's preferences and its fonts.
+const DEFAULTS = { theme: 'Mesa de luz' };
+const ATUAL = '/?layers=fixtures/student-dashboard/';
+const MESA = `${ATUAL}&ui=mesa`;
+
+// a project is loaded because act() reaches the component instance through the stage
+async function open(page, ui, url = ATUAL) {
+  if (ui) await page.addInitScript((u) => {
+    localStorage.setItem('layers/v1/meta', JSON.stringify({ schema: 1 }));
+    localStorage.setItem('layers/v1/ui', JSON.stringify(u));
+  }, ui);
+  await page.goto(url);
+  await readNodes(page);
+  await act(page);
+}
+
+const write = (page, patch) => page.evaluate((p) => new Promise((done) => window.__logic.setState(p, () => {
+  window.__logic.writeConfig();
+  done(JSON.parse(localStorage.getItem('layers/v1/ui')));
+})), patch);
+
+test('Mesa_Preferencias_SobrevivemATelaAtual', async ({ page }) => {
+  await open(page, { mesa: DEFAULTS, spacing: 90 });
+  const ui = await write(page, { spacing: 120 });
+  expect(ui.mesa).toEqual(DEFAULTS);
+  expect(ui.spacing).toBe(120);
+});
+
+for (const [name, mesa] of [['Null', null], ['Lista', []]]) {
+  for (const url of [ATUAL, MESA]) {
+    test(`Mesa_PreferenciaCorrompida_NaoDerruba ${name} ${url}`, async ({ page }) => {
+      const errors = [];
+      page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+      page.on('pageerror', (e) => errors.push(e.message));
+      await open(page, { mesa }, url);
+      expect(await page.evaluate(() => window.__logic.state.mesa)).toEqual(DEFAULTS);
+      expect((await write(page, {})).mesa).toEqual(DEFAULTS);
+      expect(errors).toEqual([]);
+    });
+  }
+}
+
+test('Mesa_NaoMexeNaTelaAtual', async ({ page }) => {
+  const seeded = { theme: 'Dark', colOpen: true, spacing: 90, mesa: { theme: 'x' } };
+  await open(page, seeded, MESA);
+  const ui = await write(page, { cfg: { theme: 'Light' }, colOpen: false, spacing: 150, mesa: DEFAULTS });
+  expect(ui).toEqual({ ...seeded, mesa: DEFAULTS });
+});
+
+test('Mesa_ExportaEImporta', async ({ page }) => {
+  await open(page, null);
+  const got = await page.evaluate(async () => {
+    const logic = window.__logic;
+    let text = '';
+    window.showSaveFilePicker = async () => ({ name: 'c.json', createWritable: async () => ({ write: async (t) => { text = t; }, close: async () => {} }) });
+    logic.state.mesa = { theme: 'toString', extra: 1 };
+    await logic.exportCfg();
+    return { exported: JSON.parse(text).ui.mesa, bad: [null, [], { theme: 3 }].map((mesa) => logic.sanitizeUi({ mesa }).mesa), absent: 'mesa' in logic.sanitizeUi({}) };
+  });
+  expect(got.exported).toEqual(DEFAULTS);
+  expect(got.bad).toEqual([DEFAULTS, DEFAULTS, DEFAULTS]);
+  expect(got.absent).toBe(false);
+  const imported = await page.evaluate(async () => {
+    const logic = window.__logic, file = JSON.stringify({ schema: 1, ui: { mesa: { theme: 3, extra: 1 } } });
+    window.showOpenFilePicker = async () => [{ getFile: async () => ({ text: async () => file }) }];
+    logic.state.mesa = { theme: 'antes' };
+    await logic.importCfg();
+    await new Promise((done) => logic.setState({}, done));
+    return logic.state.mesa;
+  });
+  expect(imported).toEqual(DEFAULTS);
+});
+
+for (const [name, url] of [['Atual', ATUAL], ['Mesa', MESA]]) {
+  test(`Mesa_Fontes_SemRedeExterna ${name}`, async ({ page }) => {
+    const urls = [];
+    page.on('request', (r) => urls.push(r.url()));
+    await open(page, null, url);
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForLoadState('networkidle');
+    expect(urls.filter((u) => /^https?:/.test(u) && new URL(u).host !== 'localhost:5180')).toEqual([]);
+    expect(urls.some((u) => u.endsWith('/fonts/mesa.css')), 'mesa.css linked').toBe(true);
+    // only the current screen must stay without the new faces: the Light Table uses them
+    if (name === 'Atual') expect(urls.filter((u) => /\/(archivo|splinesansmono)-[0-9a-f]+\.woff2$/.test(u))).toEqual([]);
+  });
+}
+
+test('Mesa_Fontes_CarregamDoRepositorio', async ({ page }) => {
+  await open(page, null, MESA);
+  const loaded = await page.evaluate(async () => [
+    (await document.fonts.load("500 14px 'Archivo'")).length,
+    (await document.fonts.load("500 11px 'Spline Sans Mono'")).length,
+  ]);
+  expect(loaded.every((n) => n > 0)).toBe(true);
+});
