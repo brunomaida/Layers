@@ -250,7 +250,7 @@ it.each([
 | `ForceProof_EstadoSoltoOuLigado_MesmoResultado` | Salvar com o estado solto e com ele ligado grava o mesmo texto; uma mudança normal salva com o estado ligado também |
 | `ForceProof_CopiasSemRestos` | Depois da prova, nenhum `[data-proof-host]`, e as marcas do palco são as de antes |
 | `ForceProof_DepoisDeGravar_GrupoIntacto` | Com hover pendente em dois `.c`, gravar outro arquivo: `ids` continua com 2 |
-| `ForceProof_OutroLayout_Prova` | Mudança de hover pendente em outro layout, num projeto de dois layouts, grava |
+| `ForceProof_OutroLayout_Prova` | Mudança de hover pendente em outro layout, num projeto de dois layouts, grava. Gravar em A, ir para B e forçar um estado: o atributo `style` de cada elemento de B não muda |
 | `ForcePending_Recarga_VoltaInvisivel` | Recarregada, a mudança está na lista, o elemento mostra o valor normal e Salvar grava |
 | `ForceReal_TresProjetos` | Em `student-dashboard`, `traval` e `vcard-portfolio`, por `connectFixture`: editar uma propriedade de uma regra `:hover` da folha, provar e conferir que só a linha dela mudou |
 
@@ -258,7 +258,7 @@ it.each([
   - `twinCopies` tira as marcas da raiz clonada e do host antes de `paint`, e aplica `mark` antes de cancelar as animações.
   - `proveLayout`: primeiro a rodada de hoje, com `paint` só das mudanças sem `states` e `props` de todas; depois uma por conjunto distinto de `states`. Na de estado, `mark` nas duas cópias com os alvos; `paint` aplica as normais e as que têm `forceMarks(c.states).self` contido no da rodada, as de estado por último; a comparação fica nos alvos e propriedades das mudanças daquele conjunto. Os resultados são concatenados.
   - A ordem, `unreached` e `winnerText` usam `hitsWith` com os `states` da mudança e a origem que cada um já usa hoje: a do layout, a de uma regra só e a dos textos novos.
-  - `syncStage()`: `textContent` do `<style>` do palco recebe `styleFor(textos atuais dos arquivos)`, e o estilo direto das mudanças já gravadas em `.css`, normais e de estado, volta a `fromInline`, sem passar pelo filtro. Mudanças de template (`isTplChange`) ficam. As pendentes são repintadas depois, com `fromInline` rebaseado para o valor de antes das gravadas.
+  - `syncStage()`: `textContent` do `<style>` do palco recebe `styleFor(textos atuais dos arquivos)`, e o estilo direto das mudanças já gravadas em `.css`, normais e de estado, só das entradas do histórico com o `layoutId` ativo e gravadas desde a carga atual (o `loadSeq` fica na entrada), volta a `fromInline`, sem passar pelo filtro. Mudanças de template (`isTplChange`) ficam. As pendentes são repintadas depois, com `fromInline` rebaseado para o valor de antes das gravadas.
   - `setForce` chama `syncStage()` na primeira vez que liga um estado desde a carga do layout. A partir daí, até a próxima carga, `approve` e `restoreFiles` também a chamam no fim. Sem nenhum estado forçado desde a carga, o caminho de gravação é o de hoje, linha por linha; a tela atual não força estados.
 - [ ] **Step 4:** `forced-state`, `effect-proof`, `apply-flow`, `write-faults`, `undo-redo`, `pending-persist`, `layouts` e `npm test` verdes.
 - [ ] **Step 5:** anotar no relatório da task o tempo de `proveLayout` com 0 e com 1 mudança de estado em `plain-admin`, mediana de 5.
