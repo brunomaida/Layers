@@ -3560,6 +3560,12 @@
             "type": "spec",
             "path": "/[](superpowers/specs/2026-12-28-s12-3-atlas-embed-design.md)",
             "title": "2026-12-28-s12-3-atlas-embed-design.md)"
+          },
+          {
+            "name": "feature-261228-0-s12-3-atlas-embed.md",
+            "type": "report",
+            "path": "/changelog.d/feature-261228-0-s12-3-atlas-embed.md",
+            "title": "Docs"
           }
         ],
         "reason": "`?embed=atlas` e ponte postMessage; [pedido de 2026-10-19](text-specs/2026-10-19-atlas-embed-mode.md) que estava sem folha",
