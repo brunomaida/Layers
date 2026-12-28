@@ -136,7 +136,7 @@ A marca é o atributo `data-layers-force` e imita o navegador: o mouse sobre um 
 ### Seletor
 
 - `scopeSelector` troca, quando não têm argumento nem vêm depois de um pseudo-elemento no mesmo composto, `:hover`, `:active`, `:focus`, `:focus-visible` e `:focus-within` por `:is(<pseudo>, [data-layers-force~="<nome>"])`, pela árvore sintática. Texto igual dentro de string, comentário ou seletor de atributo não muda.
-- Vale dentro de `:is`, `:not`, `:has`, `:host()` e na regra aninhada que começa por `&`. O CSS mostrado e `match` são trocados sempre juntos: onde um não pode ser, o outro também não é, e a regra não vira destino.
+- Vale dentro de `:is`, `:not`, `:has`, `:host()` e na regra aninhada cujo prelúdio, e o de cada pai aninhado, começa por `&`. O CSS mostrado e `match` são trocados sempre juntos: onde um não pode ser, o outro também não é, e a regra não vira destino.
 - A troca acontece nas duas telas. Sem a marca, o resultado é igual ao de hoje, e assim a tela atual também consegue provar e gravar uma mudança de estado que ficou pendente.
 - `spec`, `selector` e `full` continuam os do autor. Só `match` e o CSS mostrado mudam.
 
@@ -161,7 +161,7 @@ A marca é o atributo `data-layers-force` e imita o navegador: o mouse sobre um 
 
 Uma mudança com `states` só aparece no elemento que tem as marcas desses estados. O filtro fica nos dois pontos por onde passa toda pintura, `paint` e `repaint`; desfazer, reverter, decidir, regravar e restaurar pendências passam por eles. Num nó marcado, a prévia de uma mudança normal também sai quando uma regra do estado vence a dela: o estilo direto esconderia o `:hover` do autor. Ao soltar o estado, a prévia volta ao valor normal, e a mudança continua na lista. Em "Os N iguais", a prévia aparece no elemento forçado, e a gravação vale para os N.
 
-Depois de gravar ou de desfazer uma gravação, o CSS do palco passa a ser o dos arquivos, e o estilo direto das mudanças de estado gravadas sai. Assim, forçar de novo mostra o que o arquivo tem.
+Depois de gravar ou de desfazer uma gravação, o CSS do palco passa a ser o dos arquivos, e o estilo direto das mudanças gravadas em `.css` sai, normais e de estado. Assim, forçar um estado mostra o que o arquivo tem.
 
 ### Prova
 
@@ -261,7 +261,7 @@ As dez buscas do dono, as três pessoas em 60 segundos e os 50 quadros por segun
 - Estado forçado cobre hover, foco e clique. `:checked`, `:disabled` e `:target` ficam com Usar a página.
 - Animações disparadas pelo estado aparecem no palco, mas são canceladas nas cópias da prova.
 - Efeito colateral de uma mudança de estado fora dos alvos não é medido na rodada do estado.
-- Regra aninhada que não começa por `&` não pode ser forçada: o css-tree não lê o seletor dela.
+- Regra aninhada cujo prelúdio, ou o de um pai aninhado, não começa por `&` não pode ser forçada, como em `.a{.b{&:hover{…}}}`: o css-tree não lê o seletor dela.
 - Estado depois de pseudo-elemento, como `::-webkit-slider-thumb:active`, e estado de um irmão, como `.campo:focus + .rotulo`, não podem ser forçados.
 - Forçar Foco liga sempre `:focus-visible`; `:focus:not(:focus-visible)` nunca casa. Forçar Clique não liga foco; os dois podem ser somados.
 - Uma folha que usa `[data-layers-force]` nos próprios seletores deixa de casar.

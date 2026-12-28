@@ -54,7 +54,7 @@ created: 2026-12-28
  ┌──────────────────────────┐   ┌───────────────────────────────────────┐
  │ scopeSelector     [EDIT] │──▶│ styleFor, matchOn (sem mudança)       │ T1
  │ forceMarks        [NOVO] │──▶│ setForce, hitsOf, stateHits           │ T2
- │ mergeLayoutChanges[EDIT] │──▶│ targetOf ─▶ c.states ─▶ paint, repaint│ T3
+ │ (só teste do merge)      │──▶│ targetOf ─▶ c.states ─▶ paint, repaint│ T3
  │ validPendingChange[EDIT] │──▶│ proveLayout: normal + por estado      │ T4
  │ uiMode, mesaPrefs [NOVO] │──▶│ UI ─▶ atualVals | mesaVals            │ T5, T6
  └──────────────────────────┘   └───────────────────────────────────────┘
@@ -124,17 +124,18 @@ it('buildOrigin_PseudoSozinho_FicaNoBaldeGeral', () => {
 ```
 
 ```js
-it.each([['.x{&:hover{top:0}}', true], ['.x{& .y:hover{top:0}}', true], ['.x{.y:hover{top:0}}', false], ['.x{body &:hover{top:0}}', false]])(
-  'scopeAst_Aninhada_%s_MostradoEMatchJuntos', (src, marked) => {
-    const has = (t) => t.includes('data-layers-force');
-    expect(has(core.scopeAst(src).css)).toBe(marked);
-    expect(has(core.parseSheet('a.css', src)[1].match)).toBe(marked);
-  });
+it.each([
+  ['.x{&:hover{top:0}}', 1], ['.x{& .y:hover{top:0}}', 1], ['.x{&:hover, .z:hover{top:0}}', 2],
+  ['.x{.y:hover{top:0}}', 0], ['.x{body &:hover{top:0}}', 0], ['.x{.y{&:hover{top:0}}}', 0], ['.x{.z:hover, &:hover{top:0}}', 0],
+])('scopeAst_Aninhada_%s_MostradoEMatchJuntos', (src, n) => {
+  expect(core.scopeAst(src).css.split('data-layers-force').length - 1).toBe(n);
+  expect(core.parseSheet('a.css', src).filter((r) => r.match.includes('data-layers-force'))).toHaveLength(n);
+});
 ```
 
 - [ ] **Step 2:** E2E `Force_SemMarca_EstiloIgual`, em `student-dashboard`, `traval`, `vcard-portfolio`, `plain-admin`, `pico-css` e `marketview`: numa cópia do shadow root, trocar no texto do `<style>` cada `:is(:X, [data-layers-force~="X"])` por `:X`. O número de `cssRules` e o estilo calculado de todos os elementos são iguais nas duas.
 - [ ] **Step 3:** rodar e ver falhar o unit.
-- [ ] **Step 4:** implementar `forceArg(part)`, chamada no laço de `scopeSelector` e em `dropRootName`, para `PseudoClassSelector` sem `children`, com o nome em minúsculas em `FORCE_NAMES` e sem `PseudoElementSelector` antes no mesmo composto. `:before`, `:after`, `:first-line` e `:first-letter` contam como pseudo-elemento, pela lista que `nodeSpecificity` já usa. Em `readSelectors`, seletor aninhado que não começa por `&` fica sem marca. `buildOrigin` escolhe o balde pelos nós do autor quando a única mudança foi a marca, sem segundo parse. O texto do autor fica dentro do `:is`.
+- [ ] **Step 4:** implementar `forceArg(part)`, chamada no laço de `scopeSelector` e em `dropRootName`, para `PseudoClassSelector` sem `children`, com o nome em minúsculas em `FORCE_NAMES` e sem `PseudoElementSelector` antes no mesmo composto. `:before`, `:after`, `:first-line` e `:first-letter` contam como pseudo-elemento, pela lista que `nodeSpecificity` já usa. A leitura das folhas só marca o `match` de um seletor que o css-tree visita na folha inteira, os mesmos que `scopeAst` reescreve; a decisão é pelo offset visitado, e não pelo texto do seletor. `buildOrigin` escolhe o balde pelos nós do autor quando a única mudança foi a marca, sem segundo parse. O texto do autor fica dentro do `:is`.
 - [ ] **Step 5:** `npm test` e o E2E verdes. Um teste antigo só pode mudar se a entrada dele tiver um dos cinco pseudos.
 - [ ] **Step 6:** commit `feat(S12.4a): scope state pseudo-classes with a forced mark (S12.4a Task 1)`.
 
@@ -241,8 +242,8 @@ it.each([
 |---|---|
 | `ForceProof_HoverValido_Grava` | A regra do estado recebe o valor; o resto do arquivo é igual byte a byte |
 | `ForceProof_HoverPerdeParaImportant_Recusa` | `.c{color:red !important} .c:hover{color:blue}`: recusa `NO_EFFECT`, `vence:` cita `.c`, arquivo intacto |
-| `ForceProof_HoverPerdeParaHover_Recusa` | `.c.c:hover{color:green}` também está na folha. Com uma mudança montada no teste, em `state.changes`, para o bloco de `.c:hover`, a prova recusa e `vence:` cita `.c.c:hover`. Sem a marca nas cópias, o caso passaria |
-| `ForceProof_DepoisDeGravar_PalcoMostraOArquivo` | Gravada com o estado solto, forçar mostra o valor novo; gravada com ele ligado, soltar mostra o normal; desfazer a gravação volta aos dois valores antigos |
+| `ForceProof_HoverPerdeParaHover_Recusa` | `.c.c:hover{color:green}` também está na folha. Com uma mudança montada no teste, em `state.changes`, para o bloco de `.c:hover`, a prova recusa e `vence:` cita `.c.c:hover`. |
+| `ForceProof_DepoisDeGravar_PalcoMostraOArquivo` | Gravada com o estado solto, forçar mostra o valor novo; gravada com ele ligado, soltar mostra o normal; gravada uma mudança normal de `.c`, forçar hover mostra a cor de `.c:hover`; desfazer a gravação volta aos valores antigos |
 | `ForceProof_NormalHoverEFoco_OsTresGravam` | Mesma propriedade em `.c`, `.c:hover` e `.c:focus`, uma gravação, nenhuma recusa |
 | `ForceProof_RegraDeListaMudaONormal_Avisa` | `.c:hover, .d{…}` com um `.d` na página: `SIDE_EFFECT` |
 | `ForceProof_EstadoSoltoOuLigado_MesmoResultado` | Salvar com o estado solto e com ele ligado grava o mesmo texto; uma mudança normal salva com o estado ligado também |
@@ -256,7 +257,7 @@ it.each([
   - `twinCopies` tira as marcas da raiz clonada e do host antes de `paint`, e aplica `mark` antes de cancelar as animações.
   - `proveLayout`: primeiro a rodada de hoje, com `paint` só das mudanças sem `states` e `props` de todas; depois uma por conjunto distinto de `states`. Na de estado, `mark` nas duas cópias com os alvos; `paint` aplica as normais e as que têm `forceMarks(c.states).self` contido no da rodada, as de estado por último; a comparação fica nos alvos e propriedades das mudanças daquele conjunto. Os resultados são concatenados.
   - A ordem, `unreached` e `winnerText` usam `hitsWith` com os `states` da mudança e a origem que cada um já usa hoje: a do layout, a de uma regra só e a dos textos novos.
-  - Depois de gravar e em `restoreFiles`: `textContent` do `<style>` do palco recebe `styleFor(textos atuais)`, e o estilo direto das mudanças com `states` de `entry.dom` volta a `fromInline`, sem passar pelo filtro.
+  - Depois de gravar e em `restoreFiles`: `textContent` do `<style>` do palco recebe `styleFor(textos atuais)`, e o estilo direto das mudanças de `entry.dom` gravadas em `.css`, normais e de estado, volta a `fromInline`, sem passar pelo filtro. Isso substitui o `repaint` de `entry.dom` para elas; mudanças de template (`isTplChange`) seguem com o estilo direto. As edições feitas durante a gravação partem do `fromInline` de antes.
 - [ ] **Step 4:** `forced-state`, `effect-proof`, `apply-flow`, `pending-persist`, `layouts` e `npm test` verdes.
 - [ ] **Step 5:** anotar no relatório da task o tempo de `proveLayout` com 0 e com 1 mudança de estado em `plain-admin`, mediana de 5.
 - [ ] **Step 6:** commit `feat(S12.4a): prove and restore edits of a forced state (S12.4a Task 4)`.
@@ -288,7 +289,7 @@ it.each([[undefined], [null], [[]], ['x'], [{}], [{ theme: 'toString' }], [{ the
 ### Task 6: Raiz da Mesa com palco plano
 
 **Files:**
-- Modify: `index.html` (template, da raiz em L38 até o host da página em L1041, `renderVals`, `onKey`, `applyTheme`, `restoreSession`)
+- Modify: `index.html` (template, da raiz em L38 até o host da página, `renderVals`, `onKey`, `applyTheme`, `restoreSession`)
 - Create: `e2e/mesa-helpers.js`
 - Test: `e2e/mesa.spec.js`
 
@@ -311,7 +312,7 @@ it.each([[undefined], [null], [[]], ['x'], [{}], [{ theme: 'toString' }], [{ the
 | `Mesa_ComEmbed_MesmaTela` | `ui=mesa&embed=atlas` abre a Mesa |
 
 - [ ] **Step 3:** implementar.
-  - As raízes de L38 a L1040 ficam num `<sc-if value="{{ uiAtual }}">`; a nova, em `<sc-if value="{{ uiMesa }}">`; `pageRef` fora das duas.
+  - As raízes de L38 até antes do host da página ficam num `<sc-if value="{{ uiAtual }}">`; a nova, em `<sc-if value="{{ uiMesa }}">`; `pageRef` fora das duas.
   - `renderVals()` devolve os valores comuns (`uiAtual`, `uiMesa`, `pageRef`, `pageWpx`, `pageHpx`, `stageRef`, `scene` e os eventos do palco, extraídos para `stageVals()`) mais os da tela ativa. `atualVals()` é o corpo de hoje, só movido.
   - Raiz: grade `55px 1fr`; cabeçalho `Layers` e nome do projeto; palco com `stageRef`, os mesmos eventos de L202, menos `onContextMenu`, e `{{ scene }}`; aviso e erro de carga.
   - Cores de `Main.dc.html`, tema Mesa de luz: mesa `#D3DCE1`, painel `#F6F9FA`, campo `#E4EBEE`, tinta `#13222C`, sub `#465864`, linha `#C5D0D6`, seleção `#C4154A`; Archivo 14 px. `applyTheme`, na Mesa, dá às variáveis lidas por `scene` e `Plane` os valores desta tabela.
