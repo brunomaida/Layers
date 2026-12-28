@@ -104,7 +104,7 @@ A ordem é a de hoje, em `escape()`: menu de contexto, Atalhos, pergunta de alca
 ┌──────────────────────────────────────────────────────────┬────┐
 │   .chart-toolbar·L3 ▧ ↔ ◎ ▶        ⚙   ↩²  [💾 2]        │ «  │  <-- NOVO (36 px)
 │ ┌──┐                    ┌──────────────────────────────┐ │ P  │
-│ │» │                    │ SALVAR 2 ajustes·1 solic.  × │ │ R  │  <-- NOVO (432 px)
+│ │» │                    │ SALVAR 2 ajustes · 1 so…   × │ │ R  │  <-- NOVO (432 px)
 │ │2 │                    │ TEXTO A GRAVAR               │ │ O  │
 │ │Á │                    │ ┌──────────────────────────┐ │ │ P  │
 │ │R │                    │ │ ## Mudanças no editor    │ │ │    │
@@ -127,7 +127,7 @@ Fonte visual: board `Layers.dc.html` do Atlas, já aprovado (pedido de 19/10). C
 - A linha de 36 px sai do grid e o palco sobe. Somem projetos, contagens, a marca LAYERS e o ícone Atalhos; a tecla `?` continua.
 - ⚙, ↩ e 💾 ficam na linha do dock, 12 px à esquerda do painel direito, e o acompanham quando ele abre.
 - ↩ tem um selo cinza com os ajustes do **layout ativo**, os que ele desfaz. Em 0: sem selo, esmaecido e desabilitado.
-- 💾 tem um selo âmbar com `adj`. Em 0: sem selo.
+- 💾 tem um selo âmbar com `adj`. Em 0: sem selo. Acima de 99, os selos mostram `99+`; o canto tem largura fixa e não cresce com o tamanho da fonte.
 - O dock nunca passa por baixo do canto. A largura reservada para o canto entra nas duas contas: centrado enquanto houver 420 px, deslocado para a esquerda abaixo disso. Quando o dock quebra em duas linhas, como já faz hoje, o canto fica na primeira.
 - O popover Aparência abre sob o canto, com a mesma borda direita, e acompanha o painel. Hoje ele usa a posição fixa `31px`/`12px`, que fora do modo embutido não muda. O canto não fica dentro do dock, que tem `transform`.
 - Dois textos mudam no modo embutido, para não citar menus que sumiram:
@@ -140,6 +140,8 @@ Fonte visual: board `Layers.dc.html` do Atlas, já aprovado (pedido de 19/10). C
 ### Diálogo Salvar em texto (só tela atual)
 
 Abre pelo 💾 e por Ajustes › Ações › Aplicar nos arquivos…. Sem ajuste e sem solicitação, não abre, e um aviso diz "Nada para salvar ainda.". Fica sob o canto, sem escurecer o palco; Esc, × ou 💾 de novo fecham, e Esc fecha também com o foco no nome ou na fase. O texto acompanha as mudanças feitas com ele aberto. As outras teclas de atalho ficam bloqueadas, como nos diálogos de hoje.
+
+O título conta `2 ajustes · 1 solicitação`; a parte em 0 some.
 
 **Texto**, montado por uma função pura:
 
@@ -191,7 +193,7 @@ Fora do diálogo, com `adj` + `req` maior que 0, o `title` do 💾 traz a mesma 
 
 | Critério | Prova |
 |---|---|
-| Sem o parâmetro, DOM idêntico | `outerHTML` da raiz, do cabeçalho e do dock gravado de `develop` antes da mudança e comparado; o mesmo com `?embed=atlas` numa aba própria |
+| Sem o parâmetro, DOM idêntico | `outerHTML` da raiz, do cabeçalho e do dock gravado de `develop` antes da mudança e comparado, sem os números que o runtime dá aos elementos (`data-dc-tpl`, `scp…`); o mesmo com `?embed=atlas` numa aba própria |
 | Embutido não grava em `layers/v1/*` | E2E nas duas origens (só em `localhost:5190` o armazenamento é compartilhado): gancho instalado antes dos scripts registra `setItem`/`removeItem` do `localStorage` em carga, edição, painéis e aparência; nenhuma chamada, e o conteúdo é igual antes e depois |
 | Ajuste sobrevive | E2E: editar, remover o iframe na hora, montar de novo: ajuste de volta |
 | Só o Atlas recebe e é ouvido | Unit das regras; E2E com um pai em outra porta: nenhum `layers:*` chega e as fases dele são ignoradas |
