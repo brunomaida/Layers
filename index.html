@@ -31,6 +31,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg0);color:var(-
 *{box-sizing:border-box}
 a{color:var(--acc);text-decoration:none}a:hover{color:var(--accHover)}
 input,button,select{font-family:inherit;font-size:inherit;color:inherit}
+[data-ui="mesa"] :focus-visible{outline:2px solid var(--sel);outline-offset:-2px}
+[data-ui="mesa"] :disabled{opacity:.4;cursor:default}
 input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 ::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-thumb{background:var(--fg3);border-radius:3px}
 </style>
@@ -1041,22 +1043,65 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </sc-if>
 
 <sc-if value="{{ uiMesa }}" hint-placeholder-val="{{ false }}">
-<div data-ui="mesa" style="position:relative;display:grid;grid-template-rows:55px minmax(0,1fr);grid-template-columns:minmax(0,1fr);width:100vw;height:100vh;background:#D3DCE1;color:#13222C;font:400 14px/1.4 'Mesa Archivo','Helvetica Neue',Arial,sans-serif">
-  <header style="display:flex;align-items:center;gap:14px;min-width:0;padding:0 16px;background:#F6F9FA;border-bottom:1px solid #C5D0D6;white-space:nowrap">
-    <span style="font-size:19px;font-weight:700;letter-spacing:-.01em">Layers</span>
+<div data-ui="mesa" data-mesa="shell" style="position:relative;display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:{{ mesaGrid }};width:100vw;height:100vh;background:var(--bg0);color:var(--fg0);font:400 calc(14px*var(--fs))/1.4 'Mesa Archivo','Helvetica Neue',Arial,sans-serif">
+  <header style="grid-column:1 / -1;box-sizing:content-box;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-width:0;min-height:36px;padding:8px 16px;background:var(--bg1);border-bottom:1px solid var(--line1);white-space:nowrap">
+    <span style="font-size:calc(19px*var(--fs));font-weight:700;letter-spacing:-.01em">Layers</span>
     <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;padding:0 10px;font-weight:600">{{ mesaProject }}</span>
+    <sc-if value="{{ mesaHasTabs }}" hint-placeholder-val="{{ false }}">
+      <nav aria-label="Layouts do projeto" style="display:flex;flex-wrap:wrap;gap:2px">
+        <sc-for list="{{ mesaTabs }}" as="a" hint-placeholder-count="2"><button type="button" data-row="1" aria-pressed="{{ a.pressed }}" onClick="{{ a.pick }}" style="border:0;border-radius:6px;cursor:pointer;min-height:34px;padding:0 10px;background:{{ a.bg }};font-weight:{{ a.weight }}">{{ a.name }}</button></sc-for>
+      </nav>
+    </sc-if>
+    <span style="flex:1 1 0"></span>
+    <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
+      <span style="display:flex">
+        <button type="button" aria-label="Desfazer" title="Desfazer, Ctrl + Z" disabled="{{ noUndo }}" onClick="{{ mesaUndo }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M7 4L3 8l4 4M3 8h9a4.5 4.5 0 0 1 0 9H9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+        <button type="button" aria-label="Refazer" title="Refazer, Ctrl + Shift + Z" disabled="{{ noRedo }}" onClick="{{ mesaRedo }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M13 4l4 4-4 4M17 8H8a4.5 4.5 0 0 0 0 9h3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+      </span>
+    </sc-if>
   </header>
-  <div ref="{{ stageRef }}" tabIndex="0" aria-label="Página" onWheel="{{ onWheel }}" onMouseMove="{{ onMove }}" onMouseDown="{{ onDown }}" onMouseUp="{{ onUp }}" onMouseLeave="{{ onUp }}" onDoubleClick="{{ onStageDbl }}" style="grid-area:2 / 1;position:relative;overflow:hidden;outline-offset:-2px;cursor:{{ stageCursor }}">
+  <aside data-mesa="left" aria-label="Painel da página" style="grid-area:2 / 1;min-width:0;min-height:0;overflow:hidden auto;background:var(--bg1);border-right:1px solid var(--line1)">
+    <sc-if value="{{ colL.open }}" hint-placeholder-val="{{ true }}">
+      <div style="display:flex;align-items:center;gap:8px;min-height:30px;box-sizing:content-box;padding:12px 16px 8px">
+        <h2 style="margin:0;font-size:calc(15px*var(--fs));font-weight:700">Página</h2>
+        <span style="flex:1 1 0;min-width:0;font-size:calc(13px*var(--fs));color:var(--fg3)">{{ pageCount }}</span>
+        <button type="button" aria-label="Recolher a coluna" title="Recolher a coluna" aria-expanded="true" onClick="{{ colL.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:28px;min-height:28px;padding:0;margin-right:-6px"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+      </div>
+    </sc-if>
+    <sc-if value="{{ colL.rail }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;flex-direction:column;align-items:center;padding:10px 0"><button type="button" aria-label="Abrir a coluna" title="Abrir a coluna" aria-expanded="false" onClick="{{ colL.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M8 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div>
+    </sc-if>
+  </aside>
+  <div ref="{{ stageRef }}" data-mesa="stage" tabIndex="0" aria-label="Página" onWheel="{{ onWheel }}" onMouseMove="{{ onMove }}" onMouseDown="{{ onDown }}" onMouseUp="{{ onUp }}" onMouseLeave="{{ onUp }}" onDoubleClick="{{ onStageDbl }}" style="grid-area:2 / 2;position:relative;overflow:hidden;outline-offset:-2px;cursor:{{ stageCursor }}">
     {{ scene }}
   </div>
+  <aside data-mesa="right" aria-label="Painel do elemento" style="grid-area:2 / 3;min-width:0;min-height:0;overflow:hidden auto;background:var(--bg1);border-left:1px solid var(--line1)">
+    <sc-if value="{{ colR.open }}" hint-placeholder-val="{{ true }}">
+      <div style="position:relative;padding:14px 46px 16px 16px;overflow-wrap:anywhere">
+        <button type="button" aria-label="Recolher a coluna" title="Recolher a coluna" aria-expanded="true" onClick="{{ colR.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:28px;min-height:28px;padding:0;position:absolute;right:10px;top:14px"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M8 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+        <h2 style="margin:0;font-size:calc(21px*var(--fs));line-height:1.2;font-weight:700">{{ elName }}</h2>
+        <div style="color:var(--fg3);font-size:calc(13.5px*var(--fs))">{{ elWhere }}</div>
+        <div style="color:var(--fg3);font-size:calc(13.5px*var(--fs))">{{ elSize }}</div>
+      </div>
+    </sc-if>
+    <sc-if value="{{ colR.rail }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;flex-direction:column;align-items:center;padding:10px 0"><button type="button" aria-label="Abrir a coluna" title="Abrir a coluna" aria-expanded="false" onClick="{{ colR.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div>
+    </sc-if>
+  </aside>
+  <sc-if value="{{ colL.open }}" hint-placeholder-val="{{ true }}">
+    <div role="separator" tabindex="0" aria-orientation="vertical" aria-label="Largura da coluna da página" aria-valuenow="{{ colL.px }}" aria-valuemin="{{ colL.min }}" aria-valuemax="{{ colL.max }}" title="Arrastar: largura. Dois cliques: padrão" onPointerDown="{{ colL.down }}" onPointerMove="{{ colL.move }}" onPointerUp="{{ colL.up }}" onPointerCancel="{{ colL.up }}" onDoubleClick="{{ colL.reset }}" onKeyDown="{{ colL.key }}" style="grid-area:2 / 1;justify-self:end;width:8px;margin-right:-4px;z-index:9;cursor:col-resize;touch-action:none;user-select:none"></div>
+  </sc-if>
+  <sc-if value="{{ colR.open }}" hint-placeholder-val="{{ true }}">
+    <div role="separator" tabindex="0" aria-orientation="vertical" aria-label="Largura da coluna do elemento" aria-valuenow="{{ colR.px }}" aria-valuemin="{{ colR.min }}" aria-valuemax="{{ colR.max }}" title="Arrastar: largura. Dois cliques: padrão" onPointerDown="{{ colR.down }}" onPointerMove="{{ colR.move }}" onPointerUp="{{ colR.up }}" onPointerCancel="{{ colR.up }}" onDoubleClick="{{ colR.reset }}" onKeyDown="{{ colR.key }}" style="grid-area:2 / 3;justify-self:start;width:8px;margin-left:-4px;z-index:9;cursor:col-resize;touch-action:none;user-select:none"></div>
+  </sc-if>
   <sc-if value="{{ mesaError }}" hint-placeholder-val="{{ false }}">
-    <div role="alert" style="grid-area:2 / 1;place-self:center;z-index:8;box-sizing:border-box;width:460px;max-width:calc(100% - 40px);padding:22px 24px;border-radius:12px;background:#F6F9FA">
-      <div style="margin-bottom:12px;font-size:19px;font-weight:700">{{ mesaErrorTitle }}</div>
-      <div style="color:#465864;white-space:pre-line;text-wrap:pretty">{{ mesaErrorBody }}</div>
+    <div role="alert" style="grid-area:2 / 2;place-self:center;z-index:8;box-sizing:border-box;width:460px;max-width:calc(100% - 40px);padding:22px 24px;border-radius:12px;background:var(--bg1)">
+      <div style="margin-bottom:12px;font-size:calc(19px*var(--fs));font-weight:700">{{ mesaErrorTitle }}</div>
+      <div style="color:var(--fg3);white-space:pre-line;text-wrap:pretty">{{ mesaErrorBody }}</div>
     </div>
   </sc-if>
   <sc-if value="{{ toastOpen }}" hint-placeholder-val="{{ false }}">
-    <div role="status" style="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:110;box-sizing:border-box;width:max-content;max-width:min(520px,calc(100vw - 32px));padding:10px 14px;border:1px solid #C5D0D6;border-radius:8px;background:#F6F9FA;box-shadow:0 10px 26px rgba(19,34,44,.18)">{{ toastMsg }}</div>
+    <div role="status" style="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:110;box-sizing:border-box;width:max-content;max-width:min(520px,calc(100vw - 32px));padding:10px 14px;border:1px solid var(--line1);border-radius:8px;background:var(--bg1);box-shadow:0 10px 26px var(--shadow2)">{{ toastMsg }}</div>
   </sc-if>
 </div>
 </sc-if>
@@ -1234,9 +1279,8 @@ const HIST_DB = 'layers-hist';
 // nem handle de pasta (F:68) — handle mora no IndexedDB, conteúdo não sai do disco.
 const UI_KEYS = ['interSize', 'rightPx', 'splitPct', 'colScale', 'treeOpen', 'ajOpen', 'colOpen', 'navMin', 'navR', 'navB',
   'wire', 'wireAlpha', 'layerFocus', 'focusStr', 'othersOp', 'spacing', 'treeTab', 'treeMode', 'propMode', 'scope', 'remember', 'mesa'];
-// Light Table: the actions whose effect it draws, and the values of the variables the stage reads there.
+// Light Table: the actions whose effect it draws.
 const MESA_KEYS = ['panLeft', 'panRight', 'panUp', 'panDown', 'layerUp', 'layerDown', 'orbitLeft', 'orbitRight', 'tiltUp', 'tiltDown', 'zoomIn', 'zoomOut', 'frame', 'center', 'resetView', 'escape'];
-const MESA_VARS = { scheme: 'light', bg0: '#D3DCE1', bg1: '#F6F9FA', bg1Rgb: '246,249,250', bg2: '#E4EBEE', fg0: '#13222C', fg1: '#13222C', fg3: '#465864', line1: '#C5D0D6', acc: '#C4154A', sel: '#C4154A', selHover: '#C4154A', selRgb: '196,21,74', onSel: '#FFFFFF', hlFg: '#13222C' };
 // A escada de chaves tem dois degraus: 'traval-layer-editor-*' -> 'layers-*' (v2.24) e
 // 'layers-*' -> 'layers/v1/*' (aqui). O primeiro continua valendo para quem nunca abriu a v2.24.
 const migrateLS = (o, n) => { try { if (LS_STORE.getItem(n) === null && LS_STORE.getItem(o) !== null) LS_STORE.setItem(n, LS_STORE.getItem(o)); } catch (e) {} };
@@ -1451,7 +1495,7 @@ class Component extends DCLogic {
     yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null, spacing: 90, flat: UI === 'mesa', explodeFrom: null, collapseAt: null, ctx: null, dragging: false, stageW: 800, stageH: 600, interact: false,
     project: null, coverage: null, spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadRev: 0, spreadMenu: false, lodHover: null, pageW: 1280, pageH: 760, interSel: 'mode', interSize: loadInterSize(), gearAnchor: null, interResizing: false, cbOpen: null, cbHover: null, measure: false, bmOpen: false, bmHover: null,
     buf: {}, units: {}, changes: [], history: [], modal: null, dir: null, dirName: '', scope: 'ask', pending: null, remember: true, ajOpen: true, diff: null, requests: [], reqSel: null, mdOpen: false,
-    layoutBadges: Object.create(null), layoutPend: Object.create(null), toast: null, loadError: null, hoverLayer: null, wire: true, wireAlpha: 35, treeOpen: true, treeClosed: {}, grpClosed: {}, shortcuts: false, layerFocus: true, focusStr: 55, othersOp: 40, cssRules: {}, treeQ: '', treeMode: 'hl', splitPct: 65, splitDrag: false, pcOpen: false, elCode: {}, propQ: '', propMode: 'hl', originSel: {}, treeTab: 'hier', treeWin: { top: 0, h: 0, v: 0 }, elOpen: {}, codeBuf: {}, fileText: {}, hierCode: {}, topBarH: 38, colOpen: true, colScale: 1, rightPx: 340, navMin: false, navR: 12, navB: 52, navDrag: false, hovSl: null, mesa: LayersCore.mesaPrefs(CONF.ui.mesa),
+    layoutBadges: Object.create(null), layoutPend: Object.create(null), toast: null, loadError: null, hoverLayer: null, wire: true, wireAlpha: 35, treeOpen: true, treeClosed: {}, grpClosed: {}, shortcuts: false, layerFocus: true, focusStr: 55, othersOp: 40, cssRules: {}, treeQ: '', treeMode: 'hl', splitPct: 65, splitDrag: false, pcOpen: false, elCode: {}, propQ: '', propMode: 'hl', originSel: {}, treeTab: 'hier', treeWin: { top: 0, h: 0, v: 0 }, elOpen: {}, codeBuf: {}, fileText: {}, hierCode: {}, topBarH: 38, colOpen: true, colScale: 1, rightPx: 340, navMin: false, navR: 12, navB: 52, navDrag: false, hovSl: null, mesa: LayersCore.mesaPrefs(CONF.ui.mesa), sysDark: UI === 'mesa' && matchMedia('(prefers-color-scheme: dark)').matches, mesaDrag: null,
     ...loadUi() };
   // Semeado da sessao salva: sem isto, uma carga em que o projeto nao reabre sozinho grava
   // lastProjectId: null em cima do ponteiro e o ultimo projeto se perde de vez.
@@ -2203,7 +2247,7 @@ class Component extends DCLogic {
   setCfg(k, v) { this.setState(st => ({ cfg: { ...st.cfg, [k]: v } }), () => this.applyTheme()); }
   resetCfg() { this.setState({ cfg: {} }, () => { this.applyTheme(); this.writeConfig(); }); }
   applyTheme() {
-    if (UI === 'mesa') { Object.keys(MESA_VARS).forEach(k => document.documentElement.style.setProperty('--' + k, MESA_VARS[k])); return; }
+    if (UI === 'mesa') { const m = LayersCore.mesaVars(LayersCore.mesaPrefs(this.state.mesa), this.state.sysDark); Object.keys(m).forEach(k => document.documentElement.style.setProperty('--' + k, m[k])); return; }
     const t = THEMES[this.cfg('theme')] || THEMES[APPEARANCE_DEFAULTS.theme]; const a = ACCENTS[APPEARANCE_DEFAULTS.accent]; const light = t.scheme === 'light';
     const acc = a ? a[light ? 1 : 0] : t.acc; const sel = SELECTS[this.cfg('selectColor')] || t.acc;
     const oc = this.cfg('originColors') || ''; const base = /seleção/.test(oc) ? sel : acc; let oD = t.ok, oH = t.warn, oE = acc;
@@ -2212,6 +2256,17 @@ class Component extends DCLogic {
     const v = { ...t, pri: sel, onPri: '#06101f', selLight: mixHex(sel, '#ffffff', .45), selDark: mixHex(sel, '#000000', .35), acc, accHover: a ? acc : t.accHover, accRgb: hexRgb(acc), sel, onSel: '#06101f', selHover: sel, selRgb: hexRgb(sel), oD, oH, oE, oDRgb: hexRgb(oD), oHRgb: hexRgb(oH), oERgb: hexRgb(oE), sliderS, fs, bg0Rgb: hexRgb(t.bg0), bg1Rgb: hexRgb(t.bg1), okRgb: hexRgb(t.ok), warnRgb: hexRgb(t.warn), errRgb: hexRgb(t.err), violetRgb: hexRgb(t.violet), bm0: mixHex(sel, light ? '#1f252b' : '#ffffff', .55), bm1: mixHex(sel, light ? '#1f252b' : '#ffffff', .3), bm2: mixHex(sel, light ? '#1f252b' : '#ffffff', .12), bm3: sel };
     ['bm0', 'bm1', 'bm2', 'bm3'].forEach(k => { v[k + 'Rgb'] = hexRgb(v[k]); });
     const st = document.documentElement.style; Object.keys(v).forEach(k => st.setProperty('--' + k, v[k]));
+  }
+  setMesa(patch) { this.setState(st => ({ mesa: LayersCore.mesaPrefs({ ...st.mesa, ...patch }) }), () => this.applyTheme()); }
+  // Column separator: the drag is state only, the preference is written on release; `px` is the width on screen.
+  colHandlers(side, px) {
+    const dir = side === 'left' ? 1 : -1;
+    const up = () => { const d = this.state.mesaDrag; this.colGrab = null; if (d) { this.setState({ mesaDrag: null }); this.setMesa({ [d.side]: d.px }); } };
+    return { up,
+      down: e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); this.colGrab = { x: e.clientX, from: px }; },
+      move: e => { const g = this.colGrab; if (g && (e.clientX !== g.x || this.state.mesaDrag)) this.setState({ mesaDrag: { side, px: g.from + dir * (e.clientX - g.x) } }); },
+      reset: () => this.setMesa({ [side]: LayersCore.MESA_DEFAULTS[side] }),
+      key: e => { const step = e.key === 'ArrowRight' ? 10 : e.key === 'ArrowLeft' ? -10 : 0; if (!step) return; e.preventDefault(); e.stopPropagation(); this.setMesa({ [side]: px + dir * step }); } };
   }
   observeTopBar() {
     const tb = this.topBarRef.current; if (!tb || this.tbObserved === tb || !this.ro) return; this.tbObserved = tb; this.ro.observe(tb);
@@ -2229,6 +2284,7 @@ class Component extends DCLogic {
   }
   componentDidMount() {
     this.applyTheme();
+    if (UI === 'mesa') { this.darkMq = matchMedia('(prefers-color-scheme: dark)'); this.onScheme = () => this.setState({ sysDark: this.darkMq.matches }, () => this.applyTheme()); this.darkMq.addEventListener('change', this.onScheme); }
     this.ro = new ResizeObserver(() => { const s = this.stageRef.current; const tb = this.topBarRef.current; const topBarH = tb ? tb.offsetHeight : this.state.topBarH; if (s) this.setState({ stageW: s.clientWidth, stageH: s.clientHeight, topBarH }); });
     // linha desmontada reporta altura 0: o callback nunca sobrescreve a medida com ela
     this.treeRO = new ResizeObserver(es => { let ch = false, h = null; es.forEach(e => { if (e.target === this._treeBox) { const v = e.target.clientHeight; if (v !== this.state.treeWin.h) h = v; } else { const k = e.target.dataset.codeKey, v = e.borderBoxSize && e.borderBoxSize[0] ? e.borderBoxSize[0].blockSize : e.target.offsetHeight; if (k && e.target.isConnected && v > 0 && Math.abs(v - (this.codeH[k] || 0)) >= 0.25) { this.codeH[k] = v; ch = true; } } }); if (ch || h !== null) this.setState(st => ({ treeWin: { ...st.treeWin, h: h !== null ? h : st.treeWin.h, v: st.treeWin.v + 1 } })); });
@@ -2536,7 +2592,7 @@ class Component extends DCLogic {
     }
   }
   doReload() { const s = this.state; this.clearSpread(); this.clearProbe(); this.pendingSel = { id: this.projectId, selId: s.selId, isoId: s.isoId }; this.setState({ stale: null }); this.loadProject(); }
-  componentWillUnmount() { this.writeConfig(); window.removeEventListener('pagehide', this.onHide); window.removeEventListener('keydown', this.onKey); document.removeEventListener('pointerdown', this.onDocDown, true); clearTimeout(this.menuT); this.ro && this.ro.disconnect(); this.treeRO && this.treeRO.disconnect(); this.mo && this.mo.disconnect(); clearInterval(this.boot); clearTimeout(this.scanT); clearTimeout(this.staleT); window.removeEventListener('focus', this.onFocus); document.removeEventListener('visibilitychange', this.onFocus); }
+  componentWillUnmount() { if (this.darkMq) this.darkMq.removeEventListener('change', this.onScheme); this.writeConfig(); window.removeEventListener('pagehide', this.onHide); window.removeEventListener('keydown', this.onKey); document.removeEventListener('pointerdown', this.onDocDown, true); clearTimeout(this.menuT); this.ro && this.ro.disconnect(); this.treeRO && this.treeRO.disconnect(); this.mo && this.mo.disconnect(); clearInterval(this.boot); clearTimeout(this.scanT); clearTimeout(this.staleT); window.removeEventListener('focus', this.onFocus); document.removeEventListener('visibilitychange', this.onFocus); }
   scanSoon() { clearTimeout(this.scanT); this.scanT = setTimeout(() => this.scan(), 90); }
   startRightResize(e) {
     e.preventDefault(); e.stopPropagation(); const x0 = e.clientX, w0 = this.state.rightPx;
@@ -4164,8 +4220,20 @@ class Component extends DCLogic {
   }
 
   mesaVals() {
-    const s = this.state, err = s.loadError;
-    return { mesaProject: s.project ? s.project.name : '', stageCursor: s.dragging ? 'grabbing' : 'grab', mesaError: !!err, mesaErrorTitle: err ? err.title : '', mesaErrorBody: err ? err.body : '',
+    const s = this.state, err = s.loadError, drag = s.mesaDrag;
+    let prefs = LayersCore.mesaPrefs(s.mesa); if (drag) prefs = LayersCore.mesaPrefs({ ...prefs, [drag.side]: drag.px });
+    const cols = LayersCore.mesaCols(prefs, window.innerWidth);
+    const col = side => { const px = cols[side], open = px !== 46, [min, max] = LayersCore.MESA_RANGES[side];
+      return { open, rail: !open, px, min, max, toggle: () => this.setMesa({ [side + 'Open']: !open }), ...this.colHandlers(side, px) }; };
+    const lay = (s.project && s.project.layouts) || [];
+    const tabs = lay.length < 2 ? [] : lay.map(l => { const on = l.id === s.project.layoutId; return { name: l.name, pressed: on ? 'true' : 'false', bg: on ? 'var(--bg2)' : 'transparent', weight: on ? 700 : 400, pick: () => this.switchLayout(l.id) }; });
+    const sel = s.byId[s.selId], [file, , line] = ruleOf(sel);
+    return { mesaProject: s.project ? s.project.name : '', mesaGrid: cols.left + 'px minmax(0,1fr) ' + cols.right + 'px', colL: col('left'), colR: col('right'),
+      mesaHasTabs: tabs.length > 0, mesaTabs: tabs, mesaHasProject: !!s.project,
+      noUndo: !(this.undoS && this.undoS.length), noRedo: !(this.redoS && this.redoS.length), mesaUndo: () => this.undo(), mesaRedo: () => this.redo(),
+      pageCount: s.nodes.length + (s.nodes.length === 1 ? ' elemento' : ' elementos'),
+      elName: sel ? sel.name : '—', elWhere: file && line ? file + ':' + line : file, elSize: sel ? Math.round(sel.w) + ' × ' + Math.round(sel.h) + ' px' : '',
+      stageCursor: s.dragging ? 'grabbing' : 'grab', mesaError: !!err, mesaErrorTitle: err ? err.title : '', mesaErrorBody: err ? err.body : '',
       toastOpen: !!s.toast, toastMsg: s.toast ? s.toast.msg : '' };
   }
 

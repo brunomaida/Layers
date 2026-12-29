@@ -129,13 +129,13 @@ test('Orbit_Drag_RecordsFrameInterval', async ({ page }) => {
 });
 
 // S12.4a: the Light Table stage against the current screen, same run. The current stage at 1280x760 is 940x724; the Light
-// Table takes the window width under a 55 px header, so its window is 940x779 to give the same stage box and fit.
+// Table's columns (272 + 296) and 53 px header surround its stage, so a 1508x777 window gives the same stage box and fit.
 const SCREENS = {
   atual: { query: '', viewport: { width: 1280, height: 760 } },
-  mesa: { query: '&ui=mesa', viewport: { width: 940, height: 779 } },
+  mesa: { query: '&ui=mesa', viewport: { width: 1508, height: 777 } },
 };
-const CAMERA = { flat: false, spacing: 90, yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null, selId: '0', isoId: null, active: 0, solo: false, hoverId: null };
-const SCENE_KEYS = [...Object.keys(CAMERA), 'persp', 'wire', 'wireAlpha', 'layerFocus', 'focusStr', 'othersOp', 'stageW', 'stageH', 'pageW', 'pageH'];
+const CAMERA = { flat: false, spacing: 90, yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null, selId: '0', isoId: null, active: 0, solo: false, hoverId: null, persp: 1600 };
+const SCENE_KEYS = [...Object.keys(CAMERA), 'wire', 'wireAlpha', 'layerFocus', 'focusStr', 'othersOp', 'stageW', 'stageH', 'pageW', 'pageH'];
 
 async function setScene(page) {
   await page.mouse.move(0, 0);

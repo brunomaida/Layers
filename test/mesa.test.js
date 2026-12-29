@@ -55,3 +55,20 @@ describe('MesaTheme', () => {
   it.each([[{}, false, 'Mesa de luz'], [{}, true, 'Sala escura'], [{ light: 'Papel', dark: 'Grafite' }, true, 'Grafite'],
     [{ follow: false, theme: 'Linho' }, true, 'Linho']])('mesaTheme_%j_%s', (p, d, t) => expect(core.mesaTheme(core.mesaPrefs(p), d)).toBe(t));
 });
+
+describe('MesaCols', () => {
+  it.each([
+    [{}, 1440, { left: 272, right: 296 }], [{ leftOpen: false }, 1440, { left: 46, right: 296 }],
+    [{ left: 520, right: 560 }, 1440, { left: 520, right: 560 }], [{ leftOpen: false, rightOpen: false }, 390, { left: 46, right: 46 }],
+  ])('mesaCols_%j_%i', (p, vw, out) => expect(core.mesaCols(core.mesaPrefs(p), vw)).toEqual(out));
+
+  it('mesaCols_JanelaEstreita_PalcoFicaCom360', () => {
+    const c = core.mesaCols(core.mesaPrefs({ left: 520, right: 560 }), 1024);
+    expect(1024 - c.left - c.right).toBeGreaterThanOrEqual(360);
+    expect(Math.min(c.left, c.right)).toBeGreaterThanOrEqual(220);
+  });
+
+  // shrink the right to 260, then the left to 220, then collapse the right, then the left
+  it.each([[840, { left: 220, right: 260 }], [800, { left: 220, right: 46 }], [500, { left: 46, right: 46 }]])(
+    'mesaCols_SemLugar_NaOrdem_%i', (vw, out) => expect(core.mesaCols(core.mesaPrefs({}), vw)).toEqual(out));
+});

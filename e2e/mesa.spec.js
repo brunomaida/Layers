@@ -357,8 +357,7 @@ test('Mesa_ControlesDaAtual_Inalcancaveis', async ({ page }) => {
   await openMesa(page, FIXTURE);
   // the trigger of the current screen's project menu, which holds "Importar configuração"
   await expect(page.locator('[data-menu="hist"]')).toHaveCount(0);
-  // scoped to the screen: the mock in the page host has its own controls
-  await expect(page.locator('[data-ui="mesa"] :is(button, input, select, textarea, a[href])')).toHaveCount(0);
+  await expect(page.getByText('Importar configuração…')).toHaveCount(0);
   const focused = [];
   for (let i = 0; i < 4; i++) {
     await page.keyboard.press('Tab');
@@ -409,4 +408,138 @@ test('Mesa_EditaHover_AtualGrava', async ({ page }) => {
 test('Mesa_ComEmbed_MesmaTela', async ({ page }) => {
   await page.goto(`${MESA}&embed=atlas`);
   await expect(page.locator('[data-ui="mesa"] [data-plane]').first()).toBeAttached();
+});
+
+// ---- S12.4b Task 2: header, columns and the system theme.
+const part = (page, name) => page.locator(`[data-mesa="${name}"]`);
+const width = async (page, name) => (await part(page, name).boundingBox()).width;
+const prefs = (page) => page.evaluate(() => { window.__logic.writeConfig(); return JSON.parse(localStorage.getItem('layers/v1/ui')).mesa; });
+const scheme = (page) => page.evaluate(() => {
+  const s = getComputedStyle(document.documentElement);
+  return [s.getPropertyValue('--bg0'), s.colorScheme];
+});
+const seed = (page, mesa) => page.addInitScript((m) => {
+  localStorage.setItem('layers/v1/meta', JSON.stringify({ schema: 1 }));
+  localStorage.setItem('layers/v1/ui', JSON.stringify({ mesa: m }));
+}, mesa);
+
+test('Mesa_SeguirOSistema_TrocaSemRecarregar', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openMesa(page, FIXTURE);
+  await page.evaluate(() => { window.__marker = 1; });
+  for (const [colorScheme, bg0] of [['light', '#D3DCE1'], ['dark', '#16212A'], ['light', '#D3DCE1']]) {
+    await page.emulateMedia({ colorScheme });
+    await expect.poll(() => scheme(page)).toEqual([bg0, colorScheme]);
+  }
+  expect(await page.evaluate(() => window.__marker)).toBe(1);
+});
+
+test('Mesa_SistemaDesligado_FicaNoTema', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await seed(page, { follow: false, theme: 'Linho' });
+  await openMesa(page, FIXTURE);
+  expect(await scheme(page)).toEqual(['#D9D2C4', 'light']);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await scheme(page)).toEqual(['#D9D2C4', 'light']);
+});
+
+test('Mesa_Colunas_RecolhemEVoltam', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const fit = () => page.evaluate(() => window.__logic.cam().fit);
+  for (const [name, open] of [['left', 272], ['right', 296]]) {
+    const column = part(page, name);
+    expect(await width(page, name)).toBe(open);
+    const [stage, before] = [await width(page, 'stage'), await fit()];
+    const collapse = column.getByRole('button', { name: 'Recolher a coluna' });
+    await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+    await collapse.click();
+    await expect.poll(() => width(page, name)).toBe(46);
+    await expect(column.getByRole('button', { name: 'Abrir a coluna' })).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(() => width(page, 'stage')).toBe(stage + open - 46);
+    await expect.poll(fit).toBeGreaterThan(before);
+  }
+  await page.reload();
+  await part(page, 'stage').locator('[data-plane]').first().waitFor();
+  for (const [name, open] of [['left', 272], ['right', 296]]) {
+    expect(await width(page, name)).toBe(46);
+    await part(page, name).getByRole('button', { name: 'Abrir a coluna' }).click();
+    await expect.poll(() => width(page, name)).toBe(open);
+  }
+});
+
+test('Mesa_Colunas_LarguraPorArrasteTeclaEDoisCliques', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const drag = async (separator, dx) => {
+    const box = await separator.boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y, { steps: 3 });
+    await page.mouse.up();
+  };
+  // [column, its separator, default width, the direction that widens it]
+  for (const [name, label, open, dir] of [['left', 'Largura da coluna da página', 272, 1], ['right', 'Largura da coluna do elemento', 296, -1]]) {
+    const separator = page.getByRole('separator', { name: label });
+    const expectWidth = async (px) => {
+      await expect.poll(() => width(page, name)).toBe(px);
+      await expect(separator).toHaveAttribute('aria-valuenow', String(px));
+      expect((await prefs(page))[name]).toBe(px);
+    };
+    await drag(separator, 60 * dir);
+    await expectWidth(open + 60);
+    await separator.focus();
+    await page.keyboard.press(dir > 0 ? 'ArrowRight' : 'ArrowLeft');
+    await expectWidth(open + 70);
+    await page.keyboard.press(dir > 0 ? 'ArrowLeft' : 'ArrowRight');
+    await expectWidth(open + 60);
+    expect((await state(page)).panX).toBe(0);
+    await separator.dblclick();
+    await expectWidth(open);
+  }
+});
+
+test('Mesa_JanelaDe1024_PalcoVisivel', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 760 });
+  await seed(page, { left: 520, right: 560 });
+  await openMesa(page, FIXTURE);
+  expect(await width(page, 'stage')).toBeGreaterThanOrEqual(360);
+  expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.querySelector('[data-ui="mesa"]').scrollWidth])).toEqual([1024, 1024]);
+  expect(await prefs(page)).toMatchObject({ left: 520, right: 560 });
+});
+
+test('Mesa_Layouts_Trocam', async ({ page }) => {
+  await openMesa(page, 'multi-layout');
+  const { layouts, active } = await page.evaluate(() => ({ layouts: window.__logic.state.project.layouts, active: window.__logic.state.project.layoutId }));
+  const tabs = page.locator('[data-ui="mesa"] header nav button');
+  await expect(tabs).toHaveText(layouts.map((l) => l.name));
+  const at = layouts.findIndex((l) => l.id === active), other = (at + 1) % layouts.length;
+  await expect(tabs.nth(at)).toHaveAttribute('aria-pressed', 'true');
+  await tabs.nth(other).click();
+  await expect.poll(() => page.evaluate(() => window.__logic.state.project.layoutId)).toBe(layouts[other].id);
+  await expect(tabs.nth(other)).toHaveAttribute('aria-pressed', 'true');
+  await expect(tabs.nth(at)).toHaveAttribute('aria-pressed', 'false');
+  await openMesa(page, FIXTURE);
+  await expect(page.locator('[data-ui="mesa"] nav')).toHaveCount(0);
+});
+
+test('Mesa_DesfazerERefazer_PorBotao', async ({ page }) => {
+  await openFolder(page, FIXTURE);
+  await openMesaHere(page);
+  const undo = page.getByRole('button', { name: 'Desfazer' }), redo = page.getByRole('button', { name: 'Refazer' });
+  const changes = () => page.evaluate(() => window.__logic.state.changes.length);
+  await expect(undo).toBeDisabled();
+  await expect(redo).toBeDisabled();
+  expect(await edit(page, 'h1, h2, h3', 'color', 'rgb(255, 0, 0)', 'one')).toHaveLength(1);
+  await undo.click();
+  await expect.poll(changes).toBe(0);
+  await expect(undo).toBeDisabled();
+  await redo.click();
+  await expect.poll(changes).toBe(1);
+  await expect(redo).toBeDisabled();
+  await page.evaluate(() => window.__proj.removeEntry('layers.json'));
+  await page.goto('/?ui=mesa');
+  await expect(page.locator('[data-ui="mesa"] [role="alert"]')).toBeVisible();
+  await expect(undo).toHaveCount(0);
+  await expect(redo).toHaveCount(0);
 });
