@@ -1310,6 +1310,19 @@ test('Mesa_Camera_AbreArrastaEFecha', async ({ page }) => {
   await page.mouse.wheel(0, -300);
   await act(page);
   expect(await view(page)).toEqual(before);
+  // an orbit that started on the stage goes on over the panel
+  const x = p.x + p.width / 2, y = p.y + p.height / 2;
+  await page.mouse.move(p.x + p.width + 60, y);
+  await page.mouse.down();
+  await page.mouse.move(p.x + p.width + 30, y, { steps: 3 });
+  await act(page);
+  const yaw = (await view(page)).yaw;
+  await page.mouse.move(x, y, { steps: 4 });
+  await act(page);
+  expect((await view(page)).yaw).toBeLessThan(yaw);
+  await page.mouse.up();
+  await act(page);
+  await set(page, before);
   // the title drags it: a preview, stored on release
   const title = await middle(camPanel(page).getByText('Câmera', { exact: true }));
   await page.mouse.move(title.x, title.y);
@@ -1352,15 +1365,35 @@ test('Mesa_Camera_AbreArrastaEFecha', async ({ page }) => {
 
 const ANGLES = [['3/4', 0, 30], ['Topo', 32, 0], ['Frente', 32, 70], ['Lado', -53, 0]];
 
+// how far, in px, the planes reach past the stage (<= 0: all inside), once the transitions end
+const overflow = async (page) => {
+  await page.waitForTimeout(600);
+  return page.evaluate(() => {
+    const s = document.querySelector('[data-mesa="stage"]').getBoundingClientRect();
+    return Math.round(Math.max(...[...document.querySelectorAll('[data-plane]')].map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height)
+      .map((b) => Math.max(s.left - b.left, b.right - s.right, s.top - b.top, b.bottom - s.bottom))));
+  });
+};
+
 test('Mesa_Camera_AngulosEBotoes', async ({ page }) => {
   await open(page, { mesa: { camOpen: true, depth: 40 } }, MESA);
+  const kept = await page.evaluate(() => { const l = window.__logic, id = l.state.nodes[3].id; return new Promise((done) => l.setState({ selId: id, active: 2 }, () => done({ selId: id, active: 2 }))); });
   const pressed = () => camPanel(page).getByRole('group', { name: 'Ângulo' }).getByRole('button').evaluateAll((l) => l.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent));
   expect(await pressed()).toEqual([]);
   for (const [name, yaw, tilt] of ANGLES) {
     await camBtn(page, name).click();
     expect((await camBtn(page, name).boundingBox()).height).toBeCloseTo(30, 0);
-    expect(await view(page)).toEqual({ flat: false, spacing: 80, yaw, tilt, zoom: 1, panX: 0, panY: 0, focus: null });
+    expect(await view(page)).toMatchObject({ flat: false, spacing: 80, yaw, tilt, panX: 0, panY: 0 });
+    expect((await view(page)).focus, name).not.toBeNull();
+    expect({ selId: await live(page, 'selId'), active: await live(page, 'active') }).toEqual(kept);
     expect(await pressed()).toEqual([name]);
+    expect.soft(await overflow(page), `${name}: px outside the stage`).toBeLessThanOrEqual(0);
+  }
+  // the default depth separates more
+  await write(page, { mesa: { ...(await live(page, 'mesa')), depth: 62 } });
+  for (const [name] of ANGLES) {
+    await camBtn(page, name).click();
+    expect.soft(await overflow(page), `${name} at depth 62: px outside the stage`).toBeLessThanOrEqual(0);
   }
   expect((await stored(page)).camera).toMatchObject({ flat: false, yaw: -53 });
   await camBtn(page, '3/4').click();
@@ -1401,6 +1434,18 @@ test('Mesa_Camera_AngulosEBotoes', async ({ page }) => {
     expect(await view(page), name).toEqual(byButton);
     expect(byButton).not.toEqual(start);
   }
+  // keys with the focus inside the panel: the slider keeps its arrows, Space presses a button once
+  const held = await view(page), px = await live(page, 'persp');
+  await persp(page).focus();
+  for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight']) await page.keyboard.press(key);
+  await act(page);
+  expect(await view(page)).toEqual(held);
+  expect(await live(page, 'persp')).not.toBe(px);
+  await page.evaluate(() => { const l = window.__logic, real = l.setAngle; window.__angles = []; l.setAngle = (n) => { window.__angles.push(n); real.call(l, n); }; });
+  await camBtn(page, 'Topo').focus();
+  await page.keyboard.press(' ');
+  await act(page);
+  expect(await page.evaluate(() => window.__angles)).toEqual(['Topo']);
 });
 
 test('Mesa_Camera_Perspectiva', async ({ page }) => {
