@@ -111,7 +111,7 @@ Uma classe e um estado. O endereço escolhe qual raiz do template é montada e q
 - O host da página (`pageRef`) fica fora das duas raízes: trocar de tela não muda como o projeto é montado.
 - Sem `ui=mesa`, o DOM do app é igual ao de `5e69150` (ou ao da S12.3, se ela já estiver em `develop`), o estilo calculado do projeto no palco também, e a suíte E2E de hoje fica verde. A única diferença no mock é o atributo `data-layers-force` do autor, que o loader tira nas duas telas.
 - A Mesa só responde às teclas cujo efeito ela mostra. Uma ação que abre algo que a Mesa ainda não desenha, como `shortcuts`, não roda: o estado aberto e invisível prenderia o teclado.
-- A Mesa abre plana e centrada em toda carga, sem aplicar a câmera guardada. A câmera continua na sessão comum: enquanto o usuário não a mexe na Mesa, a tela atual reabre com a que já estava guardada; depois de mexer, com a última usada.
+- A Mesa abre plana e centrada em toda carga, sem aplicar a câmera guardada. A câmera continua na sessão comum: enquanto o usuário não a mexe na Mesa, a tela atual reabre com a que já estava guardada; depois de mexer, com a última usada. O mesmo vale para o ramo separado: a Mesa abre sem ele e só o troca na sessão depois que o usuário separa ou recolhe um ramo nela.
 - As fontes da Mesa têm nomes de família privados (`Mesa Archivo` e `Mesa Spline Sans Mono`, em `fonts/mesa.css`): um projeto que pede Archivo não muda.
 
 ### Preferências
@@ -183,7 +183,7 @@ Na primeira vez que um estado é forçado depois da carga, e daí em diante a ca
 |---|---|---|---|
 | **S12.4a** Fundação | Chave, raiz da Mesa com cabeçalho e palco planos, preferências, fontes, estado forçado no motor, lista de paridade | `Main`, só cabeçalho e palco | — |
 | **S12.4b** Abertura e aparência | Menu do projeto, projetos e arquivos, colunas, câmera, sete temas, claro e escuro do sistema | `Abertura`, `AberturaPalco`, `AberturaAparencia`, `AberturaVazia`, `AberturaErro`, `AberturaCores` | a |
-| **S12.4c** Página | Níveis, Árvore, Regras, busca por valor, esconder elemento, menu do botão direito, esqueleto com papéis | `Main`, `Regras`, `Esqueleto`; falta o esconder | b |
+| **S12.4c** Página | Níveis, Árvore, Regras, busca por valor, esconder elemento, menu do botão direito, esqueleto com papéis | `Main`, `Regras`, `Esqueleto`, `PaginaEsconder`, `PaginaEscondidos`, `PaginaValor`, `PaginaEsqueleto` | b |
 | **S12.4d** Propriedades | Painel completo, regras que perdem, estado forçado na tela, alcance, código da regra | `Propriedades`; falta o seletor de estado | b |
 | **S12.4e** Palco e fechamento | Medir entre dois elementos, caixa, usar a página, estados do projeto, lado a lado, cobertura, atalhos; aceite da folha | `Main`; falta medir entre dois | c, d |
 
@@ -205,10 +205,13 @@ Uma fatia com "falta" começa pelo board, no canvas da S12, e só vira código d
 
 ### c · Página
 
-- **Busca por valor:** texto que é cor ou número com unidade procura também nos valores. Cores são comparadas depois de normalizadas (`#7380ec` = `rgb(115, 128, 236)`); comprimentos, pelo valor escrito na regra vencedora ou pelo calculado em px. O resultado diz a propriedade achada. A varredura espera 150 ms sem digitação.
-- **Esconder:** tira um elemento do palco sem isolar e sem mudar a página nem o arquivo. Há uma marca na linha e Mostrar tudo.
-- **Coberto em até dois cliques:** botão direito no ponto e um clique no elemento, em Camadas sob o cursor. "Chegar" é ficar selecionado.
-- **Papéis no esqueleto,** a primeira regra que casar: `role` ou `aria-label`; tag semântica (`h1`–`h6` título, `ul`/`ol` lista, `button` botão, `a` link, `img`/`svg` imagem, `input` campo, `table` tabela, `nav`, `header`, `footer`, `main`, `form`); três ou mais filhos iguais, "lista de N"; só texto, "texto"; id ou classe; dois ou mais filhos, "grupo de N"; por fim, "caixa" com o tamanho. "Caixa" conta como sem nome no critério: o teste exige zero nos três projetos, e cada caso que sobrar pede uma regra.
+- **Busca por valor:** `#hex`, `rgb()`, `hsl()`, `oklch()` ou número com unidade procura também nos valores. Nome de cor, como `red`, e número sem unidade procuram só texto. Cores são comparadas depois de normalizadas (`#7380ec` = `rgb(115, 128, 236)`); comprimentos, pelo valor escrito na regra vencedora ou pelo calculado em px. Um `rem` vale o corpo da raiz no palco, 13 px hoje, e não o `html{font-size}` do projeto, que o app não aplica. O resultado diz a propriedade achada. A varredura espera 150 ms sem digitação.
+- **O que a busca olha:** 18 propriedades de texto, cor, borda, espaço e tamanho. As herdadas só contam no elemento que tem texto próprio; cor de borda, só com borda visível. `em` e `%` só casam com o valor escrito.
+- **Esconder:** tira do palco um elemento e o que está dentro dele, sem isolar e sem mudar a página nem o arquivo. Há uma marca na linha e, no palco, um aviso com Mostrar tudo. Segue o elemento, e não o id. Acaba ao trocar de layout, recarregar ou fechar; não vai para a sessão nem para desfazer. A raiz não pode ser escondida.
+- **Seleção e esconder:** esconder a seleção, ou um ancestral dela, seleciona o primeiro visível acima. Selecionar um escondido pela Árvore não o mostra.
+- **Coberto em até dois cliques:** botão direito no ponto e um clique no elemento, em Camadas sob o cursor, da frente para trás. "Chegar" é ficar selecionado.
+- **Papéis no esqueleto,** a primeira regra que casar: `role` ou `aria-label`; tag semântica; três ou mais filhos iguais, "lista de N"; só texto, "texto"; id ou classe; dois ou mais filhos, "grupo de N"; um filho, "envolve" e o papel dele; menor lado até 2 px, "linha"; vazio com fundo ou borda, "forma"; por fim, "caixa". A tabela de tags está no plano. "Caixa" conta como sem nome no critério: o teste exige zero nos três projetos. Medido com as regras acima: zero; com as da primeira versão desta spec, 8, 103 e 1.
+- **Os três projetos** dos critérios são `student-dashboard`, `traval` e `vcard-portfolio`.
 
 ### d · Propriedades
 
@@ -244,7 +247,7 @@ Uma fatia com "falta" começa pelo board, no canvas da S12, e só vira código d
 
 - **S12.4a** — fundação e motor de estado → plano em [2026-12-28-s12-4a-light-table-foundation](../plans/2026-12-28-s12-4a-light-table-foundation.md)
 - **S12.4b** — casca, projetos, temas e câmera → plano em [2026-12-29-s12-4b-light-table-opening](../plans/2026-12-29-s12-4b-light-table-opening.md)
-- **S12.4c** — Níveis, Árvore, Regras, busca por valor, esconder e esqueleto → plano próprio
+- **S12.4c** — Níveis, Árvore, Regras, busca por valor, esconder e esqueleto → plano em [2026-12-29-s12-4c-light-table-page](../plans/2026-12-29-s12-4c-light-table-page.md)
 - **S12.4d** — propriedades, regras que perdem e estado forçado na tela → plano próprio
 - **S12.4e** — medir, usar a página, lado a lado, cobertura, atalhos e aceite → plano próprio
 
@@ -295,7 +298,7 @@ As dez buscas do dono, as três pessoas em 60 segundos e os 50 quadros por segun
 | Mock | O canvas da S12 vira a fonte da Mesa; `docs/design/s12-light-table` continua separado de `ui-mock` até a S12.12 | O teste de cobertura do `ui-mock` descreve a tela atual | ADR de 2026-12-25 |
 | Visual congelado e skill | Na fatia a: a exceção para `?ui=mesa` entra no `CLAUDE.md`, ou completa a da S12.3; a skill `layers-ui-mock` passa a citar os dois canvases | ADR | ADR de 2026-12-25 |
 
-Nada abaixo bloqueia a fatia a. D1, D2 e D3 estão fechadas.
+D1, D2 e D3 estão fechadas. D4 bloqueia o código da fatia c.
 
 > [!DECISION] D1 contagem de controles
 > - **Opção A**: linhas de dados do projeto não contam; gate de 50, mock em 40 (**escolhida pelo dono em 2026-12-28**)
@@ -307,6 +310,9 @@ Nada abaixo bloqueia a fatia a. D1, D2 e D3 estão fechadas.
 > [!DECISION] D3 cores de seleção
 > - **Opção A**: as quatro do protótipo na Mesa; as sete continuam na tela atual até a S12.12 (**escolhida pelo dono em 2026-12-28**)
 > - **Opção B**: as sete nas duas telas
+
+> [!DECISION] D4 mock de esconder, busca por valor e papéis
+> Quadros `PaginaEsconder`, `PaginaEscondidos`, `PaginaValor` e `PaginaEsqueleto` no canvas, à espera do dono. A aprovação do plano da S12.4c aprova os quatro.
 
 ## Model Routing
 
