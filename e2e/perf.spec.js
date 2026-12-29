@@ -12,6 +12,8 @@ const EXPECTED = [
   'orbit/traval/mean-frame-ms',
   'orbit/traval-screen-atual/mean-frame-ms',
   'orbit/traval-screen-mesa/mean-frame-ms',
+  'orbit/traval-screen-atual/task-per-move-ms',
+  'orbit/traval-screen-mesa/task-per-move-ms',
   'orbit/traval-gcs-ideal/mean-frame-ms',
   'orbit/traval-panel-ideal/mean-frame-ms',
   'orbit/traval-v1-no-hit/mean-frame-ms',
@@ -189,7 +191,7 @@ test('Orbit_Mesa_NoMaximo1p1DaAtual', async ({ browser, baseURL }) => {
   }
   expect(scene.state).toMatchObject(CAMERA);
   expect(scene.drawn).toBeGreaterThan(0);
-  // the compositor sets the frame interval here, so main-thread time per mouse move is what shows script cost
+  // frame interval is recorded, not asserted: software compositing sets it and it missed a 100 ms main-thread slowdown
   const frame = {}, task = {}, report = [];
   for (const ui of ['atual', 'mesa']) {
     const ms = runs[ui].map((o) => o.meanFrameMs);
@@ -197,14 +199,13 @@ test('Orbit_Mesa_NoMaximo1p1DaAtual', async ({ browser, baseURL }) => {
     const movesPerFrame = runs[ui].map((o) => o.moves / o.frames);
     frame[ui] = median(ms);
     task[ui] = median(taskPerMoveMs);
-    rec(`orbit/traval-screen-${ui}/mean-frame-ms`, frame[ui], { rounds: ms, taskPerMoveMs, movesPerFrame, drawn: scene.drawn, stage: scene.box });
-    report.push(`${ui} frame ${frame[ui].toFixed(2)} ms (${ms.map((v) => v.toFixed(1)).join(' ')}), task/move ${task[ui].toFixed(2)} ms (${taskPerMoveMs.map((v) => v.toFixed(1)).join(' ')}), moves/frame ${median(movesPerFrame).toFixed(2)}`);
+    rec(`orbit/traval-screen-${ui}/mean-frame-ms`, frame[ui], { rounds: ms, movesPerFrame, drawn: scene.drawn, stage: scene.box });
+    rec(`orbit/traval-screen-${ui}/task-per-move-ms`, task[ui], { rounds: taskPerMoveMs });
+    report.push(`${ui} task/move ${task[ui].toFixed(2)} ms (${taskPerMoveMs.map((v) => v.toFixed(1)).join(' ')}), frame ${frame[ui].toFixed(2)} ms (${ms.map((v) => v.toFixed(1)).join(' ')}), moves/frame ${median(movesPerFrame).toFixed(2)}`);
   }
-  const line = `frame ratio ${(frame.mesa / frame.atual).toFixed(3)}, task/move ratio ${(task.mesa / task.atual).toFixed(3)}; ${report.join('; ')}; planes drawn ${scene.drawn} of ${scene.planes}`;
+  const line = `task/move ratio ${(task.mesa / task.atual).toFixed(3)}, frame ratio ${(frame.mesa / frame.atual).toFixed(3)}; ${report.join('; ')}; planes drawn ${scene.drawn} of ${scene.planes}`;
   console.log(line);
-  // soft: one failing metric must not hide the other
-  expect.soft(frame.mesa, line).toBeLessThanOrEqual(1.1 * frame.atual);
-  expect.soft(task.mesa, line).toBeLessThanOrEqual(1.1 * task.atual);
+  expect(task.mesa, line).toBeLessThanOrEqual(1.1 * task.atual);
 });
 
 // Upper bounds for the S4.6 go/no-go: after the scan every computed-style read (and, for the panel
