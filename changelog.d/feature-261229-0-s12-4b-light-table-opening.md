@@ -8,9 +8,5 @@ adr: none
 - Aparência: sete temas, claro e escuro do sistema, quatro cores de seleção, tamanho do texto, exportar, importar e restaurar.
 - Testes de aceite: controles na abertura, contraste de todo texto e janela de 390 px.
 
-### Fixed
-- Na Mesa, a confirmação não sai mais da janela em telas estreitas.
-
 ### Perf
-- measured — órbita no `traval`: tempo da thread principal por movimento do mouse na Mesa é 0,330 do da tela atual (14,01 contra 42,48 ms; limite 1,1).
-- measured — quadro da órbita na Mesa é 1,007 do da tela atual, com 414 de 414 planos desenhados.
+- measured — órbita no `traval`: tempo da thread principal por movimento do mouse na Mesa é 0,321 do da tela atual (12,11 contra 37,76 ms; limite 1,1).

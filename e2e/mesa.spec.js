@@ -1754,18 +1754,19 @@ test('Mesa_LinhaDeDados_SoOndeVale', async ({ page }) => {
   expect(outside).toEqual([]);
 });
 
+// [scene, a text only its own layer shows, how to open it]
 const CONTRAST_SCENES = [
-  ['Abertura', (page) => openMesa(page, 'multi-layout')], // the layout tabs are text too
-  ['Menu', async (page) => { await openMesa(page, FIXTURE); await projectButton(page).click(); await expect(menu(page)).toBeVisible(); }],
-  ['Camera', async (page) => { await openMesa(page, FIXTURE); await camButton(page).click(); await expect(camPanel(page)).toBeVisible(); }],
-  ['Aparencia', async (page) => { await openMesa(page, FIXTURE); await openAppearance(page); }],
-  ['SemProjeto', async (page) => { await startMesa(page); await hookLogic(page); }],
-  ['Confirmacao', askLayoutSwitch],
+  ['Abertura', 'Config', (page) => openMesa(page, 'multi-layout')], // the layout tabs are text too
+  ['Menu', 'Volta à tela sem projeto; os pendentes ficam guardados', async (page) => { await openMesa(page, FIXTURE); await projectButton(page).click(); await expect(menu(page)).toBeVisible(); }],
+  ['Camera', 'Perspectiva', async (page) => { await openMesa(page, FIXTURE); await camButton(page).click(); await expect(camPanel(page)).toBeVisible(); }],
+  ['Aparencia', 'Seguir o sistema', async (page) => { await openMesa(page, FIXTURE); await openAppearance(page); }],
+  ['SemProjeto', 'Abra uma pasta, um .zip ou um repositório do GitHub.', async (page) => { await startMesa(page); await hookLogic(page); }],
+  ['Confirmacao', 'Trocar de layout?', askLayoutSwitch],
   // the text field, its placeholder and its error are only here
-  ['AbrirProjeto', async (page) => { await startMesa(page); await hookLogic(page); await fromMenu(page, 'Abrir projeto'); await commit(page, { ghErr: true }); }],
-  ['Avisos', async (page) => { await openMesa(page, FIXTURE); await noToast(page); await commit(page, { loadError: { title: 'Erro', body: 'Corpo do erro' }, toast: { msg: 'Aviso', kind: 'warn' } }); }],
+  ['AbrirProjeto', 'Use github.com/usuario/repo.', async (page) => { await startMesa(page); await hookLogic(page); await fromMenu(page, 'Abrir projeto'); await commit(page, { ghErr: true }); }],
+  ['Avisos', 'Corpo do erro', async (page) => { await openMesa(page, FIXTURE); await noToast(page); await commit(page, { loadError: { title: 'Erro', body: 'Corpo do erro' }, toast: { msg: 'Aviso', kind: 'warn' } }); }],
 ];
-for (const [scene, show] of CONTRAST_SCENES) {
+for (const [scene, own, show] of CONTRAST_SCENES) {
   test(`Mesa_Contraste_TodoTexto ${scene}`, async ({ page }) => {
     test.setTimeout(120_000);
     await show(page);
@@ -1778,6 +1779,7 @@ for (const [scene, show] of CONTRAST_SCENES) {
         await page.evaluate((patch) => new Promise((done) => window.__logic.setMesa(patch, done)), { follow: false, theme, sel });
         const texts = await textContrast(page);
         expect(texts.length, `${theme} ${sel}`).toBeGreaterThan(10);
+        expect(texts.map((t) => t.text), `${theme} ${sel}`).toContain(own);
         for (const t of texts) {
           if (t.ratio < lowest.ratio) lowest = { ...t, theme, sel };
           if (t.ratio < 4.5) low.push({ theme, sel, ...t });
@@ -1794,13 +1796,23 @@ test('Mesa_Contraste_TodoTexto AcusaSubSobreAMesa', async ({ page }) => {
   await noToast(page);
   await page.evaluate(() => new Promise((done) => window.__logic.setMesa({ follow: false, theme: 'Linho' }, done)));
   expect(await lowContrast(page)).toEqual([]);
-  await page.evaluate(() => {
-    const span = document.createElement('span');
-    span.textContent = 'sub sobre a mesa';
-    span.style.cssText = 'position:absolute;left:0;top:0;color:var(--fg3)';
-    document.querySelector('[data-ui="mesa"]').appendChild(span);
-  });
+  // over the page, on the stage; true when nothing paints over the text
+  const add = (text, color, under) => page.evaluate((c) => {
+    const box = document.createElement('div'), span = document.createElement('span');
+    box.style.cssText = `position:absolute;left:0;top:0;z-index:9;background:${c.under}`;
+    span.style.color = c.color;
+    span.textContent = c.text;
+    box.append(span);
+    document.querySelector('[data-mesa="stage"]').append(box);
+    const b = span.getBoundingClientRect();
+    return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === span;
+  }, { text, color, under });
+  expect(await add('sub sobre a mesa', 'var(--fg3)', 'transparent')).toBe(true);
   expect((await lowContrast(page)).map((t) => t.text)).toEqual(['sub sobre a mesa']);
+  // half black over the table (#D9D2C4) is #6D6962, and the ink of the theme does not reach 4.5 there
+  expect(await add('tinta sobre véu', 'var(--fg0)', 'rgba(0,0,0,.5)')).toBe(true);
+  const veiled = (await lowContrast(page)).find((t) => t.text === 'tinta sobre véu');
+  expect(veiled.ratio).toBeCloseTo(await page.evaluate(() => window.LayersCore.contrast('#2B2519', '#6D6962')), 1);
 });
 
 test('Mesa_Celular_SemRolagemLateral', async ({ page }) => {
