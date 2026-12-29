@@ -298,7 +298,7 @@ As dez buscas do dono, as três pessoas em 60 segundos e os 50 quadros por segun
 | Mock | O canvas da S12 vira a fonte da Mesa; `docs/design/s12-light-table` continua separado de `ui-mock` até a S12.12 | O teste de cobertura do `ui-mock` descreve a tela atual | ADR de 2026-12-25 |
 | Visual congelado e skill | Na fatia a: a exceção para `?ui=mesa` entra no `CLAUDE.md`, ou completa a da S12.3; a skill `layers-ui-mock` passa a citar os dois canvases | ADR | ADR de 2026-12-25 |
 
-D1, D2 e D3 estão fechadas. D4 bloqueia o código da fatia c.
+D1, D2, D3 e D4 estão fechadas.
 
 > [!DECISION] D1 contagem de controles
 > - **Opção A**: linhas de dados do projeto não contam; gate de 50, mock em 40 (**escolhida pelo dono em 2026-12-28**)
@@ -312,7 +312,7 @@ D1, D2 e D3 estão fechadas. D4 bloqueia o código da fatia c.
 > - **Opção B**: as sete nas duas telas
 
 > [!DECISION] D4 mock de esconder, busca por valor e papéis
-> Quadros `PaginaEsconder`, `PaginaEscondidos`, `PaginaValor` e `PaginaEsqueleto` no canvas, à espera do dono. A aprovação do plano da S12.4c aprova os quatro.
+> Quadros `PaginaEsconder`, `PaginaEscondidos`, `PaginaValor` e `PaginaEsqueleto` no canvas. O dono aprovou os quatro, junto com o plano da S12.4c, em 2026-12-29.
 
 ## Model Routing
 

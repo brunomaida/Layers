@@ -14,7 +14,7 @@ Export do canvas privado `https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm`, ti
 - Os boards não abrem sozinhos no navegador: o runtime `./support.js` do tipo Design não é versionado.
 - `Main` (Layers) e `Ve` (editor) são os dois protótipos completos. Os demais abrem um deles num estado, ou mostram um detalhe.
 - Os quadros `Abertura*` são estados do `Main` (`inicio="calma…"`), aprovados pelo dono em 2026-12-29 (D2 da [spec da S12.4](../../superpowers/specs/2026-12-28-s12-4-light-table-screen-design.md)). Os outros estados ainda mostram a abertura antiga: valem para o conteúdo deles, não para o que fica à vista.
-- Os quadros `Pagina*` são estados do `Main` (`inicio="calmaEsconder"`, `calmaEscondidos`, `calmaValor` e `calmaEsqueleto`) e esperam a aprovação do dono (D4 da mesma spec).
+- Os quadros `Pagina*` são estados do `Main` (`inicio="calmaEsconder"`, `calmaEscondidos`, `calmaValor` e `calmaEsqueleto`) e foram aprovados pelo dono em 2026-12-29 (D4 da mesma spec).
 - Leitura de pasta, gravação, publicação e respostas do Claude são simuladas.
 - Ainda sem desenho: alças na página, aviso de choque, pinos, larguras por layout e as três abas do celular.
 

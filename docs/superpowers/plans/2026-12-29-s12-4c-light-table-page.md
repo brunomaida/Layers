@@ -42,7 +42,7 @@ created: 2026-12-29
 | Cores das camadas | `Alternada` repete depois do oitavo nível; `Espectro` e `Azul` interpolam | Interpolar cores alternadas gera tons parecidos, o contrário do que ela promete |
 
 > [!DECISION] mock-esconder
-> Aprovar este plano aprova os quatro quadros novos do canvas: [Esconder o que cobre](https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm#artboard-PaginaEsconder), [Elementos escondidos](https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm#artboard-PaginaEscondidos), [Busca por valor](https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm#artboard-PaginaValor) e [Esqueleto com papéis](https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm#artboard-PaginaEsqueleto). Nenhum código de tela começa antes.
+> Aprovar este plano aprova os quatro quadros novos do canvas: [Esconder o que cobre](https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm#artboard-PaginaEsconder), [Elementos escondidos](https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm#artboard-PaginaEscondidos), [Busca por valor](https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm#artboard-PaginaValor) e [Esqueleto com papéis](https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm#artboard-PaginaEsqueleto). O dono aprovou em 2026-12-29.
 
 ## Global Constraints
 
