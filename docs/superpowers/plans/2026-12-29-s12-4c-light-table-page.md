@@ -69,7 +69,7 @@ created: 2026-12-29
 |---|---|---|
 | Tela atual com o foco de camada desligado, depois a Mesa | Pousar num nível destaca na Mesa; a tela atual continua com o foco desligado | 2 |
 | Busca aberta e a página muda (`scan`) | Os achados por valor são refeitos, e nenhum id antigo fica marcado | 4 |
-| Botão direito, arrastar mais de 3 px e soltar | Nenhum menu | 5 |
+| Botão direito, arrastar mais de 3 px e soltar, com `contextmenu` no fim (Windows ou eventos despachados) | Nenhum menu | 5 |
 | Ramo separado na Mesa e a tela atual reaberta | O mesmo ramo, e a câmera da Mesa | 5 |
 | Esconder um elemento e um irmão anterior sumir do DOM | Continua escondido o mesmo elemento, e não o que herdou o id | 6 |
 | Esconder o pai da seleção, com ele isolado | A seleção sobe para o primeiro visível e o isolamento acaba | 6 |
@@ -360,9 +360,9 @@ Dois testes mudam junto: `Mesa_LinhaDeDados_SoOndeVale` aceita também a lista d
 
 | Teste | Asserção |
 |---|---|
-| `Mesa_Coberto_AteDoisCliques` | `student-dashboard`, `traval` e `vcard-portfolio`, página plana. Para **todo** elemento cujo plano tem 1 px ou mais de lado na tela e o centro no palco, `layersAt` no centro contém o id dele. Em 10 elementos por projeto, espaçados pela lista e cobertos no próprio centro por outro plano: botão direito ali, um clique na camada e `selId` é ele |
+| `Mesa_Coberto_AteDoisCliques` | `student-dashboard`, `traval` e `vcard-portfolio`, página plana. Para **todo** elemento cujo plano tem os dois lados com 1 px ou mais na tela e o centro no palco, `layersAt` no centro contém o id dele. Em 10 elementos por projeto, espaçados pela lista e cobertos no próprio centro por outro plano: botão direito ali, um clique na camada e `selId` é ele |
 | `Mesa_MenuDireito_ItensETeclado` | Seleciona o da frente e mostra as camadas da frente para trás. Foco no primeiro item; setas, Home e End andam; Esc fecha e devolve o foco ao palco, sem mudar a seleção. Pousar numa camada põe `hoverId`. Clicar nela seleciona e o menu fica, agora para ela. Clicar fora fecha |
-| `Mesa_MenuDireito_NaoAbre` | No fundo do palco. Também depois de arrastar mais de 3 px com o botão direito: o teste despacha `mousedown` com `button: 2` e `contextmenu` 10 px adiante. Com o mouse do Playwright, o caso só existe no Windows; no Linux e no macOS o `contextmenu` vem antes do arrasto, e o menu abre, como na tela atual |
+| `Mesa_MenuDireito_NaoAbre` | No fundo do palco. Também depois de arrastar mais de 3 px com o botão direito: o teste despacha `mousedown` com `button: 2` e `contextmenu` 10 px adiante, sobre um plano; como controle, repete sem deslocamento e o menu abre. Com o mouse do Playwright, o caso só existe no Windows; no Linux e no macOS o `contextmenu` vem antes do arrasto, e o menu abre, como na tela atual |
 | `Mesa_MenuDireito_CabeNaJanela` | Nos quatro cantos do palco e em 1024 × 500: o menu inteiro na janela, com rolagem própria quando é mais alto que ela |
 | `Mesa_MenuDireito_Acoes` | Só este ramo isola; Só este nível liga `solo`; Selecionar o pai sobe um; Código da regra abre a Árvore com o código na linha; Copiar seletor põe na área de transferência o seletor da regra mostrada, ou o nome do elemento quando não há regra, e avisa. Na raiz, Selecionar o pai não aparece |
 | `Mesa_SepararDaqui_SoORamo` | Na página plana: só o ramo ganha profundidade, a câmera gira para 3/4 e a faixa `A partir de <nome>` aparece. Plano mostra a distância do ramo e a muda; em 0, desfaz. Recolher até aqui junta os níveis seguintes, e o item vira Abrir as camadas daqui. Os quatro ângulos mantêm o ramo. Página toda separa todos os planos |
@@ -379,7 +379,7 @@ Dois testes mudam junto: `Mesa_LinhaDeDados_SoOndeVale` aceita também a lista d
   - Na raiz do ramo separado, o item é Separar a página toda, que chama `branchClear()`, e Recolher não aparece. Dentro do ramo, abaixo da raiz, Recolher até aqui chama `collapseHere`; no nível recolhido ou abaixo dele, vira Abrir as camadas daqui, que põe `collapseAt: null`. Fora do ramo, só Separar a partir daqui.
   - `/` com a coluna recolhida abre a coluna e foca a busca; se a janela não a comporta, não faz nada.
   - `branchFrom(id)`: `flat: true`, `explodeFrom: id`, `collapseAt: null`, `spacing` de `mesa.depth`. A guinada visível não muda: vindo de `flat: false`, `yaw - 32`; com yaw e tilt em 0, yaw −32 e tilt 30. `branchClear()` faz o caminho inverso.
-  - `setPlane`, com ramo: `flat` fica ligado, e 0 limpa o ramo e volta à página plana. `setAngle`, com ramo: usa `yaw - 32` e mantém `flat`. Em `camVals`, com ramo, `plane` é `spacing / 2`, e não 0; em `camPanelVals`, o ângulo aceso compara com `yaw + 32`.
+  - `setPlane`, com ramo: `flat` fica ligado, e 0 limpa o ramo e volta à página plana. `setAngle`, com ramo: usa `yaw - 32` e mantém `flat`. Em `camVals`, com ramo, `plane` é `spacing / 2`, e não 0; em `camPanelVals`, com ramo, o ângulo aceso não exige `!s.flat` e compara com `yaw + 32`.
   - `mesaSession` só devolve o ramo guardado enquanto `branchMoved` é falso; as ações acima o ligam, junto com `camMoved`.
 - [ ] **Step 3:** `mesa`, `context-menu`, `onkey-keys`, `shortcuts` e `npm test` verdes; captura ao lado de `PaginaEsconder`.
 - [ ] **Step 4:** commit `feat(S12.4c): layers under the cursor, branch depth and keys on the Light Table (S12.4c Task 5)`.
