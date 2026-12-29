@@ -1089,6 +1089,12 @@ test('Mesa_Temas_UmPorCasoDoSistema', async ({ page }) => {
   await expect(appearance(page).getByRole('group', { name: WHEN_LIGHT })).toHaveCount(0);
   await expect(group(page, 'Tema').getByRole('button')).toHaveText([...LIGHT, ...DARK]);
   await expect(group(page, 'Tema').getByRole('button', { name: 'Linho' })).toHaveAttribute('aria-pressed', 'true');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(true);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await scheme(page)).toEqual(['#D9D2C4', 'light']);
+  await expect(appearance(page)).toContainText('Desligado: o tema fica em Linho, de dia e de noite.');
+  await page.emulateMedia({ colorScheme: 'light' });
   await pick(page, 'Tema', 'Ardósia');
   expect(await scheme(page)).toEqual(['#1B2430', 'dark']);
   await follow(page).check();
@@ -1117,25 +1123,39 @@ test('Mesa_CorDaSelecao_NoPalcoENosControles', async ({ page }) => {
 
 test('Mesa_TamanhoDoTexto_CresceSemCortar', async ({ page }) => {
   await openMesa(page, 'multi-layout'); // the header has layout tabs
+  const clipped = (scope) => page.evaluate((sel) => [...document.querySelectorAll(sel + ' button')].filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent || b.getAttribute('aria-label')), scope);
   const measure = async () => {
     await act(page);
     await page.waitForFunction(() => window.__logic.state.stageH === window.__logic.stageRef.current.clientHeight);
-    return page.evaluate(() => {
+    const got = await page.evaluate(() => {
       const header = document.querySelector('[data-ui="mesa"] header');
-      return { header: header.getBoundingClientRect().height, font: parseFloat(getComputedStyle(header.querySelector('nav button')).fontSize), fit: window.__logic.cam().fit,
-        clipped: [...document.querySelectorAll('[data-mesa="shell"] button')].filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent || b.getAttribute('aria-label')) };
+      return { header: header.getBoundingClientRect().height, font: parseFloat(getComputedStyle(header.querySelector('nav button')).fontSize), fit: window.__logic.cam().fit };
     });
+    return { ...got, clipped: await clipped('[data-mesa="shell"]') };
   };
   const setSize = async (percent) => { await openAppearance(page); await textSize(page).fill(String(percent)); await expect(appearance(page)).toContainText(`${percent}%`); await page.keyboard.press('Escape'); };
   const base = await measure();
   await openAppearance(page);
   expect(await textSize(page).evaluate((el) => [el.min, el.max, el.step, el.value])).toEqual(['80', '130', '5', '100']);
+  // an arrow on the slider changes the size and does not reach the camera
+  const camera = await state(page);
+  await textSize(page).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await live(page, 'mesa')).size).toBe(1.05);
+  await act(page);
+  expect(await state(page)).toMatchObject({ panX: camera.panX, panY: camera.panY, yaw: camera.yaw });
   await page.keyboard.press('Escape');
+  await expect(appearance(page)).toHaveCount(0);
+  await setSize(80);
+  expect((await measure()).clipped).toEqual([]);
   await setSize(130);
   const big = await measure();
   expect(big.font / base.font).toBeCloseTo(1.3, 2);
   expect(big.clipped).toEqual([]);
   expect((await prefs(page)).size).toBe(1.3);
+  await openAppearance(page);
+  expect(await clipped('[data-mesa="dlg"]')).toEqual([]);
+  await page.keyboard.press('Escape');
   // the stage at 100% with the height the bigger header takes: the same framing
   await setSize(100);
   const view = page.viewportSize();
@@ -1143,8 +1163,10 @@ test('Mesa_TamanhoDoTexto_CresceSemCortar', async ({ page }) => {
   expect((await measure()).fit).toBeCloseTo(big.fit, 5);
 });
 
-const STORED = { theme: 'Dark', spacing: 90, doFuturo: { a: 1 }, mesa: { ...DEFAULTS, follow: false, theme: 'Papel', sel: 'Verde', size: 1.1, left: 300, persp: 900 } };
-const stores = (page) => page.evaluate(() => { window.__logic.writeConfig(); return JSON.parse(localStorage.getItem('layers/v1/ui')); });
+const STORED = { theme: 'Dark', selectColor: 'Coral', spacing: 90, doFuturo: { a: 1 }, mesa: { follow: false, theme: 'Papel', sel: 'Verde' } };
+const FULL = { ...DEFAULTS, ...STORED.mesa };
+// what the app saved by itself: no writeConfig here
+const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('layers/v1/ui')));
 const pickers = (page) => page.evaluate(() => {
   window.showSaveFilePicker = async () => ({ name: 'c.json', createWritable: async () => ({ write: async (t) => { window.__saved = t; }, close: async () => {} }) });
   window.showOpenFilePicker = async () => [{ getFile: async () => ({ text: async () => window.__file }) }];
@@ -1157,31 +1179,54 @@ test('Mesa_Configuracao_ExportaImportaERestaura', async ({ page }) => {
   await expect(appearance(page)).toContainText('Tema, colunas, câmera e projetos fixados, num arquivo só.');
   await appearance(page).getByRole('button', { name: 'Exportar' }).click();
   await expect.poll(() => page.evaluate(() => !!window.__saved)).toBe(true);
-  expect(await page.evaluate(() => JSON.parse(window.__saved).ui)).toEqual(STORED);
+  const file = await page.evaluate(() => window.__saved), exported = { ...STORED, mesa: FULL };
+  expect(JSON.parse(file).ui).toEqual(exported);
+  // the app's own file brings back what was exported
+  await pick(page, 'Cor da seleção', 'Azul');
+  await expect.poll(() => saved(page)).toEqual({ ...STORED, mesa: { ...FULL, sel: 'Azul' } });
+  await page.evaluate((t) => { window.__file = t; }, file);
+  await appearance(page).getByRole('button', { name: 'Importar' }).click();
+  await expect.poll(() => saved(page)).toEqual(exported);
+  // another file: the appearance keys are replaced, so selectColor goes
   await page.evaluate(() => { window.__file = JSON.stringify({ schema: 1, ui: { theme: 'Bright · 1 Papel', mesa: { sel: 'Azul' } }, projects: [{ id: 'folder:importado', kind: 'folder', name: 'importado', path: 'importado', last: 1, pinned: true }] }); });
   await appearance(page).getByRole('button', { name: 'Importar' }).click();
-  await expect.poll(() => live(page, 'mesa')).toEqual({ ...DEFAULTS, sel: 'Azul' });
+  const imported = { theme: 'Bright · 1 Papel', spacing: 90, doFuturo: { a: 1 } };
+  await expect.poll(() => saved(page)).toEqual({ ...imported, mesa: { ...DEFAULTS, sel: 'Azul' } });
+  expect(await live(page, 'mesa')).toEqual({ ...DEFAULTS, sel: 'Azul' });
   expect((await live(page, 'hist')).map((h) => h.id)).toContain('folder:importado');
-  expect(await stores(page)).toEqual({ theme: 'Bright · 1 Papel', spacing: 90, doFuturo: { a: 1 }, mesa: { ...DEFAULTS, sel: 'Azul' } });
   const hist = await live(page, 'hist');
   await appearance(page).getByRole('button', { name: 'Restaurar padrões' }).click();
-  await expect.poll(() => live(page, 'mesa')).toEqual(DEFAULTS);
+  await expect.poll(() => saved(page)).toEqual({ ...imported, mesa: DEFAULTS });
+  expect(await live(page, 'mesa')).toEqual(DEFAULTS);
   expect(await live(page, 'persp')).toBe(DEFAULTS.persp);
-  expect(await stores(page)).toEqual({ theme: 'Bright · 1 Papel', spacing: 90, doFuturo: { a: 1 }, mesa: DEFAULTS });
   expect(await live(page, 'hist')).toEqual(hist);
   await expect(appearance(page)).toBeVisible();
+  // the same file on the current screen (the seed is back on this load, so it starts from other values)
+  await page.goto(ATUAL);
+  await readNodes(page);
+  await act(page);
+  await pickers(page);
+  await write(page, { cfg: {}, spacing: 150, mesa: DEFAULTS });
+  await page.evaluate(async (t) => { window.__file = t; await window.__logic.importCfg(); await new Promise((done) => window.__logic.setState({}, done)); }, file);
+  expect(await live(page, 'cfg')).toEqual({ theme: 'Dark', selectColor: 'Coral' });
+  expect(await live(page, 'spacing')).toBe(90);
+  expect(await live(page, 'mesa')).toEqual(FULL);
 });
 
 test('Mesa_ImportaDaAtual_GravaSemMexerNaMesa', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await openMesa(page, FIXTURE);
   await pickers(page);
+  await openAppearance(page);
+  await pick(page, 'Cor da seleção', 'Azul'); // not a default, so keeping it means something
+  await page.keyboard.press('Escape');
   const mesaNow = async () => ({ spacing: await live(page, 'spacing'), colOpen: await live(page, 'colOpen'), mesa: await live(page, 'mesa'), scheme: await scheme(page) });
   const before = await mesaNow();
   await page.evaluate(() => { window.__file = JSON.stringify({ schema: 1, ui: { theme: 'Dark', spacing: 200, colOpen: false } }); });
   await openAppearance(page);
   await appearance(page).getByRole('button', { name: 'Importar' }).click();
   await expect(page.getByRole('status')).toContainText('Configuração importada');
+  await expect.poll(() => saved(page)).toMatchObject({ theme: 'Dark', spacing: 200, colOpen: false, mesa: before.mesa });
   expect(await mesaNow()).toEqual(before);
   await page.goto(ATUAL);
   await readNodes(page);
