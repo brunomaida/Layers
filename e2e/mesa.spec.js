@@ -863,7 +863,7 @@ test('Mesa_RecarregaEAnalisa', async ({ page, browser }) => {
     const other = await browser.newPage();
     if (source === 'zip') await connectZip(other, PAGE, '', { ui: 'mesa' }); else await openMesa(other, FIXTURE);
     await projectButton(other).click();
-    await expect(menu(other).getByRole('menuitem')).toHaveText([/^Abrir projeto/, /^Fechar o projeto/]);
+    await expect(menu(other).getByRole('menuitem')).toHaveText([/^Abrir projeto/, /^Fechar o projeto/, /^Aparência/]);
     await other.close();
   }
 });
@@ -1011,11 +1011,11 @@ test('Mesa_MenuDoProjeto_Teclado', async ({ page }) => {
   await expect(menu(page)).toHaveCount(0);
   await projectButton(page).focus();
   await page.keyboard.press('Enter');
-  await expect(items).toHaveText([/^Abrir projeto/, /^Fechar o projeto/, /^Recarregar do disco/, /^Analisar de novo, do zero/]);
+  await expect(items).toHaveText([/^Abrir projeto/, /^Fechar o projeto/, /^Recarregar do disco/, /^Analisar de novo, do zero/, /^Aparência/]);
   await expect(items.nth(0)).toBeFocused();
-  for (const at of [1, 2, 3, 0]) { await page.keyboard.press('ArrowDown'); await expect(items.nth(at)).toBeFocused(); }
+  for (const at of [1, 2, 3, 4, 0]) { await page.keyboard.press('ArrowDown'); await expect(items.nth(at)).toBeFocused(); }
   await page.keyboard.press('ArrowUp');
-  await expect(items.nth(3)).toBeFocused();
+  await expect(items.nth(4)).toBeFocused();
   expect(await state(page)).toMatchObject({ panX: 0, panY: 0 });
   await page.keyboard.press('Escape');
   await expect(menu(page)).toHaveCount(0);
@@ -1055,4 +1055,138 @@ test('Mesa_TrocaDeLayout_Confirma', async ({ page }) => {
   await tab.click();
   await confirmation(page).getByRole('button', { name: 'Trocar' }).click();
   await expect.poll(layout).toBe('config');
+});
+
+const appearance = (page) => page.getByRole('dialog', { name: 'Aparência' });
+const openAppearance = async (page) => { await fromMenu(page, 'Aparência'); await expect(appearance(page)).toBeVisible(); };
+const follow = (page) => appearance(page).getByRole('checkbox', { name: /Seguir o sistema/ });
+const group = (page, name) => appearance(page).getByRole('group', { name, exact: true });
+const pick = (page, of, name) => group(page, of).getByRole('button', { name, exact: true }).click();
+const textSize = (page) => appearance(page).getByRole('slider', { name: 'Tamanho do texto' });
+const LIGHT = ['Mesa de luz', 'Linho', 'Papel'], DARK = ['Sala escura', 'Ardósia', 'Cinza quente', 'Grafite'];
+const WHEN_LIGHT = 'Quando o sistema está claro', WHEN_DARK = 'Quando o sistema está escuro';
+
+test('Mesa_Temas_UmPorCasoDoSistema', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openMesa(page, FIXTURE);
+  await openAppearance(page);
+  await expect(follow(page)).toBeFocused();
+  await expect(follow(page)).toBeChecked();
+  await expect(appearance(page)).toContainText('O sistema está no claro agora, então o tema é Mesa de luz.');
+  await expect(group(page, WHEN_LIGHT).getByRole('button')).toHaveText(LIGHT);
+  await expect(group(page, WHEN_DARK).getByRole('button')).toHaveText(DARK);
+  await pick(page, WHEN_DARK, 'Grafite');
+  await expect(group(page, WHEN_DARK).getByRole('button', { name: 'Grafite' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(group(page, WHEN_DARK).getByRole('button', { name: 'Sala escura' })).toHaveAttribute('aria-pressed', 'false');
+  expect(await scheme(page)).toEqual(['#D3DCE1', 'light']);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(() => scheme(page)).toEqual(['#1D1F23', 'dark']);
+  await expect(appearance(page)).toContainText('O sistema está no escuro agora, então o tema é Grafite.');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await pick(page, WHEN_LIGHT, 'Linho');
+  await follow(page).uncheck();
+  await expect(appearance(page)).toContainText('Desligado: o tema fica em Linho, de dia e de noite.');
+  await expect(appearance(page).getByRole('group', { name: WHEN_LIGHT })).toHaveCount(0);
+  await expect(group(page, 'Tema').getByRole('button')).toHaveText([...LIGHT, ...DARK]);
+  await expect(group(page, 'Tema').getByRole('button', { name: 'Linho' })).toHaveAttribute('aria-pressed', 'true');
+  await pick(page, 'Tema', 'Ardósia');
+  expect(await scheme(page)).toEqual(['#1B2430', 'dark']);
+  await follow(page).check();
+  await expect.poll(() => scheme(page)).toEqual(['#D9D2C4', 'light']);
+  expect(await prefs(page)).toMatchObject({ follow: true, light: 'Linho', dark: 'Grafite' });
+  await page.keyboard.press('Escape');
+  await expect(appearance(page)).toHaveCount(0);
+  await expect(projectButton(page)).toBeFocused();
+});
+
+test('Mesa_CorDaSelecao_NoPalcoENosControles', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openMesa(page, FIXTURE);
+  const id = await page.evaluate(() => window.__logic.state.nodes[3].id);
+  await act(page, 'select', id);
+  const frame = () => page.locator(`[data-plane="${id}"]`).evaluate((el) => getComputedStyle(el).outlineColor);
+  await openAppearance(page);
+  await pick(page, 'Cor da seleção', 'Azul');
+  await expect.poll(frame).toBe('rgb(11, 92, 194)');
+  // the focus ring of a control follows the same color
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => getComputedStyle(document.activeElement).outlineColor)).toBe('rgb(11, 92, 194)');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(frame).toBe('rgb(125, 182, 255)');
+});
+
+test('Mesa_TamanhoDoTexto_CresceSemCortar', async ({ page }) => {
+  await openMesa(page, 'multi-layout'); // the header has layout tabs
+  const measure = async () => {
+    await act(page);
+    await page.waitForFunction(() => window.__logic.state.stageH === window.__logic.stageRef.current.clientHeight);
+    return page.evaluate(() => {
+      const header = document.querySelector('[data-ui="mesa"] header');
+      return { header: header.getBoundingClientRect().height, font: parseFloat(getComputedStyle(header.querySelector('nav button')).fontSize), fit: window.__logic.cam().fit,
+        clipped: [...document.querySelectorAll('[data-mesa="shell"] button')].filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent || b.getAttribute('aria-label')) };
+    });
+  };
+  const setSize = async (percent) => { await openAppearance(page); await textSize(page).fill(String(percent)); await expect(appearance(page)).toContainText(`${percent}%`); await page.keyboard.press('Escape'); };
+  const base = await measure();
+  await openAppearance(page);
+  expect(await textSize(page).evaluate((el) => [el.min, el.max, el.step, el.value])).toEqual(['80', '130', '5', '100']);
+  await page.keyboard.press('Escape');
+  await setSize(130);
+  const big = await measure();
+  expect(big.font / base.font).toBeCloseTo(1.3, 2);
+  expect(big.clipped).toEqual([]);
+  expect((await prefs(page)).size).toBe(1.3);
+  // the stage at 100% with the height the bigger header takes: the same framing
+  await setSize(100);
+  const view = page.viewportSize();
+  await page.setViewportSize({ width: view.width, height: view.height - Math.round(big.header - base.header) });
+  expect((await measure()).fit).toBeCloseTo(big.fit, 5);
+});
+
+const STORED = { theme: 'Dark', spacing: 90, doFuturo: { a: 1 }, mesa: { ...DEFAULTS, follow: false, theme: 'Papel', sel: 'Verde', size: 1.1, left: 300, persp: 900 } };
+const stores = (page) => page.evaluate(() => { window.__logic.writeConfig(); return JSON.parse(localStorage.getItem('layers/v1/ui')); });
+const pickers = (page) => page.evaluate(() => {
+  window.showSaveFilePicker = async () => ({ name: 'c.json', createWritable: async () => ({ write: async (t) => { window.__saved = t; }, close: async () => {} }) });
+  window.showOpenFilePicker = async () => [{ getFile: async () => ({ text: async () => window.__file }) }];
+});
+
+test('Mesa_Configuracao_ExportaImportaERestaura', async ({ page }) => {
+  await open(page, STORED, MESA);
+  await pickers(page);
+  await openAppearance(page);
+  await expect(appearance(page)).toContainText('Tema, colunas, câmera e projetos fixados, num arquivo só.');
+  await appearance(page).getByRole('button', { name: 'Exportar' }).click();
+  await expect.poll(() => page.evaluate(() => !!window.__saved)).toBe(true);
+  expect(await page.evaluate(() => JSON.parse(window.__saved).ui)).toEqual(STORED);
+  await page.evaluate(() => { window.__file = JSON.stringify({ schema: 1, ui: { theme: 'Bright · 1 Papel', mesa: { sel: 'Azul' } }, projects: [{ id: 'folder:importado', kind: 'folder', name: 'importado', path: 'importado', last: 1, pinned: true }] }); });
+  await appearance(page).getByRole('button', { name: 'Importar' }).click();
+  await expect.poll(() => live(page, 'mesa')).toEqual({ ...DEFAULTS, sel: 'Azul' });
+  expect((await live(page, 'hist')).map((h) => h.id)).toContain('folder:importado');
+  expect(await stores(page)).toEqual({ theme: 'Bright · 1 Papel', spacing: 90, mesa: { ...DEFAULTS, sel: 'Azul' } });
+  const hist = await live(page, 'hist');
+  await appearance(page).getByRole('button', { name: 'Restaurar padrões' }).click();
+  await expect.poll(() => live(page, 'mesa')).toEqual(DEFAULTS);
+  expect(await live(page, 'persp')).toBe(DEFAULTS.persp);
+  expect(await stores(page)).toEqual({ theme: 'Bright · 1 Papel', spacing: 90, mesa: DEFAULTS });
+  expect(await live(page, 'hist')).toEqual(hist);
+  await expect(appearance(page)).toBeVisible();
+});
+
+test('Mesa_ImportaDaAtual_GravaSemMexerNaMesa', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openMesa(page, FIXTURE);
+  await pickers(page);
+  const mesaNow = async () => ({ spacing: await live(page, 'spacing'), colOpen: await live(page, 'colOpen'), mesa: await live(page, 'mesa'), scheme: await scheme(page) });
+  const before = await mesaNow();
+  await page.evaluate(() => { window.__file = JSON.stringify({ schema: 1, ui: { theme: 'Dark', spacing: 200, colOpen: false } }); });
+  await openAppearance(page);
+  await appearance(page).getByRole('button', { name: 'Importar' }).click();
+  await expect(page.getByRole('status')).toContainText('Configuração importada');
+  expect(await mesaNow()).toEqual(before);
+  await page.goto(ATUAL);
+  await readNodes(page);
+  await act(page);
+  expect(await live(page, 'cfg')).toEqual({ theme: 'Dark' });
+  expect(await live(page, 'spacing')).toBe(200);
+  expect(await live(page, 'colOpen')).toBe(false);
 });

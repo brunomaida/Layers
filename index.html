@@ -1075,11 +1075,11 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
       <div style="display:flex;align-items:center;gap:8px;min-height:30px;box-sizing:content-box;padding:12px 16px 8px">
         <h2 style="margin:0;font-size:calc(15px*var(--fs));font-weight:700">Página</h2>
         <span style="flex:1 1 0;min-width:0;font-size:calc(13px*var(--fs));color:var(--fg3)">{{ pageCount }}</span>
-        <button type="button" aria-label="Recolher a coluna da página" title="Recolher a coluna da página" aria-expanded="true" onClick="{{ colL.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:28px;min-height:28px;padding:0;margin-right:-6px"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+        <button type="button" data-col-toggle="1" aria-label="Recolher a coluna da página" title="Recolher a coluna da página" aria-expanded="true" onClick="{{ colL.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:28px;min-height:28px;padding:0;margin-right:-6px"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
       </div>
     </sc-if>
     <sc-if value="{{ colL.rail }}" hint-placeholder-val="{{ false }}">
-      <div style="display:flex;flex-direction:column;align-items:center;padding:10px 0"><button type="button" aria-label="Abrir a coluna da página" title="Abrir a coluna da página" aria-expanded="false" disabled="{{ colL.blocked }}" onClick="{{ colL.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M8 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div>
+      <div style="display:flex;flex-direction:column;align-items:center;padding:10px 0"><button type="button" data-col-toggle="1" aria-label="Abrir a coluna da página" title="Abrir a coluna da página" aria-expanded="false" disabled="{{ colL.blocked }}" onClick="{{ colL.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M8 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div>
     </sc-if>
   </aside>
   </sc-if>
@@ -1090,14 +1090,14 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
   <aside data-mesa="right" aria-label="Painel do elemento" style="grid-area:2 / 3;min-width:0;min-height:0;overflow:hidden auto;background:var(--bg1);border-left:1px solid var(--line1)">
     <sc-if value="{{ colR.open }}" hint-placeholder-val="{{ true }}">
       <div style="position:relative;padding:14px 46px 16px 16px;overflow-wrap:anywhere">
-        <button type="button" aria-label="Recolher a coluna do elemento" title="Recolher a coluna do elemento" aria-expanded="true" onClick="{{ colR.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:28px;min-height:28px;padding:0;position:absolute;right:10px;top:14px"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M8 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+        <button type="button" data-col-toggle="1" aria-label="Recolher a coluna do elemento" title="Recolher a coluna do elemento" aria-expanded="true" onClick="{{ colR.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:28px;min-height:28px;padding:0;position:absolute;right:10px;top:14px"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M8 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
         <h2 style="margin:0;font-size:calc(21px*var(--fs));line-height:1.2;font-weight:700">{{ elName }}</h2>
         <div style="color:var(--fg3);font-size:calc(13.5px*var(--fs))">{{ elWhere }}</div>
         <div style="color:var(--fg3);font-size:calc(13.5px*var(--fs))">{{ elSize }}</div>
       </div>
     </sc-if>
     <sc-if value="{{ colR.rail }}" hint-placeholder-val="{{ false }}">
-      <div style="display:flex;flex-direction:column;align-items:center;padding:10px 0"><button type="button" aria-label="Abrir a coluna do elemento" title="Abrir a coluna do elemento" aria-expanded="false" disabled="{{ colR.blocked }}" onClick="{{ colR.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div>
+      <div style="display:flex;flex-direction:column;align-items:center;padding:10px 0"><button type="button" data-col-toggle="1" aria-label="Abrir a coluna do elemento" title="Abrir a coluna do elemento" aria-expanded="false" disabled="{{ colR.blocked }}" onClick="{{ colR.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div>
     </sc-if>
   </aside>
   <sc-if value="{{ colL.open }}" hint-placeholder-val="{{ true }}">
@@ -1145,8 +1145,9 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
     </div>
   </sc-if>
 </div>
-  <sc-if value="{{ dlgProjs }}" hint-placeholder-val="{{ false }}">
+  <sc-if value="{{ dlgOpen }}" hint-placeholder-val="{{ false }}">
     <div data-mesa="dlg" inert="{{ dlgInert }}" onKeyDown="{{ layerKey }}" onMouseDown="{{ dlgBackdrop }}" style="position:absolute;inset:0;z-index:50;box-sizing:border-box;padding:56px 16px 16px;background:var(--shadow2);display:flex;align-items:flex-start;justify-content:center">
+      <sc-if value="{{ dlgProjs }}" hint-placeholder-val="{{ false }}">
       <section role="dialog" aria-modal="true" aria-label="Abrir projeto" style="box-sizing:border-box;width:620px;max-width:100%;max-height:100%;overflow:hidden auto;padding:20px 24px 24px;border-radius:12px;background:var(--bg1);box-shadow:0 20px 60px var(--shadow2);display:flex;flex-direction:column;gap:14px">
         <div style="display:flex;align-items:baseline;gap:14px"><h2 style="margin:0;flex:1 1 0;font-size:calc(22px*var(--fs));font-weight:700">Abrir projeto</h2><button type="button" onClick="{{ closeDlg }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:6px 12px">Fechar</button></div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:8px">
@@ -1165,6 +1166,24 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
           </div>
         </sc-if>
       </section>
+      </sc-if>
+      <sc-if value="{{ dlgApar }}" hint-placeholder-val="{{ false }}">
+      <section role="dialog" aria-modal="true" aria-label="Aparência" style="box-sizing:border-box;width:620px;max-width:100%;max-height:100%;overflow:hidden auto;padding:20px 24px 24px;border-radius:12px;background:var(--bg1);box-shadow:0 20px 60px var(--shadow2);display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;align-items:baseline;gap:14px"><h2 style="margin:0;flex:1 1 0;font-size:calc(22px*var(--fs));font-weight:700">Aparência</h2><button type="button" onClick="{{ closeDlg }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:6px 12px">Fechar</button></div>
+        <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-first="1" checked="{{ apFollow }}" onChange="{{ apToggleFollow }}" style="width:18px;height:18px;margin:1px 0 0;flex:none;accent-color:var(--fg0)"><span><span style="display:block;font-weight:600">Seguir o sistema</span><span style="display:block;color:var(--fg3);font-size:calc(13.5px*var(--fs))">{{ apFollowText }}</span></span></label>
+        <sc-for list="{{ apGroups }}" as="g" hint-placeholder-count="3"><div style="display:flex;flex-direction:column;gap:7px"><span style="font-weight:600">{{ g.t }}</span><div role="group" aria-label="{{ g.t }}" style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ g.l }}" as="o" hint-placeholder-count="4"><button type="button" aria-pressed="{{ o.pressed }}" onClick="{{ o.go }}" style="line-height:inherit;border:1.5px solid {{ o.bd }};border-radius:7px;background:transparent;cursor:pointer;padding:7px 12px;display:flex;align-items:center;gap:8px;font-weight:{{ o.fw }}"><sc-for list="{{ o.cs }}" as="c" hint-placeholder-count="1"><span aria-hidden="true" style="width:14px;height:14px;box-sizing:border-box;border:1px solid var(--line1);border-radius:3px;background:{{ c }}"></span></sc-for>{{ o.t }}</button></sc-for></div></div></sc-for>
+        <label style="display:grid;grid-template-columns:190px minmax(0,1fr) 56px;gap:12px;align-items:center"><span style="font-weight:600">Tamanho do texto</span><input type="range" aria-label="Tamanho do texto" min="80" max="130" step="5" value="{{ apSize }}" onChange="{{ apSetSize }}" style="width:100%;height:24px;margin:0;cursor:pointer;accent-color:var(--fg0)"><span style="text-align:right;color:var(--fg3)">{{ apSize }}%</span></label>
+        <div style="border-top:1px solid var(--line1);padding-top:14px;display:flex;flex-direction:column;gap:8px">
+          <h3 style="margin:0;font-size:inherit;font-weight:700">Configuração</h3>
+          <span style="color:var(--fg3);font-size:calc(13.5px*var(--fs))">Tema, colunas, câmera e projetos fixados, num arquivo só.</span>
+          <div style="display:flex;flex-wrap:wrap;gap:6px">
+            <button type="button" onClick="{{ apExport }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:6px 11px" style-hover="background:var(--bg2)">Exportar</button>
+            <button type="button" onClick="{{ apImport }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:6px 11px" style-hover="background:var(--bg2)">Importar</button>
+            <button type="button" onClick="{{ apReset }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:6px 11px" style-hover="background:var(--bg2)">Restaurar padrões</button>
+          </div>
+        </div>
+      </section>
+      </sc-if>
     </div>
   </sc-if>
   <sc-if value="{{ isConfirm }}" hint-placeholder-val="{{ false }}">
@@ -1766,7 +1785,12 @@ class Component extends DCLogic {
     const ui = {}; UI_KEYS.forEach(k => { if (clean[k] !== undefined) ui[k] = clean[k]; });
     const ok = (next.projects || []).filter(x => x && typeof x.id === 'string' && typeof x.name === 'string');
     const pin = ok.filter(x => x.pinned), rest = ok.filter(x => !x.pinned).slice(0, Math.max(0, this.histMax() - pin.length));
-    this.setState({ cfg, hist: [...pin, ...rest], ...ui }, () => { this.applyTheme(); this.writeConfig(); });
+    const hist = [...pin, ...rest], done = () => { this.applyTheme(); this.writeConfig(); };
+    if (UI === 'mesa') { // the Light Table takes only its own preferences; the current screen's go to storage as it would take them
+      const kept = {}; UI_KEYS.forEach(k => { const v = k in ui ? ui[k] : CONF.ui[k]; if (v !== undefined) kept[k] = v; });
+      CONF.ui = { ...kept, ...cfg };
+      this.setState({ hist, ...(ui.mesa ? { mesa: ui.mesa } : {}) }, done);
+    } else this.setState({ cfg, hist, ...ui }, done);
     this.toast('Configuração importada — pastas locais precisam ser reconectadas (handles não são exportáveis).', 'warn');
   }
   useDir(dir, viaClick) {
@@ -2375,6 +2399,8 @@ class Component extends DCLogic {
     const st = document.documentElement.style; Object.keys(v).forEach(k => st.setProperty('--' + k, v[k]));
   }
   setMesa(patch, done) { this.setState(st => ({ mesa: LayersCore.mesaPrefs({ ...st.mesa, ...patch }) }), () => { this.applyTheme(); if (done) done(); }); }
+  // Back to the factory preferences, with the state born from them; the current screen's keys and the history stay.
+  resetMesa() { this.setState({ persp: LayersCore.MESA_DEFAULTS.persp }); this.setMesa(LayersCore.MESA_DEFAULTS, () => this.writeConfig()); }
   // A width is stored only when it changes what this window shows: a squeezed column keeps the stored one.
   setColWidth(side, px) {
     const p = this.state.mesa, vw = window.innerWidth;
@@ -2385,7 +2411,7 @@ class Component extends DCLogic {
     const p = this.state.mesa, key = side + 'Open', other = side === 'left' ? 'rightOpen' : 'leftOpen';
     const fits = patch => LayersCore.mesaCols({ ...p, ...patch }, window.innerWidth)[side] !== 46;
     const patch = open ? { [key]: false } : fits({ [key]: true }) ? { [key]: true } : { [key]: true, [other]: false };
-    const focus = () => { const b = document.querySelector('[data-mesa="' + side + '"] button[aria-expanded]'); if (b) b.focus(); };
+    const focus = () => { const b = document.querySelector('[data-mesa="' + side + '"] button[data-col-toggle]'); if (b) b.focus(); };
     return { toggle: () => this.setMesa(patch, focus), blocked: !open && !fits(patch) };
   }
   // Column separator: the drag is state only, the preference is written on release; `px` is the width on screen.
@@ -4381,6 +4407,23 @@ class Component extends DCLogic {
     };
   }
 
+  // The Aparência dialog: a theme for each system case while following it, one list when not.
+  aparVals() {
+    const s = this.state, p = s.mesa, { MESA_THEMES, MESA_SELS } = LayersCore, name = LayersCore.mesaTheme(p, s.sysDark), names = Object.keys(MESA_THEMES);
+    const option = (t, on, cs, go) => ({ t, cs, go, pressed: on ? 'true' : 'false', bd: on ? 'var(--fg0)' : 'var(--line1)', fw: on ? 700 : 400 });
+    const themes = (t, key, list) => ({ t, l: list.map(n => { const c = MESA_THEMES[n].c; return option(n, p[key] === n, [c[0], c[1], c[3]], () => this.setMesa({ [key]: n })); }) });
+    return {
+      apFollow: p.follow, apToggleFollow: () => this.setMesa(p.follow ? { follow: false, theme: name } : { follow: true }),
+      apFollowText: p.follow ? 'O sistema está no ' + (s.sysDark ? 'escuro' : 'claro') + ' agora, então o tema é ' + name + '.' : 'Desligado: o tema fica em ' + name + ', de dia e de noite.',
+      apGroups: [
+        ...(p.follow ? [themes('Quando o sistema está claro', 'light', names.filter(n => !MESA_THEMES[n].dark)), themes('Quando o sistema está escuro', 'dark', names.filter(n => MESA_THEMES[n].dark))] : [themes('Tema', 'theme', names)]),
+        { t: 'Cor da seleção', l: Object.keys(MESA_SELS).map(n => option(n, p.sel === n, [MESA_SELS[n][MESA_THEMES[name].dark ? 1 : 0]], () => this.setMesa({ sel: n }))) },
+      ],
+      apSize: Math.round(p.size * 100), apSetSize: e => this.setMesa({ size: e.target.value / 100 }),
+      apExport: () => this.exportCfg(), apImport: () => this.importCfg(), apReset: () => this.resetMesa(),
+    };
+  }
+
   mesaVals() {
     const s = this.state, has = !!s.project, drag = s.mesaDrag, mesaStart = !has && !s.loadError && !s.dirName, dlgProjs = s.mesaDlg === 'projetos';
     const pv = this.projectVals(mesaStart || dlgProjs), openId = has ? this.pendingKeyNow() : null; // the history is built only while it is on screen
@@ -4398,11 +4441,12 @@ class Component extends DCLogic {
       ['Fechar o projeto', 'Volta à tela sem projeto; os pendentes ficam guardados', has, () => this.askClose()],
       ['Recarregar do disco', 'Tecla R. Com ajuste pendente, pede confirmação', !!s.dir, pv.reloadItem],
       ['Analisar de novo, do zero', 'Relê tudo e guarda a versão atual em .design-history', !!s.dir && has, pv.restructureItem],
+      ['Aparência', 'Tema, cor da seleção, tamanho do texto', true, () => this.openDlg('aparencia')],
     ].filter(([, , on]) => on).map(([t, d, , go]) => ({ t, d, go: () => { this.menuEscape(); go(); } }));
     const mesaHist = pv.histItems.map(h => ({ ...h, desc: (KIND[h.kind] || 'Pasta') + ', ' + (/^\d+ /.test(h.last) ? 'há ' : '') + h.last, fw: h.id === openId ? 700 : 600, pressed: h.pinned ? 'true' : 'false', pinBg: h.pinned ? 'var(--bg2)' : 'transparent', pinName: 'Fixar ' + h.name, rmName: 'Remover ' + h.name + ' da lista' }));
     return { ...pv, mesaProject: has ? s.project.name : s.dirName || 'Projetos', mesaGrid: has ? cols.left + 'px minmax(0,1fr) ' + cols.right + 'px' : '0 minmax(0,1fr) 0',
       mesaProjRef: this.mesaProjRef, menuOpen, menuItems, menuClick: this.mesaMenuClick, menuKey: this.mesaMenuKey, menuBlur: this.menuH.mesaProj.blur,
-      mesaInert: s.mesaDlg || pv.isConfirm ? '' : null, dlgInert: pv.isConfirm ? '' : null, dlgProjs, closeDlg: this.closeDlg, layerKey: this.layerKey,
+      mesaInert: s.mesaDlg || pv.isConfirm ? '' : null, dlgInert: pv.isConfirm ? '' : null, dlgOpen: !!s.mesaDlg, dlgProjs, dlgApar: s.mesaDlg === 'aparencia', ...(s.mesaDlg === 'aparencia' ? this.aparVals() : {}), closeDlg: this.closeDlg, layerKey: this.layerKey,
       dlgBackdrop: e => { if (e.target === e.currentTarget) { e.preventDefault(); this.closeDlg(); } }, openProjs: () => this.openDlg('projetos'), openGh: () => this.openDlg('projetos', 'input'),
       mesaHist, ghErr: s.ghErr, ghInput: e => this.setState({ histRepoQ: e.target.value, ghErr: false }), ghOpen: e => { e.preventDefault(); if (parseRepo(pv.histRepoQ)) this.useRepo({ path: pv.histRepoQ }); else this.setState({ ghErr: true }); },
       staleReloadGo: toStage(pv.reloadItem), staleLayoutGo: toStage(pv.restructureItem), staleIgnore: toStage(pv.dismissStale),
