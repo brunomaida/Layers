@@ -86,7 +86,7 @@ Uma classe e um estado. O endereço escolhe qual raiz do template é montada e q
         └─▶ sel.match ────────▶ stateHits − hitsOf ─▶ regra do estado
 ```
 
-### Mockup: abertura (fatia b, sujeita ao mock)
+### Mockup: abertura (fatia b, aprovada em 2026-12-29)
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -182,7 +182,7 @@ Na primeira vez que um estado é forçado depois da carga, e daí em diante a ca
 | Fatia | Entrega | Mock | Depende |
 |---|---|---|---|
 | **S12.4a** Fundação | Chave, raiz da Mesa com cabeçalho e palco planos, preferências, fontes, estado forçado no motor, lista de paridade | `Main`, só cabeçalho e palco | — |
-| **S12.4b** Abertura e aparência | Menu do projeto, projetos e arquivos, colunas, câmera, sete temas, claro e escuro do sistema, aviso de cor ilegível | **Abertura calma e cores: falta desenhar** | a |
+| **S12.4b** Abertura e aparência | Menu do projeto, projetos e arquivos, colunas, câmera, sete temas, claro e escuro do sistema | `Abertura`, `AberturaPalco`, `AberturaAparencia`, `AberturaVazia`, `AberturaErro`, `AberturaCores` | a |
 | **S12.4c** Página | Níveis, Árvore, Regras, busca por valor, esconder elemento, menu do botão direito, esqueleto com papéis | `Main`, `Regras`, `Esqueleto`; falta o esconder | b |
 | **S12.4d** Propriedades | Painel completo, regras que perdem, estado forçado na tela, alcance, código da regra | `Propriedades`; falta o seletor de estado | b |
 | **S12.4e** Palco e fechamento | Medir entre dois elementos, caixa, usar a página, estados do projeto, lado a lado, cobertura, atalhos; aceite da folha | `Main`; falta medir entre dois | c, d |
@@ -194,11 +194,12 @@ Uma fatia com "falta" começa pelo board, no canvas da S12, e só vira código d
 - **Controle à vista** é cada `button`, `input`, `select`, `textarea`, `a[href]` e elemento com `tabindex="0"` ou papel de botão, deslizador, divisória, caixa de seleção, aba ou item de menu, habilitado ou não, com 2 px ou mais, cujo centro está na janela e responde a `elementFromPoint` nele, num filho ou num pai. Um elemento conta uma vez.
 - Linhas que repetem dados do projeto não contam, nem os botões dentro delas: níveis, elementos da árvore, regras, layouts e mudanças. Sem isso, o limite dependeria do tamanho do projeto. Decisão D1 do dono, abaixo.
 - **Medição:** 1440 × 900, `student-dashboard`, `.eg` selecionado, armazenamento vazio. A Mesa só usa elementos nativos ou com papel; a tela atual tem alguns `div` com clique, que ficam fora, e por isso o número dela é só referência.
-- O gate é até 50. O mock mira em 40, para a S12.6 pôr as alças sem estourar. Candidatos a sair da vista, com acesso por tecla, menu ou cursor: os quatro ângulos, Caixa, Usar a página, a explicação de Mudanças vazia, o controle numérico repetido ao lado do deslizador. O que sai é decisão do mock.
+- O gate é até 50. O mock aprovado tem 35, e 38 com Pedir ao Claude no lugar; o protótipo anterior, 49. Restam 12 para o seletor de estado (S12.4d) e as alças (S12.6).
+- **O que saiu da vista:** 3/4, Topo, Frente e Lado foram para o painel da câmera; Enquadrar, Caixa e Usar a página, para o menu ⋯ do palco. Caixa e Usar a página aparecem na barra quando ligadas. Mudanças só aparece com a primeira mudança (S12.5) e as sugestões de pedido, ao focar o campo (S12.7). O campo numérico ao lado do deslizador fica.
+- O botão do menu mostra o nome do projeto, ou "Projetos" sem projeto aberto. Os textos de erro de carga passam a dizer "menu do projeto" na Mesa.
 - O protótipo mostra Pedir ao Claude e Mudanças. Até a S12.7 e a S12.5, o lugar fica livre; a Mesa não mostra botão sem função. Até a S12.5, Revisar e Salvar ficam na tela atual: a mudança feita na Mesa é uma pendência do projeto e aparece lá ao abrir sem `?ui`. Ctrl+Z funciona na Mesa.
-- **Contraste:** todo texto da interface com 4,5 ou mais sobre o fundo em que aparece, nos sete temas e em todas as cores de seleção oferecidas. Conta o texto de exemplo dos campos; não contam o conteúdo do projeto no palco nem controle desabilitado. O mock troca as cores que falharam. Um teste calcula os pares a partir da tabela de temas, e o E2E mede o texto renderizado.
-- **Sistema:** a opção Seguir o sistema escolhe entre um tema claro e um escuro pela `prefers-color-scheme` e troca sem recarregar. Vem ligada.
-- **Cor ilegível:** se a cor da seleção tiver menos de 4,5 no tema atual, o painel de aparência avisa e oferece a mais próxima que passa. Nada é trocado sozinho.
+- **Contraste:** todo texto da interface com 4,5 ou mais sobre o fundo em que aparece, nos sete temas e em todas as cores de seleção oferecidas. Conta o texto de exemplo dos campos; não contam o conteúdo do projeto no palco nem controle desabilitado. O mock trocou três tons: Laranja claro `#AC4800`, Verde claro `#0E763C` e Magenta escuro `#FF8CA9`; o menor par ficou em 4,66. Um teste calcula os pares a partir da tabela de temas, e o E2E mede o texto renderizado.
+- **Sistema:** a opção Seguir o sistema escolhe entre um tema claro e um escuro pela `prefers-color-scheme` e troca sem recarregar. Vem ligada, com Mesa de luz e Sala escura. A Aparência guarda um tema para cada caso; desligar fixa o tema em uso.
 - **Projetos e arquivos:** o E2E de hoje desse grupo roda nas duas telas, com seletores por tela num helper.
 - **Vindo da fatia a:** os textos de erro de carga citam o menu "Projetos ▾", que a Mesa ainda não tem; o cartão de erro não tem botão para criar o `layers.json`; sem projeto, a Mesa fica vazia; o aviso de arquivo mudado no disco só aparece na tela atual.
 
@@ -256,7 +257,7 @@ Uma fatia com "falta" começa pelo board, no canvas da S12, e só vira código d
 | Marca com a mesma especificidade | Unit de `scopeAst` e `parseSheet`; E2E no shadow root | a |
 | Até 50 controles na abertura | E2E com a regra acima | b, e |
 | Projetos e arquivos | E2E de hoje do grupo, rodado também na Mesa | b |
-| Seguir o sistema e cor ilegível | E2E com `emulateMedia`; aviso e sugestão com uma cor que falha | b |
+| Seguir o sistema | E2E com `emulateMedia` | b |
 | Contraste de 4,5 em todo texto, sete temas | Unit na tabela de temas e E2E no texto renderizado | b, e |
 | Busca por valor | `2rem` e `#7380ec` acham os elementos certos | c |
 | Coberto em até dois cliques | E2E em três projetos | c |
@@ -292,14 +293,14 @@ As dez buscas do dono, as três pessoas em 60 segundos e os 50 quadros por segun
 | Mock | O canvas da S12 vira a fonte da Mesa; `docs/design/s12-light-table` continua separado de `ui-mock` até a S12.12 | O teste de cobertura do `ui-mock` descreve a tela atual | ADR de 2026-12-25 |
 | Visual congelado e skill | Na fatia a: a exceção para `?ui=mesa` entra no `CLAUDE.md`, ou completa a da S12.3; a skill `layers-ui-mock` passa a citar os dois canvases | ADR | ADR de 2026-12-25 |
 
-Nada abaixo bloqueia a fatia a. D1 e D3 estão fechadas; D2 fecha no mock da fatia b.
+Nada abaixo bloqueia a fatia a. D1, D2 e D3 estão fechadas.
 
 > [!DECISION] D1 contagem de controles
 > - **Opção A**: linhas de dados do projeto não contam; gate de 50, mock em 40 (**escolhida pelo dono em 2026-12-28**)
 > - **Opção B**: contam; o protótipo plano, com 69, precisa perder 19 no mesmo projeto
 
 > [!DECISION] D2 abertura calma e cores
-> O dono aprova, no canvas, o que sai da vista e as cores que falharam no contraste.
+> Mock aprovado pelo dono em 2026-12-29, nos quadros `Abertura*` do canvas. O aviso de cor ilegível saiu da spec na mesma data: as quatro cores passam nos sete temas e a Mesa não aceita outra.
 
 > [!DECISION] D3 cores de seleção
 > - **Opção A**: as quatro do protótipo na Mesa; as sete continuam na tela atual até a S12.12 (**escolhida pelo dono em 2026-12-28**)
