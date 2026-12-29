@@ -3461,7 +3461,7 @@
       "bug",
       "scaffold"
     ],
-    "progress": 18,
+    "progress": 20,
     "docs": [
       {
         "name": "docs-261225-0-s12-light-table-redesign.md",
@@ -3591,7 +3591,7 @@
             "name": "feature-261228-0-s12-4-light-table-screen.md",
             "type": "report",
             "path": "/changelog.d/feature-261228-0-s12-4-light-table-screen.md",
-            "title": "Docs"
+            "title": "Added"
           }
         ],
         "reason": "Atrás de uma chave, com a atual como padrão; pede mock aprovado e exceção ao visual congelado; depende de S12.1 e S12.2",
@@ -3606,12 +3606,12 @@
         "name": "Fundação da Mesa de luz e estado forçado",
         "start": "2026-12-28",
         "end": "2026-12-30",
-        "status": "wip",
-        "statusLabel": "In Progress",
+        "status": "done",
+        "statusLabel": "Completed",
         "tags": [
           "scaffold"
         ],
-        "progress": 60,
+        "progress": 100,
         "docs": [
           {
             "name": "2026-12-28-s12-4-light-table-screen-design.md)",
@@ -3624,6 +3624,12 @@
             "type": "spec",
             "path": "/[](superpowers/plans/2026-12-28-s12-4a-light-table-foundation.md)",
             "title": "2026-12-28-s12-4a-light-table-foundation.md)"
+          },
+          {
+            "name": "feature-261228-0-s12-4-light-table-screen.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/feature-261228-0-s12-4-light-table-screen.md)",
+            "title": "feature-261228-0-s12-4-light-table-screen.md)"
           }
         ],
         "reason": "Chave `?ui=mesa`, raiz nova com palco plano, preferências, fontes, `:hover`/foco/clique forçados no motor e lista de paridade",
