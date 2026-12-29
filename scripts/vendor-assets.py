@@ -20,6 +20,8 @@ Outputs:
                        not already carry. A project's layers.json may name a
                        fonts.googleapis.com URL; the loader never fetches it, it
                        resolves the family against this sheet instead
+    fonts/mesa.css     the faces of the Light Table screen (Archivo / Spline
+                       Sans Mono), declared under private 'Mesa ...' names
     vendor/*.js        React + ReactDOM UMD, verified against the SRI hashes that
                        support.js declares, so the local copies provably match what
                        the app loaded from the CDN
@@ -27,7 +29,9 @@ Outputs:
                        SRI below. Same shape as the React UMD: an IIFE defining one
                        global, loaded before support.js
 
-Both outputs are committed. Re-run only to refresh a pinned version, and review
+All outputs are committed, the three font sheets included: fonts.css,
+projects.css and mesa.css (the Light Table faces, under the private names
+'Mesa Archivo' and 'Mesa Spline Sans Mono'). Re-run only to refresh a pinned version, and review
 the resulting diff: a changed .woff2 means Google reissued the face and the
 rendering may shift.
 """
@@ -74,7 +78,21 @@ FONT_SETS = [
         "Newsreader (ital, opsz 6..72, wght 400;500;600) + Geist:wght@400;500;600;700"
         " + JetBrains Mono:wght@600, display=swap",
     ),
+    (
+        # The Light Table (?ui=mesa). Both screens link the sheet, so its families
+        # get private names (FAMILY_PREFIX) that no project can ask for by chance.
+        "https://fonts.googleapis.com/css2"
+        "?family=Archivo:wght@400;500;600;700"
+        "&family=Spline+Sans+Mono:wght@400;500"
+        "&display=swap",
+        "fonts/mesa.css",
+        "Archivo:wght@400;500;600;700 + Spline Sans Mono:wght@400;500, display=swap,"
+        " declared as 'Mesa <family>'",
+    ),
 ]
+
+# Prefix added to every family name of a sheet; the other sheets keep Google's names.
+FAMILY_PREFIX = {"fonts/mesa.css": "Mesa "}
 
 # URL and expected SRI copied from support.js (REACT_URL / REACT_SRI et al).
 # support.js is generated and must not be edited, so these stay in sync by hand.
@@ -129,6 +147,8 @@ def vendor_fonts(query: str, out_css: str, desc: str) -> None:
             fh.write(data)
         css = css.replace(url, f"./{name}")
         print(f"  {len(data):>7}  fonts/{name}")
+
+    css = css.replace("font-family: '", "font-family: '" + FAMILY_PREFIX.get(out_css, ""))
 
     with open(out_css, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(HEADER.format(desc=desc) + css)

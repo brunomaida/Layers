@@ -46,13 +46,16 @@ index.html
   ├─ <script src="./vendor/react.production.min.js">      ─┐ carregados ANTES de
   ├─ <script src="./vendor/react-dom.production.min.js">  ─┤ support.js, que então
   ├─ <script src="./support.js">                          ─┘ pula o fetch ao unpkg
-  └─ <link rel="stylesheet" href="./fonts/fonts.css">
-        └─ 15 .woff2 em fonts/, subsetados por unicode-range
+  ├─ <link rel="stylesheet" href="./fonts/fonts.css">
+  │     └─ 15 .woff2 em fonts/, subsetados por unicode-range
+  └─ <link rel="stylesheet" href="./fonts/mesa.css">
+        └─ 5 .woff2 em fonts/, baixados só quando a Mesa (?ui=mesa) os usa
 ```
 
 | Recurso | Onde está | Por que importa |
 |---|---|---|
 | Inter, JetBrains Mono, Michroma | `fonts/` — 15 `.woff2` + `fonts.css` (48 blocos `@font-face`) | Sem eles o browser cai para Segoe UI e toda a métrica de texto muda |
+| Mesa Archivo, Mesa Spline Sans Mono | `fonts/` — 5 `.woff2` + `mesa.css` (16 blocos `@font-face`) | Fontes da tela `?ui=mesa`; sem eles a Mesa cai para as fontes do sistema |
 | React 18.3.1 + ReactDOM UMD | `vendor/` — 2 `.js` | Sem eles o app não abre offline nem se o unpkg cair |
 | Versões de dev | `package-lock.json` | `npm install` reproduz o mesmo Vite/Vitest |
 
@@ -107,6 +110,8 @@ Aparência grava por cima (`layers/v1/ui`).
 | `sliderScale` | 85 | `--sliderS: 0.85` |
 | `fontScale` | 1 | `--fs: 1` |
 | `bmAlpha` | 15 | — |
+
+A tela `?ui=mesa` não usa essa tabela. As fontes dela (Archivo e Spline Sans Mono) vêm de `fonts/mesa.css`, que o mesmo `scripts/vendor-assets.py` gera, com os nomes `Mesa Archivo` e `Mesa Spline Sans Mono`. As preferências dela ficam na chave `mesa` de `layers/v1/ui` (hoje só `theme: 'Mesa de luz'`).
 
 Se o seu render estiver diferente, o motivo mais provável é preferência salva no
 browser. Limpe e recarregue:

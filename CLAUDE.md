@@ -8,6 +8,7 @@ Leia primeiro: docs/ARCHITECTURE.md e docs/roadmap.md (tracker; o gate da v1 é 
 - `ve/` é o subprojeto layers-ve (editor visual embutível), um entregável separado que o app não carrega; ao trabalhar nele, siga também [ve/CLAUDE.md](ve/CLAUDE.md), cujos overrides destas regras valem só dentro de `ve/`.
 - Estilo inline; só @font-face, @keyframes e resets no <style> do <helmet>.
 - Visual congelado: não alterar cores, tipografia, espaçamentos ou tamanhos do dock/painéis sem pedido. Paletas em THEMES/ACCENTS/SELECTS; defaults visuais e limpeza das chaves `layers/v1/*` em docs/LOCAL-SETUP.md.
+- Exceção ao visual congelado: a tela `?ui=mesa` (S12.4) segue o canvas da S12, com cores, tipografia e layout próprios. A tela atual continua congelada.
 - Toda gravação em disco passa por writeInto/writeText; nunca fora da pasta conectada.
 - Toda branch nasce de uma leaf de docs/roadmap.md (token do id no slug, ex.: `s4-3`).
 

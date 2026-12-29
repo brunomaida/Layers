@@ -117,10 +117,10 @@ requests[]  { id, layoutId, nodeKey, path, name, depth, alvo, caixa, estilos, us
 | Onde | Chave | Conteúdo |
 |---|---|---|
 | `localStorage` | `layers/v1/meta` | `{schema:1, savedAt, migratedFrom}` — `migratedFrom` só existe em navegador que veio das chaves antigas. |
-| `localStorage` | `layers/v1/ui` | Preferência de interface: `cfg` (tema, seleção, cores de origem, cabeçalho, escala de fonte, degradê) + `UI_KEYS` (painéis, navegação, árvore, escopo, `interSize`). |
+| `localStorage` | `layers/v1/ui` | Preferência de interface: `cfg` (tema, seleção, cores de origem, cabeçalho, escala de fonte, degradê) + `UI_KEYS` (painéis, navegação, árvore, escopo, `interSize`) + `mesa` (preferências da tela nova, § Tela nova). |
 | `localStorage` | `layers/v1/projects` | Histórico de projetos: `{id,kind,name,path,label,last,pinned}`. |
 | `localStorage` | `layers/v1/session` | `{lastProjectId, selId, isoId, camera, explodeFrom, collapseAt, states, layouts?, viewLayout?, spread?}`. `layouts` (layout ativo por projeto) só é gravado se não vazio e `viewLayout` (layout a que `selId`/câmera pertencem) só em projeto com 2+ layouts (§ Layouts). `spread` (`{on, mode, picked, dist, cam}`) só com Espalhar ligado e 2+ layouts (§ Espalhar). `lastProjectId: null` é valor legítimo — significa "nenhum projeto", e o editor reabre vazio. `explodeFrom`/`collapseAt` só são restaurados quando a sessão é do projeto da aba; no modo fixture (`?layers=`, `?project=`) não são persistidos (grava `null`). Limpam em descarregar o projeto, trocar de projeto e Reanalisar do 0; uma raiz que não existe mais no scan zera os dois; `collapseAt` não numérico é ignorado. |
-| `localStorage` | `layers/v1/pending` | `{schema:1, byProject:{<chave>:{savedAt, hash, changes[], requests[]}}}` (`requests[]` na linha seguinte). `<chave>` = `projectId` (`folder:`/`zip:`/`repo:`) ou `fx:<fixtureBase>`, mais `|<layoutId>` para um layout que não é o `main` (§ Layouts). `hash` cobre `layers.json`, mock, folhas `.css` e `dcSource` lidos em `loadProject`; a entrada leva `v: 2` (S12.1) e cada `change` pode levar `ord`, `conds`, `important` e `scopedSel`. Numa entrada sem `v`, `getPending` retira as mudanças em `.css` (podem apontar a regra errada), a carga avisa quantas e as requisições ficam; hash igual restaura tudo na ordem; hash diferente descarta os `changes` com toast `warn` e mantém as requisições (marcadas `confirm`). `getPending` valida `changes` e `requests` separadamente: um `change` inválido zera só os `changes` e preserva as requisições válidas; `hash` ou `savedAt` inválidos anulam a entrada. Teto de 200 changes e expiração de 30 dias. |
+| `localStorage` | `layers/v1/pending` | `{schema:1, byProject:{<chave>:{savedAt, hash, changes[], requests[]}}}` (`requests[]` na linha seguinte). `<chave>` = `projectId` (`folder:`/`zip:`/`repo:`) ou `fx:<fixtureBase>`, mais `|<layoutId>` para um layout que não é o `main` (§ Layouts). `hash` cobre `layers.json`, mock, folhas `.css` e `dcSource` lidos em `loadProject`; a entrada leva `v: 2` (S12.1) e cada `change` pode levar `ord`, `conds`, `important`, `scopedSel` e `states` (subconjunto não vazio de `hover`, `focus` e `active`, nessa ordem; fora disso o `change` é inválido). Numa entrada sem `v`, `getPending` retira as mudanças em `.css` (podem apontar a regra errada), a carga avisa quantas e as requisições ficam; hash igual restaura tudo na ordem; hash diferente descarta os `changes` com toast `warn` e mantém as requisições (marcadas `confirm`). `getPending` valida `changes` e `requests` separadamente: um `change` inválido zera só os `changes` e preserva as requisições válidas; `hash` ou `savedAt` inválidos anulam a entrada. Teto de 200 changes e expiração de 30 dias. |
 | `localStorage` | `layers/v1/pending` › `requests[]` | Requisições manuais da mesma entrada: `{savedAt, hash, changes[], requests[]}`. Registro: `id` (`R<n>`), `layoutId`, `nodeKey`, `path`, `text`, `createdAt` (obrigatórios) e as âncoras opcionais `name`, `depth`, `alvo`, `caixa`, `estilos`, `uses`, `texts`, `pendente`, `nodeId`, `srcHash`, `confirm`; `validRequest` descarta a requisição cujo campo obrigatório falta ou cujo opcional presente (inclusive `nodeId`, string) não tem o tipo certo. A entrada **sobrevive sem changes**: só some quando `changes` e `requests` estão ambos vazios. Hash diferente descarta os `changes` mas **mantém** as requisições, cada uma com `confirm: true` ("alvo a confirmar"; o `nodeId` posicional só vale com `confirm` falso). Com `srcHash` a marca é derivada (`r.srcHash !== hash`) e some quando o hash original volta; sem `srcHash` (registro antigo) ou após leitura incompleta ela persiste até a requisição ser removida. Leitura incompleta (CSS ou dcSource não lido) também marca `confirm` e **continua gravando** o texto das requisições (modo `pendingReqOnly`), mantendo o `hash` e os `changes` já guardados; o mesmo vale quando `refreshPendingHash` falha depois de Aplicar. Teto de 200 requisições (toast ao passar). Restaurar reescreve a entrada (novo `savedAt`, hash atual), então a expiração de 30 dias renova a cada carga que restaurou requisições; em leitura incompleta o `hash` guardado é mantido, não o atual. |
 | `sessionStorage` | `layers/v1/tab` | `{projectId}` da aba. Vence o `session` ao restaurar: cada aba reabre o **seu** projeto. Câmera e seleção não: moram no `session` compartilhado e só são restauradas quando `lastProjectId` é o projeto daquela aba. |
 | IndexedDB `layers-hist` | store `h`, chave = `id` do histórico | `FileSystemDirectoryHandle` da pasta conectada. É o único lugar onde handle é guardado. |
@@ -238,6 +238,36 @@ plano (planChanges) ─▶ proveSet: lê os .css do disco e, sem await daí em d
 - **Aprovar.** Lê e confere todos os arquivos antes da primeira gravação (o nome livre no histórico, só na vez de cada um); `approveBusy` impede um segundo Aprovar. A cópia anterior de cada arquivo vai para `.design-history/<caminho>.<AAAAMMDD-HHMM>` (subpastas espelham o projeto); nome já ocupado ganha `-2`, `-3`… (`freeHist`), o plano mostra o nome que será gravado e nenhuma cópia é sobrescrita. Com rascunho editado à mão, um arquivo é recusado por rodada (os editados primeiro) e o resto é provado de novo. Fechar o modal antes da primeira gravação cancela; depois, grava até o fim. `stale()` é a rede de segurança: se outra carga ou pasta entrar mesmo assim, as gravações param, sem entrada no histórico (a versão anterior fica em `.design-history/`).
 
 Contrato, medições e limites: [spec S12.2](superpowers/specs/2026-12-27-s12-2-effect-proof-design.md).
+
+## Tela nova (`?ui=mesa`) e estado forçado (S12.4a)
+
+```
+ location.search ─▶ LayersCore.uiMode ─▶ UI = 'atual' | 'mesa'
+                                              │
+ renderVals() = stageVals() + atualVals() ou mesaVals()
+      ├─ <sc-if uiAtual>  raiz da tela atual
+      ├─ <sc-if uiMesa>   raiz da Mesa
+      └─ host da página (pageRef), fora das duas
+```
+
+**Raízes.** `ui` é lido uma vez, na carga, e não é gravado. Só a raiz ativa é montada e calculada. A da Mesa tem, por enquanto, cabeçalho, palco plano, erro de carga e toast. Ela responde aos gestos do palco, às teclas de `MESA_KEYS` e a desfazer e refazer, e usa cores fixas (`MESA_VARS`) em vez do tema da tela atual.
+
+**Preferências e câmera.** Na Mesa, `uiSnapshot()` devolve as chaves de `layers/v1/ui` como foram lidas na carga e só troca `mesa`, validada por `LayersCore.mesaPrefs`. A Mesa abre plana e centrada; enquanto o usuário não mexe na câmera (`camMoved`), `mesaSession` regrava a que estava guardada.
+
+```
+ .eg:hover .t ─ scopeSelector ─▶ .eg:is(:hover, [data-layers-force~="hover"]) .t
+                                    ├─▶ CSS do palco e das cópias da prova
+                                    └─▶ match do índice de regras
+```
+
+**Estado forçado.** Vale nas duas telas, mas ainda não há controle na interface: só `setForce(estados)`. Ele põe `data-layers-force` no elemento selecionado, nos ancestrais e no host (`LayersCore.forceMarks`). Sem marca, o seletor reescrito casa como o do autor.
+
+- **Regras.** `hitsOf` é sempre lido sem marca. `stateHits` devolve os blocos que só casam com ela, e é neles que a edição grava; a mudança leva `states`.
+- **Prévia.** `shown` mostra a mudança de estado só em nó marcado, e esconde a normal onde uma regra do estado vence a dela.
+- **Palco.** Do primeiro estado forçado em diante, `syncStage` põe no palco o CSS dos arquivos e tira o estilo direto do que foi gravado em `.css` nesta carga e neste layout.
+- **Prova.** `proveLayout` faz a rodada sem marca, que compara todos os elementos, e uma por conjunto de estados, que compara só os alvos; nela, o conjunto provado é pintado por último. `apartWhenForced` divide a rodada quando marcar os alvos juntos muda as regras deles.
+
+Contrato e limites: [spec S12.4](superpowers/specs/2026-12-28-s12-4-light-table-screen-design.md). O que a Mesa já faz: [paridade](s12-parity.md).
 
 ## Loader de projeto
 

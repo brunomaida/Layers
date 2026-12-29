@@ -649,7 +649,7 @@ describe('CascadeFacts', () => {
 
   it('scopeAst_SoloRoot_ClasseAntesDoPseudoESoComFilhoDireto', () => {
     const css = (s) => core.scopeAst(s, undefined, { soloRoot: true }).css;
-    expect(css('body > div:hover::before{top:0}')).toBe('div.__layers-root:hover::before{top:0}');
+    expect(css('body > div:hover::before{top:0}')).toBe('div.__layers-root:is(:hover, [data-layers-force~="hover"])::before{top:0}');
     expect(css('body > *{top:0}')).toBe('*.__layers-root{top:0}');
     expect(css('body .x{top:0}')).toBe('.__layers-root .x{top:0}');
     expect(css('html[data-t=d] > body > .x{top:0}')).toBe(':host([data-t=d]) > .__layers-root > .x{top:0}');
@@ -927,7 +927,7 @@ describe('OriginRule', () => {
     const e = { ...env([]), matches: (s) => { seen.push(s); return true; }, valid: (s) => { checked.push(s); return true; } };
     const o = core.buildOrigin([{ file: 'a.css', text: css }]), facts = { id: 'i', classes: ['sm:x'], tag: 'div' };
     const h = core.matchBlocks(o, facts, e);
-    expect([...seen].sort()).toEqual(['.q #i', '.sm\\:x', '.sm\\:x', ':is(.p)', 'DIV:hover', '[x]', 'div'].sort());
+    expect([...seen].sort()).toEqual(['.q #i', '.sm\\:x', '.sm\\:x', ':is(.p)', 'DIV:is(:hover, [data-layers-force~="hover"])', '[x]', 'div'].sort());
     expect(h.length).toBe(6);
     core.matchBlocks(o, facts, e);
     expect(checked.length).toBe(6);

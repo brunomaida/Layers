@@ -10,7 +10,7 @@ created: 2026-12-25
 
 Export do canvas privado `https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm`, tirado em 2026-12-25 (versão `1798216034-da70`). O canvas é a versão editável; esta pasta serve para consulta. O pedido está no [text-spec da S12](../../text-specs/2026-12-25-s12-light-table-redesign.md).
 
-- Fica fora de `docs/design/ui-mock/` porque aquele mock descreve a tela atual. Juntar ou substituir é decisão da S12.4.
+- O canvas é a fonte visual da Mesa de luz (`?ui=mesa`). A cópia fica separada de `docs/design/ui-mock/`, que descreve a tela atual, até a S12.12.
 - Os boards não abrem sozinhos no navegador: o runtime `./support.js` do tipo Design não é versionado.
 - `Main` (Layers) e `Ve` (editor) são os dois protótipos completos. Os demais abrem um deles num estado, ou mostram um detalhe.
 - Leitura de pasta, gravação, publicação e respostas do Claude são simuladas.

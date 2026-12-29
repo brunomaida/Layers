@@ -1,0 +1,342 @@
+---
+title: "S12.4 — Tela nova do Layers: design"
+type: spec
+solution: Layers
+status: draft
+created: 2026-12-28
+---
+
+# S12.4 · Tela nova do Layers (design)
+
+`?ui=mesa` abre a Mesa de luz: a página plana e legível, com níveis à esquerda e propriedades à direita. Sem o parâmetro, a tela atual continua igual. A folha cobre os contratos C2 (parte do estado forçado) e C3 da [spec geral](2026-12-25-s12-light-table-redesign-design.md) e é entregue em cinco fatias, porque não cabe num plano revisável.
+
+## Contexto
+
+- **Objetivo:** abrir e entender a tela sem aprender 3D antes, e editar também os estados `:hover`, foco e clique, sem perder função do inventário.
+- **Seria um fracasso:** a tela atual mudar; um valor de `:hover` ir para a regra base; uma função sumir sem linha na lista de paridade.
+- **Depende de:** S12.1 e S12.2, já em `develop` (`5e69150`). A S12.3 é independente e pode entrar antes ou depois.
+- **Quem usa depois:** S12.5, S12.6, S12.7, S12.10, S12.11 e S12.12.
+- **Reuses:** `scene`, `cam`, `Plane`, `keyRun`, `ACTIONS`, `resolveProp`, `targetOf`, `soloSelector`, `repaint`, `twinCopies`, `proveLayout`, `coverage`, menus de `menuStep` (`index.html`, `lib/layers-core.js`); protótipo em [docs/design/s12-light-table](../../design/s12-light-table/README.md).
+- **ADRs:** 2026-12-25 (Mesa de luz atrás de uma chave) e 2026-12-05 (JS puro), em [architecture-decisions](../../architecture-decisions.md).
+- **Out of scope:** pilha de mudanças e revisão (S12.5), alças (S12.6), Pedir ao Claude (S12.7), largura por layout (S12.10), celular (S12.11), troca do padrão (S12.12) e `ve/`.
+
+### Medido em 2026-12-28
+
+Chromium, 1440 × 900, projeto `student-dashboard`, protótipo da versão `1798216034-da70` do canvas.
+
+| Medida | Resultado | Consequência |
+|---|---|---|
+| Elementos operáveis à vista, contagem bruta | atual 122; protótipo separado 76; protótipo plano 69 | O limite de 50 precisa de uma regra de contagem (abaixo) |
+| Os mesmos, sem as linhas que vêm do projeto | atual 93; protótipo plano 49 | O desenho passa por um, sem folga para as alças da S12.6. Medida de spike; o helper da fatia b a refaz |
+| Texto secundário do tema Linho sobre a mesa | 4,38 | Abaixo de 4,5; precisa de cor nova |
+| Cor da seleção como texto sobre `mesa` ou `campo` | abaixo de 4,5 em seis dos sete temas; só Sala escura passa em tudo | Precisa de regra de uso ou de cor nova |
+| `.b:is(:hover, [data-layers-force~="hover"])` no shadow root | vence `.b`, empata com `.b.b` e perde para ela quando ela vem depois; funciona em `:not()`, `:has()`, antes de `::before` e no ancestral | A troca de C2 vale e mantém a especificidade |
+| A mesma troca depois de um pseudo-elemento, ou com argumento | `.a::before:hover` e `.a:hover(x)`, que o navegador recusa, passam a ser aceitos; em `::-webkit-scrollbar-thumb:hover` o ramo do atributo é descartado | Esses casos não são trocados |
+| Ler 18 propriedades calculadas de 1.500 elementos | 16 ms | Busca por valor pode varrer a página a cada pausa na digitação |
+
+O text-spec cita "49 em vez de 73". O 49 bate com a contagem sem linhas do projeto. O 73 não se repetiu: a tela atual deu 93 neste commit.
+
+## Approaches
+
+### Entrega
+
+| Abordagem | Custo | Situação |
+|---|---|---|
+| **Cinco fatias, uma por branch, cada uma utilizável atrás da chave** | Cinco revisões; a tela fica incompleta entre elas, e ninguém a vê sem a chave | **Escolhida.** A spec geral já prevê a divisão |
+| Um plano único | Mais de 25 tasks, com partes que dependem de mock ainda sem desenho | Recusada: não é revisável |
+| Tela completa só com HTML, lógica depois | Rápida de mostrar | Recusada: repete o protótipo e adia o risco |
+
+### Onde fica o estado forçado
+
+| Abordagem | Situação |
+|---|---|
+| **Trocar o seletor na montagem do CSS e no índice de regras** | **Escolhida.** Uma função só, a que já reescreve seletores para o shadow root; a tela, a cópia da prova e o teste de regra leem o mesmo atributo |
+| Simular o mouse com eventos | Recusada: evento sintético não liga `:hover` |
+| Copiar as declarações do `:hover` para o estilo direto | Recusada: ignora a cascata e mente sobre a regra que vence |
+
+## Design: Architecture & Flows
+
+Uma classe e um estado. O endereço escolhe qual raiz do template é montada e qual método calcula os valores dela.
+
+```
+ location.search
+   ├─ ui=mesa ──▶ LayersCore.uiMode ──▶ UI = 'mesa' | 'atual'
+   └─ embed=atlas (S12.3) ─ independente ─▶ LS_STORE em memória
+                         │
+ ┌───────────────────────▼─────────────────────────────────────────┐
+ │ Component (index.html)                                          │
+ │  estado, loader, câmera, regras, prova, ACTIONS         comum   │
+ │                         │                                       │
+ │        renderVals() ────┼────────────────┐                      │
+ │                         ▼                ▼                      │
+ │            atualVals()  [MOVE]   mesaVals()  [NOVO]             │
+ │                 │                        │                      │
+ │  <sc-if atual> raiz de hoje    <sc-if mesa> raiz da Mesa [NOVO] │
+ │                                                                 │
+ │  host da página (pageRef)                    comum, fora das duas│
+ └─────────────────────────────────────────────────────────────────┘
+
+ Estado forçado
+ seletor do autor  .eg:hover .t
+        │ scopeSelector  [EDIT]
+        ▼
+ .eg:is(:hover, [data-layers-force~="hover"]) .t
+        ├─▶ CSS mostrado ─────▶ palco
+        ├─▶ CSS das cópias ───▶ prova (S12.2)
+        └─▶ sel.match ────────▶ stateHits − hitsOf ─▶ regra do estado
+```
+
+### Mockup: abertura (fatia b, sujeita ao mock)
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│ Layers  Student Dashboard ▾   Início  Lado a lado ▾                    │
+├──────────────┬──────────────────────────────────────────┬──────────────┤
+│ Página       │                    [Esqueleto][Medir][⋯] │ .eg        › │
+│ Níveis Árvore│   ┌──────────────────────────────────┐   │ style.css 213│
+│ Regras       │   │                                  │   │ Pai Filho    │
+│ [Buscar…   ] │   │   página plana, tamanho legível  │   │ Estado:      │ <-- NOVO
+│ ▰ Nível 7 20 │   │   ┌─────┐                        │   │ [normal ▾]   │ <-- NOVO
+│ ▰ .eg     20 │   │   │ .eg │ seleção                │   │              │
+│ ▰ body     1 │   │   └─────┘                        │   │ Espaço   1.8 │
+│              │   └──────────────────────────────────┘   │ Cantos     2 │
+│ Plano ●── 3D │                                      [✛] │ Todas · Ver  │
+└──────────────┴──────────────────────────────────────────┴──────────────┘
+```
+
+## Contrato da chave (C3)
+
+- `LayersCore.uiMode(search)` devolve `'mesa'` só para `ui=mesa` exato; qualquer outro valor devolve `'atual'`. É lido uma vez, na carga, e não é gravado.
+- As duas raízes ficam em `<sc-if>`; a inativa não gera nó, e as refs dela ficam `null`. Os valores da raiz inativa não são calculados.
+- O host da página (`pageRef`) fica fora das duas raízes: trocar de tela não muda como o projeto é montado.
+- Sem `ui=mesa`, o DOM do app é igual ao de `5e69150` (ou ao da S12.3, se ela já estiver em `develop`), o estilo calculado do projeto no palco também, e a suíte E2E de hoje fica verde. A única diferença no mock é o atributo `data-layers-force` do autor, que o loader tira nas duas telas.
+- A Mesa só responde às teclas cujo efeito ela mostra. Uma ação que abre algo que a Mesa ainda não desenha, como `shortcuts`, não roda: o estado aberto e invisível prenderia o teclado.
+- A Mesa abre plana e centrada em toda carga, sem aplicar a câmera guardada. A câmera continua na sessão comum: enquanto o usuário não a mexe na Mesa, a tela atual reabre com a que já estava guardada; depois de mexer, com a última usada.
+- As fontes da Mesa têm nomes de família privados (`Mesa Archivo` e `Mesa Spline Sans Mono`, em `fonts/mesa.css`): um projeto que pede Archivo não muda.
+
+### Preferências
+
+> As-built: ver D2 e D3, em [Desvios as-built](#as-built-deviations).
+
+- Ficam em `layers/v1/ui`, na chave `mesa`, um objeto. A tela atual o carrega sem mudar, porque `mesa` entra em `UI_KEYS` e no estado inicial.
+- `LayersCore.mesaPrefs(raw)` valida na leitura, na importação e na exportação: aceita só as chaves conhecidas, com o tipo e o conjunto certos, e completa com o padrão. Hoje `loadUi` aceita qualquer valor e `sanitizeUi` só compara `typeof`, o que deixaria passar `null` e listas.
+- As duas telas dividem o que é trabalho: histórico de projetos, sessão (projeto, seleção, câmera), mudanças, requisições e pendências. Não dividem o que é aparência ou painel: na Mesa, `uiSnapshot()` devolve as outras chaves de `ui` como foram lidas na carga e só troca `mesa`. Tema, colunas, alcance e distância entre camadas da Mesa vão para `mesa`, cada um na fatia que o usa.
+- Restaurar padrões da Mesa não mexe nas chaves da tela atual, e o contrário também não.
+- Com `?embed=atlas`, nada vai para `layers/v1/*`; a regra vem da S12.3. Se a S12.3 não estiver em `develop`, `embed` continua sem efeito nas duas telas.
+
+## Estado forçado (C2)
+
+### Marca
+
+> As-built: ver D4, em [Desvios as-built](#as-built-deviations).
+
+| Estado pedido | No elemento | Nos ancestrais, com o wrapper e o host |
+|---|---|---|
+| Hover | `hover` | `hover` |
+| Foco | `focus focus-visible focus-within` | `focus-within` |
+| Clique | `active hover` | `active hover` |
+
+A marca é o atributo `data-layers-force` e imita o navegador: o mouse sobre um filho também liga `:hover` no pai, e quem clica está sobre o elemento. Estados podem ser somados. A marca vale para o elemento selecionado, e não para o id, que é posicional; trocar de seleção, de layout ou de projeto a remove. Ela nunca vai para arquivo, exportação, requisição ou sessão.
+
+### Seletor
+
+- `scopeSelector` troca, quando não têm argumento nem vêm depois de um pseudo-elemento no mesmo composto, `:hover`, `:active`, `:focus`, `:focus-visible` e `:focus-within` por `:is(<pseudo>, [data-layers-force~="<nome>"])`, pela árvore sintática. Texto igual dentro de string, comentário ou seletor de atributo não muda.
+- Vale dentro de `:is`, `:not`, `:has`, `:host()` e na regra aninhada cujo prelúdio, e o de cada pai aninhado, começa por `&`. O CSS mostrado e `match` são trocados sempre juntos: onde um não pode ser, o outro também não é, e a regra não vira destino.
+- A troca acontece nas duas telas. Sem a marca, o resultado é igual ao de hoje, e assim a tela atual também consegue provar e gravar uma mudança de estado que ficou pendente.
+- `spec`, `selector` e `full` continuam os do autor. Só `match` e o CSS mostrado mudam.
+
+### Regras com e sem a marca
+
+- `hitsOf(el)`, o cache de hoje, é sempre calculado **sem** marca, mesmo com um estado ligado: a marca sai e volta na mesma chamada síncrona. O `data-src` derivado, o nome na árvore e o seletor curto não mudam quando um estado é forçado.
+- `stateHits(el, states)` calcula as regras com a marca posta só naquele elemento e nos ancestrais dele, num cache próprio que cai junto com o outro. Sem nada marcado, ler regras não escreve no DOM.
+- **Regra do estado** é um bloco que está em `stateHits` e não está em `hitsOf`. Um bloco como `.a, .a:hover` vale também no estado normal, e por isso não é regra do estado de `.a`.
+- Toda leitura de regras feita para uma mudança com `states` usa `stateHits`: destino, ordem entre mudanças, grupo dos iguais, reagrupamento depois de gravar, alcance e texto de quem vence.
+
+### Edição
+
+1. Com um estado forçado, o destino sai só das regras do estado: a que vence a propriedade entre elas; se nenhuma a declara, a mais forte ativa. Se uma regra normal mais forte vence no fim, a prova recusa e diz qual.
+2. A mudança leva `states`, com nomes de `hover`, `focus` e `active`: o primeiro estado forçado que sozinho liga a regra, ou todos os forçados se nenhum liga sozinho. Ajuste normal não tem o campo.
+3. Com um estado forçado, o vínculo do autor (`data-src` que não aponta uma regra do elemento) e a caixa de código recusam a edição: `Volte ao estado Normal para editar esta regra.` Eles miram uma regra fixa, que pode ser a base.
+4. Sem regra para o estado, a edição é recusada: `Nenhuma regra de <estado> neste elemento. Crie a regra no código para editar este estado.` Criar a regra sozinha fica fora desta folha.
+5. "Só este" não usa o seletor curto, que vem da regra base; usa o caminho do elemento mais `:is(<seletor da regra>)`, que carrega o estado.
+6. "Os N iguais": N são os elementos em que o bloco é regra do estado e venceria a propriedade, testados um a um com a marca em cada um.
+7. Uma mudança normal e uma de estado na mesma propriedade são independentes: `states` faz parte da busca pela mudança existente e da rajada de desfazer. Entre layouts, duas mudanças na mesma declaração do arquivo continuam sendo conflito, tenham estado ou não.
+
+### Prévia
+
+Uma mudança com `states` só aparece no elemento que tem as marcas desses estados. O filtro fica nos dois pontos por onde passa toda pintura, `paint` e `repaint`; desfazer, reverter, decidir, regravar e restaurar pendências passam por eles. Num nó marcado, a prévia de uma mudança normal também sai quando uma regra do estado vence a dela: o estilo direto esconderia o `:hover` do autor. Ao soltar o estado, a prévia volta ao valor normal, e a mudança continua na lista. Em "Os N iguais", a prévia aparece no elemento forçado, e a gravação vale para os N.
+
+Na primeira vez que um estado é forçado depois da carga, e daí em diante a cada gravação ou volta de gravação, o CSS do palco passa a ser o dos arquivos, e o estilo direto das mudanças gravadas em `.css` sai, normais e de estado. Assim, forçar um estado mostra o que o arquivo tem. Quem nunca força um estado, como a tela atual, grava pelo caminho de hoje.
+
+### Prova
+
+> As-built: ver D5 e D6, em [Desvios as-built](#as-built-deviations).
+
+- As marcas vivas saem das duas cópias antes de qualquer rodada.
+- **Rodada normal:** a de hoje, sem marca nas cópias. Só as mudanças sem `states` são pintadas; as propriedades das outras também são comparadas. Se uma mudança de `:hover` altera o estado normal, ela aparece como efeito colateral.
+- **Uma rodada por conjunto de estados:** as duas cópias recebem a marca nos alvos e ancestrais. Na cópia A entram as mudanças normais e as de estados que a marca da rodada liga; as do conjunto que está sendo provado são pintadas por último, acima também das de outros estados. Só os alvos e as propriedades das mudanças desse conjunto são comparados. A rodada se divide quando marcar todos os alvos de uma vez muda as regras deles (`.tab:hover + .tab`).
+- A comparação restrita aos alvos pode recusar uma mudança em `em` cuja fonte também muda no `:hover`; nunca aprova uma sem efeito. Está em Limites.
+
+## A tela, por fatia
+
+| Fatia | Entrega | Mock | Depende |
+|---|---|---|---|
+| **S12.4a** Fundação | Chave, raiz da Mesa com cabeçalho e palco planos, preferências, fontes, estado forçado no motor, lista de paridade | `Main`, só cabeçalho e palco | — |
+| **S12.4b** Abertura e aparência | Menu do projeto, projetos e arquivos, colunas, câmera, sete temas, claro e escuro do sistema, aviso de cor ilegível | **Abertura calma e cores: falta desenhar** | a |
+| **S12.4c** Página | Níveis, Árvore, Regras, busca por valor, esconder elemento, menu do botão direito, esqueleto com papéis | `Main`, `Regras`, `Esqueleto`; falta o esconder | b |
+| **S12.4d** Propriedades | Painel completo, regras que perdem, estado forçado na tela, alcance, código da regra | `Propriedades`; falta o seletor de estado | b |
+| **S12.4e** Palco e fechamento | Medir entre dois elementos, caixa, usar a página, estados do projeto, lado a lado, cobertura, atalhos; aceite da folha | `Main`; falta medir entre dois | c, d |
+
+Uma fatia com "falta" começa pelo board, no canvas da S12, e só vira código depois da aprovação do dono. Cada fatia tem o próprio plano, escrito quando a anterior entra em `develop`.
+
+### b · Abertura e aparência
+
+- **Controle à vista** é cada `button`, `input`, `select`, `textarea`, `a[href]` e elemento com `tabindex="0"` ou papel de botão, deslizador, divisória, caixa de seleção, aba ou item de menu, habilitado ou não, com 2 px ou mais, cujo centro está na janela e responde a `elementFromPoint` nele, num filho ou num pai. Um elemento conta uma vez.
+- Linhas que repetem dados do projeto não contam, nem os botões dentro delas: níveis, elementos da árvore, regras, layouts e mudanças. Sem isso, o limite dependeria do tamanho do projeto. Decisão D1 do dono, abaixo.
+- **Medição:** 1440 × 900, `student-dashboard`, `.eg` selecionado, armazenamento vazio. A Mesa só usa elementos nativos ou com papel; a tela atual tem alguns `div` com clique, que ficam fora, e por isso o número dela é só referência.
+- O gate é até 50. O mock mira em 40, para a S12.6 pôr as alças sem estourar. Candidatos a sair da vista, com acesso por tecla, menu ou cursor: os quatro ângulos, Caixa, Usar a página, a explicação de Mudanças vazia, o controle numérico repetido ao lado do deslizador. O que sai é decisão do mock.
+- O protótipo mostra Pedir ao Claude e Mudanças. Até a S12.7 e a S12.5, o lugar fica livre; a Mesa não mostra botão sem função. Até a S12.5, Revisar e Salvar ficam na tela atual: a mudança feita na Mesa é uma pendência do projeto e aparece lá ao abrir sem `?ui`. Ctrl+Z funciona na Mesa.
+- **Contraste:** todo texto da interface com 4,5 ou mais sobre o fundo em que aparece, nos sete temas e em todas as cores de seleção oferecidas. Conta o texto de exemplo dos campos; não contam o conteúdo do projeto no palco nem controle desabilitado. O mock troca as cores que falharam. Um teste calcula os pares a partir da tabela de temas, e o E2E mede o texto renderizado.
+- **Sistema:** a opção Seguir o sistema escolhe entre um tema claro e um escuro pela `prefers-color-scheme` e troca sem recarregar. Vem ligada.
+- **Cor ilegível:** se a cor da seleção tiver menos de 4,5 no tema atual, o painel de aparência avisa e oferece a mais próxima que passa. Nada é trocado sozinho.
+- **Projetos e arquivos:** o E2E de hoje desse grupo roda nas duas telas, com seletores por tela num helper.
+- **Vindo da fatia a:** os textos de erro de carga citam o menu "Projetos ▾", que a Mesa ainda não tem; o cartão de erro não tem botão para criar o `layers.json`; sem projeto, a Mesa fica vazia; o aviso de arquivo mudado no disco só aparece na tela atual.
+
+### c · Página
+
+- **Busca por valor:** texto que é cor ou número com unidade procura também nos valores. Cores são comparadas depois de normalizadas (`#7380ec` = `rgb(115, 128, 236)`); comprimentos, pelo valor escrito na regra vencedora ou pelo calculado em px. O resultado diz a propriedade achada. A varredura espera 150 ms sem digitação.
+- **Esconder:** tira um elemento do palco sem isolar e sem mudar a página nem o arquivo. Há uma marca na linha e Mostrar tudo.
+- **Coberto em até dois cliques:** botão direito no ponto e um clique no elemento, em Camadas sob o cursor. "Chegar" é ficar selecionado.
+- **Papéis no esqueleto,** a primeira regra que casar: `role` ou `aria-label`; tag semântica (`h1`–`h6` título, `ul`/`ol` lista, `button` botão, `a` link, `img`/`svg` imagem, `input` campo, `table` tabela, `nav`, `header`, `footer`, `main`, `form`); três ou mais filhos iguais, "lista de N"; só texto, "texto"; id ou classe; dois ou mais filhos, "grupo de N"; por fim, "caixa" com o tamanho. "Caixa" conta como sem nome no critério: o teste exige zero nos três projetos, e cada caso que sobrar pede uma regra.
+
+### d · Propriedades
+
+- Cada propriedade mostra a regra vencedora e, ao abrir, as que perderam, riscadas, com o motivo de `resolveProp` em texto: `importante`, `inline`, `camada`, `especificidade`, `ordem`, `media`.
+- A ajuda cita o limite do `:nth-child` conhecido desde a S12.1.
+- O seletor de estado oferece Normal, Hover, Foco e Clique. Com um estado ligado, o painel diz qual regra recebe a edição.
+- **Vindo da fatia a:** as contagens do cabeçalho de propriedades ignoram o estado forçado; um estado que esconde o próprio elemento se solta sozinho, e falta o aviso; na troca de layout com o Lado a lado ligado, soltar o estado forçado antes de congelar o layout que sai (`freezeLeaving`); e falta teste para o filtro `!d.states` de `index.html`.
+
+### e · Palco e fechamento
+
+- Medir entre dois elementos quaisquer: o primeiro clique marca, o segundo mede. As distâncias vêm dos retângulos da página plana, também com o palco inclinado.
+- Fecha a lista de paridade da folha e os critérios de aceite abaixo.
+
+## Lista de paridade
+
+[s12-parity](../../s12-parity.md), criada na fatia a: seção Layers, uma linha por função das 58, com `Função`, `Grupo`, `Folha`, `Teste na tela nova` e `Situação` (`na Mesa` ou `só na atual`). Um teste confere que a seção Layers tem 58 linhas, sem repetição, e que toda linha `na Mesa` cita um teste que existe. A S12.8 acrescenta a seção do ve. Para fechar a fatia e, toda linha da S12.4 está `na Mesa`. A S12.12 só fecha com todas `na Mesa`.
+
+## Falhas e casos de borda
+
+| Situação | Comportamento |
+|---|---|
+| `ui=Mesa`, `ui=` ou `ui=mesa&ui=x` | Tela atual, exceto o último: vale o primeiro valor |
+| `layers/v1/ui.mesa` corrompido, `null` ou lista | Padrões da Mesa; as outras preferências ficam |
+| Elemento sumiu do DOM com estado forçado | A marca sai dos nós que ainda existem e o estado volta a Normal |
+| O estado esconde o próprio elemento | O estado se solta e a seleção cai na raiz; o aviso na tela fica para a S12.4d |
+| Projeto já usa `data-layers-force` | O loader remove o atributo do autor, na carga |
+| `:hover` em bloco com seletor que o navegador recusa | O bloco continua inválido, como hoje: a troca não toca nos casos que o navegador recusa |
+| Mudança pendente com `states` inválido | As mudanças guardadas daquele projeto são descartadas juntas, como qualquer pendência inválida; as requisições ficam |
+
+## Implementation Outline
+
+- **S12.4a** — fundação e motor de estado → plano em [2026-12-28-s12-4a-light-table-foundation](../plans/2026-12-28-s12-4a-light-table-foundation.md)
+- **S12.4b** — board da abertura calma e das cores, depois casca, projetos e temas → plano próprio
+- **S12.4c** — Níveis, Árvore, Regras, busca por valor, esconder e esqueleto → plano próprio
+- **S12.4d** — propriedades, regras que perdem e estado forçado na tela → plano próprio
+- **S12.4e** — medir, usar a página, lado a lado, cobertura, atalhos e aceite → plano próprio
+
+## Verificação
+
+> As-built: ver D1 e D7, em [Desvios as-built](#as-built-deviations).
+
+| Critério | Prova | Fatia |
+|---|---|---|
+| Sem `?ui`, nada muda | E2E de hoje verde; DOM do app comparado com o de referência, com `data-dc-tpl` e classes `scp…` normalizados; estilo calculado do projeto igual com e sem a troca, em seis fixtures | a, e em todas |
+| Editar `:hover` e gravar na regra certa | E2E em `student-dashboard`, `traval` e `vcard-portfolio`: editar, provar e conferir o arquivo. No `traval`, o teste põe um botão de classe `btn` no mock, porque nenhum elemento dali casa uma regra `:hover`. Na fatia d, editar pela Mesa, abrir a tela atual e salvar por ela | a, d |
+| Marca com a mesma especificidade | Unit de `scopeAst` e `parseSheet`; E2E no shadow root | a |
+| Até 50 controles na abertura | E2E com a regra acima | b, e |
+| Projetos e arquivos | E2E de hoje do grupo, rodado também na Mesa | b |
+| Seguir o sistema e cor ilegível | E2E com `emulateMedia`; aviso e sugestão com uma cor que falha | b |
+| Contraste de 4,5 em todo texto, sete temas | Unit na tabela de temas e E2E no texto renderizado | b, e |
+| Busca por valor | `2rem` e `#7380ec` acham os elementos certos | c |
+| Coberto em até dois cliques | E2E em três projetos | c |
+| Nenhuma caixa sem nome | E2E em três projetos | c |
+| Medida igual à do navegador | 100 pares sorteados com semente fixa | e |
+| Órbita até 1,1 × a da tela atual | Tempo da thread principal por movimento do mouse na órbita: mediana de 5 rodadas alternadas, mesma execução, mesma câmera e separação. O intervalo entre quadros é só registrado: com renderização por software ele oscila e não reage ao custo da thread principal. Medido: 0,22 a 0,29 da tela atual | a (palco), e |
+| Paridade | Teste da lista | a, e em todas |
+| Interface | Captura no Chromium em toda task de tela, comparada ao board | todas |
+
+As dez buscas do dono, as três pessoas em 60 segundos e os 50 quadros por segundo com 1.500 planos são gate da S12.12, como diz a spec geral.
+
+## Limites
+
+- Estado forçado cobre hover, foco e clique. `:checked`, `:disabled` e `:target` ficam com Usar a página.
+- Animações disparadas pelo estado aparecem no palco, mas são canceladas nas cópias da prova.
+- Efeito colateral de uma mudança de estado fora dos alvos não é medido na rodada do estado.
+- Regra aninhada cujo prelúdio, ou o de um pai aninhado, não começa por `&` não pode ser forçada, como em `.a{.b{&:hover{…}}}`: o css-tree não lê o seletor dela.
+- Estado depois de pseudo-elemento, como `::-webkit-slider-thumb:active`, e estado de um irmão, como `.campo:focus + .rotulo`, não podem ser forçados.
+- Uma mudança de estado em `em` (ou herdada, ou `currentcolor`) cuja fonte também muda no estado pode ser recusada, porque a rodada do estado compara só os alvos.
+- Forçar Foco liga sempre `:focus-visible`; `:focus:not(:focus-visible)` nunca casa. Forçar Clique não liga foco; os dois podem ser somados.
+- Uma folha que usa `[data-layers-force]` nos próprios seletores deixa de casar.
+
+## Decisões
+
+| Tema | Decisão | Por quê | Origem |
+|---|---|---|---|
+| Entrega | Cinco fatias micro, em ordem | Cada plano fica revisável e a chave esconde o que falta | Spec geral, § Paridade |
+| Contagem | Linhas de dados do projeto não contam | O limite não pode depender do projeto | Proposta desta spec |
+| Meta do mock | 40, com gate em 50 | As alças da S12.6 entram no mesmo limite | Proposta desta spec |
+| Troca de seletor | Nas duas telas | Um caminho só; a pendência de estado pode ser provada em qualquer uma | Proposta desta spec |
+| Gravar antes da S12.5 | Pela tela atual | A pilha e o Salvar são da S12.5; a pendência já é comum às duas telas | Spec geral, § Paridade |
+| Estado sem regra | Recusar | Criar `:hover` muda o projeto além do valor pedido | Proposta desta spec |
+| Mock | O canvas da S12 vira a fonte da Mesa; `docs/design/s12-light-table` continua separado de `ui-mock` até a S12.12 | O teste de cobertura do `ui-mock` descreve a tela atual | ADR de 2026-12-25 |
+| Visual congelado e skill | Na fatia a: a exceção para `?ui=mesa` entra no `CLAUDE.md`, ou completa a da S12.3; a skill `layers-ui-mock` passa a citar os dois canvases | ADR | ADR de 2026-12-25 |
+
+Nada abaixo bloqueia a fatia a. D1 e D3 estão fechadas; D2 fecha no mock da fatia b.
+
+> [!DECISION] D1 contagem de controles
+> - **Opção A**: linhas de dados do projeto não contam; gate de 50, mock em 40 (**escolhida pelo dono em 2026-12-28**)
+> - **Opção B**: contam; o protótipo plano, com 69, precisa perder 19 no mesmo projeto
+
+> [!DECISION] D2 abertura calma e cores
+> O dono aprova, no canvas, o que sai da vista e as cores que falharam no contraste.
+
+> [!DECISION] D3 cores de seleção
+> - **Opção A**: as quatro do protótipo na Mesa; as sete continuam na tela atual até a S12.12 (**escolhida pelo dono em 2026-12-28**)
+> - **Opção B**: as sete nas duas telas
+
+## Model Routing
+
+| Step | Role | Tier | Model | Rationale |
+|---|---|---|---|---|
+| S12.4a a S12.4e, código e testes | gen | Standard | Workhorse | interfaces fechadas nos planos |
+| Boards das fatias b, c, d, e | gen | Architectural | Architect | `/design`, como pede `layers-ui-mock` |
+| Planos b a e | gen | Architectural | Architect | desenho de várias partes |
+| Revisão de cada plano, task e branch | review | Architectural | Architect | verificador no tier do gerador ou acima |
+
+Executor: none — as tarefas mecânicas são roteadas dentro de cada plano.
+
+> [!DECISION] gh-issue-gate
+> Issue-worthy: **No** — o trabalho já é rastreado pela folha S12.4 e suas fatias no roadmap.
+
+> [!DECISION] phase-intake
+> Classificação: **micro** `S12.4a` a `S12.4e` sob **S12.4**, como a spec geral prevê. Destino: Unreleased. Não é fork.
+
+> [!DECISION] execution
+> Method: Default **Subagent-driven**, uma branch por fatia; a primeira usa a branch desta spec.
+
+## As-built deviations
+
+Só a fatia a (S12.4a) está pronta; por isso a spec continua `draft`. O texto das seções já foi corrigido onde a spec estava errada.
+
+| ID | Spec ref | Spec said | As built | Cause | Found by | Commit |
+|---|---|---|---|---|---|---|
+| D1 | Verificação, órbita | Limite de 1,1 ×, sem dizer a métrica | O limite vale para o tempo da thread principal por movimento do mouse; o intervalo entre quadros é só registrado | env-constraint | test | `6ed8354` |
+| D2 | Preferências, contrato da chave | A tela atual reabre com a última câmera usada | A Mesa abre centrada e ignora a câmera guardada. Se a câmera for mexida nela, a tela atual reabre plana, com o Explodido desligado | review-finding | review | `b3b618d` |
+| D3 | Preferências, fontes | Não dizia o nome das famílias | Nomes privados, `Mesa Archivo` e `Mesa Spline Sans Mono`, para não mudar um projeto que pede Archivo | spec-error | impl | `3b57be8` |
+| D4 | Marca | Não previa um estado que esconde o próprio elemento | A marca é solta e a seleção cai na raiz; o aviso fica para a S12.4d | spec-error | review | `4ffbe2c` |
+| D5 | Prova | Estado pintado por último, uma rodada por conjunto | O conjunto em prova é pintado por último, e a rodada se divide quando marcar todos os alvos juntos muda as regras deles | spec-error | impl | `0c61dab` |
+| D6 | Limites | A recusa de `em` estava citada, mas não escrita | Escrita em Limites | spec-error | review | `451ec09` |
+| D7 | Verificação, projetos reais | Editar um `:hover` do `traval` | O teste acrescenta um botão `btn` ao mock, porque nenhum elemento dali casa uma regra `:hover` | spec-error | impl | `0c61dab` |
+
+**Sem causa identificada:** na prova de 1500 elementos sem mudança de estado, 10 rodadas alternadas contra o commit-base deram a mesma mediana das repetições (135 e 136 ms), mas um quarto das repetições da branch passa de 194 ms, contra 144. O orçamento é 1000 ms.

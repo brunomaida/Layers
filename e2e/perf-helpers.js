@@ -66,7 +66,8 @@ export async function waitForScan(page, minNodes = 5, timeout = 20_000) {
 // window.__orbit.paused are dropped, so an undo done there stays out of the frame statistics.
 export async function orbitDrag(page, durationMs = 1500, opts = {}) {
   const r = await page.evaluate(() => {
-    const stage = [...document.querySelectorAll('div[tabindex="0"]')].find((el) =>
+    // the Light Table stage has no gradient: it is found by its screen root
+    const stage = document.querySelector('[data-ui="mesa"] > div[tabindex="0"]') || [...document.querySelectorAll('div[tabindex="0"]')].find((el) =>
       getComputedStyle(el).backgroundImage.includes('radial-gradient'),
     );
     if (!stage) throw new Error('stage element not found');
@@ -138,6 +139,7 @@ export async function orbitDrag(page, durationMs = 1500, opts = {}) {
   const per = (k) => ((m1[k] - m0[k]) * 1000) / res.frames;
   return {
     ...res,
+    moves: i,
     gcsCalls,
     gcsPerFrame: gcsCalls / res.frames,
     main: { taskMs: per('TaskDuration'), scriptMs: per('ScriptDuration'), styleMs: per('RecalcStyleDuration'), layoutMs: per('LayoutDuration') },
