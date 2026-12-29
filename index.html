@@ -4626,6 +4626,67 @@ class Component extends DCLogic {
       toastOpen: !!s.toast, toastMsg: s.toast ? s.toast.msg : '' };
   }
 
+  // The element tree as one flat list; the caller says what matches. A line's `hit`: it matches ('hit'), or something inside it does ('anc').
+  treeLines({ hit, filter }) {
+    const s = this.state, kidsOf = {}, marks = {}, lines = []; let hits = 0;
+    s.nodes.forEach(n => { if (n.parent) (kidsOf[n.parent] = kidsOf[n.parent] || []).push(n); });
+    s.nodes.forEach(n => { if (!hit(n)) return; marks[n.id] = 'hit'; hits++; let p = n.parent; while (p && !marks[p]) { marks[p] = 'anc'; p = s.byId[p] ? s.byId[p].parent : null; } });
+    const push = n => {
+      const mark = marks[n.id] || ''; if (filter && !mark) return;
+      const kids = kidsOf[n.id] || [], closed = !!s.treeClosed[n.id] && !(filter && mark === 'anc'), codeOpen = !!s.hierCode[n.id];
+      lines.push({ kind: 'node', id: n.id, n, kids, closed, hit: mark, codeOpen });
+      if (codeOpen && this.els[n.id]) {
+        const [file, selector, line] = ruleOf(n), one = s.scope === 'one', ids = one ? [n.id] : [n.id, ...s.nodes.filter(m => m.own && m.src === n.src && m.id !== n.id).map(m => m.id)];
+        lines.push({ kind: 'code', id: n.id, one, rule: { key: (one ? 'one:' : 'rule:') + n.id + '|' + file + '|' + selector, file, selector, line, ord: this.ruleOrd(n.id), src: n.src, ids, name: n.name, one } });
+      }
+      if (!closed) kids.forEach(push);
+    };
+    if (s.byId['0']) push(s.byId['0']);
+    return { lines, hits, collapsible: s.nodes.filter(n => n.depth >= 1 && kidsOf[n.id]) };
+  }
+  // The style rules as one flat list: file, its rules, and under an open rule its uses and its code.
+  ruleLines({ hit, fileHit, ruleHit, filter }) {
+    const s = this.state, byKey = {}, files = {}, lines = []; let hits = 0;
+    s.nodes.forEach(n => {
+      if (!n.own) return; const [file, selector, line] = ruleOf(n); if (!file) return;
+      const shown = this.shownOf(n.id), key = this.ruleKey(n.id, shown);
+      const r = byKey[key] || (byKey[key] = { key, file, selector, line, ord: this.ruleOrd(n.id, shown), src: n.src, ids: [], name: n.name }); r.ids.push(n.id);
+    });
+    Object.values(byKey).forEach(r => (files[r.file] = files[r.file] || []).push(r));
+    Object.keys(files).sort().forEach(file => {
+      const rules = files[file].sort((a, b) => (+a.line || 0) - (+b.line || 0)), fHit = fileHit(file);
+      const rHits = rules.map(r => ruleHit(r) || r.ids.some(id => hit(s.byId[id]))), some = rHits.some(Boolean);
+      if (filter && !fHit && !some) return; if (fHit) hits++;
+      const open = !!s.elOpen[file] || (filter && some);
+      lines.push({ kind: 'file', id: 'f:' + file, file, rules, open, hit: fHit });
+      if (open) rules.forEach((rule, i) => {
+        if (filter && !rHits[i] && !fHit) return; if (rHits[i]) hits++;
+        const rOpen = !!s.elOpen[rule.key], codeOpen = s.elCode[rule.key] === true, id = 'r:' + rule.key;
+        lines.push({ kind: 'rule', id, rule, open: rOpen, codeOpen, hit: rHits[i] });
+        if (!rOpen) return;
+        rule.ids.forEach(u => { const n = s.byId[u]; lines.push({ kind: 'use', id: u, n, hit: hit(n) }); });
+        if (codeOpen) lines.push({ kind: 'code', id, rule, one: false });
+      });
+    });
+    return { lines, hits, ruleCount: Object.keys(byKey).length };
+  }
+  // S4.10: a janela só fatia a lista à vista (alturas: nó = null, código = medida ou estimativa)
+  listWindow(rows, scale) {
+    const s = this.state, tH = rows.map(r => r.isCode ? (this.codeH[r.codeKey] || (80 + r.rows * 15) * scale) : null);
+    const viewH = Math.max(s.treeWin.h, window.innerHeight); // nunca menor que a janela: expandir um nó grande depois de recolher tudo não mostra quadro vazio
+    const tw = LayersCore.treeWindow({ scrollTop: s.treeWin.top - TREE_PAD, viewH, rowH: TREE_ROW_H, rows: tH, overscan: TREE_OVERSCAN });
+    // lista curta (<= 3 telas): sem janela, tudo montado; com janela a lista tem um slot por linha (fora da faixa o slot é vazio, um espaçador por trecho) e a linha com foco fica montada
+    const winOn = tw.total > 3 * viewH; let slots = rows, codeN = 0;
+    if (winOn) {
+      const ki = this._treeKeep === null ? -1 : rows.findIndex(r => treeRowKey(r) === this._treeKeep), sl = LayersCore.treeSlots({ n: rows.length, win: tw, keep: ki < 0 ? null : ki, overscan: TREE_OVERSCAN, rows: tH, rowH: TREE_ROW_H });
+      slots = new Array(rows.length).fill(TREE_GAP_NONE);
+      sl.ranges.forEach(([a, b]) => { for (let k = a; k < b; k++) { slots[k] = rows[k]; if (rows[k].isCode) codeN++; } });
+      sl.gaps.forEach(g => { slots[g.at] = { isGap: true, gapH: g.h + 'px' }; });
+    } else codeN = rows.filter(r => r.isCode).length;
+    this._treeAll = rows; this._treeH = tH; this._treeWinOn = winOn; this._treeCodeN = codeN;
+    return { slots };
+  }
+
   atualVals() {
     const s = this.state; const pv = this.projectVals(); const sel = s.byId[s.selId] || { name: '—', depth: 0, src: '||', w: 0, h: 0, parent: null };
     const [selFile, selSelector, selLine] = ruleOf(sel);
@@ -4678,66 +4739,44 @@ class Component extends DCLogic {
       const count = s.nodes.filter(n => n.depth === d && (!s.isoId || n.id === s.isoId || n.id.startsWith(s.isoId + '.'))).length; const on = d === s.active;
       rail.push({ d, count, title: 'Camada L' + d + ' — ' + count + ' elemento(s). Clique para isolar a camada e selecionar nela', bg: on ? (s.solo ? 'rgba(var(--accRgb),.28)' : 'rgba(var(--accRgb),.15)') : 'transparent', bdr: on && s.solo ? 'var(--acc)' : on ? 'transparent' : 'var(--line1)', color: on ? 'var(--acc)' : 'var(--fg2)', mark: d === exD ? '▧' : '', markGap: d === exD ? '3px' : '0', pick: () => this.setState({ active: d, solo: true }), hover: () => { if (s.layerFocus) this.setState({ hoverLayer: d }); }, unhover: () => this.setState({ hoverLayer: null }) });
     }
-    const treeRows = []; const kidsOf = {}; s.nodes.forEach(n => { if (n.parent) (kidsOf[n.parent] = kidsOf[n.parent] || []).push(n); });
-    const tq = s.treeQ.trim().toLowerCase(); const tFilter = tq && s.treeMode === 'filter'; const tHit = {}; let treeHits = 0;
-    if (tq) s.nodes.forEach(n => { if (n.name.toLowerCase().includes(tq)) { tHit[n.id] = 'hit'; treeHits++; let p = n.parent; while (p && !tHit[p]) { tHit[p] = 'anc'; p = s.byId[p] ? s.byId[p].parent : null; } } });
-    const pushRow = n => { if (tFilter && !tHit[n.id]) return; const kids = kidsOf[n.id] || []; const closed = !!s.treeClosed[n.id] && !(tFilter && tHit[n.id] === 'anc'); const hit = tHit[n.id] === 'hit'; const isSel = n.id === s.selId; const isHov = n.id === s.hoverId; const isIso = n.id === s.isoId; const kidsFoldable = kids.filter(k => (kidsOf[k.id] || []).length);
-      const hc = !!s.hierCode[n.id];
-      treeRows.push({ isNode: true, id: n.id, codeDisp: isSel || isHov || hc ? 'inline-flex' : 'none', codeTitle: hc ? 'Recolher o código do estilo' : 'Expandir o código do estilo abaixo desta linha', codeBdr: hc ? 'rgba(var(--accRgb),.55)' : 'var(--line1)', codeBg: hc ? 'rgba(var(--accRgb),.15)' : 'transparent', codeColor: hc ? 'var(--acc)' : 'var(--fg2)', toggleCode: e => { e.stopPropagation(); this.setState(st => ({ hierCode: { ...st.hierCode, [n.id]: !st.hierCode[n.id] } })); }, closeCode: () => this.setState(st => ({ hierCode: { ...st.hierCode, [n.id]: false } })),
-        hlBg: hit ? 'rgba(var(--warnRgb),.28)' : 'transparent', hlColor: hit ? 'var(--hlFg)' : 'inherit', op: tq && !hit && !tFilter ? .45 : 1, depth: n.depth, name: n.name, indent: (6 + n.depth * 12) + 'px', chev: kids.length ? (closed ? '▸' : '▾') : '·', chevTitle: kids.length ? TIP.node : 'Nada para expandir', countLabel: kids.length ? '(' + kids.length + ')' : '', badge: (n.id === exId ? '▧ ' : '') + (isIso ? 'isolado' : isSel ? (n.frozen ? 'IMG ●' : '●') : n.frozen ? 'IMG' : ''),
+    const tq = s.treeQ.trim().toLowerCase(), has = t => !!tq && t.toLowerCase().includes(tq), filter = !!tq && s.treeMode === 'filter';
+    const tree = this.treeLines({ hit: n => has(n.name), filter }), treeHits = tree.hits, collapsible = tree.collapsible, foldable = new Set(collapsible);
+    const treeRows = tree.lines.map(l => {
+      const n = l.n;
+      if (l.kind === 'code') { const { rule, one } = l; return Object.assign(this.codeRow(rule, (18 + s.byId[l.id].depth * 12) + 'px', one ? 'só este elemento (Aplicar em: Só este) — entra em Ajustes com seletor restrito.' : 'vale para os ' + this.codeCount(l.id, rule.ids) + ' elemento(s) desta regra (mude em "Aplicar em" para restringir) e entra em Ajustes (De → Para).'), { closeCode: () => this.setState(st => ({ hierCode: { ...st.hierCode, [l.id]: false } })) }); }
+      const { kids, closed, codeOpen: hc } = l, hit = l.hit === 'hit', isSel = n.id === s.selId, isHov = n.id === s.hoverId, isIso = n.id === s.isoId, kidsFoldable = kids.filter(k => foldable.has(k));
+      return { isNode: true, id: n.id, codeDisp: isSel || isHov || hc ? 'inline-flex' : 'none', codeTitle: hc ? 'Recolher o código do estilo' : 'Expandir o código do estilo abaixo desta linha', codeBdr: hc ? 'rgba(var(--accRgb),.55)' : 'var(--line1)', codeBg: hc ? 'rgba(var(--accRgb),.15)' : 'transparent', codeColor: hc ? 'var(--acc)' : 'var(--fg2)', toggleCode: e => { e.stopPropagation(); this.setState(st => ({ hierCode: { ...st.hierCode, [n.id]: !st.hierCode[n.id] } })); }, closeCode: () => this.setState(st => ({ hierCode: { ...st.hierCode, [n.id]: false } })),
+        hlBg: hit ? 'rgba(var(--warnRgb),.28)' : 'transparent', hlColor: hit ? 'var(--hlFg)' : 'inherit', op: tq && !hit && !filter ? .45 : 1, depth: n.depth, name: n.name, indent: (6 + n.depth * 12) + 'px', chev: kids.length ? (closed ? '▸' : '▾') : '·', chevTitle: kids.length ? TIP.node : 'Nada para expandir', countLabel: kids.length ? '(' + kids.length + ')' : '', badge: (n.id === exId ? '▧ ' : '') + (isIso ? 'isolado' : isSel ? (n.frozen ? 'IMG ●' : '●') : n.frozen ? 'IMG' : ''),
         foldMark: kidsFoldable.length && kidsFoldable.every(k => s.treeClosed[k.id]) ? '⊞' : '⊟', foldTitle: kidsFoldable.length ? (kidsFoldable.every(k => s.treeClosed[k.id]) ? 'Expandir os filhos (um nível)' : 'Recolher os filhos (um nível)') : 'Sem filhos com subníveis',
         foldKids: e => { e.stopPropagation(); if (!kidsFoldable.length) return; const allClosed = kidsFoldable.every(k => s.treeClosed[k.id]); this.setState(st => { const tc = { ...st.treeClosed }; kidsFoldable.forEach(k => { tc[k.id] = !allClosed; }); if (!allClosed) tc[n.id] = false; return { treeClosed: tc }; }); },
         isoBtn: e => { e.stopPropagation(); if (isIso) this.setState({ isoId: null }, () => this.resetView()); else this.isolate(n.id); }, isoTitle: isIso ? TIP.isoExit : 'Isolar este elemento (= duplo clique)', isoBdr: isIso ? 'rgba(var(--selRgb),.55)' : 'var(--line1)', isoBg: isIso ? 'rgba(var(--selRgb),.15)' : 'transparent', isoColor: isIso ? 'var(--sel)' : 'var(--fg2)',
         title: n.name + ' · L' + n.depth + (kids.length ? ' · ' + kids.length + ' filho(s)' : '') + (n.frozen ? FROZEN_TITLE : '') + (n.capture ? ' — captura: ' + n.capture : '') + ' — clique: selecionar · duplo: isolar' + (n.id === exId ? ' — ' + EXP_TITLE : ''), bg: isSel ? 'rgba(var(--selRgb),.15)' : isHov ? 'rgba(var(--selRgb),.08)' : 'transparent', color: isSel || isIso ? 'var(--sel)' : 'var(--fg0)',
         select: () => this.select(n.id), ctx: e => this.openCtx(e, n.id), isolate: e => { e.stopPropagation(); this.isolate(n.id); }, hover: () => this.setState({ hoverId: n.id }), unhover: () => this.setState({ hoverId: null }),
-        toggle: e => { e.stopPropagation(); this.setState(st => ({ treeClosed: { ...st.treeClosed, [n.id]: !st.treeClosed[n.id] } })); } });
-      if (hc && this.els[n.id]) { const [file, selector, line] = ruleOf(n); const one = s.scope === 'one'; const ids = one ? [n.id] : [n.id, ...s.nodes.filter(m => m.own && m.src === n.src && m.id !== n.id).map(m => m.id)];
-        treeRows.push(Object.assign(this.codeRow({ key: (one ? 'one:' : 'rule:') + n.id + '|' + file + '|' + selector, file, selector, line, ord: this.ruleOrd(n.id), src: n.src, ids, name: n.name, one }, (18 + n.depth * 12) + 'px', one ? 'só este elemento (Aplicar em: Só este) — entra em Ajustes com seletor restrito.' : 'vale para os ' + this.codeCount(n.id, ids) + ' elemento(s) desta regra (mude em "Aplicar em" para restringir) e entra em Ajustes (De → Para).'), { closeCode: () => this.setState(st => ({ hierCode: { ...st.hierCode, [n.id]: false } })) })); }
-      if (!closed) kids.forEach(pushRow); };
-    if (s.byId['0']) pushRow(s.byId['0']);
-    // ---- Aba ELEMENTOS: arquivo › regra › (usos + código) ----
-    const rulesByKey = {}; s.nodes.forEach(n => { if (!n.own) return; const [file, selector, line] = ruleOf(n); if (!file) return; const shown = this.shownOf(n.id), key = this.ruleKey(n.id, shown); const r = rulesByKey[key] || (rulesByKey[key] = { key, file, selector, line, ord: this.ruleOrd(n.id, shown), src: n.src, ids: [], name: n.name }); r.ids.push(n.id); });
-    const files = {}; Object.values(rulesByKey).forEach(r => (files[r.file] = files[r.file] || []).push(r)); const ruleCount = Object.keys(rulesByKey).length;
-    const selSrcKey = s.byId[s.selId] ? this.ruleKey(s.selId) : ''; const elemRows = []; let elemHits = 0;
-    const eq = tq; const eFilter = eq && s.treeMode === 'filter';
-    const elHl = hit => ({ hlBg: hit ? 'rgba(var(--warnRgb),.28)' : 'transparent', hlColor: hit ? 'var(--hlFg)' : 'inherit', op: eq && !hit && !eFilter ? .45 : 1 });
-    const togEl = key => e => { e.stopPropagation(); this.setState(st => ({ elOpen: { ...st.elOpen, [key]: !st.elOpen[key] } })); };
-    Object.keys(files).sort().forEach(file => {
-      const rules = files[file].sort((a, b) => (+a.line || 0) - (+b.line || 0)); const fHit = !!eq && file.toLowerCase().includes(eq);
-      const rHits = rules.map(r => !!eq && (r.selector.toLowerCase().includes(eq) || s.nodes.some(n => r.ids.includes(n.id) && n.name.toLowerCase().includes(eq))));
-      if (eFilter && !fHit && !rHits.some(Boolean)) return; if (fHit) elemHits++;
-      const fOpen = !!s.elOpen[file] || (eFilter && rHits.some(Boolean)); const fSel = file === selFile;
-      elemRows.push({ isNode: true, nodeId: 'f:' + file, indent: '6px', codeDisp: 'none', kind: 'ARQ', kindColor: 'var(--sel)', name: file, countLabel: '(' + rules.length + ')', chev: fOpen ? '▾' : '▸', chevTitle: TIP.node, badge: fSel ? '●' : '', bg: 'transparent', color: fSel ? 'var(--fg0)' : 'var(--fg1)', ...elHl(fHit),
-        title: file + ' · ' + rules.length + ' regra(s)', click: togEl(file), dbl: e => e.stopPropagation(), toggle: togEl(file), hover: () => {}, unhover: () => {} });
-      if (!fOpen) return;
-      rules.forEach((r, ri) => {
-        const rHit = rHits[ri]; if (eFilter && !rHit && !fHit) return; if (rHit) elemHits++;
-        const rOpen = !!s.elOpen[r.key]; const rSel = r.key === selSrcKey; const inSel = r.ids.includes(s.selId); const cOpen = s.elCode[r.key] === true;
-        elemRows.push({ isNode: true, nodeId: 'r:' + r.key, indent: '18px', codeDisp: 'inline-flex', codeTitle: cOpen ? 'Recolher o código da regra' : 'Expandir o código da regra', codeBdr: cOpen ? 'rgba(var(--accRgb),.55)' : 'var(--line1)', codeBg: cOpen ? 'rgba(var(--accRgb),.15)' : 'transparent', codeColor: cOpen ? 'var(--acc)' : 'var(--fg2)', toggleCode: e => { e.stopPropagation(); this.setState(st => ({ elCode: { ...st.elCode, [r.key]: !cOpen }, elOpen: cOpen ? st.elOpen : { ...st.elOpen, [r.key]: true, [file]: true } })); if (!cOpen) this.loadFile(file); }, kind: 'REGRA', kindColor: 'var(--acc)', name: r.selector + (r.line ? '  L' + r.line : ''), countLabel: '×' + r.ids.length, chev: rOpen ? '▾' : '▸', chevTitle: TIP.node, badge: rSel ? '●' : '', bg: rSel ? 'rgba(var(--accRgb),.15)' : 'transparent', color: rSel ? 'var(--acc)' : 'var(--fg0)', ...elHl(rHit),
-          title: r.selector + ' — ' + r.ids.length + ' uso(s) · clique: expandir e selecionar o 1º uso · duplo: isolar', click: () => { this.setState(st => ({ elOpen: { ...st.elOpen, [r.key]: true, [file]: true } })); this.loadFile(file); if (!inSel) this.select(r.ids[0]); }, dbl: e => { e.stopPropagation(); this.isolate(inSel ? s.selId : r.ids[0]); }, toggle: e => { togEl(r.key)(e); this.loadFile(file); }, hover: () => {}, unhover: () => {} });
-        if (!rOpen) return;
-        r.ids.forEach(id => { const n = s.byId[id]; if (!n) return; const uHit = !!eq && n.name.toLowerCase().includes(eq); const isSel = id === s.selId; const isHov = id === s.hoverId;
-          elemRows.push({ isNode: true, nodeId: id, indent: '30px', codeDisp: 'none', kind: 'L' + n.depth, kindColor: 'var(--fg3)', name: n.name, countLabel: n.kids ? '(' + n.kids + ')' : '', chev: '·', chevTitle: 'Nada para expandir', badge: isSel ? (n.frozen ? 'IMG ●' : '●') : n.frozen ? 'IMG' : '', bg: isSel ? 'rgba(var(--accRgb),.15)' : isHov ? 'rgba(var(--accRgb),.08)' : 'transparent', color: isSel ? 'var(--acc)' : 'var(--fg1)', ...elHl(uHit),
-            title: n.name + ' · L' + n.depth + (n.frozen ? FROZEN_TITLE : '') + (n.capture ? ' — captura: ' + n.capture : '') + ' — clique: selecionar · duplo: isolar', click: () => this.select(id), dbl: e => { e.stopPropagation(); this.isolate(id); }, toggle: e => e.stopPropagation(), hover: () => this.setState({ hoverId: id }), unhover: () => this.setState({ hoverId: null }) }); });
-        if (cOpen) elemRows.push(this.codeRow(r, '30px'));
-      });
+        toggle: e => { e.stopPropagation(); this.setState(st => ({ treeClosed: { ...st.treeClosed, [n.id]: !st.treeClosed[n.id] } })); } };
     });
-    // S4.10: as linhas seguem construídas inline acima; a janela só fatia a lista da aba ativa (alturas: nó = null, código = medida ou estimativa)
-    const tAll = s.treeTab === 'hier' ? treeRows : elemRows; const fsc = +this.cfg('fontScale') || 1;
-    const tH = tAll.map(r => r.isCode ? (this.codeH[r.codeKey] || (80 + r.rows * 15) * fsc) : null);
-    const viewH = Math.max(s.treeWin.h, window.innerHeight); // nunca menor que a janela: expandir um nó grande depois de recolher tudo não mostra quadro vazio
-    const tw = LayersCore.treeWindow({ scrollTop: s.treeWin.top - TREE_PAD, viewH, rowH: TREE_ROW_H, rows: tH, overscan: TREE_OVERSCAN });
-    // lista curta (<= 3 telas): sem janela, tudo montado; com janela a lista tem um slot por linha (fora da faixa o slot é vazio, um espaçador por trecho) e a linha com foco fica montada
-    const winOn = tw.total > 3 * viewH; let slots = tAll, codeN = 0;
-    if (winOn) {
-      const ki = this._treeKeep === null ? -1 : tAll.findIndex(r => treeRowKey(r) === this._treeKeep), sl = LayersCore.treeSlots({ n: tAll.length, win: tw, keep: ki < 0 ? null : ki, overscan: TREE_OVERSCAN, rows: tH, rowH: TREE_ROW_H });
-      slots = new Array(tAll.length).fill(TREE_GAP_NONE);
-      sl.ranges.forEach(([a, b]) => { for (let k = a; k < b; k++) { slots[k] = tAll[k]; if (tAll[k].isCode) codeN++; } });
-      sl.gaps.forEach(g => { slots[g.at] = { isGap: true, gapH: g.h + 'px' }; });
-    } else codeN = tAll.filter(r => r.isCode).length;
-    this._treeAll = tAll; this._treeH = tH; this._treeWinOn = winOn; this._treeCodeN = codeN;
+    // ---- Aba ELEMENTOS: arquivo › regra › (usos + código) ----
+    const rules = this.ruleLines({ hit: n => has(n.name), fileHit: has, ruleHit: r => has(r.selector), filter }), elemHits = rules.hits, ruleCount = rules.ruleCount;
+    const selSrcKey = s.byId[s.selId] ? this.ruleKey(s.selId) : '';
+    const elHl = hit => ({ hlBg: hit ? 'rgba(var(--warnRgb),.28)' : 'transparent', hlColor: hit ? 'var(--hlFg)' : 'inherit', op: tq && !hit && !filter ? .45 : 1 });
+    const togEl = key => e => { e.stopPropagation(); this.setState(st => ({ elOpen: { ...st.elOpen, [key]: !st.elOpen[key] } })); };
+    const elemRows = rules.lines.map(l => {
+      if (l.kind === 'code') return this.codeRow(l.rule, '30px');
+      if (l.kind === 'file') {
+        const { file, rules, open: fOpen, hit: fHit } = l, fSel = file === selFile;
+        return { isNode: true, nodeId: 'f:' + file, indent: '6px', codeDisp: 'none', kind: 'ARQ', kindColor: 'var(--sel)', name: file, countLabel: '(' + rules.length + ')', chev: fOpen ? '▾' : '▸', chevTitle: TIP.node, badge: fSel ? '●' : '', bg: 'transparent', color: fSel ? 'var(--fg0)' : 'var(--fg1)', ...elHl(fHit),
+          title: file + ' · ' + rules.length + ' regra(s)', click: togEl(file), dbl: e => e.stopPropagation(), toggle: togEl(file), hover: () => {}, unhover: () => {} };
+      }
+      if (l.kind === 'rule') {
+        const { rule: r, open: rOpen, codeOpen: cOpen, hit: rHit } = l, file = r.file, rSel = r.key === selSrcKey, inSel = r.ids.includes(s.selId);
+        return { isNode: true, nodeId: 'r:' + r.key, indent: '18px', codeDisp: 'inline-flex', codeTitle: cOpen ? 'Recolher o código da regra' : 'Expandir o código da regra', codeBdr: cOpen ? 'rgba(var(--accRgb),.55)' : 'var(--line1)', codeBg: cOpen ? 'rgba(var(--accRgb),.15)' : 'transparent', codeColor: cOpen ? 'var(--acc)' : 'var(--fg2)', toggleCode: e => { e.stopPropagation(); this.setState(st => ({ elCode: { ...st.elCode, [r.key]: !cOpen }, elOpen: cOpen ? st.elOpen : { ...st.elOpen, [r.key]: true, [file]: true } })); if (!cOpen) this.loadFile(file); }, kind: 'REGRA', kindColor: 'var(--acc)', name: r.selector + (r.line ? '  L' + r.line : ''), countLabel: '×' + r.ids.length, chev: rOpen ? '▾' : '▸', chevTitle: TIP.node, badge: rSel ? '●' : '', bg: rSel ? 'rgba(var(--accRgb),.15)' : 'transparent', color: rSel ? 'var(--acc)' : 'var(--fg0)', ...elHl(rHit),
+          title: r.selector + ' — ' + r.ids.length + ' uso(s) · clique: expandir e selecionar o 1º uso · duplo: isolar', click: () => { this.setState(st => ({ elOpen: { ...st.elOpen, [r.key]: true, [file]: true } })); this.loadFile(file); if (!inSel) this.select(r.ids[0]); }, dbl: e => { e.stopPropagation(); this.isolate(inSel ? s.selId : r.ids[0]); }, toggle: e => { togEl(r.key)(e); this.loadFile(file); }, hover: () => {}, unhover: () => {} };
+      }
+      const { id, n, hit: uHit } = l, isSel = id === s.selId, isHov = id === s.hoverId;
+      return { isNode: true, nodeId: id, indent: '30px', codeDisp: 'none', kind: 'L' + n.depth, kindColor: 'var(--fg3)', name: n.name, countLabel: n.kids ? '(' + n.kids + ')' : '', chev: '·', chevTitle: 'Nada para expandir', badge: isSel ? (n.frozen ? 'IMG ●' : '●') : n.frozen ? 'IMG' : '', bg: isSel ? 'rgba(var(--accRgb),.15)' : isHov ? 'rgba(var(--accRgb),.08)' : 'transparent', color: isSel ? 'var(--acc)' : 'var(--fg1)', ...elHl(uHit),
+        title: n.name + ' · L' + n.depth + (n.frozen ? FROZEN_TITLE : '') + (n.capture ? ' — captura: ' + n.capture : '') + ' — clique: selecionar · duplo: isolar', click: () => this.select(id), dbl: e => { e.stopPropagation(); this.isolate(id); }, toggle: e => e.stopPropagation(), hover: () => this.setState({ hoverId: id }), unhover: () => this.setState({ hoverId: null }) };
+    });
+    const { slots } = this.listWindow(s.treeTab === 'hier' ? treeRows : elemRows, +this.cfg('fontScale') || 1);
     // recolher / expandir tudo (Hierarquia: raiz + filhos L1 ficam visíveis; Elementos: arquivos e regras)
-    const collapsible = s.nodes.filter(n => n.depth >= 1 && kidsOf[n.id] && kidsOf[n.id].length);
     const hierAllClosed = collapsible.length > 0 && collapsible.every(n => s.treeClosed[n.id]);
     const elemAllClosed = !Object.values(s.elOpen).some(Boolean);
     const treeAllClosed = s.treeTab === 'hier' ? hierAllClosed : elemAllClosed;
