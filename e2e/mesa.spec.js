@@ -358,13 +358,15 @@ test('Mesa_ControlesDaAtual_Inalcancaveis', async ({ page }) => {
   // the trigger of the current screen's project menu, which holds "Importar configuração"
   await expect(page.locator('[data-menu="hist"]')).toHaveCount(0);
   await expect(page.getByText('Importar configuração…')).toHaveCount(0);
+  const stops = await page.locator('[data-ui="mesa"] :is(button:not(:disabled), input, select, textarea, a[href], [tabindex])').count();
+  expect(stops).toBeGreaterThan(0);
   const focused = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i <= stops; i++) {
     await page.keyboard.press('Tab');
     // the page host is shared: the mock's own controls stay in the tab order, as on the current screen
     focused.push(await page.evaluate(() => [document.body, window.__logic.pageRef.current].includes(document.activeElement) || !!document.activeElement.closest('[data-ui="mesa"]')));
   }
-  expect(focused).toEqual([true, true, true, true]);
+  expect(focused).toEqual(Array(stops + 1).fill(true));
 });
 
 test('Mesa_ErroDeCarga_Aparece', async ({ page }) => {
@@ -440,31 +442,40 @@ test('Mesa_SistemaDesligado_FicaNoTema', async ({ page }) => {
   await openMesa(page, FIXTURE);
   expect(await scheme(page)).toEqual(['#D9D2C4', 'light']);
   await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(true);
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   expect(await scheme(page)).toEqual(['#D9D2C4', 'light']);
 });
 
+const COLUMNS = [['left', 272, 'da página'], ['right', 296, 'do elemento']];
+const SEPARATORS = ['Largura da coluna da página', 'Largura da coluna do elemento'];
+
 test('Mesa_Colunas_RecolhemEVoltam', async ({ page }) => {
   await openMesa(page, FIXTURE);
   const fit = () => page.evaluate(() => window.__logic.cam().fit);
-  for (const [name, open] of [['left', 272], ['right', 296]]) {
+  for (const [name, open, of] of COLUMNS) {
     const column = part(page, name);
     expect(await width(page, name)).toBe(open);
     const [stage, before] = [await width(page, 'stage'), await fit()];
-    const collapse = column.getByRole('button', { name: 'Recolher a coluna' });
+    const collapse = column.getByRole('button', { name: `Recolher a coluna ${of}` });
     await expect(collapse).toHaveAttribute('aria-expanded', 'true');
     await collapse.click();
     await expect.poll(() => width(page, name)).toBe(46);
-    await expect(column.getByRole('button', { name: 'Abrir a coluna' })).toHaveAttribute('aria-expanded', 'false');
+    const expand = column.getByRole('button', { name: `Abrir a coluna ${of}` });
+    await expect(expand).toHaveAttribute('aria-expanded', 'false');
+    await expect(expand).toBeFocused();
     await expect.poll(() => width(page, 'stage')).toBe(stage + open - 46);
     await expect.poll(fit).toBeGreaterThan(before);
   }
   await page.reload();
   await part(page, 'stage').locator('[data-plane]').first().waitFor();
-  for (const [name, open] of [['left', 272], ['right', 296]]) {
+  // focus moves only on a click, never on load
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  for (const [name, open, of] of COLUMNS) {
     expect(await width(page, name)).toBe(46);
-    await part(page, name).getByRole('button', { name: 'Abrir a coluna' }).click();
+    await part(page, name).getByRole('button', { name: `Abrir a coluna ${of}` }).click();
     await expect.poll(() => width(page, name)).toBe(open);
+    await expect(part(page, name).getByRole('button', { name: `Recolher a coluna ${of}` })).toBeFocused();
   }
 });
 
@@ -481,6 +492,9 @@ test('Mesa_Colunas_LarguraPorArrasteTeclaEDoisCliques', async ({ page }) => {
   // [column, its separator, default width, the direction that widens it]
   for (const [name, label, open, dir] of [['left', 'Largura da coluna da página', 272, 1], ['right', 'Largura da coluna do elemento', 296, -1]]) {
     const separator = page.getByRole('separator', { name: label });
+    const [bar, column] = [await separator.boundingBox(), await part(page, name).boundingBox()];
+    expect(bar.x).toBeGreaterThanOrEqual(column.x);
+    expect(bar.x + bar.width).toBeLessThanOrEqual(column.x + column.width);
     const expectWidth = async (px) => {
       await expect.poll(() => width(page, name)).toBe(px);
       await expect(separator).toHaveAttribute('aria-valuenow', String(px));
@@ -506,6 +520,53 @@ test('Mesa_JanelaDe1024_PalcoVisivel', async ({ page }) => {
   expect(await width(page, 'stage')).toBeGreaterThanOrEqual(360);
   expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.querySelector('[data-ui="mesa"]').scrollWidth])).toEqual([1024, 1024]);
   expect(await prefs(page)).toMatchObject({ left: 520, right: 560 });
+  // on screen 404 and 260: growing the left and shrinking the right have no room
+  for (const label of SEPARATORS) {
+    await page.getByRole('separator', { name: label }).focus();
+    await page.keyboard.press('ArrowRight');
+  }
+  const box = await page.getByRole('separator', { name: SEPARATORS[0] }).boundingBox();
+  await page.mouse.move(box.x + 4, box.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 64, box.y + 100);
+  await page.mouse.up();
+  expect(await prefs(page)).toMatchObject({ left: 520, right: 560 });
+});
+
+for (const event of ['pointercancel', 'lostpointercapture']) {
+  test(`Mesa_Colunas_ArrasteInterrompido_VoltaALargura ${event}`, async ({ page }) => {
+    await openMesa(page, FIXTURE);
+    const separator = page.getByRole('separator', { name: SEPARATORS[0] });
+    const stored = () => page.evaluate(() => window.__logic.state.mesa.left);
+    const box = await separator.boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y);
+    await expect.poll(() => width(page, 'left')).toBe(332);
+    expect(await stored()).toBe(272);
+    // no primary button: not part of the drag
+    await separator.dispatchEvent('pointermove', { pointerId: 1, buttons: 0, clientX: x + 200 });
+    expect(await width(page, 'left')).toBe(332);
+    await separator.dispatchEvent(event, { pointerId: 1 });
+    await expect.poll(() => width(page, 'left')).toBe(272);
+    await page.mouse.up();
+    expect(await stored()).toBe(272);
+  });
+}
+
+test('Mesa_Colunas_TrilhoForcado_BotaoAbreOuDesliga', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 900 });
+  await openMesa(page, FIXTURE);
+  expect([await width(page, 'left'), await width(page, 'right')]).toEqual([220, 46]);
+  await part(page, 'right').getByRole('button', { name: 'Abrir a coluna do elemento' }).click();
+  await expect.poll(async () => [await width(page, 'left'), await width(page, 'right')]).toEqual([46, 296]);
+  expect(await prefs(page)).toMatchObject({ leftOpen: false, rightOpen: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openMesa(page, FIXTURE);
+  for (const [name, , of] of COLUMNS) {
+    await expect(part(page, name).getByRole('button', { name: `Abrir a coluna ${of}` })).toBeDisabled();
+  }
 });
 
 test('Mesa_Layouts_Trocam', async ({ page }) => {
