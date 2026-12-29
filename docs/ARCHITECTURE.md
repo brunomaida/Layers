@@ -256,7 +256,7 @@ Contrato, medições e limites: [spec S12.2](superpowers/specs/2026-12-27-s12-2-
 
 **Projetos.** `projectVals()` tem os dados e as ações que as duas telas usam (abrir, recarregar, histórico, aviso, erro de carga, confirmação); cores e posições ficam em `atualVals()` e `mesaVals()`. `askClose()` chama `closeProject()`, que grava, descarrega o projeto e deixa a aba sem projeto; ajustes e requisições guardados voltam ao reabrir, e a confirmação só aparece quando algo se perderia.
 
-**Tema.** `LayersCore.mesaVars(prefs, sysDark)` gera as variáveis de cor a partir de `MESA_THEMES` e `MESA_SELS`; `applyTheme` as escreve no `documentElement`. Toda mudança de preferência passa por `setMesa(patch)`, que valida com `mesaPrefs` e reaplica o tema. Com Seguir o sistema, um listener de `prefers-color-scheme` troca `sysDark` sem recarregar.
+**Tema.** `LayersCore.mesaVars(prefs, sysDark)` gera as variáveis de cor a partir de `MESA_THEMES` e `MESA_SELS`; `applyTheme` as escreve no `documentElement`. Fora o Importar, toda mudança de preferência passa por `setMesa(patch)`, que valida com `mesaPrefs` e reaplica o tema. Com Seguir o sistema, um listener de `prefers-color-scheme` troca `sysDark` sem recarregar.
 
 **Câmera.** O painel da câmera é um irmão da célula do palco na grade, com `pointer-events` só nos filhos, então ponteiro e roda sobre ele não chegam ao palco. Os ângulos enquadram a página inteira (`frame('0')`) e o Plano em 0 volta à página plana e centrada.
 
