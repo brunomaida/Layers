@@ -1072,12 +1072,30 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
   <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
   <aside data-mesa="left" aria-label="Painel da página" style="grid-area:2 / 1;min-width:0;min-height:0;overflow:hidden auto;background:var(--bg1);border-right:1px solid var(--line1)">
     <sc-if value="{{ colL.open }}" hint-placeholder-val="{{ true }}">
-      <div style="display:flex;flex-direction:column;min-height:100%">
-      <div style="display:flex;align-items:center;gap:8px;min-height:30px;box-sizing:content-box;padding:12px 16px 8px">
+      <div style="display:flex;flex-direction:column;height:100%">
+      <div style="display:flex;align-items:center;gap:6px;min-height:30px;box-sizing:content-box;padding:12px 16px 8px">
         <h2 style="margin:0;font-size:calc(15px*var(--fs));font-weight:700">Página</h2>
-        <span style="flex:1 1 0;min-width:0;font-size:calc(13px*var(--fs));color:var(--fg3)">{{ pageCount }}</span>
+        <span style="flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(13px*var(--fs));color:var(--fg3)">{{ pageCount }}</span>
+        <div role="group" aria-label="Modo da lista" style="display:flex;background:var(--bg2);border-radius:7px;padding:2px"><sc-for list="{{ listModes }}" as="m" hint-placeholder-count="1"><button type="button" aria-pressed="{{ m.pressed }}" onClick="{{ m.pick }}" style="border:0;border-radius:5px;cursor:pointer;min-height:24px;padding:2px 6px;font-size:calc(13px*var(--fs));background:{{ m.bg }};font-weight:{{ m.weight }}">{{ m.name }}</button></sc-for></div>
         <button type="button" data-col-toggle="1" aria-label="Recolher a coluna da página" title="Recolher a coluna da página" aria-expanded="true" onClick="{{ colL.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:28px;min-height:28px;padding:0;margin-right:-6px"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
       </div>
+      <sc-if value="{{ showLevels }}" hint-placeholder-val="{{ true }}">
+      <div role="list" aria-label="Níveis" style="flex:1 1 0;min-height:60px;overflow:hidden auto;padding:8px 8px 6px">
+        <sc-for list="{{ levelRows }}" as="n" hint-placeholder-count="8">
+          <sc-if value="{{ n.isLevel }}" hint-placeholder-val="{{ true }}">
+            <div role="listitem" data-row="1" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:33px;box-sizing:border-box;padding-bottom:3px">
+              <button type="button" aria-pressed="{{ n.solo }}" aria-label="{{ n.soloName }}" title="Mostrar só este nível" onClick="{{ n.toggleSolo }}" style="border:0;background:transparent;cursor:pointer;padding:0;width:62px;height:30px;flex:none;position:relative"><span aria-hidden="true" style="position:absolute;left:14px;top:6px;width:38px;height:18px;transform:skewX(-38deg);border-radius:2px;background:{{ n.color }};box-shadow:{{ n.ring }};opacity:{{ n.fade }}"></span></button>
+              <button type="button" aria-expanded="{{ n.open }}" onClick="{{ n.toggleOpen }}" style="line-height:inherit;border:0;border-radius:6px;background:{{ n.bg }};cursor:pointer;flex:1 1 0;min-width:0;height:30px;padding:0 8px;display:flex;align-items:center;gap:8px;text-align:left"><span style="flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:{{ n.weight }};color:{{ n.fg }}">{{ n.name }}</span><span style="font-size:calc(13px*var(--fs));color:var(--fg3);font-variant-numeric:tabular-nums">{{ n.count }}</span></button>
+            </div>
+          </sc-if>
+          <sc-if value="{{ n.isNode }}" hint-placeholder-val="{{ false }}">
+            <div role="listitem" data-row="1" data-node="1" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;height:26px;padding-left:62px">
+              <button type="button" aria-current="{{ n.current }}" onClick="{{ n.pick }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 8px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(13.5px*var(--fs));font-weight:{{ n.weight }};color:{{ n.fg }}" style-hover="background:var(--bg2)">{{ n.name }}</button>
+            </div>
+          </sc-if>
+        </sc-for>
+      </div>
+      </sc-if>
       <label style="margin-top:auto;padding:10px 16px 12px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:calc(13.5px*var(--fs))"><span>Plano</span><input type="range" min="0" max="100" value="{{ plane }}" aria-label="Separação dos planos" onChange="{{ setPlane }}" style="width:100%;height:24px;margin:0;accent-color:var(--fg0);cursor:pointer"><span>Separado</span></label>
       </div>
     </sc-if>
@@ -1092,8 +1110,8 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
   <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
   <div data-mesa="cam" style="grid-area:2 / 2;z-index:8;min-width:0;min-height:0;box-sizing:border-box;padding-top:4px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;pointer-events:none">
     <sc-if value="{{ camOpen }}" hint-placeholder-val="{{ false }}">
-      <section aria-label="Câmera" style="pointer-events:auto;flex:0 1 auto;min-height:0;overflow:hidden auto;margin-left:max(4px,min({{ camX }},100% - 200px));width:196px;box-sizing:border-box;padding:0 10px 12px;border-radius:10px;background:var(--bg1);box-shadow:0 8px 24px var(--shadow2);display:flex;flex-direction:column;gap:8px">
-        <div title="Arrastar para mover" onPointerDown="{{ camDrag.down }}" onPointerMove="{{ camDrag.move }}" onPointerUp="{{ camDrag.up }}" onPointerCancel="{{ camDrag.cancel }}" onLostPointerCapture="{{ camDrag.cancel }}" style="flex:none;display:flex;align-items:center;margin:0 -4px;height:36px;cursor:grab;touch-action:none;user-select:none"><b style="flex:1 1 0;font-weight:700;padding-left:4px">Câmera</b><button type="button" data-cam="1" aria-label="Recolher a câmera" title="Recolher a câmera" onClick="{{ camToggle }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;width:28px;height:28px;padding:0" style-hover="background:var(--bg2)"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M4 10h12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div>
+      <section aria-label="Câmera e foco" style="pointer-events:auto;flex:0 1 auto;min-height:0;overflow:hidden auto;margin-left:max(4px,min({{ camX }},100% - 200px));width:196px;box-sizing:border-box;padding:0 10px 12px;border-radius:10px;background:var(--bg1);box-shadow:0 8px 24px var(--shadow2);display:flex;flex-direction:column;gap:8px">
+        <div title="Arrastar para mover" onPointerDown="{{ camDrag.down }}" onPointerMove="{{ camDrag.move }}" onPointerUp="{{ camDrag.up }}" onPointerCancel="{{ camDrag.cancel }}" onLostPointerCapture="{{ camDrag.cancel }}" style="flex:none;display:flex;align-items:center;margin:0 -4px;height:36px;cursor:grab;touch-action:none;user-select:none"><b style="flex:1 1 0;font-weight:700;padding-left:4px">Câmera e foco</b><button type="button" data-cam="1" aria-label="Recolher a câmera" title="Recolher a câmera" onClick="{{ camToggle }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;width:28px;height:28px;padding:0" style-hover="background:var(--bg2)"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M4 10h12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div>
         <div role="group" aria-label="Ângulo" style="flex:none;display:grid;grid-template-columns:repeat(4,auto);gap:4px">
           <sc-for list="{{ angles }}" as="g" hint-placeholder-count="4"><button type="button" aria-pressed="{{ g.pressed }}" onClick="{{ g.go }}" style="line-height:inherit;border:1px solid {{ g.line }};border-radius:6px;background:transparent;cursor:pointer;min-height:24px;padding:5px 3px;font-size:calc(13px*var(--fs))" style-hover="background:var(--bg2)">{{ g.name }}</button></sc-for>
         </div>
@@ -1112,6 +1130,8 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
           <button type="button" aria-label="Recentrar" title="Recentrar" onClick="{{ cam.center }}" style="border:0;border-radius:6px;background:var(--bg2);cursor:pointer;display:grid;place-items:center;height:34px;padding:0"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6M10 2v3M10 15v3M2 10h3M15 10h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
         </div>
         <label style="flex:none;display:flex;flex-direction:column;font-size:calc(13px*var(--fs))">Perspectiva<input type="range" aria-label="Perspectiva" min="0" max="100" value="{{ persp }}" onChange="{{ setPersp }}" style="width:100%;height:24px;margin:0;accent-color:var(--fg0);cursor:pointer"></label>
+        <label style="flex:none;display:flex;flex-direction:column;font-size:calc(13px*var(--fs))">Destaque do nível<input type="range" aria-label="Destaque do nível" min="0" max="100" value="{{ hl }}" onChange="{{ setHl }}" style="width:100%;height:24px;margin:0;accent-color:var(--fg0);cursor:pointer"></label>
+        <label style="flex:none;display:flex;flex-direction:column;font-size:calc(13px*var(--fs))">Opacidade das demais<input type="range" aria-label="Opacidade das demais" min="2" max="100" value="{{ others }}" onChange="{{ setOthers }}" style="width:100%;height:24px;margin:0;accent-color:var(--fg0);cursor:pointer"></label>
       </section>
     </sc-if>
     <sc-if value="{{ camClosed }}" hint-placeholder-val="{{ true }}">
@@ -1347,12 +1367,13 @@ const TREE_ROW_H = 22, TREE_PAD = 4, TREE_OVERSCAN = 10, TREE_SCROLL_STEP = TREE
 const TREE_GAP_NONE = Object.freeze({}), treeRowKey = r => r.isCode ? 'c:' + r.codeKey : r.id !== undefined ? r.id : r.nodeId;
 // plano memoizado: só re-renderiza quando a geometria/estado derivado dele muda
 const Plane = React.memo(function Plane(p) {
-  const { n, z, dim, op, sel, hov, onLayer, showWire, soloOff, tr, interact, fs, wa, spacing, H, dragging, culled } = p;
+  const { n, z, dim, op, sel, hov, onLayer, showWire, soloOff, tr, interact, fs, wa, spacing, H, dragging, culled, lv } = p;
+      const tint = lv && spacing > 0 && !sel && !hov && !onLayer ? lv : null; // Light Table: the level color of a separated plane
       const st = { position: 'absolute', left: n.x, top: n.y, width: n.w, height: n.h, transform: dragging ? undefined : 'translateZ(' + z + 'px)', transition: dragging ? undefined : tr, contain: 'layout paint', willChange: dragging ? undefined : 'auto',
-        background: n.hasBg ? n.bg : 'transparent', backgroundImage: n.bgImg !== 'none' ? n.bgImg : undefined,
+        background: n.hasBg ? n.bg : tint && !n.text && !n.hasBorder && !n.svg && n.bgImg === 'none' ? tint + '40' : 'transparent', backgroundImage: n.bgImg !== 'none' ? n.bgImg : undefined,
         borderTop: n.borders[0], borderRight: n.borders[1], borderBottom: n.borders[2], borderLeft: n.borders[3], borderRadius: n.radius, boxShadow: n.shadow !== 'none' && spacing === 0 ? n.shadow : 'none',
         opacity: op, boxSizing: 'border-box', color: n.color, font: n.font, letterSpacing: n.ls, textTransform: n.tt, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: interact ? 'crosshair' : 'pointer', pointerEvents: soloOff ? 'none' : 'auto',
-        outline: sel ? '2px solid var(--sel)' : hov ? '1px solid var(--selHover)' : onLayer ? '1px solid rgba(var(--selRgb),' + ((0.25 + fs * 0.5) * 0.8).toFixed(2) + ')' : showWire ? '1px solid rgba(' + (wa > .6 ? '201,209,217' : '139,148,158') + ',' + wa.toFixed(2) + ')' : 'none', outlineOffset: sel ? 1 : 0 };
+        outline: sel ? '2px solid var(--sel)' : hov ? '1px solid var(--selHover)' : onLayer ? '1px solid rgba(var(--selRgb),' + ((0.25 + fs * 0.5) * 0.8).toFixed(2) + ')' : tint ? '1px solid ' + tint : showWire ? '1px solid rgba(' + (wa > .6 ? '201,209,217' : '139,148,158') + ',' + wa.toFixed(2) + ')' : 'none', outlineOffset: sel ? 1 : 0 };
       let content = n.svg ? undefined : (n.text || null);
       if (n.text) { st.display = 'flex'; st.alignItems = 'center'; st.justifyContent = n.jc !== 'normal' ? n.jc : (n.ta === 'right' ? 'flex-end' : n.ta === 'center' ? 'center' : 'flex-start'); st.padding = n.pad; }
       if (n.isCheck) { st.border = '1px solid #8b949e'; st.borderRadius = n.radio ? '50%' : 2; st.display = 'flex'; st.alignItems = 'center'; st.justifyContent = 'center'; st.font = '700 9px/1 "JetBrains Mono", monospace'; st.color = '#60a5fa'; if (n.checked) content = n.radio ? '●' : '✓'; }
@@ -1409,6 +1430,8 @@ const HIST_DB = 'layers-hist';
 const UI_KEYS = ['interSize', 'rightPx', 'splitPct', 'colScale', 'treeOpen', 'ajOpen', 'colOpen', 'navMin', 'navR', 'navB',
   'wire', 'wireAlpha', 'layerFocus', 'focusStr', 'othersOp', 'spacing', 'treeTab', 'treeMode', 'propMode', 'scope', 'remember', 'mesa'];
 // Light Table: the camera angles as [name, yaw, tilt]; cam() adds its -32 yaw base to a page that is not flat.
+// The modes of the Page column that have a list on screen.
+const MESA_MODES = [['niveis', 'Níveis']];
 const MESA_ANGLES = [['3/4', 0, 30], ['Topo', 32, 0], ['Frente', 32, 70], ['Lado', -53, 0]];
 // Light Table: the actions whose effect it draws.
 const MESA_KEYS = ['panLeft', 'panRight', 'panUp', 'panDown', 'layerUp', 'layerDown', 'orbitLeft', 'orbitRight', 'tiltUp', 'tiltDown', 'zoomIn', 'zoomOut', 'frame', 'center', 'resetView', 'reload', 'escape'];
@@ -1626,7 +1649,7 @@ class Component extends DCLogic {
     yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null, spacing: 90, flat: UI === 'mesa', explodeFrom: null, collapseAt: null, ctx: null, dragging: false, stageW: 800, stageH: 600, interact: false,
     project: null, coverage: null, spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadRev: 0, spreadMenu: false, lodHover: null, pageW: 1280, pageH: 760, interSel: 'mode', interSize: loadInterSize(), gearAnchor: null, interResizing: false, cbOpen: null, cbHover: null, measure: false, bmOpen: false, bmHover: null,
     buf: {}, units: {}, changes: [], history: [], modal: null, dir: null, dirName: '', booted: false, scope: 'ask', pending: null, remember: true, ajOpen: true, diff: null, requests: [], reqSel: null, mdOpen: false,
-    layoutBadges: Object.create(null), layoutPend: Object.create(null), toast: null, loadError: null, hoverLayer: null, wire: true, wireAlpha: 35, treeOpen: true, treeClosed: {}, grpClosed: {}, shortcuts: false, layerFocus: true, focusStr: 55, othersOp: 40, cssRules: {}, treeQ: '', treeMode: 'hl', splitPct: 65, splitDrag: false, pcOpen: false, elCode: {}, propQ: '', propMode: 'hl', originSel: {}, treeTab: 'hier', treeWin: { top: 0, h: 0, v: 0 }, elOpen: {}, codeBuf: {}, fileText: {}, hierCode: {}, topBarH: 38, colOpen: true, colScale: 1, rightPx: 340, navMin: false, navR: 12, navB: 52, navDrag: false, hovSl: null, mesa: LayersCore.mesaPrefs(CONF.ui.mesa), sysDark: UI === 'mesa' && matchMedia('(prefers-color-scheme: dark)').matches, mesaDrag: null, mesaDlg: null, ghErr: false,
+    layoutBadges: Object.create(null), layoutPend: Object.create(null), toast: null, loadError: null, hoverLayer: null, hoverIds: null, levelOpen: null, wire: true, wireAlpha: 35, treeOpen: true, treeClosed: {}, grpClosed: {}, shortcuts: false, layerFocus: true, focusStr: 55, othersOp: 40, cssRules: {}, treeQ: '', treeMode: 'hl', splitPct: 65, splitDrag: false, pcOpen: false, elCode: {}, propQ: '', propMode: 'hl', originSel: {}, treeTab: 'hier', treeWin: { top: 0, h: 0, v: 0 }, elOpen: {}, codeBuf: {}, fileText: {}, hierCode: {}, topBarH: 38, colOpen: true, colScale: 1, rightPx: 340, navMin: false, navR: 12, navB: 52, navDrag: false, hovSl: null, mesa: LayersCore.mesaPrefs(CONF.ui.mesa), sysDark: UI === 'mesa' && matchMedia('(prefers-color-scheme: dark)').matches, mesaDrag: null, mesaDlg: null, ghErr: false,
     ...loadUi() };
   // Semeado da sessao salva: sem isto, uma carga em que o projeto nao reabre sozinho grava
   // lastProjectId: null em cima do ponteiro e o ultimo projeto se perde de vez.
@@ -4331,9 +4354,34 @@ class Component extends DCLogic {
     log.unshift('Exportado para a pasta: ' + target.name); show(changes);
   }
 
+  // What the focus and the layer colors read: the current screen's own controls, or the Light Table preferences.
+  sceneLook() {
+    const s = this.state;
+    if (UI !== 'mesa') return { focus: s.layerFocus, hl: s.focusStr, others: s.othersOp, wire: s.wire, wireAlpha: s.wireAlpha, tint: null };
+    const m = s.mesa, k = m.ramp + '|' + s.maxDepth;
+    if (!this._tint || this._tint.k !== k) this._tint = { k, v: Array.from({ length: s.maxDepth + 1 }, (_, d) => LayersCore.rampColor(m.ramp, d, s.maxDepth)) };
+    return { focus: true, hl: m.hl, others: m.others, wire: false, wireAlpha: 0, tint: this._tint.v };
+  }
+  // The list on screen; a stored mode that has none yet shows the levels.
+  mesaList() { const list = this.state.mesa.list; return MESA_MODES.some(([k]) => k === list) ? list : 'niveis'; }
+  // One flat row model: the levels from the deepest to 0, the open one followed by all its elements.
+  levelLines() {
+    const s = this.state; if (!s.nodes.length) return [];
+    const iso = s.isoId, sel = s.byId[s.selId], parts = sel ? sel.id.split('.') : [];
+    const levels = Array.from({ length: this.visibleMax() + 1 }, () => []);
+    s.nodes.forEach(n => { if (levels[n.depth] && (!iso || n.id === iso || n.id.startsWith(iso + '.'))) levels[n.depth].push(n); });
+    const lines = [];
+    for (let d = levels.length - 1; d >= 0; d--) {
+      const inside = sel && d === sel.depth + 1 ? levels[d].filter(n => n.parent === sel.id).length : 0;
+      const name = d < parts.length ? s.byId[parts.slice(0, d + 1).join('.')].name : inside ? inside + (inside === 1 ? ' elemento dentro' : ' elementos dentro') : 'Nível ' + d;
+      lines.push({ kind: 'level', id: 'n:' + d, d, name, count: levels[d].length, open: s.levelOpen === d, solo: s.solo && s.active === d });
+      if (s.levelOpen === d) levels[d].forEach(n => lines.push({ kind: 'node', id: n.id, n }));
+    }
+    return lines;
+  }
   scene() {
     const s = this.state; const { nodes, byId, selId, hoverId, isoId, active, solo, tilt, zoom, panX, panY, focus, dragging, interact } = s;
-    const { spacing, yawT, fit, shiftX, shiftY } = this.cam(); const br = this.branchInfo(); const P = s.persp; const wire = s.wire; const wa = s.wireAlpha / 100; const dimOthers = true; const fs = s.focusStr / 100; const hL = s.layerFocus ? (s.hoverLayer != null ? s.hoverLayer : (solo ? active : null)) : null; const oo = s.othersOp / 100;
+    const { spacing, yawT, fit, shiftX, shiftY } = this.cam(); const br = this.branchInfo(); const P = s.persp; const look = this.sceneLook(), hoverIds = s.hoverIds; const wire = look.wire; const wa = look.wireAlpha / 100; const dimOthers = true; const fs = look.hl / 100; const hL = look.focus ? (s.hoverLayer != null ? s.hoverLayer : (solo ? active : null)) : null; const oo = look.others / 100;
     const scopeId = isoId || (selId !== '0' ? selId : null); let layerSet = null;
     if (hL != null) { layerSet = new Set(); const all = []; nodes.forEach(n => { if (n.depth !== hL || (isoId && !(n.id === isoId || n.id.startsWith(isoId + '.')))) return; all.push(n.id); if (!scopeId || n.id === scopeId || n.id.startsWith(scopeId + '.')) layerSet.add(n.id); }); if (!layerSet.size) all.forEach(i => layerSet.add(i)); }
     const sv = this.spreadView(); const offA = sv ? sv.offs[sv.ai] : 0; // S9.1c: world x of the active page (0 with Espalhar off)
@@ -4347,17 +4395,17 @@ class Component extends DCLogic {
     nodes.forEach(n => {
       if (isoId && !(n.id === isoId || n.id.startsWith(isoId + '.'))) return;
       let z, dim = false;
-      if (hL != null) { z = n.depth * spacing; dim = !layerSet.has(n.id); }
+      if (hoverIds || hL != null) { z = n.depth * spacing; dim = !(hoverIds || layerSet).has(n.id); }
       else if (onPath(n.id) || inBranch(n.id) || (solo && n.depth === active)) z = n.depth * spacing;
       else { const parts = n.id.split('.'); let a = null; for (let i = parts.length - 1; i > 0; i--) { const pid = parts.slice(0, i).join('.'); if (onPath(pid)) { a = byId[pid]; break; } } const ad = a ? a.depth : 0; z = ad * spacing + (n.depth - ad) * 0.5; dim = true; }
       const inBr = !!br && br.set.has(n.id); const sp = inBr ? s.spacing : spacing; if (inBr) z = LayersCore.branchZ(n.depth, br.root.depth, br.collapseAt, s.spacing); // S3.5: so o ramo ganha profundidade na vista plana
       const sel = n.id === selId, hov = n.id === hoverId, soloOff = solo && n.depth !== active;
       const culled = !!cull && !sel && !hov && !(sp === 0 && n.shadow !== 'none') && cull(n.x, n.y, n.w, n.h, z);
-      let op = n.opacity; if (hL != null) { if (dim) op *= oo; } else { if (dim && dimOthers && sp > 0) op *= 0.35; if (spacing > 0 && z > activeZ + spacing * 0.5) op *= 0.3; if (soloOff) op = Math.min(op, 0.08); }
+      let op = n.opacity; if (hoverIds || hL != null) { if (dim) op *= oo; } else { if (dim && dimOthers && sp > 0) op *= 0.35; if (spacing > 0 && z > activeZ + spacing * 0.5) op *= 0.3; if (soloOff) op = Math.min(op, 0.08); }
       const onLayer = hL != null && layerSet.has(n.id); const showWire = wire && wa > 0 && !n.hasBg && !n.hasBorder && !n.text && !n.svg && !dim && sp > 0 && !soloOff;
       const pv = prev[n.id]; const dz = !pv || pv.z !== z; const dop = !pv || pv.op !== op; nextPrev[n.id] = { z: z, op: op };
       const ptr = (dragging || (!dz && !dop)) ? 'none' : (dz && dop) ? tr : dz ? 'transform .35s ease' : 'opacity .3s ease';
-      zOf[n.id] = z; const pl = React.createElement(Plane, { key: n.id, n: n, z: z, dim: dim, op: op, sel: sel, hov: hov, onLayer: onLayer, showWire: showWire, soloOff: soloOff, tr: ptr, dragging: dragging, culled: culled, interact: interact, fs: fs, wa: wa, spacing: sp, H: this.H }); if (dragging) leaf.push({ id: n.id, z: z, el: pl }); else planes.push(pl);
+      zOf[n.id] = z; const pl = React.createElement(Plane, { key: n.id, n: n, z: z, dim: dim, op: op, sel: sel, hov: hov, onLayer: onLayer, showWire: showWire, soloOff: soloOff, tr: ptr, dragging: dragging, culled: culled, interact: interact, fs: fs, wa: wa, spacing: sp, H: this.H, lv: look.tint ? look.tint[n.depth] : null }); if (dragging) leaf.push({ id: n.id, z: z, el: pl }); else planes.push(pl);
       if (sel) label = React.createElement('div', { key: 'lbl', style: { position: 'absolute', left: n.x, top: n.y - 24, transform: 'translateZ(' + (z + 2) + 'px)', padding: '3px 7px', background: 'var(--sel)', color: 'var(--onSel)', font: '700 11px/1 "JetBrains Mono", monospace', borderRadius: 3, whiteSpace: 'nowrap', pointerEvents: 'none', transition: dragging ? 'none' : 'transform .35s ease' } }, n.name + '  ·  L' + n.depth);
     });
     this._prev = nextPrev;
@@ -4473,7 +4521,7 @@ class Component extends DCLogic {
 
   // The Aparência dialog: a theme for each system case while following it, one list when not.
   aparVals() {
-    const s = this.state, p = s.mesa, { MESA_THEMES, MESA_SELS } = LayersCore, name = LayersCore.mesaTheme(p, s.sysDark), names = Object.keys(MESA_THEMES);
+    const s = this.state, p = s.mesa, { MESA_THEMES, MESA_SELS, LAYER_RAMPS } = LayersCore, name = LayersCore.mesaTheme(p, s.sysDark), names = Object.keys(MESA_THEMES);
     const option = (t, on, cs, go) => ({ t, cs, go, pressed: on ? 'true' : 'false', bd: on ? 'var(--fg0)' : 'var(--line1)', fw: on ? 700 : 400 });
     const themes = (t, key, list) => ({ t, l: list.map(n => { const c = MESA_THEMES[n].c; return option(n, p[key] === n, [c[0], c[1], c[3]], () => this.setMesa({ [key]: n })); }) });
     return {
@@ -4482,6 +4530,7 @@ class Component extends DCLogic {
       apGroups: [
         ...(p.follow ? [themes('Quando o sistema está claro', 'light', names.filter(n => !MESA_THEMES[n].dark)), themes('Quando o sistema está escuro', 'dark', names.filter(n => MESA_THEMES[n].dark))] : [themes('Tema', 'theme', names)]),
         { t: 'Cor da seleção', l: Object.keys(MESA_SELS).map(n => option(n, p.sel === n, [MESA_SELS[n][MESA_THEMES[name].dark ? 1 : 0]], () => this.setMesa({ sel: n }))) },
+        { t: 'Cores das camadas', l: Object.keys(LAYER_RAMPS).map(n => option(n, p.ramp === n, [0, 2, 4, 6].map(i => LAYER_RAMPS[n][i]), () => this.setMesa({ ramp: n }))) },
       ],
       apSize: Math.round(p.size * 100), apSetSize: e => this.setMesa({ size: e.target.value / 100 }),
       apExport: () => this.exportCfg(), apImport: () => this.importCfg(), apReset: () => this.resetMesa(),
@@ -4492,6 +4541,7 @@ class Component extends DCLogic {
   camPanelVals() {
     const s = this.state;
     return {
+      hl: s.mesa.hl, setHl: e => this.setMesa({ hl: +e.target.value }), others: s.mesa.others, setOthers: e => this.setMesa({ others: +e.target.value }),
       angles: MESA_ANGLES.map(([name, yaw, tilt]) => { const on = !s.flat && s.yaw === yaw && s.tilt === tilt;
         return { name, pressed: on ? 'true' : 'false', line: on ? 'var(--fg0)' : 'var(--line1)', go: () => this.setAngle(name) }; }),
       cam: {
@@ -4515,6 +4565,24 @@ class Component extends DCLogic {
     };
   }
 
+  // The Page column: the mode buttons and the rows of the levels list.
+  levelVals() {
+    const s = this.state, list = this.mesaList(), sel = s.byId[s.selId], tint = this.sceneLook().tint;
+    const dark = LayersCore.MESA_THEMES[LayersCore.mesaTheme(s.mesa, s.sysDark)].dark;
+    const hover = d => ({ enter: () => this.setState({ hoverLayer: d }), leave: () => this.setState({ hoverLayer: null }) });
+    const levelRows = this.levelLines().map(l => {
+      if (l.kind === 'node') { const on = l.id === s.selId, t = l.n.text || '';
+        return { isNode: true, ...hover(l.n.depth), name: l.n.name + (t ? ' “' + (t.length > 22 ? t.slice(0, 21) + '…' : t) + '”' : ''), current: on ? 'true' : null, weight: on ? 700 : 400, fg: on ? 'var(--sel)' : 'var(--fg0)', pick: () => this.select(l.id) }; }
+      const d = l.d, on = !!sel && d === sel.depth, above = !!sel && d < sel.depth;
+      return { isLevel: true, ...hover(d), name: l.name, count: l.count, open: l.open ? 'true' : 'false', solo: l.solo ? 'true' : 'false', soloName: 'Mostrar só o nível ' + d,
+        weight: on ? 700 : above ? 600 : 400, fg: on ? 'var(--sel)' : above ? 'var(--fg0)' : 'var(--fg3)', bg: s.hoverLayer === d ? 'var(--bg2)' : 'transparent',
+        color: tint[d], fade: s.solo && s.active !== d ? 0.25 : 1, ring: on ? '0 0 0 2px var(--bg1), 0 0 0 4px var(--sel)' : dark ? 'inset 0 0 0 1px rgba(255,255,255,.28)' : 'none',
+        toggleSolo: () => this.setState(l.solo ? { solo: false } : { active: d, solo: true }), toggleOpen: () => this.setState({ levelOpen: l.open ? null : d }) };
+    });
+    const listModes = MESA_MODES.map(([k, name]) => ({ name, pressed: list === k ? 'true' : 'false', bg: list === k ? 'var(--bg1)' : 'transparent', weight: list === k ? 700 : 400, pick: () => this.setMesa({ list: k }) }));
+    return { listModes, showLevels: list === 'niveis', levelRows };
+  }
+
   mesaVals() {
     const s = this.state, has = !!s.project, drag = s.mesaDrag, mesaStart = s.booted && !has && !s.loadError && !s.dirName, dlgProjs = s.mesaDlg === 'projetos';
     const pv = this.projectVals(mesaStart || dlgProjs), openId = has ? this.pendingKeyNow() : null; // the history is built only while it is on screen
@@ -4535,7 +4603,7 @@ class Component extends DCLogic {
       ['Aparência', 'Tema, cor da seleção, tamanho do texto', true, () => this.openDlg('aparencia')],
     ].filter(([, , on]) => on).map(([t, d, , go]) => ({ t, d, go: () => { this.menuEscape(); go(); } }));
     const mesaHist = pv.histItems.map(h => ({ ...h, desc: (KIND[h.kind] || 'Pasta') + ', ' + (/^\d+ /.test(h.last) ? 'há ' : '') + h.last, fw: h.id === openId ? 700 : 600, pressed: h.pinned ? 'true' : 'false', pinBg: h.pinned ? 'var(--bg2)' : 'transparent', pinName: 'Fixar ' + h.name, rmName: 'Remover ' + h.name + ' da lista' }));
-    return { ...pv, ...this.camVals(), mesaProject: has ? s.project.name : s.dirName || 'Projetos', mesaGrid: has ? cols.left + 'px minmax(0,1fr) ' + cols.right + 'px' : '0 minmax(0,1fr) 0',
+    return { ...pv, ...this.camVals(), ...this.levelVals(), mesaProject: has ? s.project.name : s.dirName || 'Projetos', mesaGrid: has ? cols.left + 'px minmax(0,1fr) ' + cols.right + 'px' : '0 minmax(0,1fr) 0',
       mesaProjRef: this.mesaProjRef, menuOpen, menuItems, menuClick: this.mesaMenuClick, menuKey: this.mesaMenuKey, menuBlur: this.menuH.mesaProj.blur,
       mesaInert: s.mesaDlg || pv.isConfirm ? '' : null, dlgInert: pv.isConfirm ? '' : null, dlgOpen: !!s.mesaDlg, dlgProjs, dlgApar: s.mesaDlg === 'aparencia', ...(s.mesaDlg === 'aparencia' ? this.aparVals() : {}), closeDlg: this.closeDlg, layerKey: this.layerKey,
       dlgBackdrop: e => { if (e.target === e.currentTarget) { e.preventDefault(); this.closeDlg(); } }, openProjs: () => this.openDlg('projetos'), openGh: () => this.openDlg('projetos', 'input'),

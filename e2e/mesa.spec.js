@@ -1062,7 +1062,7 @@ test('Mesa_MenuDoProjeto_Teclado', async ({ page }) => {
   await expect(menu(page).locator('[role="menuitem"]:not([tabindex="-1"])')).toHaveCount(0);
   await page.keyboard.press('Tab');
   await expect(menu(page)).toHaveCount(0);
-  expect(await page.evaluate(() => document.activeElement.getAttribute('aria-label'))).toBe('Recolher a coluna da página');
+  await expect(part(page, 'left').getByRole('button', { name: 'Níveis', exact: true })).toBeFocused(); // the list mode comes first in the column
   await projectButton(page).focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Shift+Tab');
@@ -1299,7 +1299,7 @@ test('Mesa_RestauraEImporta_DistanciaDosPlanos', async ({ page }) => {
   expect((await saved(page)).spacing).toBe(90);
 });
 const camButton = (page) => page.getByRole('button', { name: 'Câmera', exact: true });
-const camPanel = (page) => page.getByRole('region', { name: 'Câmera', exact: true });
+const camPanel = (page) => page.getByRole('region', { name: 'Câmera e foco', exact: true });
 const camBtn = (page, name) => camPanel(page).getByRole('button', { name, exact: true });
 const persp = (page) => camPanel(page).getByRole('slider', { name: 'Perspectiva' });
 const view = (page) => page.evaluate(() => {
@@ -1384,7 +1384,7 @@ test('Mesa_Camera_AbreArrastaEFecha', async ({ page }) => {
   await act(page);
   await set(page, before);
   // the title drags it: a preview, stored on release
-  const title = await middle(camPanel(page).getByText('Câmera', { exact: true }));
+  const title = await middle(camPanel(page).getByText('Câmera e foco', { exact: true }));
   await page.mouse.move(title.x, title.y);
   await page.mouse.down();
   await page.mouse.move(title.x + 200, title.y - 100, { steps: 4 });
@@ -1394,12 +1394,12 @@ test('Mesa_Camera_AbreArrastaEFecha', async ({ page }) => {
   await expect.poll(async () => { const m = await prefs(page); return [m.camX, m.camY]; }).toEqual([214, 116]);
   expect(await view(page)).toEqual(before);
   // a cancelled drag goes back and stores nothing
-  const held = await middle(camPanel(page).getByText('Câmera', { exact: true }));
+  const held = await middle(camPanel(page).getByText('Câmera e foco', { exact: true }));
   await page.mouse.move(held.x, held.y);
   await page.mouse.down();
   await page.mouse.move(held.x - 80, held.y + 40, { steps: 4 });
   await expect.poll(() => panelAt(page)).toEqual({ x: 134, y: 76 });
-  await camPanel(page).getByText('Câmera', { exact: true }).dispatchEvent('pointercancel', { bubbles: true });
+  await camPanel(page).getByText('Câmera e foco', { exact: true }).dispatchEvent('pointercancel', { bubbles: true });
   await expect.poll(() => panelAt(page)).toEqual({ x: 214, y: 116 });
   await page.mouse.up();
   expect(await prefs(page)).toMatchObject({ camX: 214, camY: 116 });
@@ -1407,7 +1407,7 @@ test('Mesa_Camera_AbreArrastaEFecha', async ({ page }) => {
   await reopen(page);
   expect(await panelAt(page)).toEqual({ x: 214, y: 116 });
   // past the edge it stops inside; a smaller window clamps what is shown, not what is stored
-  await dragBy(page, await middle(camPanel(page).getByText('Câmera', { exact: true })), 2000, -2000);
+  await dragBy(page, await middle(camPanel(page).getByText('Câmera e foco', { exact: true })), 2000, -2000);
   const far = await prefs(page);
   const inside = async () => {
     const st = await stageBox(page), box = await camPanel(page).boundingBox();
@@ -1741,7 +1741,7 @@ test('Mesa_LinhaDeDados_SoOndeVale', async ({ page }) => {
   // [rows on screen, those outside the layout tabs and the two project lists]
   const rows = () => page.evaluate(() => {
     const all = [...document.querySelectorAll('[data-row]')];
-    const allowed = 'nav[aria-label="Layouts do projeto"], section[aria-label="Nenhum projeto aberto"], section[aria-label="Abrir projeto"]';
+    const allowed = 'nav[aria-label="Layouts do projeto"], section[aria-label="Nenhum projeto aberto"], section[aria-label="Abrir projeto"], aside[data-mesa="left"] [role="list"]';
     return [all.length, all.filter((el) => !el.closest(allowed)).map((el) => el.textContent.trim())];
   });
   await startMesa(page);
@@ -1843,4 +1843,139 @@ test('Mesa_Celular_SemRolagemLateral', async ({ page }) => {
   await page.keyboard.press('Escape');
   await openAppearance(page);
   await fits('appearance dialog', appearance(page));
+});
+
+// S12.4c Task 2: levels list, level focus and layer colors.
+const levels = (page) => part(page, 'left').getByRole('list', { name: 'Níveis' });
+const soloBtn = (page, d) => levels(page).getByRole('button', { name: `Mostrar só o nível ${d}`, exact: true });
+const levelRow = (page, d) => levels(page).locator('[data-row]').filter({ has: page.getByRole('button', { name: `Mostrar só o nível ${d}`, exact: true }) });
+const openBtn = (page, d) => levelRow(page, d).locator('button[aria-expanded]');
+const nodeRows = (page) => levels(page).locator('[data-row][data-node] button');
+// inline opacity (the computed one is in transition) per plane, with the plane's depth
+const planeOps = (page) => page.locator('[data-ui="mesa"] [data-mesa="stage"] [data-plane]')
+  .evaluateAll((els) => els.map((e) => ({ d: e.dataset.plane.split('.').length - 1, op: +e.style.opacity })));
+const dimmedBy = async (page, base, d, factor) => expect.poll(async () => (await planeOps(page))
+  .every((p, i) => Math.abs(p.op - base[i].op * (p.d === d ? 1 : factor)) < 0.001)).toBe(true);
+const frameLabel = (page) => part(page, 'stage').getByText(/^L\d+\s+·\s+\d+ elemento/);
+const headerAway = (page) => page.mouse.move(5, 5);
+
+test('Mesa_Nivel_SoloERealce', async ({ page }) => {
+  await open(page, { layerFocus: false }, MESA);
+  await headerAway(page);
+  const base = await planeOps(page);
+  await openBtn(page, 3).hover();
+  expect(await live(page, 'hoverLayer')).toBe(3);
+  await dimmedBy(page, base, 3, 0.13);
+  await expect(frameLabel(page)).toHaveText(/^L3 /);
+  await headerAway(page);
+  expect(await live(page, 'hoverLayer')).toBeNull();
+  await dimmedBy(page, base, 3, 1);
+  await expect(frameLabel(page)).toHaveCount(0);
+
+  await soloBtn(page, 3).click();
+  await headerAway(page);
+  await expect(soloBtn(page, 3)).toHaveAttribute('aria-pressed', 'true');
+  expect(await live(page, 'solo')).toBe(true);
+  expect(await live(page, 'active')).toBe(3);
+  await dimmedBy(page, base, 3, 0.13);
+  await expect(frameLabel(page)).toHaveText(/^L3 /);
+  await soloBtn(page, 3).click();
+  await headerAway(page);
+  await expect(soloBtn(page, 3)).toHaveAttribute('aria-pressed', 'false');
+  await dimmedBy(page, base, 3, 1);
+  expect((await stored(page)) && (await saved(page)).layerFocus).toBe(false);
+});
+
+test('Mesa_Nivel_AbreEListaTodos', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const max = await live(page, 'maxDepth');
+  await expect(levels(page).locator('[data-row]')).toHaveCount(max + 1);
+  await expect(soloBtn(page, max)).toBeVisible();
+  const d = 4;
+  const count = +(await openBtn(page, d).locator('span').last().textContent());
+  expect(count).toBeGreaterThan(1);
+  await openBtn(page, d).click();
+  await expect(openBtn(page, d)).toHaveAttribute('aria-expanded', 'true');
+  await expect(nodeRows(page)).toHaveCount(count);
+  expect((await nodeRows(page).first().boundingBox()).height).toBe(26);
+  // a row whose element has children, so the next level says how many are inside
+  const at = await page.evaluate((depth) => { const { nodes } = window.__logic.state; return nodes.filter((n) => n.depth === depth).findIndex((n) => nodes.some((k) => k.parent === n.id)); }, d);
+  expect(at).toBeGreaterThanOrEqual(0);
+  await nodeRows(page).nth(at).click();
+  const picked = await page.evaluate(() => { const s = window.__logic.state; return { id: s.selId, depth: s.byId[s.selId].depth }; });
+  expect(picked.depth).toBe(d);
+  expect(picked.id).toBe(await page.evaluate(({ depth, i }) => window.__logic.state.nodes.filter((n) => n.depth === depth)[i].id, { depth: d, i: at }));
+  await expect(nodeRows(page).nth(at)).toHaveAttribute('aria-current', 'true');
+  // selection and ancestors by name, the next level by what is inside, the rest by number
+  const want = await page.evaluate(() => {
+    const { byId, nodes, selId, maxDepth } = window.__logic.state;
+    const parts = selId.split('.'), inside = nodes.filter((n) => n.parent === selId).length;
+    return Array.from({ length: maxDepth + 1 }, (_, k) => k < parts.length ? byId[parts.slice(0, k + 1).join('.')].name
+      : k === parts.length && inside ? `${inside} ${inside === 1 ? 'elemento' : 'elementos'} dentro` : `Nível ${k}`);
+  });
+  expect(want.some((t) => / dentro$/.test(t))).toBe(true);
+  for (let k = 0; k <= max; k++) await expect(openBtn(page, k).locator('span').first()).toHaveText(want[k]);
+  // one level open at a time
+  await openBtn(page, d - 1).click();
+  await expect(openBtn(page, d)).toHaveAttribute('aria-expanded', 'false');
+  await openBtn(page, d - 1).click();
+  await expect(nodeRows(page)).toHaveCount(0);
+});
+
+test('Mesa_Foco_DestaqueEOpacidade', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem('layers/v1/ui')) return;
+    localStorage.setItem('layers/v1/meta', JSON.stringify({ schema: 1 }));
+    localStorage.setItem('layers/v1/ui', JSON.stringify({ focusStr: 30, othersOp: 70 }));
+  });
+  await openMesa(page, FIXTURE);
+  const base = await planeOps(page);
+  const frameAlpha = () => frameLabel(page).evaluate((label) => +getComputedStyle(label.previousElementSibling).borderTopColor.match(/[\d.]+/g)[3]);
+  await soloBtn(page, 3).click();
+  await camButton(page).click();
+  expect(await frameAlpha()).toBeCloseTo(0.28, 2);
+  const slider = (name) => camPanel(page).getByRole('slider', { name });
+  await slider('Opacidade das demais').fill('60');
+  await dimmedBy(page, base, 3, 0.6);
+  await slider('Destaque do nível').fill('100');
+  await expect.poll(frameAlpha).toBeCloseTo(0.72, 2);
+  expect(await prefs(page)).toMatchObject({ others: 60, hl: 100 });
+  await openMesa(page, FIXTURE);
+  if (!(await camPanel(page).count())) await camButton(page).click();
+  await expect(slider('Opacidade das demais')).toHaveValue('60');
+  await expect(slider('Destaque do nível')).toHaveValue('100');
+  expect(await saved(page)).toMatchObject({ focusStr: 30, othersOp: 70 });
+});
+
+test('Mesa_CoresDasCamadas_TresRampas', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const d = 3;
+  // the first plane of the level, neither selected nor hovered: [outline style, outline color]
+  const outline = () => page.evaluate((depth) => {
+    const { nodes, selId } = window.__logic.state;
+    const n = nodes.find((x) => x.depth === depth && x.id !== selId);
+    const s = document.querySelector(`[data-ui="mesa"] [data-plane="${n.id}"]`).style;
+    return s.outlineStyle === 'none' || !s.outlineStyle ? 'none' : s.outlineColor;
+  }, d);
+  const sample = () => soloBtn(page, d).locator('span').evaluate((e) => getComputedStyle(e).backgroundColor);
+  const ramp = (name) => page.evaluate(({ name, depth }) => {
+    const hex = window.LayersCore.rampColor(name, depth, window.__logic.state.maxDepth);
+    return `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+  }, { name, depth: d });
+  const outlines = () => page.locator('[data-ui="mesa"] [data-mesa="stage"] [data-plane]').evaluateAll((els) => els.filter((e) => /solid/.test(e.style.outline)).length);
+  expect(await outlines()).toBeLessThanOrEqual(1); // the flat page: at most the selection
+  await plano(page).fill('62');
+  expect(await outline()).toBe(await ramp('Espectro'));
+  expect(await sample()).toBe(await ramp('Espectro'));
+  for (const name of ['Azul', 'Alternada']) {
+    await openAppearance(page);
+    await expect(group(page, 'Cores das camadas').getByRole('button')).toHaveText(['Espectro', 'Azul', 'Alternada']);
+    await expect(group(page, 'Cores das camadas').getByRole('button', { name }).locator('span[aria-hidden]')).toHaveCount(4);
+    await pick(page, 'Cores das camadas', name);
+    await page.keyboard.press('Escape');
+    await expect.poll(outline).toBe(await ramp(name));
+    expect(await sample()).toBe(await ramp(name));
+  }
+  await plano(page).fill('0');
+  await expect.poll(outlines).toBeLessThanOrEqual(1);
 });
