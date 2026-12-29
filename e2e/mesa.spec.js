@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { readNodes } from './tree-helpers.js';
+import { inflateTraval } from './tree-perf-helpers.js';
 import { act, edit, planePoint, open as openFolder } from './ctx-helpers.js';
 import { connectFixture, connectZip, listDisk, readDisk } from './folder-helpers.js';
 import { alertCard, appDom, card, confirmation, controls, dialog, fromMenu, lowContrast, menu, openMesa, openMesaHere, projectButton, textContrast } from './mesa-helpers.js';
@@ -2095,4 +2096,295 @@ test('Mesa_Coluna_ContagemInteira', async ({ page }) => {
   const title = await part(page, 'left').getByRole('heading', { name: 'Página' }).boundingBox();
   const modes = await part(page, 'left').getByRole('group', { name: 'Modo da lista' }).boundingBox();
   expect(modes.y).toBeGreaterThanOrEqual(title.y + title.height);
+});
+
+// S12.4c Task 3: tree, rules, text search and the code on the row.
+const listMode = (page, name) => part(page, 'left').getByRole('group', { name: 'Modo da lista' }).getByRole('button', { name, exact: true }).click();
+const listBox = (page, name) => part(page, 'left').getByRole('list', { name, exact: true });
+const tree = (page) => listBox(page, 'Árvore de elementos');
+const rules = (page) => listBox(page, 'Regras de estilo');
+const rowOf = (list, id) => list.locator(`[data-node-id="${id}"]`);
+const rowIds = (list) => list.locator('[data-node-id]').evaluateAll((els) => els.map((e) => e.dataset.nodeId));
+const nameBtn = (row) => row.locator('button[data-name]');
+const codeBtn = (row) => row.getByRole('button', { name: /^Código/ });
+const codeBox = (page) => part(page, 'left').getByRole('textbox', { name: 'Código da regra, na lista' });
+const searchBox = (page) => part(page, 'left').getByRole('searchbox', { name: 'Buscar elemento ou texto' });
+const onlyHits = (page) => part(page, 'left').getByRole('checkbox', { name: 'Só os achados' });
+const foldAll = (page, name) => part(page, 'left').getByRole('button', { name, exact: true });
+const idOf = (page, css) => page.evaluate((q) => { const l = window.__logic, el = l.mockRoot.querySelector(q); return l.state.nodes.find((n) => l.els[n.id] === el).id; }, css);
+const noHover = (page) => expect.poll(() => page.evaluate(() => { const s = window.__logic.state; return [s.hoverLayer, s.hoverId, s.hoverIds]; })).toEqual([null, null, null]);
+// tall enough for the 136 rows of the fixture to be all mounted
+const openTall = async (page) => { await page.setViewportSize({ width: 1280, height: 1300 }); await openMesa(page, FIXTURE); };
+const focusInList = (page) => page.evaluate(() => !!document.activeElement.closest('aside[data-mesa="left"] [role="list"]'));
+// the rule of an element, as the list keys it, and the elements it reaches
+const ruleOfEl = (page, css) => page.evaluate((q) => {
+  const l = window.__logic, el = l.mockRoot.querySelector(q), id = l.state.nodes.find((n) => l.els[n.id] === el).id;
+  return { key: 'r:' + l.ruleKey(id), uses: l.defaultGroup(id) };
+}, css);
+
+test('Mesa_Arvore_BuscaDestacaEFiltra', async ({ page }) => {
+  await openTall(page);
+  await expect(part(page, 'left').getByRole('group', { name: 'Modo da lista' }).getByRole('button')).toHaveText(['Níveis', 'Árvore', 'Regras']);
+  // what a search must find, in the order of the tree: [hits, hits and their ancestors, every row]
+  const want = (q) => page.evaluate((t) => {
+    const { nodes } = window.__logic.state, hits = nodes.filter((n) => (n.name + '\n' + (n.text || '')).toLowerCase().includes(t)).map((n) => n.id);
+    const shown = nodes.map((n) => n.id).filter((id) => hits.some((h) => h === id || h.startsWith(id + '.')));
+    return { hits, shown, all: nodes.map((n) => n.id) };
+  }, q);
+  const sorted = (a) => [...a].sort();
+  await searchBox(page).fill('Prog'); // part of a name, any case
+  const byName = await want('prog');
+  expect(byName.hits.length).toBeGreaterThan(1);
+  await expect(part(page, 'left').getByText(`${byName.hits.length} achados`, { exact: true })).toBeVisible();
+  expect(sorted(await rowIds(tree(page)))).toEqual(sorted(byName.shown));
+  await expect(foldAll(page, 'Recolher tudo')).toHaveCount(0);
+  await expect(onlyHits(page)).toBeChecked();
+  await onlyHits(page).uncheck();
+  expect(await prefs(page)).toMatchObject({ onlyHits: false, list: 'niveis' });
+  await expect(tree(page).locator('[data-node-id]')).toHaveCount(byName.all.length);
+  const look = (id) => rowOf(tree(page), id).evaluate((row) => ({ bg: getComputedStyle(row).backgroundColor, weight: getComputedStyle(row.querySelector('button[data-name]')).fontWeight }));
+  const plain = byName.all.find((id) => id !== '0' && !byName.hits.includes(id));
+  const sel = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--selRgb').trim().split(',').join(', '));
+  expect(await look(byName.hits[0])).toMatchObject({ bg: expect.stringContaining(`rgba(${sel}, `), weight: '700' });
+  expect(await look(plain)).toEqual({ bg: 'rgba(0, 0, 0, 0)', weight: '400' });
+  await onlyHits(page).check();
+  // a text no element is named after
+  await searchBox(page).fill('engineering graph');
+  const byText = await want('engineering graph');
+  expect(byText.hits).toHaveLength(1);
+  expect(await page.evaluate(() => window.__logic.state.nodes.some((n) => n.name.toLowerCase().includes('engineering graph')))).toBe(false);
+  await expect(part(page, 'left').getByText('1 achado', { exact: true })).toBeVisible();
+  expect(sorted(await rowIds(tree(page)))).toEqual(sorted(byText.shown));
+  await expect(rowOf(tree(page), byText.hits[0])).toContainText('Engineering');
+  await searchBox(page).fill('nada disso existe');
+  await expect(part(page, 'left').getByText('0 achados', { exact: true })).toBeVisible();
+  await expect(tree(page).locator('[data-row]')).toHaveCount(0);
+  // Esc clears the text, and on the empty field it goes back to the stage
+  await page.keyboard.press('Escape');
+  await expect(searchBox(page)).toHaveValue('');
+  await expect(searchBox(page)).toBeFocused();
+  await expect(levels(page)).toBeVisible();
+  await expect(tree(page)).toHaveCount(0);
+  expect((await prefs(page)).list).toBe('niveis');
+  await page.keyboard.press('Escape');
+  await expect(part(page, 'stage')).toBeFocused();
+});
+
+test('Mesa_Arvore_BuscaAchaDentroDeRamoFechado', async ({ page }) => {
+  await openTall(page);
+  await listMode(page, 'Árvore');
+  await foldAll(page, 'Recolher tudo').click();
+  await searchBox(page).fill('engineering graph');
+  await onlyHits(page).uncheck();
+  const id = await page.evaluate(() => window.__logic.state.nodes.find((n) => /engineering graph/i.test(n.text)).id);
+  await expect(rowOf(tree(page), id)).toBeVisible();
+});
+
+test('Mesa_Arvore_SelecionaIsolaEPousa', async ({ page }) => {
+  await openTall(page);
+  await listMode(page, 'Árvore');
+  expect((await prefs(page)).list).toBe('arvore');
+  const id = await idOf(page, 'main h1'), row = rowOf(tree(page), id);
+  await nameBtn(row).hover();
+  expect(await live(page, 'hoverId')).toBe(id);
+  await nameBtn(row).click();
+  expect(await live(page, 'selId')).toBe(id);
+  await expect(nameBtn(row)).toHaveAttribute('aria-current', 'true');
+  expect((await row.boundingBox()).height).toBe(26);
+  // outside the family of the selection only the sample fades
+  const fade = (n) => nameBtn(rowOf(tree(page), n)).evaluate((b) => [getComputedStyle(b.querySelector('[data-swatch]')).opacity, getComputedStyle(b).opacity]);
+  expect(await fade(id)).toEqual(['1', '1']);
+  expect(await fade(id.split('.').slice(0, -1).join('.'))).toEqual(['1', '1']);
+  expect(await fade(await idOf(page, 'header'))).toEqual(['0.45', '1']);
+  await headerAway(page);
+  await noHover(page);
+  const deep = await idOf(page, 'main .subjects > div:last-child h3');
+  await tree(page).evaluate((e) => { e.scrollTop = 0; });
+  const inView = () => page.evaluate((n) => {
+    const r = document.querySelector(`aside [data-node-id="${n}"]`); if (!r) return false;
+    const a = r.getBoundingClientRect(), b = r.closest('[role="list"]').getBoundingClientRect(); return a.top >= b.top && a.bottom <= b.bottom;
+  }, deep);
+  expect(await inView()).toBe(false);
+  const at = await planePoint(page, deep);
+  await page.mouse.click(at.x, at.y);
+  expect(await live(page, 'selId')).toBe(deep);
+  await expect.poll(inView).toBe(true);
+  await nameBtn(rowOf(tree(page), deep)).dblclick();
+  expect(await live(page, 'isoId')).toBe(deep);
+});
+
+test('Mesa_Regras_UsosESelecao', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  await headerAway(page);
+  const base = await page.locator('[data-ui="mesa"] [data-plane]').evaluateAll((els) => els.map((e) => [e.dataset.plane, +e.style.opacity]));
+  await listMode(page, 'Regras');
+  await rules(page).getByRole('button', { name: 'style.css' }).click();
+  const { key, uses } = await ruleOfEl(page, 'main .subjects > div'), row = rowOf(rules(page), key);
+  await expect(row).toContainText('main .subjects > div');
+  await expect(row).toContainText(`${uses.length} usos`);
+  await nameBtn(row).hover();
+  expect(await page.evaluate(() => [...window.__logic.state.hoverIds])).toEqual(uses);
+  const dimmed = async (factor) => expect.poll(async () => Object.fromEntries(await page.locator('[data-ui="mesa"] [data-plane]').evaluateAll((els) => els.map((e) => [e.dataset.plane, (+e.style.opacity).toFixed(3)]))))
+    .toEqual(Object.fromEntries(base.map(([id, op]) => [id, (op * (uses.includes(id) ? 1 : factor)).toFixed(3)])));
+  await dimmed(0.13);
+  await headerAway(page);
+  await noHover(page);
+  await dimmed(1);
+  await nameBtn(row).click();
+  expect(await live(page, 'selId')).toBe(uses[0]);
+  for (const id of uses) await expect(rowOf(rules(page), id)).toHaveCount(1);
+  await nameBtn(rowOf(rules(page), uses[2])).click();
+  expect(await live(page, 'selId')).toBe(uses[2]);
+  await nameBtn(row).click();
+  expect(await live(page, 'selId')).toBe(uses[2]);
+  await nameBtn(row).dblclick();
+  expect(await live(page, 'isoId')).toBe(uses[2]);
+  // a rule that also reaches elements listed under another one counts and shows them all
+  const wide = await page.evaluate(() => {
+    const l = window.__logic, by = {}; l.state.nodes.forEach((n) => { if (n.own) (by[l.ruleKey(n.id)] = by[l.ruleKey(n.id)] || []).push(n.id); });
+    const [k, ids] = Object.entries(by).find(([, v]) => l.defaultGroup(v[0]).length > v.length); return { key: 'r:' + k, uses: l.defaultGroup(ids[0]) };
+  });
+  await expect(rowOf(rules(page), wide.key)).toContainText(`${wide.uses.length} usos`);
+  await nameBtn(rowOf(rules(page), wide.key)).hover();
+  expect(await page.evaluate(() => [...window.__logic.state.hoverIds])).toEqual(wide.uses);
+});
+
+test('Mesa_Codigo_NaLinhaAplica', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1300 });
+  await openFolder(page, FIXTURE);
+  await openMesaHere(page);
+  const id = await idOf(page, 'main .subjects > div'), { key } = await ruleOfEl(page, 'main .subjects > div');
+  const changes = () => page.evaluate(() => window.__logic.state.changes.map((c) => [c.prop, c.to, c.ids.length]));
+  const button = (name) => part(page, 'left').getByRole('button', { name, exact: true });
+  for (const [mode, list, row] of [['Árvore', tree, id], ['Regras', rules, key]]) {
+    await listMode(page, mode);
+    if (mode === 'Regras' && !(await rowOf(rules(page), key).count())) await rules(page).getByRole('button', { name: 'style.css' }).click();
+    const open = codeBtn(rowOf(list(page), row));
+    await open.click();
+    await expect(open).toHaveAttribute('aria-expanded', 'true');
+    // right under its row, with the text of the file
+    expect(await rowOf(list(page), row).evaluate((e) => !!e.nextElementSibling.querySelector('textarea'))).toBe(true);
+    await expect(codeBox(page)).toHaveValue(/^main \.subjects > div\s*\{[^}]*margin-top: 1rem;[^}]*\}/);
+    const text = await codeBox(page).inputValue();
+    await codeBox(page).fill(text.replace('margin-top: 1rem', 'margin-top: 3rem'));
+    await button('Descartar').click();
+    await expect(codeBox(page)).toHaveValue(text);
+    expect(await focusInList(page)).toBe(true);
+    await expect(button('Aplicar')).toHaveCount(0);
+    expect(await changes()).toEqual([]);
+    await codeBox(page).fill(text.replace('margin-top: 1rem', 'margin-top: 3rem'));
+    if (mode === 'Árvore') await button('Aplicar').click(); else await page.keyboard.press('Control+Enter');
+    await expect.poll(changes).toEqual([['marginTop', '3rem', 5]]);
+    expect(await focusInList(page)).toBe(true);
+    // Esc only leaves the field
+    const selected = await live(page, 'selId');
+    expect(selected).not.toBe('0');
+    await codeBox(page).focus();
+    await page.keyboard.press('Escape');
+    await expect(codeBox(page)).not.toBeFocused();
+    expect(await focusInList(page)).toBe(true);
+    expect(await live(page, 'selId')).toBe(selected);
+    await part(page, 'shell').getByRole('button', { name: 'Desfazer' }).click();
+    await expect.poll(changes).toEqual([]);
+  }
+  // a forced state: read only, with the reason
+  await act(page, 'setForce', ['hover']);
+  await expect(codeBox(page)).toHaveAttribute('readonly', '');
+  await expect(rules(page).getByText('Volte ao estado Normal para editar esta regra.')).toBeVisible();
+  await act(page, 'setForce', []);
+  await expect(codeBox(page)).not.toHaveAttribute('readonly', '');
+});
+
+test('Mesa_Lista_RecolheEAbreTudo', async ({ page }) => {
+  await openTall(page);
+  await expect(foldAll(page, 'Recolher tudo')).toHaveCount(0);
+  await listMode(page, 'Árvore');
+  const want = await page.evaluate(() => { const { nodes } = window.__logic.state; return { all: nodes.length, top: nodes.filter((n) => n.depth < 2).map((n) => n.id) }; });
+  await expect(tree(page).locator('[data-node-id]')).toHaveCount(want.all);
+  await foldAll(page, 'Recolher tudo').click();
+  expect(await rowIds(tree(page))).toEqual(want.top);
+  await foldAll(page, 'Abrir tudo').click();
+  await expect(tree(page).locator('[data-node-id]')).toHaveCount(want.all);
+  await listMode(page, 'Regras');
+  await expect(rules(page).locator('[data-node-id]')).toHaveCount(1);
+  await foldAll(page, 'Abrir tudo').click();
+  const rows = await page.evaluate(() => {
+    const l = window.__logic, by = {}; l.state.nodes.forEach((n) => { if (n.own) (by[l.ruleKey(n.id)] = by[l.ruleKey(n.id)] || n.id); });
+    return 1 + Object.values(by).reduce((sum, id) => sum + 1 + l.defaultGroup(id).length, 0);
+  });
+  expect(await page.evaluate(() => window.__logic._treeAll.length)).toBe(rows);
+  await foldAll(page, 'Recolher tudo').click();
+  expect(await rowIds(rules(page))).toEqual(['f:style.css']);
+});
+
+test('Mesa_Lista_1500Nos_MontaPoucasLinhas', async ({ page }) => {
+  test.setTimeout(150_000);
+  await inflateTraval(page, 1500);
+  await openMesa(page, 'traval');
+  expect((await live(page, 'nodes')).length).toBeGreaterThan(1000);
+  const mounted = (list) => list.locator('[data-row]').count();
+  const lastInView = async (list, id) => {
+    await list.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+    await expect.poll(() => list.evaluate((e, n) => {
+      const r = e.querySelector(`[data-node-id="${n}"]`); if (!r) return false;
+      const a = r.getBoundingClientRect(), b = e.getBoundingClientRect(); return a.top >= b.top && a.bottom <= b.bottom;
+    }, id)).toBe(true);
+  };
+  await listMode(page, 'Árvore');
+  expect(await mounted(tree(page))).toBeLessThan(120);
+  await lastInView(tree(page), await page.evaluate(() => { const l = window.__logic; return l._treeAll[l._treeAll.length - 1].id; }));
+  expect(await mounted(tree(page))).toBeLessThan(120);
+  // the other list starts from its top
+  await listMode(page, 'Níveis');
+  expect(await levels(page).evaluate((e) => e.scrollTop)).toBe(0);
+  const big = await page.evaluate(() => {
+    const { nodes, maxDepth } = window.__logic.state, at = (d) => nodes.filter((n) => n.depth === d);
+    const d = Array.from({ length: maxDepth + 1 }, (_, k) => k).reduce((a, b) => (at(b).length > at(a).length ? b : a)); return { d, n: at(d).length, last: at(d).at(-1).id };
+  });
+  expect(big.n).toBeGreaterThan(200);
+  await openBtn(page, big.d).click();
+  expect(await mounted(levels(page))).toBeLessThan(120);
+  await lastInView(levels(page), await page.evaluate(() => { const l = window.__logic; return l._treeAll[l._treeAll.length - 1].id; }));
+  expect(await mounted(levels(page))).toBeLessThan(120);
+});
+
+// The row under a still pointer leaves the list: no hover of any kind stays behind.
+test('Mesa_Lista_LinhaSome_SemRealcePreso', async ({ page }) => {
+  await openTall(page);
+  await listMode(page, 'Árvore');
+  const id = await idOf(page, 'main h1');
+  const hovered = async () => { await headerAway(page); await nameBtn(rowOf(tree(page), id)).hover(); expect(await live(page, 'hoverId')).toBe(id); };
+  await hovered();
+  await searchBox(page).focus();
+  await page.keyboard.type('zzzz');
+  await noHover(page);
+  await page.keyboard.press('Escape');
+  await hovered();
+  await part(page, 'left').getByRole('button', { name: 'Regras', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await noHover(page);
+  // a rule, then the column collapses
+  await rules(page).getByRole('button', { name: 'style.css' }).click();
+  const { key } = await ruleOfEl(page, 'main .subjects > div');
+  await nameBtn(rowOf(rules(page), key)).hover();
+  expect(await page.evaluate(() => window.__logic.state.hoverIds.size)).toBe(5);
+  await part(page, 'left').getByRole('button', { name: 'Recolher a coluna da página' }).focus();
+  await page.keyboard.press('Enter');
+  await noHover(page);
+});
+
+test('Mesa_Lista_Teclado_FocoNaoCaiNoCorpo', async ({ page }) => {
+  await openTall(page);
+  await listMode(page, 'Árvore');
+  const id = await idOf(page, 'main .subjects'), row = rowOf(tree(page), id), fold = row.locator('button[aria-expanded]').first();
+  await fold.focus();
+  await page.keyboard.press('Enter');
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(fold).toBeFocused();
+  // the rows above it change: the focus follows the row, not its place
+  await page.evaluate(() => { const l = window.__logic, h = l.state.nodes.find((n) => l.els[n.id] === l.mockRoot.querySelector('header')); l.setState({ treeClosed: { [h.id]: true } }); });
+  await expect(fold).toBeFocused();
+  // the row itself leaves
+  await page.evaluate(() => window.__logic.setState({ treeClosed: { 0: true } }));
+  expect(await focusInList(page)).toBe(true);
 });

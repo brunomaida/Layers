@@ -1078,26 +1078,55 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
         <span style="flex:1 1 0;min-width:0;font-size:calc(13px*var(--fs));color:var(--fg3)">{{ pageCount }}</span>
         <button type="button" data-col-toggle="1" aria-label="Recolher a coluna da página" title="Recolher a coluna da página" aria-expanded="true" onClick="{{ colL.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:28px;min-height:28px;padding:0;margin-right:-6px"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
       </div>
-      <div style="display:flex;padding:0 16px">
-        <div role="group" aria-label="Modo da lista" style="display:flex;background:var(--bg2);border-radius:7px;padding:2px"><sc-for list="{{ listModes }}" as="m" hint-placeholder-count="1"><button type="button" aria-pressed="{{ m.pressed }}" onClick="{{ m.pick }}" style="border:0;border-radius:5px;cursor:pointer;min-height:24px;padding:2px 9px;font-size:calc(13px*var(--fs));background:{{ m.bg }};font-weight:{{ m.weight }}">{{ m.name }}</button></sc-for></div>
+      <div role="group" aria-label="Modo da lista" style="margin:0 16px;display:flex;background:var(--bg2);border-radius:7px;padding:2px"><sc-for list="{{ listModes }}" as="m" hint-placeholder-count="3"><button type="button" aria-pressed="{{ m.pressed }}" onClick="{{ m.pick }}" style="line-height:inherit;flex:1 1 0;border:0;border-radius:5px;cursor:pointer;min-height:24px;padding:5px 2px;background:{{ m.bg }};font-weight:{{ m.weight }}">{{ m.name }}</button></sc-for></div>
+      <div style="padding:8px 16px 0;display:flex;flex-direction:column;gap:4px">
+        <input type="search" aria-label="Buscar elemento ou texto" value="{{ listQ }}" onChange="{{ setListQ }}" onKeyDown="{{ listQKey }}" placeholder="Buscar elemento ou texto, tecla /" spellCheck="false" style="box-sizing:border-box;width:100%;border:0;border-radius:6px;background:var(--bg2);line-height:inherit;padding:7px 10px">
+        <sc-if value="{{ searching }}" hint-placeholder-val="{{ false }}"><div style="display:flex;align-items:center;gap:10px;font-size:calc(13px*var(--fs));color:var(--fg3)"><span role="status" style="flex:1 1 0">{{ listHits }}</span><label style="display:flex;gap:6px;align-items:center;min-height:24px;cursor:pointer"><input type="checkbox" checked="{{ onlyHits }}" onChange="{{ setOnlyHits }}" style="accent-color:var(--fg0)">Só os achados</label></div></sc-if>
       </div>
-      <sc-if value="{{ showLevels }}" hint-placeholder-val="{{ true }}">
-      <div role="list" aria-label="Níveis" onMouseLeave="{{ listLeave }}" style="flex:1 1 0;min-height:60px;overflow:hidden auto;padding:8px 8px 6px">
-        <sc-for list="{{ levelRows }}" as="n" hint-placeholder-count="8">
+      <sc-if value="{{ canFold }}" hint-placeholder-val="{{ false }}"><div style="padding:6px 16px 0;display:flex"><button type="button" onClick="{{ foldAll }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;min-height:24px;padding:3px 8px;font-size:calc(13px*var(--fs))" style-hover="background:var(--bg2)">{{ foldLabel }}</button></div></sc-if>
+      <div ref="{{ treeScrollRef }}" role="list" aria-label="{{ listName }}" onScroll="{{ treeScroll }}" onFocus="{{ treeFocus }}" onBlur="{{ treeBlur }}" onPointerDown="{{ treePtr }}" onMouseLeave="{{ listLeave }}" style="flex:1 1 0;min-height:60px;overflow:hidden auto;overflow-anchor:none;margin:4px 0 2px;padding:4px 8px">
+        <sc-for list="{{ listRows }}" as="n" hint-placeholder-count="8">
           <sc-if value="{{ n.isLevel }}" hint-placeholder-val="{{ true }}">
-            <div role="listitem" data-row="1" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:33px;box-sizing:border-box;padding-bottom:3px">
+            <div role="listitem" data-row="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:33px;box-sizing:border-box;padding-bottom:3px">
               <button type="button" aria-pressed="{{ n.solo }}" aria-label="{{ n.soloName }}" title="Mostrar só este nível" onClick="{{ n.toggleSolo }}" style="border:0;background:transparent;cursor:pointer;padding:0;width:62px;height:30px;flex:none;position:relative"><span aria-hidden="true" style="position:absolute;left:14px;top:6px;width:38px;height:18px;transform:skewX(-38deg);border-radius:2px;background:{{ n.color }};box-shadow:{{ n.ring }};opacity:{{ n.fade }}"></span></button>
-              <button type="button" data-level="{{ n.level }}" aria-expanded="{{ n.open }}" onClick="{{ n.toggleOpen }}" style="line-height:inherit;border:0;border-radius:6px;background:{{ n.bg }};cursor:pointer;flex:1 1 0;min-width:0;height:30px;padding:0 8px;display:flex;align-items:center;gap:8px;text-align:left"><span style="flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:{{ n.weight }};color:{{ n.fg }}">{{ n.name }}</span><span style="font-size:calc(13px*var(--fs));color:var(--fg3);font-variant-numeric:tabular-nums">{{ n.count }}</span></button>
+              <button type="button" aria-expanded="{{ n.open }}" onClick="{{ n.toggleOpen }}" style="line-height:inherit;border:0;border-radius:6px;background:{{ n.bg }};cursor:pointer;flex:1 1 0;min-width:0;height:30px;padding:0 8px;display:flex;align-items:center;gap:8px;text-align:left"><span style="flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:{{ n.weight }};color:{{ n.fg }}">{{ n.name }}</span><span style="font-size:calc(13px*var(--fs));color:var(--fg3);font-variant-numeric:tabular-nums">{{ n.count }}</span></button>
             </div>
           </sc-if>
           <sc-if value="{{ n.isNode }}" hint-placeholder-val="{{ false }}">
-            <div role="listitem" data-row="1" data-node="1" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;height:26px;padding-left:62px">
+            <div role="listitem" data-row="1" data-node="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;height:26px;padding-left:62px">
               <button type="button" aria-current="{{ n.current }}" onClick="{{ n.pick }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 8px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(13.5px*var(--fs));font-weight:{{ n.weight }};color:{{ n.fg }}" style-hover="background:var(--bg2)">{{ n.name }}</button>
             </div>
           </sc-if>
+          <sc-if value="{{ n.isTree }}" hint-placeholder-val="{{ false }}">
+            <div role="listitem" data-row="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:26px;border-radius:5px;padding-left:{{ n.indent }};background:{{ n.bg }}">
+              <button type="button" aria-label="{{ n.foldName }}" aria-expanded="{{ n.open }}" onClick="{{ n.toggle }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;flex:none;width:24px;height:26px;padding:0;margin:0 -2px;visibility:{{ n.fold }}"><span aria-hidden="true" style="flex:none;width:5px;height:5px;border-right:1.5px solid var(--fg3);border-bottom:1.5px solid var(--fg3);transform:{{ n.turn }}"></span></button>
+              <button type="button" data-name="1" aria-current="{{ n.current }}" onClick="{{ n.pick }}" onDoubleClick="{{ n.isolate }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 6px 0 0;display:flex;align-items:center;gap:7px;text-align:left;white-space:nowrap;font-size:calc(13.5px*var(--fs));font-weight:{{ n.weight }};color:{{ n.fg }}"><span data-swatch="1" aria-hidden="true" style="width:12px;height:7px;flex:none;transform:skewX(-38deg);border-radius:1px;background:{{ n.color }};opacity:{{ n.fade }}"></span><span style="flex:0 1 auto;overflow:hidden;text-overflow:ellipsis">{{ n.name }}</span><span style="flex:0 9999 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--fg3)">{{ n.text }}</span></button>
+              <sc-if value="{{ n.hasCode }}" hint-placeholder-val="{{ false }}"><button type="button" data-code="1" aria-label="{{ n.codeName }}" title="Código da regra" aria-expanded="{{ n.codeOpen }}" onClick="{{ n.toggleCode }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;flex:none;width:26px;height:24px;padding:0;color:var(--fg3)" style-hover="background:var(--bg2)"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M7 5l-4 5 4 5M13 5l4 5-4 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></sc-if>
+            </div>
+          </sc-if>
+          <sc-if value="{{ n.isFile }}" hint-placeholder-val="{{ false }}">
+            <div role="listitem" data-row="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:26px;border-radius:5px;"><button type="button" data-name="1" aria-expanded="{{ n.open }}" onClick="{{ n.pick }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 8px;display:flex;align-items:center;gap:9px;text-align:left;white-space:nowrap;font-size:calc(13px*var(--fs));font-weight:600;color:var(--fg3)"><span style="overflow:hidden;text-overflow:ellipsis">{{ n.name }}</span><span aria-hidden="true" style="flex:none;width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:{{ n.turn }}"></span></button></div>
+          </sc-if>
+          <sc-if value="{{ n.isRule }}" hint-placeholder-val="{{ false }}">
+            <div role="listitem" data-row="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:26px;border-radius:5px;background:{{ n.bg }}">
+              <button type="button" aria-label="{{ n.foldName }}" aria-expanded="{{ n.open }}" onClick="{{ n.toggle }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;flex:none;width:24px;height:26px;padding:0;margin:0 0 0 -1px;visibility:visible"><span aria-hidden="true" style="flex:none;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:{{ n.turn }}"></span></button>
+              <button type="button" data-name="1" title="{{ n.name }}" onClick="{{ n.pick }}" onDoubleClick="{{ n.isolate }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 6px 0 0;display:flex;align-items:center;gap:9px;text-align:left;white-space:nowrap;font-size:calc(13.5px*var(--fs))"><span style="flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:{{ n.fg }}">{{ n.name }}</span><span style="font-size:calc(13px*var(--fs));color:var(--fg3)">{{ n.count }}</span></button>
+              <button type="button" data-code="1" aria-label="{{ n.codeName }}" title="Código da regra" aria-expanded="{{ n.codeOpen }}" onClick="{{ n.toggleCode }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;flex:none;width:26px;height:24px;padding:0;color:var(--fg3)" style-hover="background:var(--bg2)"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M7 5l-4 5 4 5M13 5l4 5-4 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+            </div>
+          </sc-if>
+          <sc-if value="{{ n.isUse }}" hint-placeholder-val="{{ false }}">
+            <div role="listitem" data-row="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:26px;border-radius:5px;"><button type="button" data-name="1" aria-current="{{ n.current }}" onClick="{{ n.pick }}" onDoubleClick="{{ n.isolate }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 8px 0 23px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:calc(13.5px*var(--fs));font-weight:{{ n.weight }};color:{{ n.fg }}" style-hover="background:var(--bg2)">{{ n.name }}</button></div>
+          </sc-if>
+          <sc-if value="{{ n.isCode }}" hint-placeholder-val="{{ false }}">
+            <div role="listitem" data-row="1" data-code-key="{{ n.codeKey }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="box-sizing:border-box;padding:4px 4px 10px 8px;display:flex;flex-direction:column;gap:6px">
+              <textarea aria-label="Código da regra, na lista" rows="{{ n.rows }}" spellCheck="false" readOnly="{{ n.fixed }}" value="{{ n.code }}" onChange="{{ n.set }}" onKeyDown="{{ n.key }}" style="box-sizing:border-box;width:100%;border:0;border-radius:6px;padding:8px 10px;background:var(--bg2);color:var(--fg0);font:400 calc(12px*var(--fs))/1.55 'Mesa Spline Sans Mono',Menlo,monospace;resize:vertical;white-space:pre;overflow-x:auto;tab-size:2"></textarea>
+              <sc-if value="{{ n.fixed }}" hint-placeholder-val="{{ false }}"><span style="font-size:calc(13px*var(--fs));color:var(--fg3)">{{ n.note }}</span></sc-if>
+              <sc-if value="{{ n.dirty }}" hint-placeholder-val="{{ false }}"><div style="display:flex;gap:6px"><button type="button" title="Aplicar, Ctrl + Enter" onClick="{{ n.apply }}" style="line-height:inherit;border:0;border-radius:6px;background:var(--fg0);color:var(--bg1);cursor:pointer;padding:7px 12px;font-weight:600">Aplicar</button><button type="button" onClick="{{ n.discard }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:6px 11px" style-hover="background:var(--bg2)">Descartar</button></div></sc-if>
+            </div>
+          </sc-if>
+          <sc-if value="{{ n.isGap }}" hint-placeholder-val="{{ false }}"><div data-tree-pad style="height:{{ n.gapH }}"></div></sc-if>
         </sc-for>
       </div>
-      </sc-if>
       <label style="margin-top:auto;padding:10px 16px 12px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:calc(13.5px*var(--fs))"><span>Plano</span><input type="range" min="0" max="100" value="{{ plane }}" aria-label="Separação dos planos" onChange="{{ setPlane }}" style="width:100%;height:24px;margin:0;accent-color:var(--fg0);cursor:pointer"><span>Separado</span></label>
       </div>
     </sc-if>
@@ -1363,8 +1392,6 @@ async function writeInto(dir, path, text) { const ok = LayersCore.safePath(path)
 // S4.5: durante o arrasto, plano cuja projeção cai inteira fora do palco (+ CULL_MARGIN) fica display:none (LayersCore.viewCuller).
 // Opacidade não corta (v2.7-b): esmaecidos ficam em 0.30/0.35, visíveis; o solo (0.08) é inalcançável: as pastilhas chamam isolate().
 const CULL_MARGIN = 0.15; // fraction of the larger stage side kept around the viewport (outline); flat-mode shadows are exempt
-// S4.10: janela de linhas da árvore (LayersCore.treeWindow): altura da linha, padding vertical do contêiner, sobra em linhas e passo de scroll (meia sobra) que reconstrói a faixa
-const TREE_ROW_H = 22, TREE_PAD = 4, TREE_OVERSCAN = 10, TREE_SCROLL_STEP = TREE_OVERSCAN / 2 * TREE_ROW_H;
 // S4.11: slot vazio da lista da árvore (a linha fora da faixa); o sc-for chaveia por índice, então, enquanto a lista não muda, cada linha fica no slot do seu índice
 const TREE_GAP_NONE = Object.freeze({}), treeRowKey = r => r.isCode ? 'c:' + r.codeKey : r.id !== undefined ? r.id : r.nodeId;
 // plano memoizado: só re-renderiza quando a geometria/estado derivado dele muda
@@ -1432,8 +1459,8 @@ const HIST_DB = 'layers-hist';
 const UI_KEYS = ['interSize', 'rightPx', 'splitPct', 'colScale', 'treeOpen', 'ajOpen', 'colOpen', 'navMin', 'navR', 'navB',
   'wire', 'wireAlpha', 'layerFocus', 'focusStr', 'othersOp', 'spacing', 'treeTab', 'treeMode', 'propMode', 'scope', 'remember', 'mesa'];
 // Light Table: the camera angles as [name, yaw, tilt]; cam() adds its -32 yaw base to a page that is not flat.
-// The modes of the Page column that have a list on screen.
-const MESA_MODES = [['niveis', 'Níveis']];
+// The lists of the Page column.
+const MESA_MODES = [['niveis', 'Níveis'], ['arvore', 'Árvore'], ['regras', 'Regras']];
 const MESA_ANGLES = [['3/4', 0, 30], ['Topo', 32, 0], ['Frente', 32, 70], ['Lado', -53, 0]];
 // Light Table: the actions whose effect it draws.
 const MESA_KEYS = ['panLeft', 'panRight', 'panUp', 'panDown', 'layerUp', 'layerDown', 'orbitLeft', 'orbitRight', 'tiltUp', 'tiltDown', 'zoomIn', 'zoomOut', 'frame', 'center', 'resetView', 'reload', 'escape'];
@@ -1445,6 +1472,8 @@ migrateLS('traval-layer-editor-hist', 'layers-hist');
 migrateLS('traval-layer-editor-inter-size', 'layers-inter-size');
 const CONF = LayersCore.migrateConfig(LS_STORE);
 const UI = LayersCore.uiMode(location.search); // 'mesa' | 'atual', read once per load and never stored
+// S4.10: janela de linhas da árvore (LayersCore.treeWindow): altura da linha, padding vertical do contêiner, sobra em linhas e passo de scroll (meia sobra) que reconstrói a faixa
+const TREE_ROW_H = UI === 'mesa' ? 26 : 22, TREE_PAD = 4, TREE_OVERSCAN = 10, TREE_SCROLL_STEP = TREE_OVERSCAN / 2 * TREE_ROW_H;
 const loadCfg = () => { const out = {}; CFG_KEYS.forEach(k => { if (CONF.ui[k] !== undefined) out[k] = CONF.ui[k]; }); return out; };
 const loadHist = () => CONF.projects;
 const loadUi = () => { const out = {}; UI_KEYS.forEach(k => { if (k !== 'interSize' && k !== 'mesa' && CONF.ui[k] !== undefined) out[k] = CONF.ui[k]; }); return out; };
@@ -1668,6 +1697,7 @@ class Component extends DCLogic {
   toast(msg, kind) { clearTimeout(this.toastT); this.setState({ toast: { msg, kind: kind || 'warn' } }); this.toastT = setTimeout(() => this.setState({ toast: null }), 4200); }
   codeH = {}; codeObs = new Map(); _treeAll = []; _treeH = []; _treeCodeN = 0; _treeBox = null; // S4.10: alturas medidas das linhas de código por codeKey; lista completa e alturas da aba ativa
   _treeKeep = null; _treePtr = false; _treeWinOn = false; _treeWasOn = false; _codeSig = ''; // S4.11: chave da linha com foco (fica montada), origem do foco (ponteiro x teclado), janela ligada, assinatura que invalida codeH
+  _treeCtl = 0; _hov = null; _colW = 0; // Light Table: which control of the focused row has the focus, the hovered row, the width of the Page column on screen
   treeScrollRef = React.createRef(); colRef = React.createRef(); topBarRef = React.createRef(); gearRef = React.createRef();
   interDdRef = React.createRef();
   saveInter = sz => { this.setState({ interSize: sz }); };
@@ -2482,7 +2512,7 @@ class Component extends DCLogic {
     const fits = patch => LayersCore.mesaCols({ ...p, ...patch }, window.innerWidth)[side] !== 46;
     const patch = open ? { [key]: false } : fits({ [key]: true }) ? { [key]: true } : { [key]: true, [other]: false };
     const focus = () => { const b = document.querySelector('[data-mesa="' + side + '"] button[data-col-toggle]'); if (b) b.focus(); };
-    return { toggle: () => { this.setState({ hoverLayer: null }); this.setMesa(patch, focus); }, blocked: !open && !fits(patch) };
+    return { toggle: () => this.setMesa(patch, focus), blocked: !open && !fits(patch) };
   }
   // Column separator: the drag is state only, the preference is written on release; `px` is the width on screen.
   colHandlers(side, px) {
@@ -2524,6 +2554,7 @@ class Component extends DCLogic {
     requestAnimationFrame(measure); if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
   }
   componentDidUpdate(pp) {
+    if (UI === 'mesa') this.keepList();
     this.observeTopBar(); this.observeTree();
     this.releaseForce(this.state.selId);
     if (UI === 'mesa') this.focusLayers();
@@ -3391,6 +3422,7 @@ class Component extends DCLogic {
   }
   revealInTree(id) {
     const box = this.treeScrollRef.current; if (!box) return; // árvore recolhida: fica como está
+    if (UI === 'mesa') { const bb = box.getBoundingClientRect(); if ([...box.querySelectorAll('[data-node-id="' + CSS.escape(id) + '"]')].some(el => { const rb = el.getBoundingClientRect(); return rb.top >= bb.top && rb.bottom <= bb.bottom; })) return; } // the row under the pointer stays there for the second click
     const i = this._treeAll.findIndex(r => (r.id !== undefined ? r.id : r.nodeId) === id); if (i < 0) return;
     const w = LayersCore.treeWindow({ scrollTop: box.scrollTop - TREE_PAD, viewH: box.clientHeight, rowH: TREE_ROW_H, rows: this._treeH, overscan: 0, reveal: i });
     if (w.scrollTo === null) return; box.scrollTop = w.scrollTo > 0 ? w.scrollTo + TREE_PAD : 0; const top = box.scrollTop; // a faixa acompanha no mesmo lote, sem quadro vazio
@@ -3420,10 +3452,11 @@ class Component extends DCLogic {
   }
   // Foco: textarea ou foco vindo do Tab prende a linha na faixa (o render a mantém montada, com a sobra depois dela para o Tab seguir pelas linhas); foco vindo do ponteiro em botão não prende
   treeFocus(e) {
-    const t = e.target, box = e.currentTarget; if (!this._treeWinOn) return;
-    if (t.localName !== 'textarea' && this._treePtr) { this.treeRelease(box); return; }
+    const t = e.target, box = e.currentTarget, mesa = UI === 'mesa'; if (!this._treeWinOn && !mesa) return;
+    if (t.localName !== 'textarea' && this._treePtr && !mesa) { this.treeRelease(box); return; }
     const row = t.closest('[data-node-id]'), code = row ? null : t.closest('[data-code-key]');
     const key = row ? row.dataset.nodeId : code ? 'c:' + code.dataset.codeKey : null;
+    if (mesa) this._treeCtl = [...(row || code || box).querySelectorAll('button,textarea')].indexOf(t);
     if (key === this._treeKeep) return;
     this._treeKeep = key; this.setState(st => ({ treeWin: { ...st.treeWin, v: st.treeWin.v + 1 } }));
   }
@@ -3432,12 +3465,27 @@ class Component extends DCLogic {
     if (this._treeKeep === null) return;
     this._treeKeep = null; this.setState(st => ({ treeWin: { ...st.treeWin, v: st.treeWin.v + 1 } })); if (box) this.treeSync(box, true);
   }
+  // Light Table: one hover at a time, and the row that set it. Rows are reused by index, so a row that goes away sends no mouseleave: keepList() clears it.
+  hoverRow(e, patch) { this._hov = e && { el: e.currentTarget, id: e.currentTarget.dataset.nodeId }; this.setState({ hoverLayer: null, hoverId: null, hoverIds: null, ...patch }); }
+  // Light Table, after each update: drops the hover of a row that is gone and gives the focus back to the row that had it, or to one that is there.
+  keepList() {
+    const h = this._hov; if (h && (!h.el.isConnected || h.el.dataset.nodeId !== h.id)) this.hoverRow(null);
+    const box = this.treeScrollRef.current, key = this._treeKeep, a = document.activeElement; if (!box || key === null || !(a === document.body || box.contains(a))) return;
+    const at = a.closest('[data-node-id],[data-code-key]'); if (at && key === (at.dataset.codeKey === undefined ? at.dataset.nodeId : 'c:' + at.dataset.codeKey)) return;
+    const row = box.querySelector(key.startsWith('c:') ? '[data-code-key="' + CSS.escape(key.slice(2)) + '"]' : '[data-node-id="' + CSS.escape(key) + '"]'), own = row ? [...row.querySelectorAll('button,textarea')] : [];
+    [own[this._treeCtl], ...own, ...box.querySelectorAll('[data-node-id] button')].some(b => { if (b) b.focus({ preventScroll: true }); return b && document.activeElement === b; }); // a hidden arrow takes no focus
+  }
+  // Another list or another search starts at the top, with nothing hovered.
+  freshList(patch) {
+    this._hov = null;
+    this.setState(st => ({ ...patch, hoverLayer: null, hoverId: null, hoverIds: null, treeWin: { ...st.treeWin, top: 0 } }), () => { const box = this.treeScrollRef.current; if (box) box.scrollTop = 0; });
+  }
   // S4.10: observa o contêiner e as linhas de código montadas; a chave é lida no callback (o mesmo div passa a mostrar outra regra)
   observeTree() {
     if (!this.treeRO) return; const box = this.treeScrollRef.current;
     if (box !== this._treeBox) { if (this._treeBox) this.treeRO.unobserve(this._treeBox); this._treeBox = box; if (box) { this.treeRO.observe(box); if (box.scrollTop !== this.state.treeWin.top) this.setState(st => ({ treeWin: { ...st.treeWin, top: box.scrollTop } })); } }
     // quebra de linha das notas muda com a fonte e a largura do painel: alturas medidas deixam de valer
-    const sig = this.cfg('fontScale') + '|' + this.state.colScale + '|' + this.state.rightPx;
+    const sig = this.cfg('fontScale') + '|' + this.state.colScale + '|' + this.state.rightPx + '|' + this.state.mesa.size + '|' + this._colW;
     if (sig !== this._codeSig) { const first = this._codeSig === ''; this._codeSig = sig; if (!first) { this.codeObs.forEach((k, el) => this.treeRO.unobserve(el)); this.codeObs.clear(); this.codeH = {}; this.setState(st => ({ treeWin: { ...st.treeWin, v: st.treeWin.v + 1 } })); } }
     this.codeObs.forEach((k, el) => { if (!el.isConnected) { this.treeRO.unobserve(el); this.codeObs.delete(el); } });
     if (this._treeKeep !== null && !(box && box.contains(document.activeElement))) this.treeRelease(box); // o foco saiu sem blur (linha removida)
@@ -4366,8 +4414,10 @@ class Component extends DCLogic {
     if (!this._tint || this._tint.k !== k) this._tint = { k, v: Array.from({ length: s.maxDepth + 1 }, (_, d) => LayersCore.rampColor(m.ramp, d, s.maxDepth)) };
     return { focus: true, hl: m.hl, others: m.others, wire: false, wireAlpha: 0, tint: this._tint.v };
   }
-  // The list on screen; a stored mode that has none yet shows the levels.
-  mesaList() { const list = this.state.mesa.list; return MESA_MODES.some(([k]) => k === list) ? list : 'niveis'; }
+  // The list on screen: a search shows the tree and leaves the stored mode as it is.
+  mesaList() { return this.state.treeQ.trim() ? 'arvore' : this.state.mesa.list; }
+  // What the search finds in an element: its name or own text, and the property value that matches.
+  mesaHit(n) { const q = this.state.treeQ.trim().toLowerCase(); return q && (n.name.toLowerCase().includes(q) || (n.text || '').toLowerCase().includes(q)) ? { text: true, value: '' } : null; }
   // One flat row model: the levels from the deepest to 0, the open one followed by all its elements.
   levelLines() {
     const s = this.state; if (!s.nodes.length) return [];
@@ -4379,7 +4429,7 @@ class Component extends DCLogic {
       if (iso && !levels[d].length) continue; // above the isolated branch
       const inside = sel && d === sel.depth + 1 ? levels[d].filter(n => n.parent === sel.id).length : 0;
       const name = d < parts.length ? s.byId[parts.slice(0, d + 1).join('.')].name : inside ? inside + (inside === 1 ? ' elemento dentro' : ' elementos dentro') : 'Nível ' + d;
-      lines.push({ kind: 'level', id: 'n:' + d, d, name, count: levels[d].length, open: s.levelOpen === d, solo: s.solo && s.active === d });
+      lines.push({ kind: 'level', id: 'n:' + d, h: 33, d, name, count: levels[d].length, open: s.levelOpen === d, solo: s.solo && s.active === d });
       if (s.levelOpen === d) levels[d].forEach(n => lines.push({ kind: 'node', id: n.id, n }));
     }
     return lines;
@@ -4570,31 +4620,74 @@ class Component extends DCLogic {
     };
   }
 
-  // Rows are reused by index, so the button that toggled a level takes the focus back.
-  openLevel(d, open) { this.setState({ levelOpen: open ? null : d }, () => { const b = document.querySelector('[data-mesa="left"] [data-level="' + d + '"]'); if (b) b.focus(); }); }
-  // The Page column: the mode buttons and the rows of the levels list.
-  levelVals() {
-    const s = this.state, list = this.mesaList(), sel = s.byId[s.selId], tint = this.sceneLook().tint;
-    const dark = LayersCore.MESA_THEMES[LayersCore.mesaTheme(s.mesa, s.sysDark)].dark;
-    const hover = d => ({ enter: () => this.setState({ hoverLayer: d }), leave: () => this.setState({ hoverLayer: null }) });
-    const levelRows = this.levelLines().map(l => {
-      if (l.kind === 'node') { const on = l.id === s.selId, t = l.n.text || '';
-        return { isNode: true, ...hover(l.n.depth), name: l.n.name + (t ? ' “' + (t.length > 22 ? t.slice(0, 21) + '…' : t) + '”' : ''), current: on ? 'true' : null, weight: on ? 700 : 400, fg: on ? 'var(--sel)' : 'var(--fg0)', pick: () => this.select(l.id) }; }
-      const d = l.d, on = !!sel && d === sel.depth, above = !!sel && d < sel.depth;
-      return { isLevel: true, level: d, ...hover(d), name: l.name, count: l.count, open: l.open ? 'true' : 'false', solo: l.solo ? 'true' : 'false', soloName: 'Mostrar só o nível ' + d,
-        weight: on ? 700 : above ? 600 : 400, fg: on ? 'var(--sel)' : above ? 'var(--fg0)' : 'var(--fg3)', bg: s.hoverLayer === d ? 'var(--bg2)' : 'transparent',
-        color: tint[d], fade: s.solo && s.active !== d ? 0.25 : 1, ring: on ? '0 0 0 2px var(--bg1), 0 0 0 4px var(--sel)' : dark ? 'inset 0 0 0 1px rgba(255,255,255,.28)' : 'none',
-        toggleSolo: () => { if (l.solo) this.soloOff(); else this.setState({ active: d, solo: true }); }, toggleOpen: () => this.openLevel(d, l.open) };
-    });
-    const listModes = MESA_MODES.map(([k, name]) => ({ name, pressed: list === k ? 'true' : 'false', bg: list === k ? 'var(--bg1)' : 'transparent', weight: list === k ? 700 : 400, pick: () => this.setMesa({ list: k }) }));
-    return { listModes, showLevels: list === 'niveis', levelRows, listLeave: () => this.setState({ hoverLayer: null }) };
+  // How each line of the Page column looks and what it does; every row hovers through hoverRow.
+  rowVals() {
+    const s = this.state, sel = s.byId[s.selId], selId = s.selId, tint = this.sceneLook().tint, levels = this.mesaList() === 'niveis', fixed = s.force.length > 0;
+    const dark = LayersCore.MESA_THEMES[LayersCore.mesaTheme(s.mesa, s.sysDark)].dark, selRule = sel ? this.ruleKey(selId) : '';
+    const leave = () => this.hoverRow(null), hover = patch => ({ enter: e => this.hoverRow(e, patch), leave });
+    const quoted = n => { const t = n.text || ''; return n.name + (t ? ' “' + (t.length > 22 ? t.slice(0, 21) + '…' : t) + '”' : ''); };
+    const family = id => id === selId || selId.startsWith(id + '.') || id.startsWith(selId + '.');
+    const toggle = (key, k) => this.setState(st => ({ [key]: { ...st[key], [k]: !st[key][k] } }));
+    const turn = open => open ? 'rotate(45deg)' : 'rotate(-45deg)', bool = v => v ? 'true' : 'false';
+    // the code opens with the text of the file, and on the element the panel shows
+    const code = (key, k, open, file, id) => ({ codeOpen: bool(open), toggleCode: () => { toggle(key, k); if (open) return; this.loadFile(file); if (id !== selId) this.select(id); } });
+    const element = l => { const on = l.id === selId; return { id: l.id, name: quoted(l.n), current: on ? 'true' : null, weight: on ? 700 : 400, fg: on ? 'var(--sel)' : 'var(--fg0)', pick: () => this.select(l.id) }; };
+    return {
+      level: l => {
+        const d = l.d, on = !!sel && d === sel.depth, above = !!sel && d < sel.depth;
+        return { isLevel: true, id: l.id, ...hover({ hoverLayer: d }), name: l.name, count: l.count, open: bool(l.open), solo: bool(l.solo), soloName: 'Mostrar só o nível ' + d,
+          weight: on ? 700 : above ? 600 : 400, fg: on ? 'var(--sel)' : above ? 'var(--fg0)' : 'var(--fg3)', bg: s.hoverLayer === d ? 'var(--bg2)' : 'transparent',
+          color: tint[d], fade: s.solo && s.active !== d ? 0.25 : 1, ring: on ? '0 0 0 2px var(--bg1), 0 0 0 4px var(--sel)' : dark ? 'inset 0 0 0 1px rgba(255,255,255,.28)' : 'none',
+          toggleSolo: () => { if (l.solo) this.soloOff(); else this.setState({ active: d, solo: true }); }, toggleOpen: () => this.setState({ levelOpen: l.open ? null : d }) };
+      },
+      node: l => {
+        const n = l.n; if (levels) return { isNode: true, ...element(l), ...hover({ hoverLayer: n.depth }) };
+        const hit = l.hit === 'hit', on = l.id === selId, file = ruleOf(n)[0];
+        return { isTree: true, ...element(l), ...hover({ hoverId: l.id }), name: n.name, text: n.text || '', weight: on || hit ? 700 : 400, bg: on ? 'var(--bg2)' : hit ? 'rgba(var(--selRgb),.16)' : 'transparent',
+          indent: n.depth * 11 + 'px', color: tint[n.depth], fade: family(l.id) ? 1 : 0.45, isolate: () => this.isolate(l.id),
+          fold: l.kids.length ? 'visible' : 'hidden', foldName: 'Abrir ' + n.name, turn: turn(!l.closed), open: bool(!l.closed), toggle: () => toggle('treeClosed', l.id),
+          hasCode: n.own && !!file, codeName: 'Código da regra de ' + n.name, ...code('hierCode', l.id, l.codeOpen, file, l.id) };
+      },
+      file: l => ({ isFile: true, id: l.id, ...hover(), name: l.file, open: bool(l.open), turn: turn(l.open), pick: () => toggle('elOpen', l.file) }),
+      rule: l => {
+        const { rule: r, uses } = l, first = uses.includes(selId) ? selId : uses[0], on = r.key === selRule;
+        return { isRule: true, id: l.id, ...hover({ hoverIds: new Set(uses) }), name: r.selector, count: uses.length + (uses.length === 1 ? ' uso' : ' usos'), bg: on ? 'var(--bg2)' : 'transparent', fg: on ? 'var(--sel)' : 'var(--fg0)',
+          foldName: 'Abrir ' + r.selector, turn: turn(l.open), open: bool(l.open), toggle: () => toggle('elOpen', r.key),
+          pick: () => { this.setState(st => ({ elOpen: { ...st.elOpen, [r.key]: true } })); this.loadFile(r.file); if (first !== selId) this.select(first); }, isolate: () => this.isolate(first),
+          codeName: 'Código de ' + r.selector, ...code('elCode', r.key, l.codeOpen, r.file, first) };
+      },
+      use: l => ({ isUse: true, ...element(l), ...hover({ hoverId: l.id }), isolate: () => this.isolate(l.id) }),
+      code: l => {
+        const row = e => e.currentTarget.closest('[data-code-key]'), field = fn => e => { row(e).querySelector('textarea').focus(); fn(); }; // the buttons leave the screen when they work
+        return { ...l, ...hover(), fixed, note: fixed ? FIXED_RULE : '', dirty: l.dirty && !fixed, apply: field(l.apply), discard: field(l.discard),
+          key: e => { const prev = row(e).previousElementSibling, b = e.key === 'Escape' && prev && prev.querySelector('[data-code]'); if (b) { e.stopPropagation(); b.focus(); } else l.key(e); } };
+      },
+    };
+  }
+  // The Page column: the mode buttons, the search and the rows of the list on screen. Only the mounted rows are painted.
+  listVals() {
+    const s = this.state, list = this.mesaList(), q = s.treeQ.trim(), none = () => false;
+    const found = list === 'arvore' ? this.treeLines({ hit: n => !!this.mesaHit(n), filter: !!q && s.mesa.onlyHits }) : list === 'regras' ? this.ruleLines({ hit: none, fileHit: none, ruleHit: none, filter: false }) : { lines: this.levelLines() };
+    const lines = found.lines.map(l => l.kind === 'code' ? { ...l, ...this.codeRow(l.rule) } : l), paint = this.rowVals();
+    const files = lines.filter(l => l.kind === 'file'), kids = found.collapsible || [];
+    const closed = list === 'arvore' ? kids.every(n => s.treeClosed[n.id]) : !files.some(l => l.open), all = keys => Object.fromEntries(keys.map(k => [k, true]));
+    const fold = () => this.setState(list === 'arvore' ? { treeClosed: closed ? {} : all(kids.map(n => n.id)), hierCode: {} } : { elOpen: closed ? all(files.flatMap(l => [l.file, ...l.rules.map(r => r.key)])) : {}, elCode: {} });
+    return {
+      listModes: MESA_MODES.map(([k, name]) => { const on = s.mesa.list === k; return { name, pressed: on ? 'true' : 'false', bg: on ? 'var(--bg1)' : 'transparent', weight: on ? 700 : 400, pick: () => { if (!on) { this.setMesa({ list: k }); this.freshList(); } } }; }),
+      listQ: s.treeQ, setListQ: e => { if (e.target.value !== s.treeQ) this.freshList({ treeQ: e.target.value }); },
+      listQKey: e => { e.stopPropagation(); if (e.key !== 'Escape') return; e.preventDefault(); if (s.treeQ) this.freshList({ treeQ: '' }); else this.stageRef.current.focus(); },
+      searching: !!q, listHits: found.hits + (found.hits === 1 ? ' achado' : ' achados'), onlyHits: s.mesa.onlyHits, setOnlyHits: () => { this.setMesa({ onlyHits: !s.mesa.onlyHits }); this.freshList(); },
+      canFold: !q && list !== 'niveis' && kids.length + files.length > 0, foldAll: fold, foldLabel: closed ? 'Abrir tudo' : 'Recolher tudo',
+      listName: { niveis: 'Níveis', arvore: 'Árvore de elementos', regras: 'Regras de estilo' }[list], listLeave: () => this.hoverRow(null), ...this.listEvents(),
+      listRows: this.listWindow(lines, s.mesa.size).slots.map(l => l.kind ? paint[l.kind](l) : l),
+    };
   }
 
   mesaVals() {
     const s = this.state, has = !!s.project, drag = s.mesaDrag, mesaStart = s.booted && !has && !s.loadError && !s.dirName, dlgProjs = s.mesaDlg === 'projetos';
     const pv = this.projectVals(mesaStart || dlgProjs), openId = has ? this.pendingKeyNow() : null; // the history is built only while it is on screen
     const prefs = drag ? LayersCore.mesaPrefs({ ...s.mesa, [drag.side]: drag.px }) : s.mesa;
-    const cols = LayersCore.mesaCols(prefs, window.innerWidth);
+    const cols = LayersCore.mesaCols(prefs, window.innerWidth); this._colW = cols.left;
     const col = side => { const px = cols[side], open = px !== 46, [min, max] = LayersCore.MESA_RANGES[side];
       return { open, rail: !open, px, min, max, ...this.colToggle(side, open), ...this.colHandlers(side, px) }; };
     const lay = (s.project && s.project.layouts) || [];
@@ -4610,7 +4703,7 @@ class Component extends DCLogic {
       ['Aparência', 'Tema, cor da seleção, tamanho do texto', true, () => this.openDlg('aparencia')],
     ].filter(([, , on]) => on).map(([t, d, , go]) => ({ t, d, go: () => { this.menuEscape(); go(); } }));
     const mesaHist = pv.histItems.map(h => ({ ...h, desc: (KIND[h.kind] || 'Pasta') + ', ' + (/^\d+ /.test(h.last) ? 'há ' : '') + h.last, fw: h.id === openId ? 700 : 600, pressed: h.pinned ? 'true' : 'false', pinBg: h.pinned ? 'var(--bg2)' : 'transparent', pinName: 'Fixar ' + h.name, rmName: 'Remover ' + h.name + ' da lista' }));
-    return { ...pv, ...this.camVals(), ...this.levelVals(), mesaProject: has ? s.project.name : s.dirName || 'Projetos', mesaGrid: has ? cols.left + 'px minmax(0,1fr) ' + cols.right + 'px' : '0 minmax(0,1fr) 0',
+    return { ...pv, ...this.camVals(), ...this.listVals(), mesaProject: has ? s.project.name : s.dirName || 'Projetos', mesaGrid: has ? cols.left + 'px minmax(0,1fr) ' + cols.right + 'px' : '0 minmax(0,1fr) 0',
       mesaProjRef: this.mesaProjRef, menuOpen, menuItems, menuClick: this.mesaMenuClick, menuKey: this.mesaMenuKey, menuBlur: this.menuH.mesaProj.blur,
       mesaInert: s.mesaDlg || pv.isConfirm ? '' : null, dlgInert: pv.isConfirm ? '' : null, dlgOpen: !!s.mesaDlg, dlgProjs, dlgApar: s.mesaDlg === 'aparencia', ...(s.mesaDlg === 'aparencia' ? this.aparVals() : {}), closeDlg: this.closeDlg, layerKey: this.layerKey,
       dlgBackdrop: e => { if (e.target === e.currentTarget) { e.preventDefault(); this.closeDlg(); } }, openProjs: () => this.openDlg('projetos'), openGh: () => this.openDlg('projetos', 'input'),
@@ -4633,10 +4726,10 @@ class Component extends DCLogic {
     s.nodes.forEach(n => { if (!hit(n)) return; marks[n.id] = 'hit'; hits++; let p = n.parent; while (p && !marks[p]) { marks[p] = 'anc'; p = s.byId[p] ? s.byId[p].parent : null; } });
     const push = n => {
       const mark = marks[n.id] || ''; if (filter && !mark) return;
-      const kids = kidsOf[n.id] || [], closed = !!s.treeClosed[n.id] && !(filter && mark === 'anc'), codeOpen = !!s.hierCode[n.id];
+      const kids = kidsOf[n.id] || [], closed = !!s.treeClosed[n.id] && !((filter || UI === 'mesa') && mark === 'anc'), codeOpen = !!s.hierCode[n.id];
       lines.push({ kind: 'node', id: n.id, n, kids, closed, hit: mark, codeOpen });
       if (codeOpen && this.els[n.id]) {
-        const [file, selector, line] = ruleOf(n), one = s.scope === 'one', ids = one ? [n.id] : [n.id, ...s.nodes.filter(m => m.own && m.src === n.src && m.id !== n.id).map(m => m.id)];
+        const [file, selector, line] = ruleOf(n), one = UI !== 'mesa' && s.scope === 'one', ids = one ? [n.id] : [n.id, ...s.nodes.filter(m => m.own && m.src === n.src && m.id !== n.id).map(m => m.id)];
         lines.push({ kind: 'code', id: n.id, one, rule: { key: (one ? 'one:' : 'rule:') + n.id + '|' + file + '|' + selector, file, selector, line, ord: this.ruleOrd(n.id), src: n.src, ids, name: n.name, one } });
       }
       if (!closed) kids.forEach(push);
@@ -4662,17 +4755,24 @@ class Component extends DCLogic {
       if (open) rules.forEach((rule, i) => {
         if (filter && !rHits[i] && !fHit) return; if (rHits[i]) hits++;
         const rOpen = !!s.elOpen[rule.key], codeOpen = s.elCode[rule.key] === true, id = 'r:' + rule.key;
-        lines.push({ kind: 'rule', id, rule, open: rOpen, codeOpen, hit: rHits[i] });
+        const uses = UI === 'mesa' ? this.defaultGroup(rule.ids[0]) : rule.ids, code = codeOpen ? [{ kind: 'code', id, rule, one: false }] : [];
+        lines.push({ kind: 'rule', id, rule, uses, open: rOpen, codeOpen, hit: rHits[i] });
+        if (UI === 'mesa') lines.push(...code); // right under the rule, open or not
         if (!rOpen) return;
-        rule.ids.forEach(u => { const n = s.byId[u]; lines.push({ kind: 'use', id: u, n, hit: hit(n) }); });
-        if (codeOpen) lines.push({ kind: 'code', id, rule, one: false });
+        uses.forEach(u => { const n = s.byId[u]; lines.push({ kind: 'use', id: u, n, hit: hit(n) }); });
+        if (UI !== 'mesa') lines.push(...code);
       });
     });
     return { lines, hits, ruleCount: Object.keys(byKey).length };
   }
-  // S4.10: a janela só fatia a lista à vista (alturas: nó = null, código = medida ou estimativa)
+  // The events and the ref of the scrolling box, the same on both screens.
+  listEvents() {
+    return { treeScrollRef: this.treeScrollRef, treeScroll: e => this.treeSync(e.currentTarget, false), treeFocus: e => this.treeFocus(e), treePtr: () => { this._treePtr = true; setTimeout(() => { this._treePtr = false; }, 0); },
+      treeBlur: e => { if (e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return; if (!document.hasFocus()) return; if (this._treeKeep !== null) this.treeRelease(e.currentTarget); else this.treeSync(e.currentTarget, true); } }; // alt-tab (janela sem foco) não solta a linha; soltar refaz a faixa mesmo com `top` igual
+  }
+  // S4.10: a janela só fatia a lista à vista (alturas: nó = null, nível = h, código = medida ou estimativa)
   listWindow(rows, scale) {
-    const s = this.state, tH = rows.map(r => r.isCode ? (this.codeH[r.codeKey] || (80 + r.rows * 15) * scale) : null);
+    const s = this.state, tH = rows.map(r => r.isCode ? (this.codeH[r.codeKey] || (80 + r.rows * 15) * scale) : r.h || null);
     const viewH = Math.max(s.treeWin.h, window.innerHeight); // nunca menor que a janela: expandir um nó grande depois de recolher tudo não mostra quadro vazio
     const tw = LayersCore.treeWindow({ scrollTop: s.treeWin.top - TREE_PAD, viewH, rowH: TREE_ROW_H, rows: tH, overscan: TREE_OVERSCAN });
     // lista curta (<= 3 telas): sem janela, tudo montado; com janela a lista tem um slot por linha (fora da faixa o slot é vazio, um espaçador por trecho) e a linha com foco fica montada
@@ -4904,9 +5004,8 @@ class Component extends DCLogic {
       originShort: s.dir && /\.css$/.test(selFile) ? '.css real' : 'mock', selManual: LayersCore.isManualSource(selFile) ? '· patch manual' : '',
       allGroupsGlyph: Object.values(s.grpClosed).filter(Boolean).length >= GROUPS.length ? '⊞' : '⊟', allGroupsTitle: Object.values(s.grpClosed).filter(Boolean).length >= GROUPS.length ? 'Expandir todas as seções' : 'Recolher todas as seções',
       toggleAllGroups: () => this.setState(st => { const allClosed = Object.values(st.grpClosed).filter(Boolean).length >= GROUPS.length; const g = {}; if (!allClosed) GROUPS.forEach(([t]) => { g[t] = true; }); return { grpClosed: g }; }),
-      treeScrollRef: this.treeScrollRef, declaredCount: nDecl, inheritedCount: nInh, originSource: s.dir && /\.css$/.test(selFile) ? 'origem: ' + selFile : LayersCore.isManualSource(selFile) ? 'origem: ' + selFile + ' — patch manual (a fonte não é .css)' : 'origem: estilos do mock (conecte a pasta para ler o .css)',
-      treeRows: s.treeTab === 'hier' ? slots : [], treeScroll: e => this.treeSync(e.currentTarget, false), treeFocus: e => this.treeFocus(e), treePtr: () => { this._treePtr = true; setTimeout(() => { this._treePtr = false; }, 0); },
-      treeBlur: e => { if (e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return; if (!document.hasFocus()) return; if (this._treeKeep !== null) this.treeRelease(e.currentTarget); else this.treeSync(e.currentTarget, true); }, // alt-tab (janela sem foco) não solta a linha; soltar refaz a faixa mesmo com `top` igual
+      declaredCount: nDecl, inheritedCount: nInh, originSource: s.dir && /\.css$/.test(selFile) ? 'origem: ' + selFile : LayersCore.isManualSource(selFile) ? 'origem: ' + selFile + ' — patch manual (a fonte não é .css)' : 'origem: estilos do mock (conecte a pasta para ler o .css)',
+      treeRows: s.treeTab === 'hier' ? slots : [], ...this.listEvents(),
       treeOpen: s.treeOpen, treeChevron: s.treeOpen ? '▾' : '▸', toggleTree: () => this.setState(st => ({ treeOpen: !st.treeOpen })),
       treeCollapseAll, treeCollapseGlyph: '⊟', treeCollapseColor: treeAllClosed ? 'var(--line2)' : 'var(--fg2)', treeCollapseCursor: treeAllClosed ? 'default' : 'pointer', treeAllClosed, treeCollapseTitle: treeAllClosed ? 'Tudo já recolhido' : (s.treeTab === 'hier' ? 'Recolher todas as linhas (mantém raiz e L1 visíveis)' : 'Recolher todos os arquivos e regras'),
       colRef: this.colRef, topBarRef: this.topBarRef, colTop: (s.topBarH + 12) + 'px', colOpen: s.colOpen, colClosed: !s.colOpen, toggleCol: () => this.setState(st => ({ colOpen: !st.colOpen })),
