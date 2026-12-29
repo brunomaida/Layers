@@ -194,7 +194,6 @@ Uma fatia com "falta" começa pelo board, no canvas da S12, e só vira código d
 - **Sistema:** a opção Seguir o sistema escolhe entre um tema claro e um escuro pela `prefers-color-scheme` e troca sem recarregar. Vem ligada.
 - **Cor ilegível:** se a cor da seleção tiver menos de 4,5 no tema atual, o painel de aparência avisa e oferece a mais próxima que passa. Nada é trocado sozinho.
 - **Projetos e arquivos:** o E2E de hoje desse grupo roda nas duas telas, com seletores por tela num helper.
-
 - **Vindo da fatia a:** os textos de erro de carga citam o menu "Projetos ▾", que a Mesa ainda não tem; o cartão de erro não tem botão para criar o `layers.json`; sem projeto, a Mesa fica vazia; o aviso de arquivo mudado no disco só aparece na tela atual.
 
 ### c · Página
@@ -209,7 +208,7 @@ Uma fatia com "falta" começa pelo board, no canvas da S12, e só vira código d
 - Cada propriedade mostra a regra vencedora e, ao abrir, as que perderam, riscadas, com o motivo de `resolveProp` em texto: `importante`, `inline`, `camada`, `especificidade`, `ordem`, `media`.
 - A ajuda cita o limite do `:nth-child` conhecido desde a S12.1.
 - O seletor de estado oferece Normal, Hover, Foco e Clique. Com um estado ligado, o painel diz qual regra recebe a edição.
-- **Vindo da fatia a:** as contagens do cabeçalho de propriedades ignoram o estado forçado.
+- **Vindo da fatia a:** as contagens do cabeçalho de propriedades ignoram o estado forçado; um estado que esconde o próprio elemento se solta sozinho, e falta o aviso; na troca de layout com o Lado a lado ligado, soltar o estado forçado antes de congelar o layout que sai (`freezeLeaving`); e falta teste para o filtro `!d.states` de `index.html`.
 
 ### e · Palco e fechamento
 

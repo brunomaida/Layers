@@ -264,8 +264,8 @@ Contrato, medições e limites: [spec S12.2](superpowers/specs/2026-12-27-s12-2-
 
 - **Regras.** `hitsOf` é sempre lido sem marca. `stateHits` devolve os blocos que só casam com ela, e é neles que a edição grava; a mudança leva `states`.
 - **Prévia.** `shown` mostra a mudança de estado só em nó marcado, e esconde a normal onde uma regra do estado vence a dela.
-- **Palco.** Do primeiro estado forçado em diante, `syncStage` põe no palco o CSS dos arquivos e tira o estilo direto do que já foi gravado em `.css`.
-- **Prova.** `proveLayout` faz a rodada sem marca e uma por conjunto de estados, comparando só os alvos; o conjunto provado é pintado por último. `apartWhenForced` divide a rodada quando marcar os alvos juntos muda as regras deles.
+- **Palco.** Do primeiro estado forçado em diante, `syncStage` põe no palco o CSS dos arquivos e tira o estilo direto do que foi gravado em `.css` nesta carga e neste layout.
+- **Prova.** `proveLayout` faz a rodada sem marca, que compara todos os elementos, e uma por conjunto de estados, que compara só os alvos; nela, o conjunto provado é pintado por último. `apartWhenForced` divide a rodada quando marcar os alvos juntos muda as regras deles.
 
 Contrato e limites: [spec S12.4](superpowers/specs/2026-12-28-s12-4-light-table-screen-design.md). O que a Mesa já faz: [paridade](s12-parity.md).
 

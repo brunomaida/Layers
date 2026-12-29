@@ -882,7 +882,8 @@ for (const [fixture, file, sel, prop, value, rule] of [
     expect(now).toHaveLength(was.length);
     const moved = now.flatMap((l, i) => (l === was[i] ? [] : [i])), line = +changes[0].src.split('|')[2];
     expect(moved).toHaveLength(1);
-    expect(moved[0] - (line - 1)).toBeLessThanOrEqual(3); // inside the rule, which starts at `line`
+    expect(moved[0]).toBeGreaterThanOrEqual(line - 1); // inside the rule, which starts at `line`
+    expect(moved[0] - (line - 1)).toBeLessThanOrEqual(3);
     expect(now[moved[0]]).toContain(value);
   });
 }

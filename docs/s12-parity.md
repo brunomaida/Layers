@@ -13,7 +13,7 @@ O que a tela nova (`?ui=mesa`) já faz, função por função, do [inventário d
 - `na Mesa`: a função inteira funciona em `?ui=mesa` e o teste citado a exercita lá.
 - `só na atual`: todo o resto, inclusive o que já funciona em parte na Mesa ou não tem teste nela.
 - Folha: a que leva a função para a Mesa.
-- `test/parity.test.js` confere as 58 linhas e que o teste citado existe em `e2e/`.
+- `test/parity.test.js` confere as 58 linhas e que o teste citado existe em `e2e/mesa.spec.js`.
 
 Já funcionam em parte na Mesa, e seguem `só na atual`:
 
@@ -75,7 +75,7 @@ Já funcionam em parte na Mesa, e seguem `só na atual`:
 | Exportar versões completas | Ajustes e gravação | S12.5 | — | só na atual |
 | Pendências restauradas ao reabrir | Ajustes e gravação | S12.5 | — | só na atual |
 | Recusas: Tailwind e arquivo mudado | Ajustes e gravação | S12.5 | — | só na atual |
-| Desfazer e refazer | Ajustes e gravação | S12.5 | — | só na atual |
+| Desfazer e refazer | Ajustes e gravação | S12.4b | — | só na atual |
 | Temas | Aparência e janela | S12.4b | — | só na atual |
 | Cor da seleção | Aparência e janela | S12.4b | — | só na atual |
 | Cores de origem e estilo dos títulos | Aparência e janela | S12.4b | — | só na atual |

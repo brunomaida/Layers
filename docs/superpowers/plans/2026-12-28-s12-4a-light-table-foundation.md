@@ -284,7 +284,7 @@ it.each([[undefined], [null], [[]], ['x'], [{}], [{ theme: 'toString' }], [{ the
 ```
 
 - [ ] **Step 2:** E2E `Mesa_Preferencias_SobrevivemATelaAtual`: com `ui.mesa = { theme: 'Mesa de luz' }` semeado, abrir a tela atual, mudar um ajuste dela e ler `layers/v1/ui`: `mesa` igual e o ajuste gravado. `Mesa_PreferenciaCorrompida_NaoDerruba`: `mesa: null` e `mesa: []` abrem as duas telas sem erro no console. `Mesa_NaoMexeNaTelaAtual`: com `theme`, `colOpen` e `spacing` semeados, mudar os três no estado da Mesa e gravar: em `layers/v1/ui`, só `mesa` pode diferir. `Mesa_ExportaEImporta`: `sanitizeUi` e o texto exportado levam `mesa` validada.
-- [ ] **Step 3:** implementar. Os temas aceitos ficam em `MESA_THEMES`, no core, só com `'Mesa de luz'` nesta fatia. Na Mesa, `uiSnapshot()` devolve `sanitizeUi(CONF.ui)` com `mesa` trocada.
+- [ ] **Step 3:** implementar. Os temas aceitos ficam em `MESA_THEMES`, no core, só com `'Mesa de luz'` nesta fatia. Na Mesa, `uiSnapshot()` devolve `{ ...CONF.ui, mesa }`: as outras chaves como foram lidas na carga.
 - [ ] **Step 4:** fontes: um conjunto novo em `FONT_SETS`, saída `fonts/mesa.css`, com `Archivo:wght@400;500;600;700` e `Spline+Sans+Mono:wght@400;500`. Rodar o script e descartar qualquer mudança nos outros dois conjuntos. O `<link>` entra depois do de `fonts/fonts.css`. Conferir em E2E que o carregamento não pede nada fora de `localhost:5180` e que, sem `?ui`, nenhum `.woff2` novo é baixado.
 - [ ] **Step 5:** `npm test` e `mesa.spec.js` verdes; commit `feat(S12.4a): ui=mesa key, preferences and fonts (S12.4a Task 5)`.
 
@@ -328,7 +328,7 @@ it.each([[undefined], [null], [[]], ['x'], [{}], [{ theme: 'toString' }], [{ the
 **Files:**
 - Modify: `e2e/perf.spec.js`, `e2e/perf-helpers.js`
 
-- [ ] **Step 1:** `Orbit_Mesa_NoMaximo1p1DaAtual`: projeto `traval`, as duas telas com `flat: false`, a mesma separação e a mesma câmera, o mesmo arrasto de `Orbit_Drag_RecordsFrameInterval`, 5 rodadas alternadas por tela na mesma execução. Asserção: mediana da Mesa ≤ 1,1 × a da atual. Registra as duas medianas.
+- [ ] **Step 1:** `Orbit_Mesa_NoMaximo1p1DaAtual`: projeto `traval`, as duas telas com `flat: false`, a mesma separação e a mesma câmera, o mesmo arrasto de `Orbit_Drag_RecordsFrameInterval`, 5 rodadas alternadas por tela na mesma execução. Asserção: mediana da Mesa ≤ 1,1 × a da atual, em tempo da thread principal por movimento do mouse. O intervalo entre quadros é só registrado.
 - [ ] **Step 2:** rodar três vezes. Se falhar, a causa é medida antes de qualquer mudança; o limite não muda.
 - [ ] **Step 3:** commit `test(S12.4a): orbit cost of the Light Table against the current screen (S12.4a Task 7)`.
 

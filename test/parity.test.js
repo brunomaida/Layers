@@ -20,10 +20,10 @@ function inventory() {
     .split(';').map((f) => [f.replace(' (simulado)', '').trim().replace(', realce ao pousar', '; realce ao pousar'), group]));
 }
 
-// Titles of the tests in e2e/: a literal one as it is, a generated one (`Name_${x}`) by its fixed head.
-function titles() {
+// Titles of the tests in the specs of e2e/ that match: a literal one as it is, a generated one (`Name_${x}`) by its fixed head.
+function titles(spec = /\.spec\.js$/) {
   const literal = new Set(), heads = new Set();
-  for (const file of fs.readdirSync(path.join(root, 'e2e')).filter((f) => f.endsWith('.spec.js'))) {
+  for (const file of fs.readdirSync(path.join(root, 'e2e')).filter((f) => spec.test(f))) {
     for (const [, quote, title] of read(`e2e/${file}`).matchAll(/\btest(?:\.only)?\(\s*(['"`])((?:\\.|(?!\1).)*)\1/g)) {
       const at = quote === '`' ? title.indexOf('${') : -1;
       if (at < 0) literal.add(title);
@@ -51,8 +51,8 @@ describe('s12 parity', () => {
     expect(rows().filter((r) => !/^S12\.\d+[a-z]?$/.test(r.Folha))).toEqual([]);
   });
 
-  it('LinhaNaMesa_CitaUmTeste_QueExisteNoE2E', () => {
-    const { has } = titles(), here = rows().filter((r) => r['Situação'] === 'na Mesa');
+  it('LinhaNaMesa_CitaUmTeste_DoMesaSpec', () => {
+    const { has } = titles(/^mesa\.spec\.js$/), here = rows().filter((r) => r['Situação'] === 'na Mesa');
     expect(here.length).toBeGreaterThan(0);
     expect(here.filter((r) => !has(r['Teste na tela nova'].replace(/`/g, '')))).toEqual([]);
   });
