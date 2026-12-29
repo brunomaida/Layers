@@ -8,12 +8,13 @@ created: 2026-12-25
 
 # S12 — Mesa de luz, cópia do protótipo
 
-Export do canvas privado `https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm`, tirado em 2026-12-29 (versão `1798528177-adb8`). O canvas é a versão editável; esta pasta serve para consulta. O pedido está no [text-spec da S12](../../text-specs/2026-12-25-s12-light-table-redesign.md).
+Export do canvas privado `https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm`, tirado em 2026-12-29 (versão `1798560513-52e6`). O canvas é a versão editável; esta pasta serve para consulta. O pedido está no [text-spec da S12](../../text-specs/2026-12-25-s12-light-table-redesign.md).
 
 - O canvas é a fonte visual da Mesa de luz (`?ui=mesa`). A cópia fica separada de `docs/design/ui-mock/`, que descreve a tela atual, até a S12.12.
 - Os boards não abrem sozinhos no navegador: o runtime `./support.js` do tipo Design não é versionado.
 - `Main` (Layers) e `Ve` (editor) são os dois protótipos completos. Os demais abrem um deles num estado, ou mostram um detalhe.
 - Os quadros `Abertura*` são estados do `Main` (`inicio="calma…"`), aprovados pelo dono em 2026-12-29 (D2 da [spec da S12.4](../../superpowers/specs/2026-12-28-s12-4-light-table-screen-design.md)). Os outros estados ainda mostram a abertura antiga: valem para o conteúdo deles, não para o que fica à vista.
+- Os quadros `Pagina*` são estados do `Main` (`inicio="calmaEsconder"`, `calmaEscondidos`, `calmaValor` e `calmaEsqueleto`) e esperam a aprovação do dono (D4 da mesma spec).
 - Leitura de pasta, gravação, publicação e respostas do Claude são simuladas.
 - Ainda sem desenho: alças na página, aviso de choque, pinos, larguras por layout e as três abas do celular.
 
@@ -52,6 +53,10 @@ Export do canvas privado `https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm`, ti
 | AberturaEscura.dc.html | Abertura calma na Sala escura | 1440 × 900 |
 | AberturaCheia.dc.html | Com Pedir ao Claude no lugar | 1440 × 900 |
 | AberturaCores.dc.html | Cores dos sete temas | 1440 × 1070 |
+| PaginaEsconder.dc.html | Esconder o que cobre | 1440 × 900 |
+| PaginaEscondidos.dc.html | Elementos escondidos | 1440 × 900 |
+| PaginaValor.dc.html | Busca por valor | 1440 × 900 |
+| PaginaEsqueleto.dc.html | Esqueleto com papéis | 1440 × 900 |
 
 ## Estados dos quadros da abertura
 
@@ -62,7 +67,18 @@ Export do canvas privado `https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm`, ti
 | Load-error | `AberturaErro` (sem `layers.json`); os outros erros de carga usam o mesmo cartão, com o texto do erro |
 | Overlay | `AberturaPalco` (menu ⋯ e câmera), `AberturaAparencia` |
 | Loading | n/a: a barra de carga do `Main` não muda |
-| Empty-no-results | n/a: a busca é da S12.4c |
+| Empty-no-results | n/a: a abertura não tem busca |
+| Dirty, Saving, Saved | n/a: gravar é da S12.5 |
+
+## Estados dos quadros da página
+
+| Estado | Quadro |
+|---|---|
+| Normal | `PaginaEscondidos`, `PaginaEsqueleto` |
+| Overlay | `PaginaEsconder` (menu do botão direito) |
+| Success | `PaginaValor` (6 achados) |
+| Empty-no-results | sem quadro: `0 achados` no lugar da contagem e a lista vazia |
+| Empty-zero, Load-error, Loading | n/a: são da abertura |
 | Dirty, Saving, Saved | n/a: gravar é da S12.5 |
 
 ## Checklist
@@ -76,3 +92,7 @@ Medido em 2026-12-29 no Chromium, sobre os quadros renderizados. O texto passa d
 | AberturaAparencia | Modal | 2026-12-29 | fundo escurecido no celular (unknown) |
 | AberturaVazia | Foundations | 2026-12-29 | borda dos botões secundários a 1,5:1 (partial) |
 | AberturaErro | Foundations | 2026-12-29 | tentar de novo só no menu do projeto (partial) |
+| PaginaEsconder | Dropdown menu | 2026-12-29 | itens das fatias d, e e S12.7 aparecem no quadro e ficam fora da S12.4c (partial) |
+| PaginaEscondidos | Foundations | 2026-12-29 | contraste nos sete temas medido só no app (unknown) |
+| PaginaValor | Foundations | 2026-12-29 | sem quadro para 0 achados (partial) |
+| PaginaEsqueleto | Foundations | 2026-12-29 | contraste nos sete temas medido só no app (unknown) |
