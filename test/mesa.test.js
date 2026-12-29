@@ -9,22 +9,29 @@ describe('UiMode', () => {
 
 describe('MesaPrefs', () => {
   it.each([[undefined], [null], [[]], ['x'], [{ theme: 'toString', sel: 'constructor' }], [{ follow: 'sim', size: NaN, left: '300', leftOpen: 1, camX: Infinity }],
-    [{ light: 'Grafite', dark: 'Papel' }], [{ theme: ['Linho'], sel: ['Azul'], light: [['Papel']] }]])('mesaPrefs_Invalido_DevolveOPadrao_%j', (raw) => expect(core.mesaPrefs(raw)).toEqual(core.MESA_DEFAULTS));
+    [{ light: 'Grafite', dark: 'Papel' }], [{ theme: ['Linho'], sel: ['Azul'], light: [['Papel']] }],
+    [{ ramp: 'toString' }], [{ list: 'constructor' }], [{ ramp: 'Mesa de luz', list: 'Papel' }]])('mesaPrefs_Invalido_DevolveOPadrao_%j', (raw) => expect(core.mesaPrefs(raw)).toEqual(core.MESA_DEFAULTS));
 
   it('mesaPrefs_Padrao_DevolveObjetoNovo', () => {
     const a = core.mesaPrefs({ theme: 'Mesa de luz' });
     expect(a).not.toBe(core.MESA_DEFAULTS);
     expect(core.mesaPrefs(a)).not.toBe(a);
     expect(core.MESA_DEFAULTS).toEqual({ theme: 'Mesa de luz', follow: true, light: 'Mesa de luz', dark: 'Sala escura', sel: 'Magenta', size: 1,
-      left: 272, right: 296, leftOpen: true, rightOpen: true, persp: 4200, depth: 62, camOpen: false, camX: 14, camY: 16 });
+      left: 272, right: 296, leftOpen: true, rightOpen: true, persp: 4200, depth: 62, camOpen: false, camX: 14, camY: 16,
+      ramp: 'Espectro', list: 'niveis', onlyHits: true, hl: 0, others: 13, bones: 82, boneNames: true, boneFree: true, boneGroups: false });
     expect([core.MESA_DEFAULTS, core.MESA_THEMES, core.MESA_SELS].every(Object.isFrozen)).toBe(true);
   });
 
-  it('mesaPrefs_ForaDaFaixa_Limita', () => expect(core.mesaPrefs({ size: 9, left: 1, right: 9999, persp: 1, depth: 0, camX: -5 }))
-    .toMatchObject({ size: 1.3, left: 220, right: 560, persp: 900, depth: 1, camX: 4 }));
+  it('mesaPrefs_ForaDaFaixa_Limita', () => expect(core.mesaPrefs({ size: 9, left: 1, right: 9999, persp: 1, depth: 0, camX: -5, hl: -1, others: 0, bones: -1 }))
+    .toMatchObject({ size: 1.3, left: 220, right: 560, persp: 900, depth: 1, camX: 4, hl: 0, others: 2, bones: 0 }));
 
-  it('mesaPrefs_AlemDaOutraPonta_Limita', () => expect(core.mesaPrefs({ size: 0, left: 9999, right: 1, persp: 1e9, depth: 999, camX: 1e9, camY: -1 }))
-    .toMatchObject({ size: 0.8, left: 520, right: 260, persp: 20000, depth: 100, camX: 4000, camY: 4 }));
+  it('mesaPrefs_AlemDaOutraPonta_Limita', () => expect(core.mesaPrefs({ size: 0, left: 9999, right: 1, persp: 1e9, depth: 999, camX: 1e9, camY: -1, hl: 999, others: 999, bones: 999 }))
+    .toMatchObject({ size: 0.8, left: 520, right: 260, persp: 20000, depth: 100, camX: 4000, camY: 4, hl: 100, others: 100, bones: 100 }));
+
+  it('mesaPrefs_Valido_Mantem', () => {
+    const kept = { ramp: 'Azul', list: 'regras', onlyHits: false, hl: 40, others: 50, bones: 10, boneNames: false, boneFree: false, boneGroups: true };
+    expect(core.mesaPrefs(kept)).toMatchObject(kept);
+  });
 
   it('mesaPrefs_DaFatiaA_SegueOSistema', () => expect(core.mesaPrefs({ theme: 'Mesa de luz' }).follow).toBe(true));
 });
@@ -78,4 +85,53 @@ describe('MesaCamera', () => {
     'planeDepth_%i', (v, out) => expect(core.planeDepth(v)).toEqual(out));
   it.each([[0, 20000], [100, 900]])('perspOf_%i', (v, px) => expect(core.perspOf(v)).toBe(px));
   it('perspAt_IdaEVolta', () => { for (let v = 0; v <= 100; v++) expect(core.perspAt(core.perspOf(v))).toBe(v); });
+});
+
+describe('MesaRamps', () => {
+  it.each(Object.keys(core.LAYER_RAMPS).flatMap((r) => [7, 10, 15].map((max) => [r, max])))('rampColor_%s_Max%i_TextoCom4e5', (ramp, max) => {
+    for (let d = 0; d <= max; d++) {
+      const c = core.rampColor(ramp, d, max);
+      expect(c).toMatch(/^#[0-9A-F]{6}$/);
+      expect(core.contrast(c, core.inkOn(c))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it('rampColor_Pontas_NoPrimeiroENoUltimo', () => {
+    expect([core.rampColor('Espectro', 0, 10), core.rampColor('Espectro', 10, 10)]).toEqual(['#2A3580', '#ECB430']);
+    expect(core.rampColor('Alternada', 8, 10)).toBe('#2A3580');
+  });
+});
+
+describe('MesaValues', () => {
+  it.each([
+    ['#7380ec', { kind: 'color', css: '#7380ec' }], ['rgb(1, 2, 3)', { kind: 'color', css: 'rgb(1, 2, 3)' }],
+    ['2rem', { kind: 'len', n: 2, unit: 'rem' }], ['-0.5EM', { kind: 'len', n: -0.5, unit: 'em' }],
+    ['12', null], ['0px', null], ['red', null], ['#73', null], ['rgb(1,', null], ['main', null],
+  ])('valueQuery_%s', (text, expected) => { expect(core.valueQuery(text)).toEqual(expected); });
+  const probe = (o) => ({ computed: {}, written: () => null, hasText: false, rootPx: 13, rgba: (css) => (css.match(/[\d.]+/g) || []).map(Number), ...o });
+  it('valueProps_RemCalculado_PelaRaizDoApp', () => {
+    const p = probe({ computed: { 'border-top-left-radius': '26px', width: '26px' } });
+    expect(core.valueProps(core.valueQuery('2rem'), p)).toEqual(['border-top-left-radius']);
+  });
+  it('valueProps_Escrito_AchaLargura', () => {
+    const p = probe({ computed: { width: '26px' }, written: (k) => (k === 'width' ? '2.0rem' : null) });
+    expect(core.valueProps(core.valueQuery('2rem'), p)).toEqual(['width']);
+  });
+  it('valueProps_Herdada_SoComTexto', () => {
+    const computed = { 'font-size': '26px' };
+    expect(core.valueProps(core.valueQuery('26px'), probe({ computed }))).toEqual([]);
+    expect(core.valueProps(core.valueQuery('26px'), probe({ computed, hasText: true }))).toEqual(['font-size']);
+  });
+  it('valueLabel_QuatroLados_ViraUmNome', () => {
+    expect(core.valueLabel(['padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'row-gap'], '2rem')).toBe('padding: 2rem e mais 1');
+  });
+});
+
+describe('MesaRoles', () => {
+  const box = (o) => ({ role: '', label: '', tag: 'div', name: 'div', text: '', w: 10, h: 10, painted: false, kids: [], ...o });
+  it.each([
+    [{ role: 'button', tag: 'div' }, 'botão'], [{ label: 'Fechar' }, 'Fechar'], [{ tag: 'nav' }, 'navegação'],
+    [{ kids: [box({}), box({}), box({})] }, 'lista de 3'], [{ text: 'oi' }, 'texto'], [{ name: '.eg' }, '.eg'],
+    [{ kids: [box({}), box({ tag: 'p' })] }, 'grupo de 2'], [{ kids: [box({ tag: 'img' })] }, 'envolve imagem'],
+    [{ h: 1 }, 'linha'], [{ painted: true }, 'forma'], [{}, 'caixa'],
+  ])('roleOf_%o_%s', (o, expected) => { expect(core.roleOf(box(o))).toBe(expected); });
 });
