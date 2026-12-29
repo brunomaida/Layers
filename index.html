@@ -1073,19 +1073,21 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
   <aside data-mesa="left" aria-label="Painel da página" style="grid-area:2 / 1;min-width:0;min-height:0;overflow:hidden auto;background:var(--bg1);border-right:1px solid var(--line1)">
     <sc-if value="{{ colL.open }}" hint-placeholder-val="{{ true }}">
       <div style="display:flex;flex-direction:column;height:100%">
-      <div style="display:flex;align-items:center;gap:6px;min-height:30px;box-sizing:content-box;padding:12px 16px 8px">
+      <div style="display:flex;align-items:center;gap:8px;min-height:30px;box-sizing:content-box;padding:12px 16px 8px">
         <h2 style="margin:0;font-size:calc(15px*var(--fs));font-weight:700">Página</h2>
-        <span style="flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(13px*var(--fs));color:var(--fg3)">{{ pageCount }}</span>
-        <div role="group" aria-label="Modo da lista" style="display:flex;background:var(--bg2);border-radius:7px;padding:2px"><sc-for list="{{ listModes }}" as="m" hint-placeholder-count="1"><button type="button" aria-pressed="{{ m.pressed }}" onClick="{{ m.pick }}" style="border:0;border-radius:5px;cursor:pointer;min-height:24px;padding:2px 6px;font-size:calc(13px*var(--fs));background:{{ m.bg }};font-weight:{{ m.weight }}">{{ m.name }}</button></sc-for></div>
+        <span style="flex:1 1 0;min-width:0;font-size:calc(13px*var(--fs));color:var(--fg3)">{{ pageCount }}</span>
         <button type="button" data-col-toggle="1" aria-label="Recolher a coluna da página" title="Recolher a coluna da página" aria-expanded="true" onClick="{{ colL.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:28px;min-height:28px;padding:0;margin-right:-6px"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
       </div>
+      <div style="display:flex;padding:0 16px">
+        <div role="group" aria-label="Modo da lista" style="display:flex;background:var(--bg2);border-radius:7px;padding:2px"><sc-for list="{{ listModes }}" as="m" hint-placeholder-count="1"><button type="button" aria-pressed="{{ m.pressed }}" onClick="{{ m.pick }}" style="border:0;border-radius:5px;cursor:pointer;min-height:24px;padding:2px 9px;font-size:calc(13px*var(--fs));background:{{ m.bg }};font-weight:{{ m.weight }}">{{ m.name }}</button></sc-for></div>
+      </div>
       <sc-if value="{{ showLevels }}" hint-placeholder-val="{{ true }}">
-      <div role="list" aria-label="Níveis" style="flex:1 1 0;min-height:60px;overflow:hidden auto;padding:8px 8px 6px">
+      <div role="list" aria-label="Níveis" onMouseLeave="{{ listLeave }}" style="flex:1 1 0;min-height:60px;overflow:hidden auto;padding:8px 8px 6px">
         <sc-for list="{{ levelRows }}" as="n" hint-placeholder-count="8">
           <sc-if value="{{ n.isLevel }}" hint-placeholder-val="{{ true }}">
             <div role="listitem" data-row="1" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:33px;box-sizing:border-box;padding-bottom:3px">
               <button type="button" aria-pressed="{{ n.solo }}" aria-label="{{ n.soloName }}" title="Mostrar só este nível" onClick="{{ n.toggleSolo }}" style="border:0;background:transparent;cursor:pointer;padding:0;width:62px;height:30px;flex:none;position:relative"><span aria-hidden="true" style="position:absolute;left:14px;top:6px;width:38px;height:18px;transform:skewX(-38deg);border-radius:2px;background:{{ n.color }};box-shadow:{{ n.ring }};opacity:{{ n.fade }}"></span></button>
-              <button type="button" aria-expanded="{{ n.open }}" onClick="{{ n.toggleOpen }}" style="line-height:inherit;border:0;border-radius:6px;background:{{ n.bg }};cursor:pointer;flex:1 1 0;min-width:0;height:30px;padding:0 8px;display:flex;align-items:center;gap:8px;text-align:left"><span style="flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:{{ n.weight }};color:{{ n.fg }}">{{ n.name }}</span><span style="font-size:calc(13px*var(--fs));color:var(--fg3);font-variant-numeric:tabular-nums">{{ n.count }}</span></button>
+              <button type="button" data-level="{{ n.level }}" aria-expanded="{{ n.open }}" onClick="{{ n.toggleOpen }}" style="line-height:inherit;border:0;border-radius:6px;background:{{ n.bg }};cursor:pointer;flex:1 1 0;min-width:0;height:30px;padding:0 8px;display:flex;align-items:center;gap:8px;text-align:left"><span style="flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:{{ n.weight }};color:{{ n.fg }}">{{ n.name }}</span><span style="font-size:calc(13px*var(--fs));color:var(--fg3);font-variant-numeric:tabular-nums">{{ n.count }}</span></button>
             </div>
           </sc-if>
           <sc-if value="{{ n.isNode }}" hint-placeholder-val="{{ false }}">
@@ -2480,7 +2482,7 @@ class Component extends DCLogic {
     const fits = patch => LayersCore.mesaCols({ ...p, ...patch }, window.innerWidth)[side] !== 46;
     const patch = open ? { [key]: false } : fits({ [key]: true }) ? { [key]: true } : { [key]: true, [other]: false };
     const focus = () => { const b = document.querySelector('[data-mesa="' + side + '"] button[data-col-toggle]'); if (b) b.focus(); };
-    return { toggle: () => this.setMesa(patch, focus), blocked: !open && !fits(patch) };
+    return { toggle: () => { this.setState({ hoverLayer: null }); this.setMesa(patch, focus); }, blocked: !open && !fits(patch) };
   }
   // Column separator: the drag is state only, the preference is written on release; `px` is the width on screen.
   colHandlers(side, px) {
@@ -3476,11 +3478,13 @@ class Component extends DCLogic {
   }
   orbit(dy, dt) { this.camMoved = true; const { base } = this.cam(); this.setState(st => ({ yaw: clamp(st.yaw + dy, -85 - base, 85 - base), tilt: clamp(st.tilt + dt, -70, 70) })); }
   zoomBy(f, cx = 0, cy = 0) { this.camMoved = true; const { shiftX: sx, shiftY: sy } = this.cam(); this.setState(st => { const z = clamp(st.zoom * f, .2, 12); const r = z / st.zoom; const ex = sx + st.panX, ey = sy + st.panY; return { zoom: z, panX: cx - (cx - ex) * r - sx, panY: cy - (cy - ey) * r - sy }; }); }
+  // The Light Table also gives the camera pivot back to the selection; the current screen keeps the level.
+  soloOff() { const s = this.state, sel = s.byId[s.selId]; this.setState(UI === 'mesa' ? { solo: false, active: sel ? sel.depth : 0 } : { solo: false }); }
   escape() {
     const s = this.state;
     if (UI === 'mesa' && (s.modal || s.mesaDlg || this.menuCur.menu)) { if (s.modal) this.setState({ modal: null }); else if (s.mesaDlg) this.closeDlg(); else this.menuEscape(); return; }
     if (s.ctx) this.closeCtx(); else if (s.shortcuts) this.setState({ shortcuts: false }); else if (s.pending) this.decide(false); else if (s.diff) this.setState({ diff: null }); else if (s.coverage && s.coverage.open) this.closeCoverage(); else if (s.modal) this.setState({ modal: null }); else if (s.cbOpen) this.setState({ cbOpen: null }); else if (this.menuCur.menu) this.menuEscape(); else if (s.spreadMenu) this.setState({ spreadMenu: false });
-    else if (s.isoId) this.setState({ isoId: null }, () => this.resetView()); else if (s.solo) this.setState({ solo: false }); else this.setState({ selId: '0', active: 0 });
+    else if (s.isoId) this.setState({ isoId: null }, () => this.resetView()); else if (s.solo) this.soloOff(); else this.setState({ selId: '0', active: 0 });
   }
   interactWith(id) { const el = this.els[id]; const n = this.state.byId[id]; if (!el || !n) return; this.setState({ selId: id, active: n.depth, buf: {}, units: {} }); try { el.click(); } catch (e) {} this.hitsStale = true; this.scanSoon(); }
   scopedSelector(id) {
@@ -4372,6 +4376,7 @@ class Component extends DCLogic {
     s.nodes.forEach(n => { if (levels[n.depth] && (!iso || n.id === iso || n.id.startsWith(iso + '.'))) levels[n.depth].push(n); });
     const lines = [];
     for (let d = levels.length - 1; d >= 0; d--) {
+      if (iso && !levels[d].length) continue; // above the isolated branch
       const inside = sel && d === sel.depth + 1 ? levels[d].filter(n => n.parent === sel.id).length : 0;
       const name = d < parts.length ? s.byId[parts.slice(0, d + 1).join('.')].name : inside ? inside + (inside === 1 ? ' elemento dentro' : ' elementos dentro') : 'Nível ' + d;
       lines.push({ kind: 'level', id: 'n:' + d, d, name, count: levels[d].length, open: s.levelOpen === d, solo: s.solo && s.active === d });
@@ -4401,7 +4406,7 @@ class Component extends DCLogic {
       const inBr = !!br && br.set.has(n.id); const sp = inBr ? s.spacing : spacing; if (inBr) z = LayersCore.branchZ(n.depth, br.root.depth, br.collapseAt, s.spacing); // S3.5: so o ramo ganha profundidade na vista plana
       const sel = n.id === selId, hov = n.id === hoverId, soloOff = solo && n.depth !== active;
       const culled = !!cull && !sel && !hov && !(sp === 0 && n.shadow !== 'none') && cull(n.x, n.y, n.w, n.h, z);
-      let op = n.opacity; if (hoverIds || hL != null) { if (dim) op *= oo; } else { if (dim && dimOthers && sp > 0) op *= 0.35; if (spacing > 0 && z > activeZ + spacing * 0.5) op *= 0.3; if (soloOff) op = Math.min(op, 0.08); }
+      let op = n.opacity; if (hoverIds || hL != null) { if (dim) op *= oo; } else { if (dim && dimOthers && sp > 0) op *= 0.35; if (UI !== 'mesa' && spacing > 0 && z > activeZ + spacing * 0.5) op *= 0.3; if (soloOff) op = Math.min(op, 0.08); }
       const onLayer = hL != null && layerSet.has(n.id); const showWire = wire && wa > 0 && !n.hasBg && !n.hasBorder && !n.text && !n.svg && !dim && sp > 0 && !soloOff;
       const pv = prev[n.id]; const dz = !pv || pv.z !== z; const dop = !pv || pv.op !== op; nextPrev[n.id] = { z: z, op: op };
       const ptr = (dragging || (!dz && !dop)) ? 'none' : (dz && dop) ? tr : dz ? 'transform .35s ease' : 'opacity .3s ease';
@@ -4565,6 +4570,8 @@ class Component extends DCLogic {
     };
   }
 
+  // Rows are reused by index, so the button that toggled a level takes the focus back.
+  openLevel(d, open) { this.setState({ levelOpen: open ? null : d }, () => { const b = document.querySelector('[data-mesa="left"] [data-level="' + d + '"]'); if (b) b.focus(); }); }
   // The Page column: the mode buttons and the rows of the levels list.
   levelVals() {
     const s = this.state, list = this.mesaList(), sel = s.byId[s.selId], tint = this.sceneLook().tint;
@@ -4574,13 +4581,13 @@ class Component extends DCLogic {
       if (l.kind === 'node') { const on = l.id === s.selId, t = l.n.text || '';
         return { isNode: true, ...hover(l.n.depth), name: l.n.name + (t ? ' “' + (t.length > 22 ? t.slice(0, 21) + '…' : t) + '”' : ''), current: on ? 'true' : null, weight: on ? 700 : 400, fg: on ? 'var(--sel)' : 'var(--fg0)', pick: () => this.select(l.id) }; }
       const d = l.d, on = !!sel && d === sel.depth, above = !!sel && d < sel.depth;
-      return { isLevel: true, ...hover(d), name: l.name, count: l.count, open: l.open ? 'true' : 'false', solo: l.solo ? 'true' : 'false', soloName: 'Mostrar só o nível ' + d,
+      return { isLevel: true, level: d, ...hover(d), name: l.name, count: l.count, open: l.open ? 'true' : 'false', solo: l.solo ? 'true' : 'false', soloName: 'Mostrar só o nível ' + d,
         weight: on ? 700 : above ? 600 : 400, fg: on ? 'var(--sel)' : above ? 'var(--fg0)' : 'var(--fg3)', bg: s.hoverLayer === d ? 'var(--bg2)' : 'transparent',
         color: tint[d], fade: s.solo && s.active !== d ? 0.25 : 1, ring: on ? '0 0 0 2px var(--bg1), 0 0 0 4px var(--sel)' : dark ? 'inset 0 0 0 1px rgba(255,255,255,.28)' : 'none',
-        toggleSolo: () => this.setState(l.solo ? { solo: false } : { active: d, solo: true }), toggleOpen: () => this.setState({ levelOpen: l.open ? null : d }) };
+        toggleSolo: () => { if (l.solo) this.soloOff(); else this.setState({ active: d, solo: true }); }, toggleOpen: () => this.openLevel(d, l.open) };
     });
     const listModes = MESA_MODES.map(([k, name]) => ({ name, pressed: list === k ? 'true' : 'false', bg: list === k ? 'var(--bg1)' : 'transparent', weight: list === k ? 700 : 400, pick: () => this.setMesa({ list: k }) }));
-    return { listModes, showLevels: list === 'niveis', levelRows };
+    return { listModes, showLevels: list === 'niveis', levelRows, listLeave: () => this.setState({ hoverLayer: null }) };
   }
 
   mesaVals() {

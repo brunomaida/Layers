@@ -1062,7 +1062,7 @@ test('Mesa_MenuDoProjeto_Teclado', async ({ page }) => {
   await expect(menu(page).locator('[role="menuitem"]:not([tabindex="-1"])')).toHaveCount(0);
   await page.keyboard.press('Tab');
   await expect(menu(page)).toHaveCount(0);
-  await expect(part(page, 'left').getByRole('button', { name: 'Níveis', exact: true })).toBeFocused(); // the list mode comes first in the column
+  expect(await page.evaluate(() => document.activeElement.getAttribute('aria-label'))).toBe('Recolher a coluna da página');
   await projectButton(page).focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Shift+Tab');
@@ -1976,6 +1976,17 @@ test('Mesa_CoresDasCamadas_TresRampas', async ({ page }) => {
     await expect.poll(outline).toBe(await ramp(name));
     expect(await sample()).toBe(await ramp(name));
   }
+  // the 0.25 fill only on a plane with nothing of its own to show
+  const fills = await page.evaluate(() => {
+    const { nodes, selId, maxDepth } = window.__logic.state;
+    const own = (n) => n.hasBg || n.hasBorder || n.svg || n.bgImg !== 'none';
+    const at = (n) => document.querySelector(`[data-ui="mesa"] [data-plane="${n.id}"]`).style.backgroundColor;
+    const empty = nodes.find((n) => n.id !== selId && !own(n) && !n.text), text = nodes.find((n) => n.id !== selId && !own(n) && n.text);
+    const hex = window.LayersCore.rampColor('Alternada', empty.depth, maxDepth);
+    return { empty: at(empty), want: `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')}, 0.25)`, text: at(text) };
+  });
+  expect(fills.empty).toBe(fills.want);
+  expect(fills.text).toBe('transparent');
   await plano(page).fill('0');
   await expect.poll(outlines).toBeLessThanOrEqual(1);
 });
@@ -1993,4 +2004,95 @@ test('Mesa_Nivel_ComSelecao_DestacaONivelInteiro', async ({ page }) => {
   await openBtn(page, d).hover();
   await dimmedBy(page, base, d, 0.13);
   await expect(frameLabel(page)).toHaveText(new RegExp(`^L${d}\\s+·\\s+${count} elemento`));
+});
+
+const leaveToStage = async (page) => { const b = await stageBox(page); await page.mouse.move(b.x + b.width - 5, b.y + 5); };
+// inline opacity and screen box of the selected plane, once its transition is over
+const selectedPlane = async (page) => {
+  const plane = page.locator(`[data-ui="mesa"] [data-plane="${await live(page, 'selId')}"]`);
+  let last = '';
+  await expect.poll(async () => { const now = JSON.stringify(await plane.boundingBox()), same = now === last; last = now; return same; }, { intervals: [500] }).toBe(true);
+  return { op: await plane.evaluate((e) => e.style.opacity), box: await plane.boundingBox() };
+};
+
+test('Mesa_Nivel_LinhaSomeSobOPonteiro', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  await headerAway(page);
+  const base = await planeOps(page);
+  await openBtn(page, 5).click();
+  await openBtn(page, 1).click();
+  await leaveToStage(page);
+  await expect.poll(() => live(page, 'hoverLayer')).toBeNull();
+  await dimmedBy(page, base, 1, 1);
+  // the column collapses by keyboard with the pointer still on a row
+  await openBtn(page, 3).hover();
+  expect(await live(page, 'hoverLayer')).toBe(3);
+  await part(page, 'left').getByRole('button', { name: 'Recolher a coluna da página' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(levels(page)).toHaveCount(0);
+  expect(await live(page, 'hoverLayer')).toBeNull();
+  await dimmedBy(page, base, 3, 1);
+});
+
+test('Mesa_Nivel_SoloDesligado_VoltaAVista', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  await plano(page).fill('62');
+  await openBtn(page, 3).click();
+  await nodeRows(page).first().click();
+  await openBtn(page, 3).click();
+  await headerAway(page);
+  const before = await selectedPlane(page);
+  for (const off of [() => soloBtn(page, 6).click(), () => page.keyboard.press('Escape')]) {
+    await soloBtn(page, 6).click();
+    expect(await live(page, 'active')).toBe(6);
+    await off();
+    await headerAway(page);
+    expect(await live(page, 'solo')).toBe(false);
+    expect(await live(page, 'active')).toBe(3);
+    expect(await selectedPlane(page)).toEqual(before);
+  }
+});
+
+test('Mesa_Nivel_AbrirPorTeclado_MantemOFoco', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  await openBtn(page, 5).click();
+  await openBtn(page, 1).focus();
+  await page.keyboard.press('Enter');
+  await expect(openBtn(page, 1)).toHaveAttribute('aria-expanded', 'true');
+  await expect(openBtn(page, 1)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(openBtn(page, 1)).toHaveAttribute('aria-expanded', 'false');
+  await expect(openBtn(page, 1)).toBeFocused();
+});
+
+test('Mesa_Planos_AcimaDoNivelAtivo_SemEsmaecer', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  await plano(page).fill('62');
+  await headerAway(page);
+  expect(await live(page, 'selId')).toBe('0');
+  const deep = await page.evaluate(() => { const { nodes, maxDepth } = window.__logic.state; const n = nodes.find((k) => k.depth === maxDepth); return { id: n.id, op: n.opacity }; });
+  await expect.poll(() => page.locator(`[data-ui="mesa"] [data-plane="${deep.id}"]`).evaluate((e) => +e.style.opacity)).toBe(deep.op);
+});
+
+test('Mesa_Nivel_RamoIsolado_SemNiveisVazios', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const depth = await page.evaluate(() => {
+    const l = window.__logic, n = l.state.nodes.find((k) => k.depth === 3 && l.state.nodes.some((c) => c.parent === k.id));
+    l.isolate(n.id);
+    return n.depth;
+  });
+  const deepest = await page.evaluate(() => Math.max(...window.__logic.state.nodes.filter((n) => n.id === window.__logic.state.isoId || n.id.startsWith(window.__logic.state.isoId + '.')).map((n) => n.depth)));
+  await expect(levels(page).locator('[data-row]')).toHaveCount(deepest - depth + 1);
+  await expect(soloBtn(page, depth)).toBeVisible();
+  await expect(soloBtn(page, depth - 1)).toHaveCount(0);
+});
+
+test('Mesa_Coluna_ContagemInteira', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  await page.evaluate(() => new Promise((done) => window.__logic.setMesa({ left: 220, size: 1.3 }, done)));
+  const count = part(page, 'left').getByText(/^\d+ elementos$/);
+  expect(await count.evaluate((e) => { const s = e.closest('span:not(.sc-interp)'); return s.scrollWidth - s.clientWidth; })).toBeLessThanOrEqual(0);
+  const title = await part(page, 'left').getByRole('heading', { name: 'Página' }).boundingBox();
+  const modes = await part(page, 'left').getByRole('group', { name: 'Modo da lista' }).boundingBox();
+  expect(modes.y).toBeGreaterThanOrEqual(title.y + title.height);
 });
