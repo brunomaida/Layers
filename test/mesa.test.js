@@ -95,6 +95,7 @@ describe('MesaRamps', () => {
       expect(core.contrast(c, core.inkOn(c))).toBeGreaterThanOrEqual(4.5);
     }
   });
+  it('rampColor_Meio_Interpola', () => expect(core.rampColor('Espectro', 1, 14)).toBe('#2B4490'));
   it('rampColor_Pontas_NoPrimeiroENoUltimo', () => {
     expect([core.rampColor('Espectro', 0, 10), core.rampColor('Espectro', 10, 10)]).toEqual(['#2A3580', '#ECB430']);
     expect(core.rampColor('Alternada', 8, 10)).toBe('#2A3580');
@@ -105,6 +106,8 @@ describe('MesaValues', () => {
   it.each([
     ['#7380ec', { kind: 'color', css: '#7380ec' }], ['rgb(1, 2, 3)', { kind: 'color', css: 'rgb(1, 2, 3)' }],
     ['2rem', { kind: 'len', n: 2, unit: 'rem' }], ['-0.5EM', { kind: 'len', n: -0.5, unit: 'em' }],
+    ['rgba(1, 2, 3, 0.5)', { kind: 'color', css: 'rgba(1, 2, 3, 0.5)' }], ['hsl(0 50% 50%)', { kind: 'color', css: 'hsl(0 50% 50%)' }],
+    ['oklch(0.7 0.1 200)', { kind: 'color', css: 'oklch(0.7 0.1 200)' }], ['  2px  ', { kind: 'len', n: 2, unit: 'px' }],
     ['12', null], ['0px', null], ['red', null], ['#73', null], ['rgb(1,', null], ['main', null],
   ])('valueQuery_%s', (text, expected) => { expect(core.valueQuery(text)).toEqual(expected); });
   const probe = (o) => ({ computed: {}, written: () => null, hasText: false, rootPx: 13, rgba: (css) => (css.match(/[\d.]+/g) || []).map(Number), ...o });
@@ -121,6 +124,22 @@ describe('MesaValues', () => {
     expect(core.valueProps(core.valueQuery('26px'), probe({ computed }))).toEqual([]);
     expect(core.valueProps(core.valueQuery('26px'), probe({ computed, hasText: true }))).toEqual(['font-size']);
   });
+  // rgba() here reads the numbers as written, so the query and the computed value compare channel by channel
+  const RED = 'rgba(10, 20, 30, 255)';
+  it.each([
+    ['CorDentroDe1_Casa', RED, { computed: { 'background-color': 'rgba(11, 19, 31, 254)' } }, ['background-color']],
+    ['CorCom2DeDiferenca_NaoCasa', RED, { computed: { 'background-color': 'rgba(12, 20, 30, 255)' } }, []],
+    ['AlfaZero_NuncaCasa', 'rgba(0, 0, 0, 0)', { computed: { 'background-color': 'rgba(0, 0, 0, 0)' } }, []],
+    ['BordaSemLargura_NaoCasa', RED, { computed: { 'background-color': 'rgba(0, 0, 0, 0)', 'border-top-color': RED, 'border-top-width': '0px' } }, []],
+    ['BordaCom1px_Casa', RED, { computed: { 'background-color': 'rgba(0, 0, 0, 0)', 'border-top-color': RED, 'border-top-width': '1px' } }, ['border-top-color']],
+    ['Px_AchaLarguraEAltura', '26px', { computed: { width: '26px', height: '26px' } }, ['width', 'height']],
+    ['Em_SoOEscrito', '2em', { computed: { 'padding-top': '26px', 'padding-left': '2em' }, written: (k) => (k === 'margin-top' ? '2em' : null) }, ['margin-top']],
+    ['Porcento_SoOEscrito', '50%', { computed: { 'padding-top': '50%', width: '50px' }, written: (k) => (k === 'width' ? '50%' : null) }, ['width']],
+    ['EscritoEmOutraUnidade_NaoCasa', '2rem', { written: (k) => (k === 'width' ? '2em' : null) }, []],
+  ])('valueProps_%s', (_, text, o, expected) => { expect(core.valueProps(core.valueQuery(text), probe(o))).toEqual(expected); });
+  it.each([
+    [['padding-left'], 'padding-left'], [['border-top-left-radius'], 'border-radius'], [['border-top-color'], 'border-color'], [['row-gap'], 'gap'],
+  ])('valueLabel_%j_%s', (props, name) => { expect(core.valueLabel(props, '2px')).toBe(`${name}: 2px`); });
   it('valueLabel_QuatroLados_ViraUmNome', () => {
     expect(core.valueLabel(['padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'row-gap'], '2rem')).toBe('padding: 2rem e mais 1');
   });
@@ -132,6 +151,8 @@ describe('MesaRoles', () => {
     [{ role: 'button', tag: 'div' }, 'botão'], [{ label: 'Fechar' }, 'Fechar'], [{ tag: 'nav' }, 'navegação'],
     [{ kids: [box({}), box({}), box({})] }, 'lista de 3'], [{ text: 'oi' }, 'texto'], [{ name: '.eg' }, '.eg'],
     [{ kids: [box({}), box({ tag: 'p' })] }, 'grupo de 2'], [{ kids: [box({ tag: 'img' })] }, 'envolve imagem'],
+    [{ role: 'tab', label: 'Aba' }, 'Aba'], [{ role: 'tab' }, 'tab'], [{ label: 'abcdefghijklmnopqrstuvwxyz1234' }, 'abcdefghijklmnopqrstuvwx'],
+    [{ tag: 'li', role: 'presentation' }, 'item'], [{ tag: 'li', role: 'none' }, 'item'], [{ tag: 'nav', label: '   ' }, 'navegação'],
     [{ h: 1 }, 'linha'], [{ painted: true }, 'forma'], [{}, 'caixa'],
   ])('roleOf_%o_%s', (o, expected) => { expect(core.roleOf(box(o))).toBe(expected); });
 });
