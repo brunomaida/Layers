@@ -116,6 +116,8 @@ Uma classe e um estado. O endereço escolhe qual raiz do template é montada e q
 
 ### Preferências
 
+> As-built: ver D2 e D3, em [Desvios as-built](#as-built-deviations).
+
 - Ficam em `layers/v1/ui`, na chave `mesa`, um objeto. A tela atual o carrega sem mudar, porque `mesa` entra em `UI_KEYS` e no estado inicial.
 - `LayersCore.mesaPrefs(raw)` valida na leitura, na importação e na exportação: aceita só as chaves conhecidas, com o tipo e o conjunto certos, e completa com o padrão. Hoje `loadUi` aceita qualquer valor e `sanitizeUi` só compara `typeof`, o que deixaria passar `null` e listas.
 - As duas telas dividem o que é trabalho: histórico de projetos, sessão (projeto, seleção, câmera), mudanças, requisições e pendências. Não dividem o que é aparência ou painel: na Mesa, `uiSnapshot()` devolve as outras chaves de `ui` como foram lidas na carga e só troca `mesa`. Tema, colunas, alcance e distância entre camadas da Mesa vão para `mesa`, cada um na fatia que o usa.
@@ -125,6 +127,8 @@ Uma classe e um estado. O endereço escolhe qual raiz do template é montada e q
 ## Estado forçado (C2)
 
 ### Marca
+
+> As-built: ver D4, em [Desvios as-built](#as-built-deviations).
 
 | Estado pedido | No elemento | Nos ancestrais, com o wrapper e o host |
 |---|---|---|
@@ -165,6 +169,8 @@ Uma mudança com `states` só aparece no elemento que tem as marcas desses estad
 Na primeira vez que um estado é forçado depois da carga, e daí em diante a cada gravação ou volta de gravação, o CSS do palco passa a ser o dos arquivos, e o estilo direto das mudanças gravadas em `.css` sai, normais e de estado. Assim, forçar um estado mostra o que o arquivo tem. Quem nunca força um estado, como a tela atual, grava pelo caminho de hoje.
 
 ### Prova
+
+> As-built: ver D5 e D6, em [Desvios as-built](#as-built-deviations).
 
 - As marcas vivas saem das duas cópias antes de qualquer rodada.
 - **Rodada normal:** a de hoje, sem marca nas cópias. Só as mudanças sem `states` são pintadas; as propriedades das outras também são comparadas. Se uma mudança de `:hover` altera o estado normal, ela aparece como efeito colateral.
@@ -241,6 +247,8 @@ Uma fatia com "falta" começa pelo board, no canvas da S12, e só vira código d
 
 ## Verificação
 
+> As-built: ver D1 e D7, em [Desvios as-built](#as-built-deviations).
+
 | Critério | Prova | Fatia |
 |---|---|---|
 | Sem `?ui`, nada muda | E2E de hoje verde; DOM do app comparado com o de referência, com `data-dc-tpl` e classes `scp…` normalizados; estilo calculado do projeto igual com e sem a troca, em seis fixtures | a, e em todas |
@@ -316,3 +324,19 @@ Executor: none — as tarefas mecânicas são roteadas dentro de cada plano.
 
 > [!DECISION] execution
 > Method: Default **Subagent-driven**, uma branch por fatia; a primeira usa a branch desta spec.
+
+## As-built deviations
+
+Só a fatia a (S12.4a) está pronta; por isso a spec continua `draft`. O texto das seções já foi corrigido onde a spec estava errada.
+
+| ID | Spec ref | Spec said | As built | Cause | Found by | Commit |
+|---|---|---|---|---|---|---|
+| D1 | Verificação, órbita | Limite de 1,1 ×, sem dizer a métrica | O limite vale para o tempo da thread principal por movimento do mouse; o intervalo entre quadros é só registrado | env-constraint | test | `6ed8354` |
+| D2 | Preferências, contrato da chave | A tela atual reabre com a última câmera usada | A Mesa abre centrada e ignora a câmera guardada. Se a câmera for mexida nela, a tela atual reabre plana, com o Explodido desligado | review-finding | review | `b3b618d` |
+| D3 | Preferências, fontes | Não dizia o nome das famílias | Nomes privados, `Mesa Archivo` e `Mesa Spline Sans Mono`, para não mudar um projeto que pede Archivo | spec-error | impl | `3b57be8` |
+| D4 | Marca | Não previa um estado que esconde o próprio elemento | A marca é solta e a seleção cai na raiz; o aviso fica para a S12.4d | spec-error | review | `4ffbe2c` |
+| D5 | Prova | Estado pintado por último, uma rodada por conjunto | O conjunto em prova é pintado por último, e a rodada se divide quando marcar todos os alvos juntos muda as regras deles | spec-error | impl | `0c61dab` |
+| D6 | Limites | A recusa de `em` estava citada, mas não escrita | Escrita em Limites | spec-error | review | `451ec09` |
+| D7 | Verificação, projetos reais | Editar um `:hover` do `traval` | O teste acrescenta um botão `btn` ao mock, porque nenhum elemento dali casa uma regra `:hover` | spec-error | impl | `0c61dab` |
+
+**Sem causa identificada:** na prova de 1500 elementos sem mudança de estado, 10 rodadas alternadas contra o commit-base deram a mesma mediana das repetições (135 e 136 ms), mas um quarto das repetições da branch passa de 194 ms, contra 144. O orçamento é 1000 ms.

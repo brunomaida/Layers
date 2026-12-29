@@ -22,6 +22,7 @@ artefatos de topo.
 | `vendor/csstree.js` | Global `csstree` (parser CSS); dependência declarada no cabeçalho de `lib/layers-core.js` | Não | `scripts/vendor-assets.py` (pinned by hash) |
 | `lib/layers-core.js` | `globalThis.LayersCore`: lógica pura do loader (caminhos, AST CSS, zip, config, manifesto, template dc) e helpers puros de render chamados pelo `index.html` (culling, agrupamento por z, janela e slots da árvore), sem DOM/React | Sim | Mão |
 | `fonts/fonts.css` | 48 blocos `@font-face` com `unicode-range` | Não | `scripts/vendor-assets.py` |
+| `fonts/mesa.css` | 16 blocos `@font-face` das fontes da tela `?ui=mesa` | Não | `scripts/vendor-assets.py` |
 | `fonts/*.woff2` | 15 faces variáveis subsetadas | Não | `scripts/vendor-assets.py` |
 | `scripts/vendor-assets.py` | Regenera `fonts/` e `vendor/`; valida SRI do React | Sim | Mão |
 | `.githooks/pre-push` | Guarda de branch, CDN e `support.js`; delega ao hook global | Sim | Mão |
