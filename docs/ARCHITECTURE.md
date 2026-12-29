@@ -239,7 +239,7 @@ plano (planChanges) ─▶ proveSet: lê os .css do disco e, sem await daí em d
 
 Contrato, medições e limites: [spec S12.2](superpowers/specs/2026-12-27-s12-2-effect-proof-design.md).
 
-## Tela nova (`?ui=mesa`) e estado forçado (S12.4a)
+## Tela nova (`?ui=mesa`) e estado forçado (S12.4a, S12.4b)
 
 ```
  location.search ─▶ LayersCore.uiMode ─▶ UI = 'atual' | 'mesa'
@@ -250,9 +250,17 @@ Contrato, medições e limites: [spec S12.2](superpowers/specs/2026-12-27-s12-2-
       └─ host da página (pageRef), fora das duas
 ```
 
-**Raízes.** `ui` é lido uma vez, na carga, e não é gravado. Só a raiz ativa é montada e calculada. A da Mesa tem, por enquanto, cabeçalho, palco plano, erro de carga e toast. Ela responde aos gestos do palco, às teclas de `MESA_KEYS` e a desfazer e refazer, e usa cores fixas (`MESA_VARS`) em vez do tema da tela atual.
+**Raízes.** `ui` é lido uma vez, na carga, e não é gravado. Só a raiz ativa é montada e calculada. A da Mesa responde aos gestos do palco, às teclas de `MESA_KEYS` e a desfazer e refazer.
 
-**Preferências e câmera.** Na Mesa, `uiSnapshot()` devolve as chaves de `layers/v1/ui` como foram lidas na carga e só troca `mesa`, validada por `LayersCore.mesaPrefs`. A Mesa abre plana e centrada; enquanto o usuário não mexe na câmera (`camMoved`), `mesaSession` regrava a que estava guardada.
+**Casca.** Grade de três colunas sob o cabeçalho: Página, palco e elemento. `LayersCore.mesaCols` mantém o palco com 360 px enquanto der; coluna recolhida vira um trilho de 46 px, e a largura guardada só muda por arraste, seta ou dois cliques na divisória. Sem projeto, as colunas somem e o palco mostra o cartão de abertura ou o de erro. Menu do projeto, diálogos (Abrir projeto, Aparência), confirmação, aviso de arquivo mudado e toast ficam dentro da raiz; com diálogo ou confirmação abertos, o que está atrás fica `inert` e o teclado é da camada de cima.
+
+**Projetos.** `projectVals()` tem os dados e as ações que as duas telas usam (abrir, recarregar, histórico, aviso, erro de carga, confirmação); cores e posições ficam em `atualVals()` e `mesaVals()`. `askClose()` chama `closeProject()`, que grava, descarrega o projeto e deixa a aba sem projeto; ajustes e requisições guardados voltam ao reabrir, e a confirmação só aparece quando algo se perderia.
+
+**Tema.** `LayersCore.mesaVars(prefs, sysDark)` gera as variáveis de cor a partir de `MESA_THEMES` e `MESA_SELS`; `applyTheme` as escreve no `documentElement`. Toda mudança de preferência passa por `setMesa(patch)`, que valida com `mesaPrefs` e reaplica o tema. Com Seguir o sistema, um listener de `prefers-color-scheme` troca `sysDark` sem recarregar.
+
+**Câmera.** O painel da câmera é um irmão da célula do palco na grade, com `pointer-events` só nos filhos, então ponteiro e roda sobre ele não chegam ao palco. Os ângulos enquadram a página inteira (`frame('0')`) e o Plano em 0 volta à página plana e centrada.
+
+**Preferências e câmera.** Na Mesa, `uiSnapshot()` devolve as chaves de `layers/v1/ui` como foram lidas na carga e só troca `mesa`, validada por `LayersCore.mesaPrefs`. A exceção é Importar: tema e painéis da tela atual que vêm no arquivo são gravados como ela os gravaria, sem mexer na Mesa aberta. A Mesa abre plana e centrada; enquanto o usuário não mexe na câmera (`camMoved`), `mesaSession` regrava a que estava guardada.
 
 ```
  .eg:hover .t ─ scopeSelector ─▶ .eg:is(:hover, [data-layers-force~="hover"]) .t

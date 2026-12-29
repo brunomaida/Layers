@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 import { readNodes } from './tree-helpers.js';
 import { act, edit, planePoint, open as openFolder } from './ctx-helpers.js';
 import { connectFixture, connectZip, listDisk, readDisk } from './folder-helpers.js';
-import { alertCard, appDom, card, confirmation, dialog, fromMenu, menu, openMesa, openMesaHere, projectButton } from './mesa-helpers.js';
+import { alertCard, appDom, card, confirmation, controls, dialog, fromMenu, lowContrast, menu, openMesa, openMesaHere, projectButton, textContrast } from './mesa-helpers.js';
 
 // S12.4a Task 5: the ?ui=mesa key, the new screen's preferences and its fonts.
 const DEFAULTS = { theme: 'Mesa de luz', follow: true, light: 'Mesa de luz', dark: 'Sala escura', sel: 'Magenta', size: 1,
@@ -1512,4 +1512,138 @@ test('Mesa_CtrlArrastar_MoveNoPlano', async ({ page }) => {
   const got = await view(page);
   expect(got).toMatchObject({ yaw: 0, tilt: 30, panX: 0, panY: 0 });
   expect(got.focus).not.toBeNull();
+});
+
+// S12.4b Task 6: acceptance of the opening.
+const noToast = (page) => page.waitForFunction(() => !window.__logic || !window.__logic.state.toast);
+const commit = (page, patch) => page.evaluate((p) => new Promise((done) => window.__logic.setState(p, done)), patch);
+const startMesa = async (page) => {
+  await seedHist(page, HIST);
+  await page.goto('/?ui=mesa');
+  await expect(card(page).locator('[data-row]')).toHaveCount(HIST.length);
+};
+// with no project there is no plane for act() to start from
+const hookLogic = (page) => page.evaluate(() => {
+  const el = document.querySelector('[data-mesa="stage"]');
+  let f = el[Object.keys(el).find((k) => k.startsWith('__reactFiber'))];
+  while (f && !(f.stateNode && f.stateNode.logic)) f = f.return;
+  window.__logic = f.stateNode.logic;
+});
+const askLayoutSwitch = async (page) => {
+  await openMesa(page, 'multi-layout');
+  await edit(page, '.title', 'color', 'rgb(1, 2, 3)', 'one');
+  await page.evaluate(() => { window.__logic.pendingReady = false; }); // nothing can be stored
+  await page.locator('[data-ui="mesa"] header nav button', { hasText: 'Config' }).click();
+  await expect(confirmation(page)).toBeVisible();
+};
+
+test('Mesa_Abertura_Ate50Controles', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openMesa(page, FIXTURE);
+  const selected = await page.evaluate(() => {
+    const l = window.__logic, node = l.state.nodes.find((n) => l.els[n.id] === l.mockRoot.querySelector('.eg'));
+    return new Promise((done) => l.setState({ selId: node.id }, () => done(node.id)));
+  });
+  expect(selected).not.toBe('0');
+  await noToast(page);
+  const list = await controls(page);
+  console.log(`controls at the opening: ${list.length} ${JSON.stringify(list)}`);
+  expect(list).toEqual(expect.arrayContaining(['Desfazer', 'Câmera', ...SEPARATORS]));
+  expect(list.length).toBeLessThanOrEqual(50);
+});
+
+test('Mesa_LinhaDeDados_SoOndeVale', async ({ page }) => {
+  // [rows on screen, those outside the layout tabs and the two project lists]
+  const rows = () => page.evaluate(() => {
+    const all = [...document.querySelectorAll('[data-row]')];
+    const allowed = 'nav[aria-label="Layouts do projeto"], section[aria-label="Nenhum projeto aberto"], section[aria-label="Abrir projeto"]';
+    return [all.length, all.filter((el) => !el.closest(allowed)).map((el) => el.textContent.trim())];
+  });
+  await startMesa(page);
+  expect(await rows()).toEqual([HIST.length, []]);
+  await fromMenu(page, 'Abrir projeto');
+  await expect(dialog(page).locator('[data-row]')).toHaveCount(HIST.length);
+  expect(await rows()).toEqual([2 * HIST.length, []]);
+  await openMesa(page, 'multi-layout');
+  const [tabs, outside] = await rows();
+  expect(tabs).toBeGreaterThan(1);
+  expect(outside).toEqual([]);
+});
+
+const CONTRAST_SCENES = [
+  ['Abertura', (page) => openMesa(page, 'multi-layout')], // the layout tabs are text too
+  ['Menu', async (page) => { await openMesa(page, FIXTURE); await projectButton(page).click(); await expect(menu(page)).toBeVisible(); }],
+  ['Camera', async (page) => { await openMesa(page, FIXTURE); await camButton(page).click(); await expect(camPanel(page)).toBeVisible(); }],
+  ['Aparencia', async (page) => { await openMesa(page, FIXTURE); await openAppearance(page); }],
+  ['SemProjeto', async (page) => { await startMesa(page); await hookLogic(page); }],
+  ['Confirmacao', askLayoutSwitch],
+  // the text field, its placeholder and its error are only here
+  ['AbrirProjeto', async (page) => { await startMesa(page); await hookLogic(page); await fromMenu(page, 'Abrir projeto'); await commit(page, { ghErr: true }); }],
+  ['Avisos', async (page) => { await openMesa(page, FIXTURE); await noToast(page); await commit(page, { loadError: { title: 'Erro', body: 'Corpo do erro' }, toast: { msg: 'Aviso', kind: 'warn' } }); }],
+];
+for (const [scene, show] of CONTRAST_SCENES) {
+  test(`Mesa_Contraste_TodoTexto ${scene}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await show(page);
+    if (scene !== 'Avisos') await noToast(page);
+    const themes = [...LIGHT, ...DARK], sels = ['Magenta', 'Azul', 'Laranja', 'Verde'];
+    const low = [];
+    let lowest = { ratio: 99 };
+    for (const theme of themes) {
+      for (const sel of sels) {
+        await page.evaluate((patch) => new Promise((done) => window.__logic.setMesa(patch, done)), { follow: false, theme, sel });
+        const texts = await textContrast(page);
+        expect(texts.length, `${theme} ${sel}`).toBeGreaterThan(10);
+        for (const t of texts) {
+          if (t.ratio < lowest.ratio) lowest = { ...t, theme, sel };
+          if (t.ratio < 4.5) low.push({ theme, sel, ...t });
+        }
+      }
+    }
+    console.log(`lowest contrast ${scene}: ${lowest.ratio.toFixed(2)} ${lowest.theme} ${lowest.sel} "${lowest.text}"`);
+    expect(low).toEqual([]);
+  });
+}
+
+test('Mesa_Contraste_TodoTexto AcusaSubSobreAMesa', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  await noToast(page);
+  await page.evaluate(() => new Promise((done) => window.__logic.setMesa({ follow: false, theme: 'Linho' }, done)));
+  expect(await lowContrast(page)).toEqual([]);
+  await page.evaluate(() => {
+    const span = document.createElement('span');
+    span.textContent = 'sub sobre a mesa';
+    span.style.cssText = 'position:absolute;left:0;top:0;color:var(--fg3)';
+    document.querySelector('[data-ui="mesa"]').appendChild(span);
+  });
+  expect((await lowContrast(page)).map((t) => t.text)).toEqual(['sub sobre a mesa']);
+});
+
+test('Mesa_Celular_SemRolagemLateral', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fits = async (step, box) => {
+    // no side scroll in the window nor in any box of the Light Table that scrolls
+    const wide = await page.evaluate(() => [...new Set([document.documentElement, ...document.querySelectorAll('[data-ui="mesa"], [data-ui="mesa"] :is(aside, section, [role="menu"], [role="alert"])')])]
+      .filter((el) => el.scrollWidth > el.clientWidth).map((el) => `${el.tagName} ${el.getAttribute('aria-label')} ${el.scrollWidth}>${el.clientWidth}`));
+    expect(wide, step).toEqual([]);
+    if (!box) return;
+    const b = await box.boundingBox();
+    expect(b.x, step).toBeGreaterThanOrEqual(0);
+    expect(b.y, step).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width, step).toBeLessThanOrEqual(390);
+    expect(b.y + b.height, step).toBeLessThanOrEqual(844);
+  };
+  await startMesa(page);
+  await fits('start card', card(page));
+  await fromMenu(page, 'Abrir projeto');
+  await fits('project dialog', dialog(page));
+  await askLayoutSwitch(page);
+  await fits('confirmation', confirmation(page));
+  await confirmation(page).getByRole('button', { name: 'Cancelar' }).click();
+  await fits('project open');
+  await projectButton(page).click();
+  await fits('menu', menu(page));
+  await page.keyboard.press('Escape');
+  await openAppearance(page);
+  await fits('appearance dialog', appearance(page));
 });

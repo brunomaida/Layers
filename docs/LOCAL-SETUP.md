@@ -111,7 +111,19 @@ Aparência grava por cima (`layers/v1/ui`).
 | `fontScale` | 1 | `--fs: 1` |
 | `bmAlpha` | 15 | — |
 
-A tela `?ui=mesa` não usa essa tabela. As fontes dela (Archivo e Spline Sans Mono) vêm de `fonts/mesa.css`, que o mesmo `scripts/vendor-assets.py` gera, com os nomes `Mesa Archivo` e `Mesa Spline Sans Mono`. As preferências dela ficam na chave `mesa` de `layers/v1/ui` (hoje só `theme: 'Mesa de luz'`).
+A tela `?ui=mesa` não usa essa tabela. As fontes dela (Archivo e Spline Sans Mono) vêm de `fonts/mesa.css`, que o mesmo `scripts/vendor-assets.py` gera, com os nomes `Mesa Archivo` e `Mesa Spline Sans Mono`. As preferências dela ficam na chave `mesa` de `layers/v1/ui`, com os padrões de `LayersCore.MESA_DEFAULTS`:
+
+| Chave | Default |
+|---|---|
+| `theme` · `follow` | Mesa de luz · `true` (segue o sistema) |
+| `light` · `dark` | Mesa de luz · Sala escura |
+| `sel` · `size` | Magenta · 1 |
+| `left` · `right` | 272 · 296 px |
+| `leftOpen` · `rightOpen` | `true` · `true` |
+| `persp` · `depth` | 4200 · 62 |
+| `camOpen` · `camX` · `camY` | `false` · 14 · 16 |
+
+Para voltar a eles sem tocar na tela atual, use Restaurar padrões no diálogo Aparência da Mesa.
 
 Se o seu render estiver diferente, o motivo mais provável é preferência salva no
 browser. Limpe e recarregue:
