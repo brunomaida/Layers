@@ -1235,3 +1235,236 @@ test('Mesa_ImportaDaAtual_GravaSemMexerNaMesa', async ({ page }) => {
   expect(await live(page, 'spacing')).toBe(200);
   expect(await live(page, 'colOpen')).toBe(false);
 });
+
+// S12.4b Task 5: the Plano slider, the camera panel and the stage gestures.
+const plano = (page) => page.getByRole('slider', { name: 'Separação dos planos' });
+const camButton = (page) => page.getByRole('button', { name: 'Câmera', exact: true });
+const camPanel = (page) => page.getByRole('region', { name: 'Câmera', exact: true });
+const camBtn = (page, name) => camPanel(page).getByRole('button', { name, exact: true });
+const persp = (page) => camPanel(page).getByRole('slider', { name: 'Perspectiva' });
+const view = (page) => page.evaluate(() => {
+  const s = window.__logic.state;
+  return { flat: s.flat, spacing: s.spacing, yaw: s.yaw, tilt: s.tilt, zoom: s.zoom, panX: s.panX, panY: s.panY, focus: s.focus };
+});
+const CENTERED = { flat: true, yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null };
+const stageBox = (page) => part(page, 'stage').boundingBox();
+// the panel's distance to the stage's left and bottom edges
+const panelAt = async (page) => {
+  const s = await stageBox(page), p = await camPanel(page).boundingBox();
+  return { x: Math.round(p.x - s.x), y: Math.round(s.y + s.height - p.y - p.height) };
+};
+const dragBy = async (page, from, dx, dy, modifier) => {
+  if (modifier) await page.keyboard.down(modifier);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + dx, from.y + dy, { steps: 4 });
+  await page.mouse.up();
+  if (modifier) await page.keyboard.up(modifier);
+};
+const middle = async (locator) => { const b = await locator.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+const reopen = async (page) => { await page.locator('[data-ui="mesa"] [data-plane]').first().waitFor(); await readNodes(page); await act(page); };
+
+test('Mesa_Plano_SeparaEAchata', async ({ page }) => {
+  await open(page, { spacing: 90, mesa: { depth: 30 } }, MESA);
+  await expect(plano(page)).toHaveValue('0');
+  const depths = () => page.evaluate(() => new Set([...document.querySelectorAll('[data-plane]')].map((e) => Math.round(new DOMMatrixReadOnly(getComputedStyle(e).transform).m43))).size);
+  await plano(page).fill('62');
+  expect(await view(page)).toMatchObject({ flat: false, spacing: 124 });
+  await expect.poll(depths).toBeGreaterThan(1);
+  expect((await prefs(page)).depth).toBe(62);
+  expect((await stored(page)).camera).toMatchObject({ flat: false });
+  expect((await saved(page)).spacing).toBe(90);
+  // moved on the flat page and back: 0 is flat and centred, and keeps the stored depth
+  await set(page, { yaw: 32, tilt: 70, zoom: 2, panX: 30, panY: -20 });
+  await plano(page).fill('0');
+  expect(await view(page)).toMatchObject(CENTERED);
+  await expect.poll(depths).toBe(1);
+  expect((await prefs(page)).depth).toBe(62);
+  expect((await stored(page)).camera).toMatchObject({ flat: true, yaw: 0, panX: 0 });
+  expect((await saved(page)).spacing).toBe(90);
+  await page.getByRole('button', { name: 'Recolher a coluna da página' }).click();
+  await expect(plano(page)).toHaveCount(0);
+  // only the Plano moved: the current screen reopens with the Light Table camera
+  await openFolder(page, FIXTURE);
+  await act(page);
+  await set(page, { yaw: 30, tilt: 20, flat: true });
+  await openMesaHere(page);
+  await plano(page).fill('62');
+  await openAtualHere(page);
+  expect(await state(page)).toMatchObject({ flat: false, yaw: 0, tilt: 0 });
+});
+
+test('Mesa_Camera_AbreArrastaEFecha', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  await expect(camPanel(page)).toHaveCount(0);
+  const s = await stageBox(page), closed = await camButton(page).boundingBox();
+  expect([closed.width, closed.height, Math.round(closed.x - s.x), Math.round(s.y + s.height - closed.y - closed.height)]).toEqual([40, 40, 14, 16]);
+  await camButton(page).click();
+  await expect(camButton(page)).toHaveCount(0);
+  await expect(camBtn(page, 'Recolher a câmera')).toBeFocused();
+  expect((await camPanel(page).boundingBox()).width).toBe(196);
+  expect(await panelAt(page)).toEqual({ x: 14, y: 16 });
+  // pointer and wheel on the panel stay off the camera
+  const before = await view(page), p = await camPanel(page).boundingBox();
+  await dragBy(page, { x: p.x + 3, y: p.y + p.height / 2 }, 60, -30);
+  await page.mouse.wheel(0, -300);
+  await act(page);
+  expect(await view(page)).toEqual(before);
+  // the title drags it: a preview, stored on release
+  const title = await middle(camPanel(page).getByText('Câmera', { exact: true }));
+  await page.mouse.move(title.x, title.y);
+  await page.mouse.down();
+  await page.mouse.move(title.x + 200, title.y - 100, { steps: 4 });
+  await expect.poll(() => panelAt(page)).toEqual({ x: 214, y: 116 });
+  expect(await prefs(page)).toMatchObject({ camX: 14, camY: 16 });
+  await page.mouse.up();
+  await expect.poll(async () => { const m = await prefs(page); return [m.camX, m.camY]; }).toEqual([214, 116]);
+  expect(await view(page)).toEqual(before);
+  // a cancelled drag goes back and stores nothing
+  const held = await middle(camPanel(page).getByText('Câmera', { exact: true }));
+  await page.mouse.move(held.x, held.y);
+  await page.mouse.down();
+  await page.mouse.move(held.x - 80, held.y + 40, { steps: 4 });
+  await expect.poll(() => panelAt(page)).toEqual({ x: 134, y: 76 });
+  await camPanel(page).getByText('Câmera', { exact: true }).dispatchEvent('pointercancel', { bubbles: true });
+  await expect.poll(() => panelAt(page)).toEqual({ x: 214, y: 116 });
+  await page.mouse.up();
+  expect(await prefs(page)).toMatchObject({ camX: 214, camY: 116 });
+  await page.reload();
+  await reopen(page);
+  expect(await panelAt(page)).toEqual({ x: 214, y: 116 });
+  // past the edge it stops inside; a smaller window clamps what is shown, not what is stored
+  await dragBy(page, await middle(camPanel(page).getByText('Câmera', { exact: true })), 2000, -2000);
+  const far = await prefs(page);
+  const inside = async () => {
+    const st = await stageBox(page), box = await camPanel(page).boundingBox();
+    return box.x >= st.x && box.y >= st.y && box.x + box.width <= st.x + st.width && box.y + box.height <= st.y + st.height;
+  };
+  expect(await inside()).toBe(true);
+  await page.setViewportSize({ width: 700, height: 420 });
+  await expect.poll(inside).toBe(true);
+  expect(await prefs(page)).toMatchObject({ camX: far.camX, camY: far.camY });
+  await camBtn(page, 'Recolher a câmera').click();
+  await expect(camPanel(page)).toHaveCount(0);
+  await expect(camButton(page)).toBeFocused();
+  expect((await prefs(page)).camOpen).toBe(false);
+});
+
+const ANGLES = [['3/4', 0, 30], ['Topo', 32, 0], ['Frente', 32, 70], ['Lado', -53, 0]];
+
+test('Mesa_Camera_AngulosEBotoes', async ({ page }) => {
+  await open(page, { mesa: { camOpen: true, depth: 40 } }, MESA);
+  const pressed = () => camPanel(page).getByRole('group', { name: 'Ângulo' }).getByRole('button').evaluateAll((l) => l.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent));
+  expect(await pressed()).toEqual([]);
+  for (const [name, yaw, tilt] of ANGLES) {
+    await camBtn(page, name).click();
+    expect((await camBtn(page, name).boundingBox()).height).toBeCloseTo(30, 0);
+    expect(await view(page)).toEqual({ flat: false, spacing: 80, yaw, tilt, zoom: 1, panX: 0, panY: 0, focus: null });
+    expect(await pressed()).toEqual([name]);
+  }
+  expect((await stored(page)).camera).toMatchObject({ flat: false, yaw: -53 });
+  await camBtn(page, '3/4').click();
+  const step = async (name, patch) => {
+    const was = await view(page);
+    await camBtn(page, name).click();
+    expect(await view(page), name).toEqual({ ...was, ...patch(was) });
+  };
+  await step('Girar para a esquerda', (v) => ({ yaw: v.yaw - 10 }));
+  expect(await pressed()).toEqual([]);
+  await step('Girar para a direita', (v) => ({ yaw: v.yaw + 10 }));
+  await step('Deitar mais', (v) => ({ tilt: v.tilt + 8 }));
+  await step('Levantar', (v) => ({ tilt: v.tilt - 8 }));
+  await step('Mover para a esquerda', (v) => ({ panX: v.panX - 40 }));
+  await step('Mover para cima', (v) => ({ panY: v.panY - 40 }));
+  await step('Mover para baixo', (v) => ({ panY: v.panY + 40 }));
+  await step('Mover para a direita', (v) => ({ panX: v.panX + 40 }));
+  await camBtn(page, 'Mover para a esquerda').click();
+  await camBtn(page, 'Mover para cima').click();
+  for (const [name, f] of [['Afastar', 1 / 1.2], ['Aproximar', 1.2]]) {
+    const was = await view(page), { shiftX, shiftY } = await page.evaluate(() => window.__logic.cam());
+    await camBtn(page, name).click();
+    const now = await view(page);
+    expect(now.zoom).toBeCloseTo(was.zoom * f, 6);
+    expect(now.panX).toBeCloseTo((shiftX + was.panX) * f - shiftX, 6);
+    expect(now.panY).toBeCloseTo((shiftY + was.panY) * f - shiftY, 6);
+  }
+  // the buttons and the keys land on the same camera
+  await act(page, 'select', await page.evaluate(() => window.__logic.state.nodes[3].id));
+  const start = await view(page);
+  for (const [name, key] of [['Enquadrar a seleção', 'f'], ['Recentrar', '0']]) {
+    await set(page, start);
+    await camBtn(page, name).click();
+    const byButton = await view(page);
+    await set(page, start);
+    await page.keyboard.press(key);
+    await act(page);
+    expect(await view(page), name).toEqual(byButton);
+    expect(byButton).not.toEqual(start);
+  }
+});
+
+test('Mesa_Camera_Perspectiva', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  expect(await live(page, 'persp')).toBe(4200);
+  await camButton(page).click();
+  await persp(page).fill('100');
+  await expect.poll(() => live(page, 'persp')).toBe(900);
+  const onStage = () => part(page, 'stage').locator('div[style*="perspective:"]').first().evaluate((e) => e.style.perspective);
+  expect(await onStage()).toBe('900px');
+  expect((await prefs(page)).persp).toBe(900);
+  await page.reload();
+  await reopen(page);
+  expect(await live(page, 'persp')).toBe(900);
+  expect(await onStage()).toBe('900px');
+  await expect(persp(page)).toHaveValue('100');
+  // an imported preference reaches the stage too
+  await pickers(page);
+  await page.evaluate(async () => { window.__file = JSON.stringify({ schema: 1, ui: { mesa: { persp: 1500 } } }); await window.__logic.importCfg(); });
+  await expect.poll(() => live(page, 'persp')).toBe(1500);
+  await expect.poll(onStage).toBe('1500px');
+  await page.goto(ATUAL);
+  await readNodes(page);
+  await act(page);
+  expect(await live(page, 'persp')).toBe(1600);
+  expect('persp' in await write(page, {})).toBe(false);
+});
+
+test('Mesa_Gestos_GiraMoveAproxima', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const s = await stageBox(page), at = { x: s.x + s.width / 2, y: s.y + s.height / 2 };
+  await dragBy(page, at, 40, -20);
+  await act(page);
+  expect(await view(page)).toMatchObject({ yaw: 14, tilt: 7, panX: 0, panY: 0 });
+  await dragBy(page, at, 30, 20, 'Shift');
+  await act(page);
+  expect(await view(page)).toMatchObject({ yaw: 14, tilt: 7, panX: 30, panY: 20 });
+  // the wheel keeps the point under the cursor: the corner of a plane stays put
+  await page.keyboard.press('0');
+  const id = await page.evaluate(() => window.__logic.state.nodes[3].id);
+  const corner = async () => { await page.waitForTimeout(600); const b = await page.locator(`[data-plane="${id}"]`).boundingBox(); return { x: b.x, y: b.y }; };
+  const before = await corner();
+  await page.mouse.move(before.x, before.y);
+  await page.mouse.wheel(0, -100);
+  await expect.poll(async () => (await view(page)).zoom).toBeCloseTo(1.1, 6);
+  const after = await corner();
+  expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(2);
+  expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(2);
+  await act(page, 'select', id);
+  await page.keyboard.press('f');
+  await act(page);
+  expect((await view(page)).focus).not.toBeNull();
+  await page.keyboard.press('0');
+  await act(page);
+  expect(await view(page)).toMatchObject({ yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null });
+});
+
+test('Mesa_CtrlArrastar_MoveNoPlano', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  await set(page, { flat: false, spacing: 90, tilt: 30 });
+  const s = await stageBox(page);
+  await dragBy(page, { x: s.x + s.width / 2, y: s.y + s.height / 2 }, 60, 40, 'Control');
+  await act(page);
+  const got = await view(page);
+  expect(got).toMatchObject({ yaw: 0, tilt: 30, panX: 0, panY: 0 });
+  expect(got.focus).not.toBeNull();
+});

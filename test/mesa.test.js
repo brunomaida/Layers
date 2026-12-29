@@ -72,3 +72,10 @@ describe('MesaCols', () => {
   it.each([[840, { left: 220, right: 260 }], [800, { left: 220, right: 46 }], [500, { left: 46, right: 46 }]])(
     'mesaCols_SemLugar_NaOrdem_%i', (vw, out) => expect(core.mesaCols(core.mesaPrefs({}), vw)).toEqual(out));
 });
+
+describe('MesaCamera', () => {
+  it.each([[0, { flat: true, spacing: 2 }], [1, { flat: false, spacing: 2 }], [62, { flat: false, spacing: 124 }], [100, { flat: false, spacing: 200 }]])(
+    'planeDepth_%i', (v, out) => expect(core.planeDepth(v)).toEqual(out));
+  it.each([[0, 20000], [100, 900]])('perspOf_%i', (v, px) => expect(core.perspOf(v)).toBe(px));
+  it('perspAt_IdaEVolta', () => { for (let v = 0; v <= 100; v++) expect(core.perspAt(core.perspOf(v))).toBe(v); });
+});
