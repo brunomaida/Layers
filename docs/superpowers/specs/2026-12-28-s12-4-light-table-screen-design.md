@@ -216,10 +216,12 @@ Uma fatia com "falta" começa pelo board, no canvas da S12, e só vira código d
 - A ajuda cita o limite do `:nth-child` conhecido desde a S12.1.
 - O seletor de estado oferece Normal, Hover, Foco e Clique. Com um estado ligado, o painel diz qual regra recebe a edição.
 - **Vindo da fatia a:** as contagens do cabeçalho de propriedades ignoram o estado forçado; um estado que esconde o próprio elemento se solta sozinho, e falta o aviso; na troca de layout com o Lado a lado ligado, soltar o estado forçado antes de congelar o layout que sai (`freezeLeaving`); e falta teste para o filtro `!d.states` de `index.html`.
+- **Vindo da fatia b:** `setPending` descarta sem aviso uma mudança ainda não decidida quando o seletor dela não pode ser guardado; Fechar projeto (`askClose`) e a troca de layout (`switchLayout`) também não contam essas mudanças ao pedir confirmação.
 
 ### e · Palco e fechamento
 
 - Medir entre dois elementos quaisquer: o primeiro clique marca, o segundo mede. As distâncias vêm dos retângulos da página plana, também com o palco inclinado.
+- **Vindo da fatia b:** com Perspectiva no máximo (900 px), os ângulos da câmera não mostram a página inteira; no `student-dashboard`, Lado deixa 28 de 136 planos fora do palco, até 914 px. Corrigir em `setAngle`, porque `frame()` é comum às duas telas.
 - Fecha a lista de paridade da folha e os critérios de aceite abaixo.
 
 ## Lista de paridade
@@ -328,7 +330,7 @@ Executor: none — as tarefas mecânicas são roteadas dentro de cada plano.
 
 ## As-built deviations
 
-Só a fatia a (S12.4a) está pronta; por isso a spec continua `draft`. O texto das seções já foi corrigido onde a spec estava errada.
+As fatias a e b (S12.4a e S12.4b) estão prontas; por isso a spec continua `draft`. O texto das seções já foi corrigido onde a spec estava errada.
 
 | ID | Spec ref | Spec said | As built | Cause | Found by | Commit |
 |---|---|---|---|---|---|---|
@@ -339,5 +341,11 @@ Só a fatia a (S12.4a) está pronta; por isso a spec continua `draft`. O texto d
 | D5 | Prova | Estado pintado por último, uma rodada por conjunto | O conjunto em prova é pintado por último, e a rodada se divide quando marcar todos os alvos juntos muda as regras deles | spec-error | impl | `0c61dab` |
 | D6 | Limites | A recusa de `em` estava citada, mas não escrita | Escrita em Limites | spec-error | review | `451ec09` |
 | D7 | Verificação, projetos reais | Editar um `:hover` do `traval` | O teste acrescenta um botão `btn` ao mock, porque nenhum elemento dali casa uma regra `:hover` | spec-error | impl | `0c61dab` |
+| D8 | Abertura, painel da câmera | O plano fixava zoom 1 e página centrada nos ângulos | 3/4, Topo, Frente e Lado enquadram a página inteira; com zoom 1, os planos de cima saíam do palco | spec-error | impl | `cd58f51` |
+| D9 | Abertura, colunas | Não dizia o que acontece quando as colunas não cabem | Em janela estreita, abrir uma coluna fecha a outra, e a largura guardada só muda quando a largura na tela muda | spec-error | review | `1152ee5` |
+| D10 | Abertura, palco | Não falava de selecionar texto no palco | O texto da página no palco não pode ser selecionado com o mouse: o arrasto de texto do navegador travava o giro | scope-add | impl | `17a6740` |
+| D11 | Mock da abertura | Nome Layers com largura 125% | Largura normal, porque `fonts/mesa.css` não tem o eixo de largura | env-constraint | impl | `61f5f5a` |
 
 **Sem causa identificada:** na prova de 1500 elementos sem mudança de estado, 10 rodadas alternadas contra o commit-base deram a mesma mediana das repetições (135 e 136 ms), mas um quarto das repetições da branch passa de 194 ms, contra 144. O orçamento é 1000 ms.
+
+**Fica para a S12.5:** abrir outro projeto sem fechar o atual descarta, sem perguntar, as edições que não podem ser guardadas: mais de 200, armazenamento cheio, código digitado e ainda não aplicado, ou projeto carregado pela metade. A tela atual já faz o mesmo.
