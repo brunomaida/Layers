@@ -108,6 +108,8 @@ Aparência grava por cima (`layers/v1/ui`).
 | `fontScale` | 1 | `--fs: 1` |
 | `bmAlpha` | 15 | — |
 
+A tela `?ui=mesa` não usa essa tabela. As fontes dela (Archivo e Spline Sans Mono) vêm de `fonts/mesa.css`, que o mesmo `scripts/vendor-assets.py` gera, com os nomes `Mesa Archivo` e `Mesa Spline Sans Mono`. As preferências dela ficam na chave `mesa` de `layers/v1/ui` (hoje só `theme: 'Mesa de luz'`).
+
 Se o seu render estiver diferente, o motivo mais provável é preferência salva no
 browser. Limpe e recarregue:
 

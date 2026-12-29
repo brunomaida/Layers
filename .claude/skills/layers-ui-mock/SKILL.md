@@ -9,7 +9,8 @@ Follow the global skill `web-ui-mock` (steps, mechanism, bootstrap). This file o
 
 | Field | Layers value |
 |---|---|
-| Canvas | `https://claude.ai/artifact/YAjnzs8CsEDpSbwpn5CCuJ` (`/design` on Opus) |
+| Canvas, current screen (until S12.12) | `https://claude.ai/artifact/YAjnzs8CsEDpSbwpn5CCuJ` (`/design` on Opus) |
+| Canvas, Light Table (`?ui=mesa`) | `https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm`; repo copy in `docs/design/s12-light-table/`, outside the rows below (they describe the current screen) |
 | Boards, contract, matrix | `docs/design/ui-mock/README.md` (`## Contrato de autoria`, `## Boards`, `## Matriz`) |
 | Coverage test | `npx vitest run test/uiMockCoverage.test.js` |
 | Regions | Loader · snapshot, Dock, Painel de propriedades, Painel Ajustes, Palco 3D, Menus, Seletor de layout, Modal de cobertura, Toasts (`exempt`) |
