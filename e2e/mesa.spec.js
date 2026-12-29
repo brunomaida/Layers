@@ -6,7 +6,8 @@ import { readDisk } from './folder-helpers.js';
 import { appDom, openMesa, openMesaHere } from './mesa-helpers.js';
 
 // S12.4a Task 5: the ?ui=mesa key, the new screen's preferences and its fonts.
-const DEFAULTS = { theme: 'Mesa de luz' };
+const DEFAULTS = { theme: 'Mesa de luz', follow: true, light: 'Mesa de luz', dark: 'Sala escura', sel: 'Magenta', size: 1,
+  left: 272, right: 296, leftOpen: true, rightOpen: true, persp: 4200, depth: 62, camOpen: false, camX: 14, camY: 16 };
 const ATUAL = '/?layers=fixtures/student-dashboard/';
 const MESA = `${ATUAL}&ui=mesa`;
 
