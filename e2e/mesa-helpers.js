@@ -18,7 +18,7 @@ export const menu = (page) => page.getByRole('menu', { name: 'Projeto' });
 export const dialog = (page) => page.getByRole('dialog', { name: 'Abrir projeto' });
 export const confirmation = (page) => page.getByRole('alertdialog');
 export const card = (page) => page.getByRole('region', { name: 'Nenhum projeto aberto' });
-export const alertCard = (page) => page.locator('[data-ui="mesa"] [role="alert"]');
+export const alertCard = (page) => page.locator('[data-mesa="shell"] [role="alert"]');
 export const fromMenu = async (page, name) => { await projectButton(page).click(); await page.getByRole('menuitem', { name }).click(); };
 
 // outerHTML of the app without the page host, data-dc-tpl and the scp classes, once two reads in a row agree.

@@ -1052,7 +1052,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
       <button type="button" data-menu="mesaProj" aria-haspopup="menu" aria-expanded="{{ menuOpen }}" onClick="{{ menuClick }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:flex;align-items:center;gap:9px;max-width:100%;min-height:34px;padding:0 10px;font-weight:600"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis">{{ mesaProject }}</span><span aria-hidden="true" style="flex:none;width:6px;height:6px;margin-bottom:3px;border-right:1.5px solid;border-bottom:1.5px solid;transform:rotate(45deg)"></span></button>
       <sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ false }}">
         <div role="menu" aria-label="Projeto" style="position:absolute;left:16px;top:calc(100% + 4px);width:min(330px,calc(100vw - 32px));box-sizing:border-box;padding:8px;border:1px solid var(--line1);border-radius:10px;background:var(--bg1);box-shadow:0 14px 34px var(--shadow2);display:flex;flex-direction:column;white-space:normal">
-          <sc-for list="{{ menuItems }}" as="i" hint-placeholder-count="4"><button type="button" role="menuitem" onClick="{{ i.go }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;padding:9px 10px;text-align:left;display:flex;flex-direction:column" style-hover="background:var(--bg2)"><span style="font-weight:600">{{ i.t }}</span><span style="font-size:calc(13px*var(--fs));color:var(--fg3)">{{ i.d }}</span></button></sc-for>
+          <sc-for list="{{ menuItems }}" as="i" hint-placeholder-count="4"><button type="button" role="menuitem" tabIndex="-1" onClick="{{ i.go }}" style="line-height:inherit;border:0;border-radius:6px;background:transparent;cursor:pointer;padding:9px 10px;text-align:left;display:flex;flex-direction:column" style-hover="background:var(--bg2)"><span style="font-weight:600">{{ i.t }}</span><span style="font-size:calc(13px*var(--fs));color:var(--fg3)">{{ i.d }}</span></button></sc-for>
         </div>
       </sc-if>
     </div>
@@ -1110,37 +1110,37 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
   <sc-if value="{{ staleOpen }}" hint-placeholder-val="{{ false }}">
     <div role="status" style="grid-area:2 / 2;place-self:start center;z-index:9;box-sizing:border-box;width:560px;max-width:calc(100% - 24px);margin-top:10px;padding:10px 10px 10px 16px;border-radius:10px;background:var(--fg0);color:var(--bg1);box-shadow:0 14px 34px var(--shadow2);display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px">
       <span style="flex:1 1 200px;min-width:0;overflow-wrap:anywhere">{{ staleMsg }}</span>
-      <sc-if value="{{ staleReload }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ staleReloadGo }}" style="outline-color:currentColor;border:1px solid currentColor;border-radius:6px;background:transparent;cursor:pointer;padding:7px 11px;font-weight:600">Recarregar</button></sc-if>
-      <sc-if value="{{ staleLayout }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ staleLayoutGo }}" style="outline-color:currentColor;border:1px solid currentColor;border-radius:6px;background:transparent;cursor:pointer;padding:7px 11px;font-weight:600">Analisar de novo</button></sc-if>
+      <sc-if value="{{ staleReload }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ staleReloadGo }}" style="line-height:inherit;outline-color:currentColor;border:1px solid currentColor;border-radius:6px;background:transparent;cursor:pointer;padding:7px 11px;font-weight:600">Recarregar</button></sc-if>
+      <sc-if value="{{ staleLayout }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ staleLayoutGo }}" style="line-height:inherit;outline-color:currentColor;border:1px solid currentColor;border-radius:6px;background:transparent;cursor:pointer;padding:7px 11px;font-weight:600">Analisar de novo</button></sc-if>
       <button type="button" aria-label="Ignorar" title="Ignorar" onClick="{{ staleIgnore }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0;outline-color:currentColor"><svg width="13" height="13" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
     </div>
   </sc-if>
   <sc-if value="{{ mesaStart }}" hint-placeholder-val="{{ false }}">
     <section aria-label="Nenhum projeto aberto" style="grid-area:2 / 2;place-self:center;z-index:8;box-sizing:border-box;width:460px;max-width:calc(100% - 40px);max-height:calc(100% - 40px);overflow:hidden auto;padding:22px 24px;border-radius:12px;background:var(--bg1);display:flex;flex-direction:column;gap:12px">
-      <h2 style="margin:0;font-size:calc(21px*var(--fs));line-height:1.3;font-weight:700">Nenhum projeto aberto</h2>
+      <h2 style="margin:0;font-size:calc(21px*var(--fs));font-weight:700">Nenhum projeto aberto</h2>
       <p style="margin:0;text-wrap:pretty">Abra uma pasta, um .zip ou um repositório do GitHub.</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px">
-        <button type="button" onClick="{{ connectDir }}" style="border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Pasta deste computador</button>
-        <button type="button" onClick="{{ openZip }}" style="border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Arquivo .zip</button>
-        <button type="button" onClick="{{ openGh }}" style="border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">GitHub</button>
+        <button type="button" onClick="{{ connectDir }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Pasta deste computador</button>
+        <button type="button" onClick="{{ openZip }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Arquivo .zip</button>
+        <button type="button" onClick="{{ openGh }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">GitHub</button>
       </div>
       <sc-if value="{{ histHasItems }}" hint-placeholder-val="{{ false }}">
         <div style="border-top:1px solid var(--line1);padding-top:12px;display:flex;flex-direction:column">
           <h3 style="margin:0;padding-bottom:4px;font-size:inherit;font-weight:700">Últimos projetos</h3>
-          <sc-for list="{{ mesaHist }}" as="h" hint-placeholder-count="3"><button type="button" data-row="1" title="{{ h.lastFull }}" onClick="{{ h.open }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;margin:0 -8px;padding:7px 8px;text-align:left" style-hover="background:var(--bg2)"><span style="display:block;overflow:hidden;text-overflow:ellipsis;font-weight:{{ h.fw }}">{{ h.name }}</span><span style="display:block;font-size:calc(13px*var(--fs));color:var(--fg3)">{{ h.desc }}</span></button></sc-for>
+          <sc-for list="{{ mesaHist }}" as="h" hint-placeholder-count="3"><button type="button" data-row="1" title="{{ h.lastFull }}" onClick="{{ h.open }}" style="line-height:inherit;border:0;border-radius:6px;background:transparent;cursor:pointer;margin:0 -8px;padding:7px 8px;text-align:left" style-hover="background:var(--bg2)"><span style="display:block;overflow:hidden;text-overflow:ellipsis;font-weight:{{ h.fw }}">{{ h.name }}</span><span style="display:block;font-size:calc(13px*var(--fs));color:var(--fg3)">{{ h.desc }}</span></button></sc-for>
         </div>
       </sc-if>
     </section>
   </sc-if>
   <sc-if value="{{ mesaError }}" hint-placeholder-val="{{ false }}">
     <div role="alert" style="grid-area:2 / 2;place-self:center;z-index:8;box-sizing:border-box;width:460px;max-width:calc(100% - 40px);max-height:calc(100% - 40px);overflow:hidden auto;padding:22px 24px;border-radius:12px;background:var(--bg1);display:flex;flex-direction:column;gap:12px">
-      <h2 style="margin:0;font-size:calc(21px*var(--fs));line-height:1.3;font-weight:700">{{ emptyTitle }}</h2>
+      <h2 style="margin:0;font-size:calc(21px*var(--fs));font-weight:700">{{ emptyTitle }}</h2>
       <p style="margin:0;white-space:pre-line;overflow-wrap:anywhere;text-wrap:pretty">{{ emptyBody }}</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px">
-        <sc-if value="{{ emptyShowCreateBtn }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ errCreate }}" style="border:1px solid var(--fg0);border-radius:6px;background:var(--fg0);color:var(--bg1);cursor:pointer;padding:9px 14px;font-weight:600;outline-color:currentColor">Criar layers.json</button></sc-if>
-        <sc-if value="{{ mesaHasDir }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ errRetry }}" style="border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Tentar de novo</button></sc-if>
-        <button type="button" onClick="{{ openProjs }}" style="border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Abrir outro projeto</button>
-        <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ errClose }}" style="border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Fechar aviso</button></sc-if>
+        <sc-if value="{{ emptyShowCreateBtn }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ errCreate }}" style="line-height:inherit;border:1px solid var(--fg0);border-radius:6px;background:var(--fg0);color:var(--bg1);cursor:pointer;padding:9px 14px;font-weight:600;outline-color:currentColor">Criar layers.json</button></sc-if>
+        <sc-if value="{{ mesaHasDir }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ errRetry }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Tentar de novo</button></sc-if>
+        <button type="button" onClick="{{ openProjs }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Abrir outro projeto</button>
+        <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ errClose }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Fechar aviso</button></sc-if>
       </div>
     </div>
   </sc-if>
@@ -1148,20 +1148,20 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
   <sc-if value="{{ dlgProjs }}" hint-placeholder-val="{{ false }}">
     <div data-mesa="dlg" inert="{{ dlgInert }}" onKeyDown="{{ layerKey }}" onMouseDown="{{ dlgBackdrop }}" style="position:absolute;inset:0;z-index:50;box-sizing:border-box;padding:56px 16px 16px;background:var(--shadow2);display:flex;align-items:flex-start;justify-content:center">
       <section role="dialog" aria-modal="true" aria-label="Abrir projeto" style="box-sizing:border-box;width:620px;max-width:100%;max-height:100%;overflow:hidden auto;padding:20px 24px 24px;border-radius:12px;background:var(--bg1);box-shadow:0 20px 60px var(--shadow2);display:flex;flex-direction:column;gap:14px">
-        <div style="display:flex;align-items:center;gap:14px"><h2 style="margin:0;flex:1 1 0;font-size:calc(22px*var(--fs));font-weight:700">Abrir projeto</h2><button type="button" onClick="{{ closeDlg }}" style="border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:6px 12px">Fechar</button></div>
+        <div style="display:flex;align-items:baseline;gap:14px"><h2 style="margin:0;flex:1 1 0;font-size:calc(22px*var(--fs));font-weight:700">Abrir projeto</h2><button type="button" onClick="{{ closeDlg }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:6px 12px">Fechar</button></div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:8px">
-          <button type="button" data-first="1" onClick="{{ connectDir }}" style="border:1px solid var(--line1);border-radius:8px;background:transparent;cursor:pointer;padding:12px 14px;text-align:left" style-hover="background:var(--bg2)"><span style="display:block;font-weight:600">Pasta deste computador</span><span style="display:block;font-size:calc(13px*var(--fs));color:var(--fg3)">O navegador pede permissão; nada sai daqui</span></button>
-          <button type="button" onClick="{{ openZip }}" style="border:1px solid var(--line1);border-radius:8px;background:transparent;cursor:pointer;padding:12px 14px;text-align:left" style-hover="background:var(--bg2)"><span style="display:block;font-weight:600">Arquivo .zip</span><span style="display:block;font-size:calc(13px*var(--fs));color:var(--fg3)">Abre sem descompactar</span></button>
+          <button type="button" data-first="1" onClick="{{ connectDir }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:8px;background:transparent;cursor:pointer;padding:12px 14px;text-align:left" style-hover="background:var(--bg2)"><span style="display:block;font-weight:600">Pasta deste computador</span><span style="display:block"><span style="font-size:calc(13px*var(--fs));color:var(--fg3)">O navegador pede permissão; nada sai daqui</span></span></button>
+          <button type="button" onClick="{{ openZip }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:8px;background:transparent;cursor:pointer;padding:12px 14px;text-align:left" style-hover="background:var(--bg2)"><span style="display:block;font-weight:600">Arquivo .zip</span><span style="display:block"><span style="font-size:calc(13px*var(--fs));color:var(--fg3)">Abre sem descompactar</span></span></button>
         </div>
         <form onSubmit="{{ ghOpen }}" style="margin:0;display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px">
-          <label style="flex:1 1 220px;display:flex;flex-direction:column;gap:4px;font-weight:600">Repositório público do GitHub<input type="text" value="{{ histRepoQ }}" onChange="{{ ghInput }}" placeholder="github.com/usuario/repo" spellcheck="false" aria-invalid="{{ ghErr }}" aria-describedby="mesa-gh-err" style="border:0;border-radius:6px;background:var(--bg2);color:var(--fg0);padding:8px 11px;font-size:calc(16px*var(--fs));font-weight:400"></label>
-          <button type="submit" style="border:0;border-radius:6px;background:var(--fg0);color:var(--bg1);cursor:pointer;padding:10px 16px;font-weight:600;outline-color:currentColor">Abrir</button>
+          <label style="flex:1 1 220px;display:flex;flex-direction:column;gap:4px;font-weight:600">Repositório público do GitHub<input type="text" value="{{ histRepoQ }}" onChange="{{ ghInput }}" placeholder="github.com/usuario/repo" spellcheck="false" aria-invalid="{{ ghErr }}" aria-describedby="mesa-gh-err" style="line-height:inherit;border:0;border-radius:6px;background:var(--bg2);color:var(--fg0);padding:8px 11px;font-size:calc(16px*var(--fs));font-weight:400"></label>
+          <button type="submit" style="line-height:inherit;border:0;border-radius:6px;background:var(--fg0);color:var(--bg1);cursor:pointer;padding:10px 16px;font-weight:600;outline-color:currentColor">Abrir</button>
         </form>
         <sc-if value="{{ ghErr }}" hint-placeholder-val="{{ false }}"><p id="mesa-gh-err" role="alert" style="margin:0;color:var(--sel);font-weight:600">Use github.com/usuario/repo.</p></sc-if>
         <sc-if value="{{ histHasItems }}" hint-placeholder-val="{{ false }}">
           <div>
-            <div style="display:flex;align-items:center"><h3 style="margin:0;flex:1 1 0;font-size:inherit;font-weight:700">Últimos projetos</h3><button type="button" onClick="{{ histClear }}" style="border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:6px 11px;font-size:calc(13px*var(--fs))">Limpar os não fixados</button></div>
-            <sc-for list="{{ mesaHist }}" as="h" hint-placeholder-count="3"><div data-row="1" style="display:flex;align-items:center;gap:4px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line1)"><button type="button" title="{{ h.lastFull }}" onClick="{{ h.open }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;padding:5px 8px;text-align:left" style-hover="background:var(--bg2)"><span style="display:block;overflow:hidden;text-overflow:ellipsis;font-weight:{{ h.fw }}">{{ h.name }}</span><span style="display:block;font-size:calc(13px*var(--fs));color:var(--fg3)">{{ h.desc }}</span></button><button type="button" aria-pressed="{{ h.pressed }}" aria-label="{{ h.pinName }}" title="{{ h.pinName }}" onClick="{{ h.pin }}" style="border:0;border-radius:6px;background:{{ h.pinBg }};cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0"><svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M7 3h6l-1 5 3 3H5l3-3zM10 11v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button><button type="button" aria-label="{{ h.rmName }}" title="{{ h.rmName }}" onClick="{{ h.remove }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0"><svg width="13" height="13" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div></sc-for>
+            <div style="display:flex;align-items:center"><h3 style="margin:0;flex:1 1 0;font-size:inherit;font-weight:700">Últimos projetos</h3><button type="button" onClick="{{ histClear }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:6px 11px;font-size:calc(13px*var(--fs))">Limpar os não fixados</button></div>
+            <sc-for list="{{ mesaHist }}" as="h" hint-placeholder-count="3"><div data-row="1" style="display:flex;align-items:center;gap:4px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line1)"><button type="button" title="{{ h.lastFull }}" onClick="{{ h.open }}" style="line-height:inherit;border:0;border-radius:6px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;padding:5px 8px;text-align:left" style-hover="background:var(--bg2)"><span style="display:block;overflow:hidden;text-overflow:ellipsis;font-weight:{{ h.fw }}">{{ h.name }}</span><span style="display:block"><span style="font-size:calc(13px*var(--fs));color:var(--fg3)">{{ h.desc }}</span></span></button><button type="button" aria-pressed="{{ h.pressed }}" aria-label="{{ h.pinName }}" title="{{ h.pinName }}" onClick="{{ h.pin }}" style="border:0;border-radius:6px;background:{{ h.pinBg }};cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0"><svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M7 3h6l-1 5 3 3H5l3-3zM10 11v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button><button type="button" aria-label="{{ h.rmName }}" title="{{ h.rmName }}" onClick="{{ h.remove }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0"><svg width="13" height="13" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div></sc-for>
           </div>
         </sc-if>
       </section>
@@ -1170,9 +1170,9 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
   <sc-if value="{{ isConfirm }}" hint-placeholder-val="{{ false }}">
     <div data-mesa="confirm" onKeyDown="{{ layerKey }}" style="position:absolute;inset:0;z-index:60;box-sizing:border-box;padding:16px;background:var(--shadow2);display:grid;place-items:center">
       <section role="alertdialog" aria-modal="true" aria-label="{{ modalTitle }}" aria-describedby="mesa-confirm" style="box-sizing:border-box;width:460px;max-width:100%;max-height:100%;overflow:hidden auto;padding:22px 24px;border-radius:12px;background:var(--bg1);box-shadow:0 20px 60px var(--shadow2);display:flex;flex-direction:column;gap:12px">
-        <h2 style="margin:0;font-size:calc(21px*var(--fs));line-height:1.3;font-weight:700">{{ modalTitle }}</h2>
+        <h2 style="margin:0;font-size:calc(21px*var(--fs));font-weight:700">{{ modalTitle }}</h2>
         <p id="mesa-confirm" style="margin:0;overflow-wrap:anywhere;text-wrap:pretty">{{ confirmText }}</p>
-        <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px"><button type="button" data-first="1" onClick="{{ closeModal }}" style="border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Cancelar</button><button type="button" onClick="{{ confirmYes }}" style="border:1px solid var(--fg0);border-radius:6px;background:var(--fg0);color:var(--bg1);cursor:pointer;padding:9px 14px;font-weight:600;outline-color:currentColor">{{ confirmLabel }}</button></div>
+        <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px"><button type="button" data-first="1" onClick="{{ closeModal }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Cancelar</button><button type="button" onClick="{{ confirmYes }}" style="line-height:inherit;border:1px solid var(--fg0);border-radius:6px;background:var(--fg0);color:var(--bg1);cursor:pointer;padding:9px 14px;font-weight:600;outline-color:currentColor">{{ confirmLabel }}</button></div>
       </section>
     </div>
   </sc-if>
@@ -1703,9 +1703,9 @@ class Component extends DCLogic {
     const entry = (this.state.hist || []).find(x => x.id === id); if (!entry) return;
     this.markTab();
     if (own) this.pendingSel = { id: entry.id, selId: sess.selId || '0', isoId: sess.isoId || null };
-    const mesa = UI === 'mesa', way = 'bra o menu do projeto, escolha Abrir projeto e clique em ' + entry.name;
-    const hint = { title: 'Último projeto: ' + entry.name + '.', body: mesa ? 'A' + way + ': o navegador só dá acesso à pasta a partir de um clique seu.' : 'Abra Projetos ▾ e clique em ' + entry.name + ' para reconectar — o navegador só concede acesso à pasta a partir de um clique seu.' };
-    if (entry.kind !== 'folder') { this.setState({ loadError: { title: 'Último projeto: ' + entry.name + '.', body: mesa ? (entry.kind === 'zip' ? 'Um .zip não fica guardado: abra o arquivo de novo em Abrir projeto.' : 'Para carregar de novo, a' + way + '.') : entry.kind === 'zip' ? 'Origem .zip vive em memória: reabra o arquivo em Projetos ▾ › Abrir arquivo .zip…' : 'Repositório do GitHub pede confirmação explícita a cada carga: abra Projetos ▾ e clique em ' + entry.name + '.' } }); return; }
+    const mesa = UI === 'mesa';
+    const hint = { title: 'Último projeto: ' + entry.name + '.', body: mesa ? 'Abra o menu do projeto, escolha Abrir projeto e clique em ' + entry.name + ': o navegador só dá acesso à pasta a partir de um clique seu.' : 'Abra Projetos ▾ e clique em ' + entry.name + ' para reconectar — o navegador só concede acesso à pasta a partir de um clique seu.' };
+    if (entry.kind !== 'folder') { this.setState({ loadError: { title: 'Último projeto: ' + entry.name + '.', body: mesa ? (entry.kind === 'zip' ? 'Um .zip não fica guardado: abra o arquivo de novo em Abrir projeto.' : 'Para carregar de novo, abra o menu do projeto, escolha Abrir projeto e clique em ' + entry.name + '.') : entry.kind === 'zip' ? 'Origem .zip vive em memória: reabra o arquivo em Projetos ▾ › Abrir arquivo .zip…' : 'Repositório do GitHub pede confirmação explícita a cada carga: abra Projetos ▾ e clique em ' + entry.name + '.' } }); return; }
     const h = await idbGet(entry.id);
     if (!h || !h.queryPermission) { this.setState({ loadError: hint }); return; }
     try { if (await h.queryPermission({ mode: 'read' }) === 'granted') { this.useDir(h); return; } } catch (e) {}
@@ -2316,7 +2316,8 @@ class Component extends DCLogic {
   mesaMenuItems = () => [...this.mesaProjRef.current.querySelectorAll('[role="menuitem"]')];
   mesaMenuClick = () => { this.menuH.mesaProj.click(); this.setState({}, () => { const first = this.mesaMenuItems()[0]; if (first) first.focus(); }); };
   mesaMenuKey = e => {
-    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (this.menuCur.menu !== 'mesaProj' || !(step || e.key === 'Escape')) return;
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (this.menuCur.menu !== 'mesaProj' || !(step || e.key === 'Escape' || e.key === 'Tab')) return;
+    if (e.key === 'Tab') { this.menuEscape(); return; } // the browser moves on from the trigger
     e.preventDefault(); e.stopPropagation(); if (!step) { this.menuEscape(); return; }
     const items = this.mesaMenuItems(), i = items.indexOf(document.activeElement); items[i < 0 ? 0 : (i + step + items.length) % items.length].focus();
   };
@@ -4354,9 +4355,9 @@ class Component extends DCLogic {
   }
 
   // Project data and actions common to both screens; colors and positions belong to each one.
-  projectVals() {
+  projectVals(listHist = true) {
     const s = this.state, m = s.modal, hist = s.hist || [], curId = s.dirName ? 'folder:' + s.dirName : null;
-    const sorted = [...hist].sort((a, b) => (b.pinned - a.pinned) || (b.last - a.last));
+    const sorted = !listHist ? [] : [...hist].sort((a, b) => (b.pinned - a.pinned) || (b.last - a.last));
     return {
       connectDir: this.menuAct(() => this.pickDir()), openZip: this.menuAct(() => this.pickZip()), reloadItem: this.menuAct(() => { this.setState({ cbOpen: null }); this.reloadProject(); }),
       restructureItem: this.menuAct(() => { this.setState({ cbOpen: null }); this.restructureProject(); }), dismissStale: () => this.dismissStale(),
@@ -4366,7 +4367,7 @@ class Component extends DCLogic {
       emptyBody: s.loadError ? s.loadError.body : (window.showDirectoryPicker ? 'Abra Projetos recentes (canto superior esquerdo) e conecte uma pasta que tenha layers.json na raiz.' : 'Este navegador não tem a File System Access API — use Chrome ou Edge para conectar uma pasta. O modo fixture (#layers=) continua funcionando aqui.'),
       emptyShowCreateBtn: !!(s.loadError && s.loadError.canCreate), emptyCreateAction: () => this.retryCreateLayersJson(),
       histEmpty: !hist.length, histHasItems: hist.length > 0, histCountLabel: hist.length + ' / ' + this.histMax(),
-      histItems: sorted.map(h => { const cur = h.id === curId; return { kind: h.kind, cur, pinned: !!h.pinned, name: h.name, isFolder: h.kind !== 'repo', isRepo: h.kind === 'repo', origin: h.kind === 'repo' ? h.path : 'Pasta local · ' + h.path, last: relTime(h.last), lastFull: 'Último uso: ' + new Date(h.last).toLocaleString('pt-BR'),
+      histItems: sorted.map(h => { const cur = h.id === curId; return { id: h.id, kind: h.kind, cur, pinned: !!h.pinned, name: h.name, isFolder: h.kind !== 'repo', isRepo: h.kind === 'repo', origin: h.kind === 'repo' ? h.path : 'Pasta local · ' + h.path, last: relTime(h.last), lastFull: 'Último uso: ' + new Date(h.last).toLocaleString('pt-BR'),
         title: h.kind === 'repo' ? h.path : 'Reconectar ' + h.name,
         open: this.menuAct(() => this.openHist(h)), pin: e => { e.stopPropagation(); this.saveHist(hist.map(x => x.id === h.id ? { ...x, pinned: !x.pinned } : x)); }, pinTitle: h.pinned ? 'Desafixar' : 'Fixar no topo',
         remove: e => { e.stopPropagation(); idbDel(h.id); this.saveHist(hist.filter(x => x.id !== h.id)); } }; }),
@@ -4381,7 +4382,8 @@ class Component extends DCLogic {
   }
 
   mesaVals() {
-    const s = this.state, pv = this.projectVals(), has = !!s.project, drag = s.mesaDrag;
+    const s = this.state, has = !!s.project, drag = s.mesaDrag, mesaStart = !has && !s.loadError && !s.dirName, dlgProjs = s.mesaDlg === 'projetos';
+    const pv = this.projectVals(mesaStart || dlgProjs), openId = has ? this.pendingKeyNow() : null; // the history is built only while it is on screen
     const prefs = drag ? LayersCore.mesaPrefs({ ...s.mesa, [drag.side]: drag.px }) : s.mesa;
     const cols = LayersCore.mesaCols(prefs, window.innerWidth);
     const col = side => { const px = cols[side], open = px !== 46, [min, max] = LayersCore.MESA_RANGES[side];
@@ -4397,14 +4399,14 @@ class Component extends DCLogic {
       ['Recarregar do disco', 'Tecla R. Com ajuste pendente, pede confirmação', !!s.dir, pv.reloadItem],
       ['Analisar de novo, do zero', 'Relê tudo e guarda a versão atual em .design-history', !!s.dir && has, pv.restructureItem],
     ].filter(([, , on]) => on).map(([t, d, , go]) => ({ t, d, go: () => { this.menuEscape(); go(); } }));
-    const mesaHist = pv.histItems.map(h => ({ ...h, desc: KIND[h.kind] + ', ' + (/^\d+ /.test(h.last) ? 'há ' : '') + h.last, fw: h.cur && has ? 700 : 600, pressed: h.pinned ? 'true' : 'false', pinBg: h.pinned ? 'var(--bg2)' : 'transparent', pinName: 'Fixar ' + h.name, rmName: 'Remover ' + h.name + ' da lista' }));
+    const mesaHist = pv.histItems.map(h => ({ ...h, desc: (KIND[h.kind] || 'Pasta') + ', ' + (/^\d+ /.test(h.last) ? 'há ' : '') + h.last, fw: h.id === openId ? 700 : 600, pressed: h.pinned ? 'true' : 'false', pinBg: h.pinned ? 'var(--bg2)' : 'transparent', pinName: 'Fixar ' + h.name, rmName: 'Remover ' + h.name + ' da lista' }));
     return { ...pv, mesaProject: has ? s.project.name : s.dirName || 'Projetos', mesaGrid: has ? cols.left + 'px minmax(0,1fr) ' + cols.right + 'px' : '0 minmax(0,1fr) 0',
       mesaProjRef: this.mesaProjRef, menuOpen, menuItems, menuClick: this.mesaMenuClick, menuKey: this.mesaMenuKey, menuBlur: this.menuH.mesaProj.blur,
-      mesaInert: s.mesaDlg || pv.isConfirm ? '' : null, dlgInert: pv.isConfirm ? '' : null, dlgProjs: s.mesaDlg === 'projetos', closeDlg: this.closeDlg, layerKey: this.layerKey,
+      mesaInert: s.mesaDlg || pv.isConfirm ? '' : null, dlgInert: pv.isConfirm ? '' : null, dlgProjs, closeDlg: this.closeDlg, layerKey: this.layerKey,
       dlgBackdrop: e => { if (e.target === e.currentTarget) { e.preventDefault(); this.closeDlg(); } }, openProjs: () => this.openDlg('projetos'), openGh: () => this.openDlg('projetos', 'input'),
       mesaHist, ghErr: s.ghErr, ghInput: e => this.setState({ histRepoQ: e.target.value, ghErr: false }), ghOpen: e => { e.preventDefault(); if (parseRepo(pv.histRepoQ)) this.useRepo({ path: pv.histRepoQ }); else this.setState({ ghErr: true }); },
       staleReloadGo: toStage(pv.reloadItem), staleLayoutGo: toStage(pv.restructureItem), staleIgnore: toStage(pv.dismissStale),
-      mesaStart: !has && !s.loadError && !s.dirName, mesaError: !!s.loadError, mesaHasDir: !!s.dir, errCreate: toStage(pv.emptyCreateAction), errRetry: toStage(pv.reloadItem), errClose: toStage(() => this.setState({ loadError: null })),
+      mesaStart, mesaError: !!s.loadError, mesaHasDir: !!s.dir, errCreate: toStage(pv.emptyCreateAction), errRetry: toStage(pv.reloadItem), errClose: toStage(() => this.setState({ loadError: null })),
       colL: col('left'), colR: col('right'),
       mesaHasTabs: tabs.length > 0, mesaTabs: tabs, mesaHasProject: has,
       noUndo: !(this.undoS && this.undoS.length), noRedo: !(this.redoS && this.redoS.length), mesaUndo: () => this.undo(), mesaRedo: () => this.redo(),

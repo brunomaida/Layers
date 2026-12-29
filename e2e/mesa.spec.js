@@ -651,6 +651,49 @@ test('Mesa_SemProjeto_MostraComoAbrir', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('Mesa_BotoesELinhas_MedidasDosBoards', async ({ page }) => {
+  await seedHist(page, HIST);
+  await page.goto('/?ui=mesa');
+  const height = async (loc) => Math.round((await loc.boundingBox()).height * 10) / 10;
+  expect(await height(card(page).getByRole('button', { name: 'GitHub', exact: true }))).toBeCloseTo(39.6, 0);
+  expect(await height(card(page).locator('[data-row]').first())).toBeCloseTo(51.8, 0);
+  await projectButton(page).click();
+  expect(await height(menu(page).getByRole('menuitem').first())).toBeCloseTo(55.8, 0);
+  await page.getByRole('menuitem', { name: 'Abrir projeto' }).click();
+  for (const [name, px] of [['Fechar', 33.6], ['Abrir', 39.6], ['Limpar os não fixados', 32.2]]) expect(await height(dialog(page).getByRole('button', { name, exact: true })), name).toBeCloseTo(px, 0);
+  expect(await height(dialog(page).getByRole('textbox'))).toBeCloseTo(38.4, 0);
+  expect(await height(dialog(page).getByRole('button', { name: /^alfa/ }))).toBeCloseTo(49.2, 0);
+  await dialog(page).getByRole('button', { name: /^acme\/demo/ }).click();
+  expect(await height(confirmation(page).getByRole('button', { name: 'Cancelar' }))).toBeCloseTo(39.6, 0);
+});
+
+// The open project is the bold row of the dialog, which stays open.
+async function expectCurrent(page, name) {
+  await fromMenu(page, 'Abrir projeto');
+  const bold = await dialog(page).locator('[data-row] button[title^="Último uso"] > span:first-child').evaluateAll((els) => els.filter((el) => el.style.fontWeight === '700').map((el) => el.textContent));
+  expect(bold).toEqual([name]);
+}
+
+test('Mesa_AbreDoCartao_FocoVaiAoCabecalho', async ({ page }) => {
+  await connectFixture(page, FIXTURE, { ui: 'mesa' }); // leaves the folder in place for the picker
+  await fromMenu(page, 'Fechar o projeto');
+  await card(page).getByRole('button', { name: 'GitHub', exact: true }).click();
+  await dialog(page).getByRole('button', { name: 'Pasta deste computador' }).click();
+  await expect(projectButton(page)).toHaveText('Student Dashboard');
+  await expect(card(page)).toHaveCount(0);
+  await expect(projectButton(page)).toBeFocused();
+});
+
+test('Mesa_Historico_SoMontaQuandoAparece', async ({ page }) => {
+  await seedHist(page, [{ id: 'folder:velho', name: 'velho', path: 'velho', last: 4, pinned: false }, ...HIST]);
+  await openMesa(page, FIXTURE);
+  const built = () => page.evaluate(() => window.__logic.mesaVals().mesaHist.length);
+  expect(await built()).toBe(0);
+  await fromMenu(page, 'Abrir projeto');
+  expect(await built()).toBe(4);
+  await expect(dialog(page).locator('[data-row]').first()).toHaveText(/^velhoPasta, /); // no kind reads as a folder
+});
+
 test('Mesa_AbreProjeto_PastaZipEGithub', async ({ page, browser }) => {
   const out = [];
   page.on('request', (r) => { if (/github/.test(new URL(r.url()).host)) out.push(r.url()); });
@@ -690,12 +733,22 @@ test('Mesa_AbreProjeto_PastaZipEGithub', async ({ page, browser }) => {
   expect([...new Set(out.map((u) => new URL(u).host))].sort()).toEqual(['api.github.com', 'raw.githubusercontent.com']);
   expect((await live(page, 'hist'))[0].id).toBe('repo:acme/demo');
   expect(await state(page)).toMatchObject(OPENING);
+  await expect(projectButton(page)).toBeFocused();
+  await expectCurrent(page, 'acme/demo');
+
+  // a folder, through the dialog
+  await dialog(page).getByRole('button', { name: 'Pasta deste computador' }).click();
+  await expect(projectButton(page)).toHaveText('Student Dashboard');
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(projectButton(page)).toBeFocused();
+  await expectCurrent(page, 'proj');
 
   const other = await browser.newPage(); // no last project: the start card is what opens the .zip
   await connectZip(other, PAGE, 'repo-main/', { ui: 'mesa' });
   await expect(projectButton(other)).toHaveText('Pagina');
   await act(other);
   expect(await live(other, 'dirName')).toBe('proj.zip');
+  await expectCurrent(other, 'proj.zip');
   await other.close();
 });
 
@@ -858,9 +911,8 @@ test('Mesa_ErroDeCarga_TemSaida', async ({ page }) => {
   await expect(alertCard(page).getByRole('button', { name: 'Tentar de novo' })).toHaveCount(0);
 });
 
-const FROM_MENU = 'bra o menu do projeto, escolha Abrir projeto e clique em ';
 test('Mesa_UltimoProjeto_CitaOMenuDaMesa', async ({ page, context }) => {
-  for (const [at, text] of [[1, 'Um .zip não fica guardado: abra o arquivo de novo em Abrir projeto.'], [2, `Para carregar de novo, a${FROM_MENU}acme/demo.`]]) {
+  for (const [at, text] of [[1, 'Um .zip não fica guardado: abra o arquivo de novo em Abrir projeto.'], [2, 'Para carregar de novo, abra o menu do projeto, escolha Abrir projeto e clique em acme/demo.']]) {
     const other = await context.newPage();
     await seedHist(other, HIST, { lastProjectId: HIST[at].id });
     await other.goto('/?ui=mesa');
@@ -871,13 +923,14 @@ test('Mesa_UltimoProjeto_CitaOMenuDaMesa', async ({ page, context }) => {
   await openFolder(page, FIXTURE);
   await page.evaluate(() => sessionStorage.setItem('__permission', 'prompt'));
   await page.goto('/?ui=mesa');
-  await expect(alertCard(page)).toContainText(`A${FROM_MENU}proj: o navegador só dá acesso à pasta a partir de um clique seu.`);
+  await expect(alertCard(page)).toContainText('Abra o menu do projeto, escolha Abrir projeto e clique em proj: o navegador só dá acesso à pasta a partir de um clique seu.');
   await expect(card(page)).toHaveCount(0);
   await fromMenu(page, 'Abrir projeto');
   await dialog(page).getByRole('button', { name: /^proj/ }).click();
   await page.locator('[data-ui="mesa"] [data-plane]').first().waitFor();
   await expect(dialog(page)).toHaveCount(0);
   await expect(alertCard(page)).toHaveCount(0);
+  await expect(projectButton(page)).toBeFocused();
 });
 
 test('Mesa_ArquivoMudou_Avisa', async ({ page }) => {
@@ -968,6 +1021,17 @@ test('Mesa_MenuDoProjeto_Teclado', async ({ page }) => {
   await expect(menu(page)).toHaveCount(0);
   await expect(projectButton(page)).toBeFocused();
   await expect(projectButton(page)).toHaveAttribute('aria-expanded', 'false');
+  // Tab leaves the menu instead of walking its items
+  await page.keyboard.press('Enter');
+  await expect(items.nth(0)).toBeFocused();
+  await expect(menu(page).locator('[role="menuitem"]:not([tabindex="-1"])')).toHaveCount(0);
+  await page.keyboard.press('Tab');
+  await expect(menu(page)).toHaveCount(0);
+  expect(await page.evaluate(() => document.activeElement.getAttribute('aria-label'))).toBe('Recolher a coluna da página');
+  await projectButton(page).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Shift+Tab');
+  await expect(menu(page)).toHaveCount(0);
   await projectButton(page).click();
   await expect(menu(page)).toBeVisible();
   const box = await part(page, 'stage').boundingBox();
