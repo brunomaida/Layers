@@ -3461,7 +3461,7 @@
       "bug",
       "scaffold"
     ],
-    "progress": 20,
+    "progress": 23,
     "docs": [
       {
         "name": "docs-261225-0-s12-light-table-redesign.md",
@@ -3650,12 +3650,12 @@
         "name": "Abertura, projetos e aparência da Mesa",
         "start": "2026-12-28",
         "end": "2026-12-30",
-        "status": "todo",
-        "statusLabel": "Registered",
+        "status": "wip",
+        "statusLabel": "In Progress",
         "tags": [
           "scaffold"
         ],
-        "progress": 0,
+        "progress": 60,
         "docs": [
           {
             "name": "2026-12-28-s12-4-light-table-screen-design.md)",
