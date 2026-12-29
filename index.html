@@ -31,6 +31,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg0);color:var(-
 *{box-sizing:border-box}
 a{color:var(--acc);text-decoration:none}a:hover{color:var(--accHover)}
 input,button,select{font-family:inherit;font-size:inherit;color:inherit}
+[data-ui="mesa"] :focus-visible{outline:2px solid var(--sel);outline-offset:-2px}
+[data-ui="mesa"] :disabled{opacity:.4;cursor:default}
+[data-ui="mesa"] ::placeholder{color:var(--fg3);opacity:1}
 input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 ::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-thumb{background:var(--fg3);border-radius:3px}
 </style>
@@ -1041,28 +1044,199 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </sc-if>
 
 <sc-if value="{{ uiMesa }}" hint-placeholder-val="{{ false }}">
-<div data-ui="mesa" style="position:relative;display:grid;grid-template-rows:55px minmax(0,1fr);grid-template-columns:minmax(0,1fr);width:100vw;height:100vh;background:#D3DCE1;color:#13222C;font:400 14px/1.4 'Mesa Archivo','Helvetica Neue',Arial,sans-serif">
-  <header style="display:flex;align-items:center;gap:14px;min-width:0;padding:0 16px;background:#F6F9FA;border-bottom:1px solid #C5D0D6;white-space:nowrap">
-    <span style="font-size:19px;font-weight:700;letter-spacing:-.01em">Layers</span>
-    <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;padding:0 10px;font-weight:600">{{ mesaProject }}</span>
+<div data-ui="mesa" style="position:relative;width:100vw;height:100vh;background:var(--bg0);color:var(--fg0);font:400 calc(14px*var(--fs))/1.4 'Mesa Archivo','Helvetica Neue',Arial,sans-serif">
+<div data-mesa="shell" inert="{{ mesaInert }}" style="display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:{{ mesaGrid }};height:100%">
+  <header style="grid-column:1 / -1;position:relative;z-index:20;box-sizing:content-box;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-width:0;min-height:36px;padding:8px 16px;background:var(--bg1);border-bottom:1px solid var(--line1);white-space:nowrap">
+    <span style="font-size:calc(19px*var(--fs));font-weight:700;letter-spacing:-.01em">Layers</span>
+    <div ref="{{ mesaProjRef }}" onKeyDown="{{ menuKey }}" onBlur="{{ menuBlur }}" style="min-width:0">
+      <button type="button" data-menu="mesaProj" aria-haspopup="menu" aria-expanded="{{ menuOpen }}" onClick="{{ menuClick }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:flex;align-items:center;gap:9px;max-width:100%;min-height:34px;padding:0 10px;font-weight:600"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis">{{ mesaProject }}</span><span aria-hidden="true" style="flex:none;width:6px;height:6px;margin-bottom:3px;border-right:1.5px solid;border-bottom:1.5px solid;transform:rotate(45deg)"></span></button>
+      <sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ false }}">
+        <div role="menu" aria-label="Projeto" style="position:absolute;left:16px;top:calc(100% + 4px);width:min(330px,calc(100vw - 32px));box-sizing:border-box;padding:8px;border:1px solid var(--line1);border-radius:10px;background:var(--bg1);box-shadow:0 14px 34px var(--shadow2);display:flex;flex-direction:column;white-space:normal">
+          <sc-for list="{{ menuItems }}" as="i" hint-placeholder-count="4"><button type="button" role="menuitem" tabIndex="-1" onClick="{{ i.go }}" style="line-height:inherit;border:0;border-radius:6px;background:transparent;cursor:pointer;padding:9px 10px;text-align:left;display:flex;flex-direction:column" style-hover="background:var(--bg2)"><span style="font-weight:600">{{ i.t }}</span><span style="font-size:calc(13px*var(--fs));color:var(--fg3)">{{ i.d }}</span></button></sc-for>
+        </div>
+      </sc-if>
+    </div>
+    <sc-if value="{{ mesaHasTabs }}" hint-placeholder-val="{{ false }}">
+      <nav aria-label="Layouts do projeto" style="display:flex;flex-wrap:wrap;gap:2px">
+        <sc-for list="{{ mesaTabs }}" as="a" hint-placeholder-count="2"><button type="button" data-row="1" aria-pressed="{{ a.pressed }}" onClick="{{ a.pick }}" style="border:0;border-radius:6px;cursor:pointer;min-height:34px;padding:0 10px;background:{{ a.bg }};font-weight:{{ a.weight }}">{{ a.name }}</button></sc-for>
+      </nav>
+    </sc-if>
+    <span style="flex:1 1 0"></span>
+    <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
+      <span style="display:flex">
+        <button type="button" aria-label="Desfazer" title="Desfazer, Ctrl + Z" disabled="{{ noUndo }}" onClick="{{ mesaUndo }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M7 4L3 8l4 4M3 8h9a4.5 4.5 0 0 1 0 9H9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+        <button type="button" aria-label="Refazer" title="Refazer, Ctrl + Shift + Z" disabled="{{ noRedo }}" onClick="{{ mesaRedo }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M13 4l4 4-4 4M17 8H8a4.5 4.5 0 0 0 0 9h3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+      </span>
+    </sc-if>
   </header>
-  <div ref="{{ stageRef }}" tabIndex="0" aria-label="Página" onWheel="{{ onWheel }}" onMouseMove="{{ onMove }}" onMouseDown="{{ onDown }}" onMouseUp="{{ onUp }}" onMouseLeave="{{ onUp }}" onDoubleClick="{{ onStageDbl }}" style="grid-area:2 / 1;position:relative;overflow:hidden;outline-offset:-2px;cursor:{{ stageCursor }}">
+  <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
+  <aside data-mesa="left" aria-label="Painel da página" style="grid-area:2 / 1;min-width:0;min-height:0;overflow:hidden auto;background:var(--bg1);border-right:1px solid var(--line1)">
+    <sc-if value="{{ colL.open }}" hint-placeholder-val="{{ true }}">
+      <div style="display:flex;flex-direction:column;min-height:100%">
+      <div style="display:flex;align-items:center;gap:8px;min-height:30px;box-sizing:content-box;padding:12px 16px 8px">
+        <h2 style="margin:0;font-size:calc(15px*var(--fs));font-weight:700">Página</h2>
+        <span style="flex:1 1 0;min-width:0;font-size:calc(13px*var(--fs));color:var(--fg3)">{{ pageCount }}</span>
+        <button type="button" data-col-toggle="1" aria-label="Recolher a coluna da página" title="Recolher a coluna da página" aria-expanded="true" onClick="{{ colL.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:28px;min-height:28px;padding:0;margin-right:-6px"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+      </div>
+      <label style="margin-top:auto;padding:10px 16px 12px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:calc(13.5px*var(--fs))"><span>Plano</span><input type="range" min="0" max="100" value="{{ plane }}" aria-label="Separação dos planos" onChange="{{ setPlane }}" style="width:100%;height:24px;margin:0;accent-color:var(--fg0);cursor:pointer"><span>Separado</span></label>
+      </div>
+    </sc-if>
+    <sc-if value="{{ colL.rail }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;flex-direction:column;align-items:center;padding:10px 0"><button type="button" data-col-toggle="1" aria-label="Abrir a coluna da página" title="Abrir a coluna da página" aria-expanded="false" disabled="{{ colL.blocked }}" onClick="{{ colL.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M8 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div>
+    </sc-if>
+  </aside>
+  </sc-if>
+  <div ref="{{ stageRef }}" data-mesa="stage" tabIndex="0" aria-label="Página" onWheel="{{ onWheel }}" onMouseDown="{{ onDown }}" onDoubleClick="{{ onStageDbl }}" style="grid-area:2 / 2;position:relative;overflow:hidden;outline-offset:-2px;user-select:none;cursor:{{ stageCursor }}">
     {{ scene }}
   </div>
+  <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
+  <div data-mesa="cam" style="grid-area:2 / 2;z-index:8;min-width:0;min-height:0;box-sizing:border-box;padding-top:4px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;pointer-events:none">
+    <sc-if value="{{ camOpen }}" hint-placeholder-val="{{ false }}">
+      <section aria-label="Câmera" style="pointer-events:auto;flex:0 1 auto;min-height:0;overflow:hidden auto;margin-left:max(4px,min({{ camX }},100% - 200px));width:196px;box-sizing:border-box;padding:0 10px 12px;border-radius:10px;background:var(--bg1);box-shadow:0 8px 24px var(--shadow2);display:flex;flex-direction:column;gap:8px">
+        <div title="Arrastar para mover" onPointerDown="{{ camDrag.down }}" onPointerMove="{{ camDrag.move }}" onPointerUp="{{ camDrag.up }}" onPointerCancel="{{ camDrag.cancel }}" onLostPointerCapture="{{ camDrag.cancel }}" style="flex:none;display:flex;align-items:center;margin:0 -4px;height:36px;cursor:grab;touch-action:none;user-select:none"><b style="flex:1 1 0;font-weight:700;padding-left:4px">Câmera</b><button type="button" data-cam="1" aria-label="Recolher a câmera" title="Recolher a câmera" onClick="{{ camToggle }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;width:28px;height:28px;padding:0" style-hover="background:var(--bg2)"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M4 10h12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div>
+        <div role="group" aria-label="Ângulo" style="flex:none;display:grid;grid-template-columns:repeat(4,auto);gap:4px">
+          <sc-for list="{{ angles }}" as="g" hint-placeholder-count="4"><button type="button" aria-pressed="{{ g.pressed }}" onClick="{{ g.go }}" style="line-height:inherit;border:1px solid {{ g.line }};border-radius:6px;background:transparent;cursor:pointer;min-height:24px;padding:5px 3px;font-size:calc(13px*var(--fs))" style-hover="background:var(--bg2)">{{ g.name }}</button></sc-for>
+        </div>
+        <div style="flex:none;display:grid;grid-template-columns:repeat(4,1fr);gap:4px">
+          <button type="button" aria-label="Girar para a esquerda" title="Girar para a esquerda" onClick="{{ cam.turnLeft }}" style="border:0;border-radius:6px;background:var(--bg2);cursor:pointer;display:grid;place-items:center;height:34px;padding:0"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M4 11a6 6 0 1 1 2 4.500M4 6v5h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+          <button type="button" aria-label="Deitar mais" title="Deitar mais" onClick="{{ cam.tiltMore }}" style="border:0;border-radius:6px;background:var(--bg2);cursor:pointer;display:grid;place-items:center;height:34px;padding:0"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M4 13l6-6 6 6M4 17h12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+          <button type="button" aria-label="Levantar" title="Levantar" onClick="{{ cam.tiltLess }}" style="border:0;border-radius:6px;background:var(--bg2);cursor:pointer;display:grid;place-items:center;height:34px;padding:0"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M4 7l6 6 6-6M4 3h12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+          <button type="button" aria-label="Girar para a direita" title="Girar para a direita" onClick="{{ cam.turnRight }}" style="border:0;border-radius:6px;background:var(--bg2);cursor:pointer;display:grid;place-items:center;height:34px;padding:0"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M16 11a6 6 0 1 0-2 4.500M16 6v5h-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+          <button type="button" aria-label="Mover para a esquerda" title="Mover para a esquerda" onClick="{{ cam.left }}" style="border:0;border-radius:6px;background:var(--bg2);cursor:pointer;display:grid;place-items:center;height:34px;padding:0"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M16 10H4M8 6l-4 4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+          <button type="button" aria-label="Mover para cima" title="Mover para cima" onClick="{{ cam.up }}" style="border:0;border-radius:6px;background:var(--bg2);cursor:pointer;display:grid;place-items:center;height:34px;padding:0"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M10 16V4M6 8l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+          <button type="button" aria-label="Mover para baixo" title="Mover para baixo" onClick="{{ cam.down }}" style="border:0;border-radius:6px;background:var(--bg2);cursor:pointer;display:grid;place-items:center;height:34px;padding:0"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M10 4v12M6 12l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+          <button type="button" aria-label="Mover para a direita" title="Mover para a direita" onClick="{{ cam.right }}" style="border:0;border-radius:6px;background:var(--bg2);cursor:pointer;display:grid;place-items:center;height:34px;padding:0"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M4 10h12M12 6l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+          <button type="button" aria-label="Afastar" title="Afastar" onClick="{{ cam.out }}" style="border:0;border-radius:6px;background:var(--bg2);cursor:pointer;display:grid;place-items:center;height:34px;padding:0"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M4 10h12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+          <button type="button" aria-label="Aproximar" title="Aproximar" onClick="{{ cam.in }}" style="border:0;border-radius:6px;background:var(--bg2);cursor:pointer;display:grid;place-items:center;height:34px;padding:0"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M10 4v12M4 10h12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+          <button type="button" aria-label="Enquadrar a seleção" title="Enquadrar a seleção" onClick="{{ cam.frame }}" style="border:0;border-radius:6px;background:var(--bg2);cursor:pointer;display:grid;place-items:center;height:34px;padding:0"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+          <button type="button" aria-label="Recentrar" title="Recentrar" onClick="{{ cam.center }}" style="border:0;border-radius:6px;background:var(--bg2);cursor:pointer;display:grid;place-items:center;height:34px;padding:0"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6M10 2v3M10 15v3M2 10h3M15 10h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+        </div>
+        <label style="flex:none;display:flex;flex-direction:column;font-size:calc(13px*var(--fs))">Perspectiva<input type="range" aria-label="Perspectiva" min="0" max="100" value="{{ persp }}" onChange="{{ setPersp }}" style="width:100%;height:24px;margin:0;accent-color:var(--fg0);cursor:pointer"></label>
+      </section>
+    </sc-if>
+    <sc-if value="{{ camClosed }}" hint-placeholder-val="{{ true }}">
+      <button type="button" data-cam="1" aria-label="Câmera" title="Câmera" onClick="{{ camToggle }}" style="pointer-events:auto;flex:none;margin-left:max(4px,min({{ camX }},100% - 44px));border:0;border-radius:8px;background:var(--bg1);box-shadow:0 4px 14px var(--shadow2);cursor:pointer;display:grid;place-items:center;width:40px;height:40px;padding:0"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M10 3v3M10 14v3M3 10h3M14 10h3M10 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4M5.5 5.5l1.5 1.5M13 13l1.500 1.500" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+    </sc-if>
+    <div aria-hidden="true" style="flex:0 1000000 {{ camY }};min-height:4px"></div>
+  </div>
+  </sc-if>
+  <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
+  <aside data-mesa="right" aria-label="Painel do elemento" style="grid-area:2 / 3;min-width:0;min-height:0;overflow:hidden auto;background:var(--bg1);border-left:1px solid var(--line1)">
+    <sc-if value="{{ colR.open }}" hint-placeholder-val="{{ true }}">
+      <div style="position:relative;padding:14px 46px 16px 16px;overflow-wrap:anywhere">
+        <button type="button" data-col-toggle="1" aria-label="Recolher a coluna do elemento" title="Recolher a coluna do elemento" aria-expanded="true" onClick="{{ colR.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:28px;min-height:28px;padding:0;position:absolute;right:10px;top:14px"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M8 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+        <h2 style="margin:0;font-size:calc(21px*var(--fs));line-height:1.2;font-weight:700">{{ elName }}</h2>
+        <div style="color:var(--fg3);font-size:calc(13.5px*var(--fs))">{{ elWhere }}</div>
+        <div style="color:var(--fg3);font-size:calc(13.5px*var(--fs))">{{ elSize }}</div>
+      </div>
+    </sc-if>
+    <sc-if value="{{ colR.rail }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;flex-direction:column;align-items:center;padding:10px 0"><button type="button" data-col-toggle="1" aria-label="Abrir a coluna do elemento" title="Abrir a coluna do elemento" aria-expanded="false" disabled="{{ colR.blocked }}" onClick="{{ colR.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div>
+    </sc-if>
+  </aside>
+  <sc-if value="{{ colL.open }}" hint-placeholder-val="{{ true }}">
+    <div role="separator" tabindex="0" aria-orientation="vertical" aria-label="Largura da coluna da página" aria-valuenow="{{ colL.px }}" aria-valuemin="{{ colL.min }}" aria-valuemax="{{ colL.max }}" title="Arrastar: largura. Dois cliques: padrão" onPointerDown="{{ colL.down }}" onPointerMove="{{ colL.move }}" onPointerUp="{{ colL.up }}" onPointerCancel="{{ colL.cancel }}" onLostPointerCapture="{{ colL.cancel }}" onDoubleClick="{{ colL.reset }}" onKeyDown="{{ colL.key }}" style="grid-area:2 / 1;justify-self:end;width:8px;z-index:9;cursor:col-resize;touch-action:none;user-select:none"></div>
+  </sc-if>
+  <sc-if value="{{ colR.open }}" hint-placeholder-val="{{ true }}">
+    <div role="separator" tabindex="0" aria-orientation="vertical" aria-label="Largura da coluna do elemento" aria-valuenow="{{ colR.px }}" aria-valuemin="{{ colR.min }}" aria-valuemax="{{ colR.max }}" title="Arrastar: largura. Dois cliques: padrão" onPointerDown="{{ colR.down }}" onPointerMove="{{ colR.move }}" onPointerUp="{{ colR.up }}" onPointerCancel="{{ colR.cancel }}" onLostPointerCapture="{{ colR.cancel }}" onDoubleClick="{{ colR.reset }}" onKeyDown="{{ colR.key }}" style="grid-area:2 / 3;justify-self:start;width:8px;z-index:9;cursor:col-resize;touch-action:none;user-select:none"></div>
+  </sc-if>
+  </sc-if>
+  <sc-if value="{{ staleOpen }}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="grid-area:2 / 2;place-self:start center;z-index:9;box-sizing:border-box;width:560px;max-width:calc(100% - 24px);margin-top:10px;padding:10px 10px 10px 16px;border-radius:10px;background:var(--fg0);color:var(--bg1);box-shadow:0 14px 34px var(--shadow2);display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px">
+      <span style="flex:1 1 200px;min-width:0;overflow-wrap:anywhere">{{ staleMsg }}</span>
+      <sc-if value="{{ staleReload }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ staleReloadGo }}" style="line-height:inherit;outline-color:currentColor;border:1px solid currentColor;border-radius:6px;background:transparent;cursor:pointer;padding:7px 11px;font-weight:600">Recarregar</button></sc-if>
+      <sc-if value="{{ staleLayout }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ staleLayoutGo }}" style="line-height:inherit;outline-color:currentColor;border:1px solid currentColor;border-radius:6px;background:transparent;cursor:pointer;padding:7px 11px;font-weight:600">Analisar de novo</button></sc-if>
+      <button type="button" aria-label="Ignorar" title="Ignorar" onClick="{{ staleIgnore }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0;outline-color:currentColor"><svg width="13" height="13" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+    </div>
+  </sc-if>
+  <sc-if value="{{ mesaStart }}" hint-placeholder-val="{{ false }}">
+    <section aria-label="Nenhum projeto aberto" style="grid-area:2 / 2;place-self:center;z-index:8;box-sizing:border-box;width:460px;max-width:calc(100% - 40px);max-height:calc(100% - 40px);overflow:hidden auto;padding:22px 24px;border-radius:12px;background:var(--bg1);display:flex;flex-direction:column;gap:12px">
+      <h2 style="margin:0;font-size:calc(21px*var(--fs));font-weight:700">Nenhum projeto aberto</h2>
+      <p style="margin:0;text-wrap:pretty">Abra uma pasta, um .zip ou um repositório do GitHub.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        <button type="button" onClick="{{ connectDir }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Pasta deste computador</button>
+        <button type="button" onClick="{{ openZip }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Arquivo .zip</button>
+        <button type="button" onClick="{{ openGh }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">GitHub</button>
+      </div>
+      <sc-if value="{{ histHasItems }}" hint-placeholder-val="{{ false }}">
+        <div style="border-top:1px solid var(--line1);padding-top:12px;display:flex;flex-direction:column">
+          <h3 style="margin:0;padding-bottom:4px;font-size:inherit;font-weight:700">Últimos projetos</h3>
+          <sc-for list="{{ mesaHist }}" as="h" hint-placeholder-count="3"><button type="button" data-row="1" title="{{ h.lastFull }}" onClick="{{ h.open }}" style="line-height:inherit;border:0;border-radius:6px;background:transparent;cursor:pointer;margin:0 -8px;padding:7px 8px;text-align:left" style-hover="background:var(--bg2)"><span style="display:block;overflow:hidden;text-overflow:ellipsis;font-weight:{{ h.fw }}">{{ h.name }}</span><span style="display:block;font-size:calc(13px*var(--fs));color:var(--fg3)">{{ h.desc }}</span></button></sc-for>
+        </div>
+      </sc-if>
+    </section>
+  </sc-if>
   <sc-if value="{{ mesaError }}" hint-placeholder-val="{{ false }}">
-    <div role="alert" style="grid-area:2 / 1;place-self:center;z-index:8;box-sizing:border-box;width:460px;max-width:calc(100% - 40px);padding:22px 24px;border-radius:12px;background:#F6F9FA">
-      <div style="margin-bottom:12px;font-size:19px;font-weight:700">{{ mesaErrorTitle }}</div>
-      <div style="color:#465864;white-space:pre-line;text-wrap:pretty">{{ mesaErrorBody }}</div>
+    <div role="alert" style="grid-area:2 / 2;place-self:center;z-index:8;box-sizing:border-box;width:460px;max-width:calc(100% - 40px);max-height:calc(100% - 40px);overflow:hidden auto;padding:22px 24px;border-radius:12px;background:var(--bg1);display:flex;flex-direction:column;gap:12px">
+      <h2 style="margin:0;font-size:calc(21px*var(--fs));font-weight:700">{{ emptyTitle }}</h2>
+      <p style="margin:0;white-space:pre-line;overflow-wrap:anywhere;text-wrap:pretty">{{ emptyBody }}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        <sc-if value="{{ emptyShowCreateBtn }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ errCreate }}" style="line-height:inherit;border:1px solid var(--fg0);border-radius:6px;background:var(--fg0);color:var(--bg1);cursor:pointer;padding:9px 14px;font-weight:600;outline-color:currentColor">Criar layers.json</button></sc-if>
+        <sc-if value="{{ mesaHasDir }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ errRetry }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Tentar de novo</button></sc-if>
+        <button type="button" onClick="{{ openProjs }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Abrir outro projeto</button>
+        <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ errClose }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Fechar aviso</button></sc-if>
+      </div>
+    </div>
+  </sc-if>
+</div>
+  <sc-if value="{{ dlgOpen }}" hint-placeholder-val="{{ false }}">
+    <div data-mesa="dlg" inert="{{ dlgInert }}" onKeyDown="{{ layerKey }}" onMouseDown="{{ dlgBackdrop }}" style="position:absolute;inset:0;z-index:50;box-sizing:border-box;padding:56px 16px 16px;background:var(--shadow2);display:flex;align-items:flex-start;justify-content:center">
+      <sc-if value="{{ dlgProjs }}" hint-placeholder-val="{{ false }}">
+      <section role="dialog" aria-modal="true" aria-label="Abrir projeto" style="box-sizing:border-box;width:620px;max-width:100%;max-height:100%;overflow:hidden auto;padding:20px 24px 24px;border-radius:12px;background:var(--bg1);box-shadow:0 20px 60px var(--shadow2);display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;align-items:baseline;gap:14px"><h2 style="margin:0;flex:1 1 0;font-size:calc(22px*var(--fs));font-weight:700">Abrir projeto</h2><button type="button" onClick="{{ closeDlg }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:6px 12px">Fechar</button></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:8px">
+          <button type="button" data-first="1" onClick="{{ connectDir }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:8px;background:transparent;cursor:pointer;padding:12px 14px;text-align:left" style-hover="background:var(--bg2)"><span style="display:block;font-weight:600">Pasta deste computador</span><span style="display:block"><span style="font-size:calc(13px*var(--fs));color:var(--fg3)">O navegador pede permissão; nada sai daqui</span></span></button>
+          <button type="button" onClick="{{ openZip }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:8px;background:transparent;cursor:pointer;padding:12px 14px;text-align:left" style-hover="background:var(--bg2)"><span style="display:block;font-weight:600">Arquivo .zip</span><span style="display:block"><span style="font-size:calc(13px*var(--fs));color:var(--fg3)">Abre sem descompactar</span></span></button>
+        </div>
+        <form onSubmit="{{ ghOpen }}" style="margin:0;display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px">
+          <label style="flex:1 1 220px;display:flex;flex-direction:column;gap:4px;font-weight:600">Repositório público do GitHub<input type="text" value="{{ histRepoQ }}" onChange="{{ ghInput }}" placeholder="github.com/usuario/repo" spellcheck="false" aria-invalid="{{ ghErr }}" aria-describedby="{{ ghErrId }}" style="line-height:inherit;border:0;border-radius:6px;background:var(--bg2);color:var(--fg0);padding:8px 11px;font-size:calc(16px*var(--fs));font-weight:400"></label>
+          <button type="submit" style="line-height:inherit;border:0;border-radius:6px;background:var(--fg0);color:var(--bg1);cursor:pointer;padding:10px 16px;font-weight:600;outline-color:currentColor">Abrir</button>
+        </form>
+        <sc-if value="{{ ghErr }}" hint-placeholder-val="{{ false }}"><p id="mesa-gh-err" role="alert" style="margin:0;color:var(--sel);font-weight:600">Use github.com/usuario/repo.</p></sc-if>
+        <sc-if value="{{ histHasItems }}" hint-placeholder-val="{{ false }}">
+          <div>
+            <div style="display:flex;align-items:center"><h3 style="margin:0;flex:1 1 0;font-size:inherit;font-weight:700">Últimos projetos</h3><button type="button" onClick="{{ histClear }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:6px 11px;font-size:calc(13px*var(--fs))">Limpar os não fixados</button></div>
+            <sc-for list="{{ mesaHist }}" as="h" hint-placeholder-count="3"><div data-row="1" style="display:flex;align-items:center;gap:4px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line1)"><button type="button" title="{{ h.lastFull }}" onClick="{{ h.open }}" style="line-height:inherit;border:0;border-radius:6px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;padding:5px 8px;text-align:left" style-hover="background:var(--bg2)"><span style="display:block;overflow:hidden;text-overflow:ellipsis;font-weight:{{ h.fw }}">{{ h.name }}</span><span style="display:block"><span style="font-size:calc(13px*var(--fs));color:var(--fg3)">{{ h.desc }}</span></span></button><button type="button" aria-pressed="{{ h.pressed }}" aria-label="{{ h.pinName }}" title="{{ h.pinName }}" onClick="{{ h.pin }}" style="border:0;border-radius:6px;background:{{ h.pinBg }};cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0"><svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M7 3h6l-1 5 3 3H5l3-3zM10 11v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button><button type="button" aria-label="{{ h.rmName }}" title="{{ h.rmName }}" onClick="{{ h.remove }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0"><svg width="13" height="13" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div></sc-for>
+          </div>
+        </sc-if>
+      </section>
+      </sc-if>
+      <sc-if value="{{ dlgApar }}" hint-placeholder-val="{{ false }}">
+      <section role="dialog" aria-modal="true" aria-label="Aparência" style="box-sizing:border-box;width:620px;max-width:100%;max-height:100%;overflow:hidden auto;padding:20px 24px 24px;border-radius:12px;background:var(--bg1);box-shadow:0 20px 60px var(--shadow2);display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;align-items:baseline;gap:14px"><h2 style="margin:0;flex:1 1 0;font-size:calc(22px*var(--fs));font-weight:700">Aparência</h2><button type="button" onClick="{{ closeDlg }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:6px 12px">Fechar</button></div>
+        <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-first="1" checked="{{ apFollow }}" onChange="{{ apToggleFollow }}" style="width:18px;height:18px;margin:1px 0 0;flex:none;accent-color:var(--fg0)"><span><span style="display:block;font-weight:600">Seguir o sistema</span><span style="display:block;color:var(--fg3);font-size:calc(13.5px*var(--fs))">{{ apFollowText }}</span></span></label>
+        <sc-for list="{{ apGroups }}" as="g" hint-placeholder-count="3"><div style="display:flex;flex-direction:column;gap:7px"><span style="font-weight:600">{{ g.t }}</span><div role="group" aria-label="{{ g.t }}" style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ g.l }}" as="o" hint-placeholder-count="4"><button type="button" aria-pressed="{{ o.pressed }}" onClick="{{ o.go }}" style="line-height:inherit;border:1.5px solid {{ o.bd }};border-radius:7px;background:transparent;cursor:pointer;padding:7px 12px;display:flex;align-items:center;gap:8px;font-weight:{{ o.fw }}"><sc-for list="{{ o.cs }}" as="c" hint-placeholder-count="1"><span aria-hidden="true" style="width:14px;height:14px;box-sizing:border-box;border:1px solid var(--line1);border-radius:3px;background:{{ c }}"></span></sc-for>{{ o.t }}</button></sc-for></div></div></sc-for>
+        <label style="display:grid;grid-template-columns:190px minmax(0,1fr) 56px;gap:12px;align-items:center"><span style="font-weight:600">Tamanho do texto</span><input type="range" aria-label="Tamanho do texto" min="80" max="130" step="5" value="{{ apSize }}" onChange="{{ apSetSize }}" style="width:100%;height:24px;margin:0;cursor:pointer;accent-color:var(--fg0)"><span style="text-align:right;color:var(--fg3)">{{ apSize }}%</span></label>
+        <div style="border-top:1px solid var(--line1);padding-top:14px;display:flex;flex-direction:column;gap:8px">
+          <h3 style="margin:0;font-size:inherit;font-weight:700">Configuração</h3>
+          <span style="color:var(--fg3);font-size:calc(13.5px*var(--fs))">Tema, colunas, câmera e projetos fixados, num arquivo só.</span>
+          <div style="display:flex;flex-wrap:wrap;gap:6px">
+            <button type="button" onClick="{{ apExport }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:6px 11px" style-hover="background:var(--bg2)">Exportar</button>
+            <button type="button" onClick="{{ apImport }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:6px 11px" style-hover="background:var(--bg2)">Importar</button>
+            <button type="button" onClick="{{ apReset }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:6px 11px" style-hover="background:var(--bg2)">Restaurar padrões</button>
+          </div>
+        </div>
+      </section>
+      </sc-if>
+    </div>
+  </sc-if>
+  <sc-if value="{{ isConfirm }}" hint-placeholder-val="{{ false }}">
+    <div data-mesa="confirm" onKeyDown="{{ layerKey }}" style="position:absolute;inset:0;z-index:60;box-sizing:border-box;padding:16px;background:var(--shadow2);display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);place-items:center">
+      <section role="alertdialog" aria-modal="true" aria-label="{{ modalTitle }}" aria-describedby="mesa-confirm" style="box-sizing:border-box;width:460px;max-width:100%;max-height:100%;overflow:hidden auto;padding:22px 24px;border-radius:12px;background:var(--bg1);box-shadow:0 20px 60px var(--shadow2);display:flex;flex-direction:column;gap:12px">
+        <h2 style="margin:0;font-size:calc(21px*var(--fs));font-weight:700">{{ modalTitle }}</h2>
+        <p id="mesa-confirm" style="margin:0;overflow-wrap:anywhere;text-wrap:pretty">{{ confirmText }}</p>
+        <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px"><button type="button" data-first="1" onClick="{{ closeModal }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Cancelar</button><button type="button" onClick="{{ confirmYes }}" style="line-height:inherit;border:1px solid var(--fg0);border-radius:6px;background:var(--fg0);color:var(--bg1);cursor:pointer;padding:9px 14px;font-weight:600;outline-color:currentColor">{{ confirmLabel }}</button></div>
+      </section>
     </div>
   </sc-if>
   <sc-if value="{{ toastOpen }}" hint-placeholder-val="{{ false }}">
-    <div role="status" style="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:110;box-sizing:border-box;width:max-content;max-width:min(520px,calc(100vw - 32px));padding:10px 14px;border:1px solid #C5D0D6;border-radius:8px;background:#F6F9FA;box-shadow:0 10px 26px rgba(19,34,44,.18)">{{ toastMsg }}</div>
+    <div role="status" style="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:110;box-sizing:border-box;width:max-content;max-width:min(520px,calc(100vw - 32px));padding:10px 14px;border:1px solid var(--line1);border-radius:8px;background:var(--bg1);box-shadow:0 10px 26px var(--shadow2)">{{ toastMsg }}</div>
   </sc-if>
 </div>
 </sc-if>
 
 <!-- Host do mock do projeto: o loader (layers.json) injeta HTML + CSS num shadow root aqui; fica fora da tela e o motor lê o DOM + data-src. -->
-<div ref="{{ pageRef }}" style="position:fixed;left:-20000px;top:0;width:{{ pageWpx }};height:{{ pageHpx }};transform:translate(0,0);contain:layout;pointer-events:none"></div>
+<div ref="{{ pageRef }}" inert="{{ mesaInert }}" style="position:fixed;left:-20000px;top:0;width:{{ pageWpx }};height:{{ pageHpx }};transform:translate(0,0);contain:layout;pointer-events:none"></div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props="{&quot;fixture&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Dev&quot;},&quot;histMax&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:10,&quot;min&quot;:3,&quot;max&quot;:20,&quot;tsType&quot;:&quot;number&quot;,&quot;section&quot;:&quot;Projetos&quot;}}">
 const ENUMS = {
@@ -1234,9 +1408,10 @@ const HIST_DB = 'layers-hist';
 // nem handle de pasta (F:68) — handle mora no IndexedDB, conteúdo não sai do disco.
 const UI_KEYS = ['interSize', 'rightPx', 'splitPct', 'colScale', 'treeOpen', 'ajOpen', 'colOpen', 'navMin', 'navR', 'navB',
   'wire', 'wireAlpha', 'layerFocus', 'focusStr', 'othersOp', 'spacing', 'treeTab', 'treeMode', 'propMode', 'scope', 'remember', 'mesa'];
-// Light Table: the actions whose effect it draws, and the values of the variables the stage reads there.
-const MESA_KEYS = ['panLeft', 'panRight', 'panUp', 'panDown', 'layerUp', 'layerDown', 'orbitLeft', 'orbitRight', 'tiltUp', 'tiltDown', 'zoomIn', 'zoomOut', 'frame', 'center', 'resetView', 'escape'];
-const MESA_VARS = { scheme: 'light', bg0: '#D3DCE1', bg1: '#F6F9FA', bg1Rgb: '246,249,250', bg2: '#E4EBEE', fg0: '#13222C', fg1: '#13222C', fg3: '#465864', line1: '#C5D0D6', acc: '#C4154A', sel: '#C4154A', selHover: '#C4154A', selRgb: '196,21,74', onSel: '#FFFFFF', hlFg: '#13222C' };
+// Light Table: the camera angles as [name, yaw, tilt]; cam() adds its -32 yaw base to a page that is not flat.
+const MESA_ANGLES = [['3/4', 0, 30], ['Topo', 32, 0], ['Frente', 32, 70], ['Lado', -53, 0]];
+// Light Table: the actions whose effect it draws.
+const MESA_KEYS = ['panLeft', 'panRight', 'panUp', 'panDown', 'layerUp', 'layerDown', 'orbitLeft', 'orbitRight', 'tiltUp', 'tiltDown', 'zoomIn', 'zoomOut', 'frame', 'center', 'resetView', 'reload', 'escape'];
 // A escada de chaves tem dois degraus: 'traval-layer-editor-*' -> 'layers-*' (v2.24) e
 // 'layers-*' -> 'layers/v1/*' (aqui). O primeiro continua valendo para quem nunca abriu a v2.24.
 const migrateLS = (o, n) => { try { if (LS_STORE.getItem(n) === null && LS_STORE.getItem(o) !== null) LS_STORE.setItem(n, LS_STORE.getItem(o)); } catch (e) {} };
@@ -1447,11 +1622,11 @@ const useLocalFaces = (href, warn) => {
 // documento, com cada url() relativa lida da pasta e trocada por blob. url() remota é descartada.
 const loadInterSize = () => { const o = CONF.ui.interSize; return o && o.w ? { split: 210, ...o } : { w: 580, h: 0, split: 210 }; };
 class Component extends DCLogic {
-  state = { cfg: loadCfg(), hist: loadHist(), menu: null, menuPin: false, rightOpen: true, persp: 1600, nodes: [], byId: {}, maxDepth: 0, selId: '0', force: [], hoverId: null, isoId: null, active: 0, solo: false,
+  state = { cfg: loadCfg(), hist: loadHist(), menu: null, menuPin: false, rightOpen: true, persp: UI === 'mesa' ? LayersCore.mesaPrefs(CONF.ui.mesa).persp : 1600, nodes: [], byId: {}, maxDepth: 0, selId: '0', force: [], hoverId: null, isoId: null, active: 0, solo: false,
     yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null, spacing: 90, flat: UI === 'mesa', explodeFrom: null, collapseAt: null, ctx: null, dragging: false, stageW: 800, stageH: 600, interact: false,
     project: null, coverage: null, spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadRev: 0, spreadMenu: false, lodHover: null, pageW: 1280, pageH: 760, interSel: 'mode', interSize: loadInterSize(), gearAnchor: null, interResizing: false, cbOpen: null, cbHover: null, measure: false, bmOpen: false, bmHover: null,
-    buf: {}, units: {}, changes: [], history: [], modal: null, dir: null, dirName: '', scope: 'ask', pending: null, remember: true, ajOpen: true, diff: null, requests: [], reqSel: null, mdOpen: false,
-    layoutBadges: Object.create(null), layoutPend: Object.create(null), toast: null, loadError: null, hoverLayer: null, wire: true, wireAlpha: 35, treeOpen: true, treeClosed: {}, grpClosed: {}, shortcuts: false, layerFocus: true, focusStr: 55, othersOp: 40, cssRules: {}, treeQ: '', treeMode: 'hl', splitPct: 65, splitDrag: false, pcOpen: false, elCode: {}, propQ: '', propMode: 'hl', originSel: {}, treeTab: 'hier', treeWin: { top: 0, h: 0, v: 0 }, elOpen: {}, codeBuf: {}, fileText: {}, hierCode: {}, topBarH: 38, colOpen: true, colScale: 1, rightPx: 340, navMin: false, navR: 12, navB: 52, navDrag: false, hovSl: null, mesa: LayersCore.mesaPrefs(CONF.ui.mesa),
+    buf: {}, units: {}, changes: [], history: [], modal: null, dir: null, dirName: '', booted: false, scope: 'ask', pending: null, remember: true, ajOpen: true, diff: null, requests: [], reqSel: null, mdOpen: false,
+    layoutBadges: Object.create(null), layoutPend: Object.create(null), toast: null, loadError: null, hoverLayer: null, wire: true, wireAlpha: 35, treeOpen: true, treeClosed: {}, grpClosed: {}, shortcuts: false, layerFocus: true, focusStr: 55, othersOp: 40, cssRules: {}, treeQ: '', treeMode: 'hl', splitPct: 65, splitDrag: false, pcOpen: false, elCode: {}, propQ: '', propMode: 'hl', originSel: {}, treeTab: 'hier', treeWin: { top: 0, h: 0, v: 0 }, elOpen: {}, codeBuf: {}, fileText: {}, hierCode: {}, topBarH: 38, colOpen: true, colScale: 1, rightPx: 340, navMin: false, navR: 12, navB: 52, navDrag: false, hovSl: null, mesa: LayersCore.mesaPrefs(CONF.ui.mesa), sysDark: UI === 'mesa' && matchMedia('(prefers-color-scheme: dark)').matches, mesaDrag: null, mesaDlg: null, ghErr: false,
     ...loadUi() };
   // Semeado da sessao salva: sem isto, uma carga em que o projeto nao reabre sozinho grava
   // lastProjectId: null em cima do ponteiro e o ultimo projeto se perde de vez.
@@ -1583,8 +1758,9 @@ class Component extends DCLogic {
     const entry = (this.state.hist || []).find(x => x.id === id); if (!entry) return;
     this.markTab();
     if (own) this.pendingSel = { id: entry.id, selId: sess.selId || '0', isoId: sess.isoId || null };
-    const hint = { title: 'Último projeto: ' + entry.name + '.', body: 'Abra Projetos ▾ e clique em ' + entry.name + ' para reconectar — o navegador só concede acesso à pasta a partir de um clique seu.' };
-    if (entry.kind !== 'folder') { this.setState({ loadError: { title: 'Último projeto: ' + entry.name + '.', body: entry.kind === 'zip' ? 'Origem .zip vive em memória: reabra o arquivo em Projetos ▾ › Abrir arquivo .zip…' : 'Repositório do GitHub pede confirmação explícita a cada carga: abra Projetos ▾ e clique em ' + entry.name + '.' } }); return; }
+    const mesa = UI === 'mesa';
+    const hint = { title: 'Último projeto: ' + entry.name + '.', body: mesa ? 'Abra o menu do projeto, escolha Abrir projeto e clique em ' + entry.name + ': o navegador só dá acesso à pasta a partir de um clique seu.' : 'Abra Projetos ▾ e clique em ' + entry.name + ' para reconectar — o navegador só concede acesso à pasta a partir de um clique seu.' };
+    if (entry.kind !== 'folder') { this.setState({ loadError: { title: 'Último projeto: ' + entry.name + '.', body: mesa ? (entry.kind === 'zip' ? 'Um .zip não fica guardado: abra o arquivo de novo em Abrir projeto.' : 'Para carregar de novo, abra o menu do projeto, escolha Abrir projeto e clique em ' + entry.name + '.') : entry.kind === 'zip' ? 'Origem .zip vive em memória: reabra o arquivo em Projetos ▾ › Abrir arquivo .zip…' : 'Repositório do GitHub pede confirmação explícita a cada carga: abra Projetos ▾ e clique em ' + entry.name + '.' } }); return; }
     const h = await idbGet(entry.id);
     if (!h || !h.queryPermission) { this.setState({ loadError: hint }); return; }
     try { if (await h.queryPermission({ mode: 'read' }) === 'granted') { this.useDir(h); return; } } catch (e) {}
@@ -1645,7 +1821,12 @@ class Component extends DCLogic {
     const ui = {}; UI_KEYS.forEach(k => { if (clean[k] !== undefined) ui[k] = clean[k]; });
     const ok = (next.projects || []).filter(x => x && typeof x.id === 'string' && typeof x.name === 'string');
     const pin = ok.filter(x => x.pinned), rest = ok.filter(x => !x.pinned).slice(0, Math.max(0, this.histMax() - pin.length));
-    this.setState({ cfg, hist: [...pin, ...rest], ...ui }, () => { this.applyTheme(); this.writeConfig(); });
+    const hist = [...pin, ...rest], done = () => { this.applyTheme(); this.writeConfig(); };
+    if (UI === 'mesa') { // the Light Table takes only its own preferences; the current screen's go to storage as it would take them
+      const kept = { ...CONF.ui }; CFG_KEYS.forEach(k => { delete kept[k]; });
+      CONF.ui = { ...kept, ...cfg, ...ui };
+      this.setState({ hist, ...(ui.mesa ? { mesa: ui.mesa, ...this.mesaBorn(ui.mesa) } : {}) }, done);
+    } else this.setState({ cfg, hist, ...ui }, done);
     this.toast('Configuração importada — pastas locais precisam ser reconectadas (handles não são exportáveis).', 'warn');
   }
   useDir(dir, viaClick) {
@@ -1664,8 +1845,23 @@ class Component extends DCLogic {
   resetUI() { if (this.writeBusy('a interface não foi zerada. Zere de novo')) return; this.loadSeq = (this.loadSeq || 0) + 1; const incomplete = !this.pendingReady && !!this.pendingKey; this.dropPending(true); const P = this.state.project, bk = this.baseKey === this.pendingKeyNow() ? this.baseKey : null; // baseKey only moves after layers.json parses: elsewhere it still names the PREVIOUS project
     if (bk !== null) { if (!incomplete) LayersCore.clearLayoutEntries(LS_STORE, bk, !P || P.layouts.some(l => l.id === 'main')); delete this.layoutMap[bk || '-']; } this.unloadProject(); // S9.1a: the whole project goes (sibling entries, plus the base entry when main is declared or nothing is mounted) unless the load was incomplete, then only the remembered layout
  this.setState({ dir: null, dirName: '', cbOpen: null, cssRules: {}, fileText: {}, codeBuf: {}, hierCode: {}, elCode: {}, elOpen: {}, treeClosed: {}, propQ: '', yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, measure: false, bmOpen: false, bmHover: null, interact: false }); this.toast('Interface zerada — nenhum projeto carregado.', 'ok'); }
+  // Light Table: leaves the project without discarding; what is pending stays stored under its keys.
+  closeProject() {
+    if (this.writeBusy('o projeto não foi fechado. Feche de novo')) return;
+    this.stageUp(); this.writeConfig(); this.loadSeq = (this.loadSeq || 0) + 1; this.unloadProject();
+    this.zip = null; this.repo = null; this.projectId = null; this.markTab();
+    this.setState({ dir: null, dirName: '', codeBuf: {}, yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, flat: true });
+  }
+  // Asks only when closing would lose something the stored entry cannot hold.
+  askClose() {
+    this.writeConfig(); // first: a full storage only shows on the write
+    const s = this.state, cap = LayersCore.PENDING_CAP, n = s.changes.length;
+    if (!(LayersCore.hasUnsaved([], s.codeBuf) || (n && !(this.pendingReady && this.pendingKey)) || n > cap || s.requests.length > cap || this.pendingQuotaWarned)) { this.closeProject(); return; }
+    this.setState({ modal: { stage: 'confirm', log: [], title: 'Fechar o projeto?', label: 'Fechar', text: 'Há edições que não podem ser guardadas; fechar descarta todas.', onYes: () => this.closeProject() } });
+  }
   // ---- LOADER (contrato em docs/layers-json.md): layers.json na raiz → mock HTML + folhas de estilo → shadow root do host offscreen ----
   async loadProject() {
+    if (this.state.mesaDlg) this.closeDlg(); // what was chosen in the dialog is opening
     const keepUndo = this.keepUndo; this.keepUndo = false; // S9.1d: only switchLayout keeps the shared undo stack; read first so the flag never leaks into a later load
     const pv = this.pendingView; this.pendingView = null; // consumido ja aqui: uma carga superada nunca o vaza para a seguinte (S9.1a)
     this.writeConfig(); this.pendingReady = false; this.pendingReqOnly = false; const baseKey = this.pendingKeyNow(); this.pendingKey = null; // drena a rajada na chave antiga antes de recalcular; pendingKey so volta com o layout resolvido (S9.1a)
@@ -1765,7 +1961,7 @@ class Component extends DCLogic {
     // S9.1d: a layout's steps survive only while its source is the one they were made against (the pending entry cannot tell: undone edits leave none)
     if (keepUndo && !newProject && (incomplete || (this.undoHash[curLayout.id] !== undefined && this.undoHash[curLayout.id] !== hash))) this.dropUndoFor(curLayout.id);
     this.undoHash[curLayout.id] = incomplete ? null : hash; // null: no trustworthy hash, so the next complete load drops what was stacked meanwhile
-    this.setState({ stale: null, drift: null, project: { name, man, warn, utility, snapMock, mockPath, states, stateName: curState ? curState.name : null, layouts: layouts.map(l => ({ id: l.id, name: l.name })), layoutId: curLayout.id, inter }, layoutBadges, layoutPend, loadError: null, pageW: W, pageH: H, selId: (keep && keep.selId) || (vw && vw.selId) || '0', isoId: (keep && keep.isoId) || (vw && vw.isoId) || null, changes: restored, requests: reqs, reqSel: null, mdOpen: false, pending: null, buf: {}, units: {}, codeBuf: {}, hierCode: {}, elCode: {}, elOpen: {}, treeClosed: {}, cssRules: {}, fileText: {}, interSel: 'mode', focus: null, ...(keep || keepCam ? {} : vw ? { yaw: vw.yaw, tilt: vw.tilt, zoom: vw.zoom, panX: vw.panX, panY: vw.panY, flat: vw.flat } : { yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0 }), ...(keep ? {} : { explodeFrom: vw ? vw.explodeFrom : null, collapseAt: vw ? vw.collapseAt : null }), active: 0, solo: false }, () => { if (seq !== this.loadSeq) return; this.scan(); if (keep) this.select(keep.selId, true); else if (vw && this.state.selId !== '0') this.select(this.state.selId, true); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => this.scanSoon()); if (fw && keepCam) { const sv = this.spreadView(); if (sv) this.setState({ focus: { x: fw.x - sv.offs[sv.ai], y: fw.y, zd: fw.zd } }); } if (ps) this.enterSpread(ps.spread, ps.cam, { seq, man, activeId: curLayout.id, pageW: W, pageH: H }); });
+    this.setState({ stale: null, drift: null, project: { name, man, warn, utility, snapMock, mockPath, states, stateName: curState ? curState.name : null, layouts: layouts.map(l => ({ id: l.id, name: l.name })), layoutId: curLayout.id, inter }, layoutBadges, layoutPend, loadError: null, pageW: W, pageH: H, selId: (keep && keep.selId) || (vw && vw.selId) || '0', isoId: (keep && keep.isoId) || (vw && vw.isoId) || null, changes: restored, requests: reqs, reqSel: null, mdOpen: false, pending: null, buf: {}, units: {}, codeBuf: {}, hierCode: {}, elCode: {}, elOpen: {}, treeClosed: {}, cssRules: {}, fileText: {}, interSel: 'mode', focus: null, ...(keep || keepCam ? {} : vw ? { yaw: vw.yaw, tilt: vw.tilt, zoom: vw.zoom, panX: vw.panX, panY: vw.panY, flat: vw.flat } : { yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, ...(UI === 'mesa' && newProject ? { flat: true } : {}) }), ...(keep ? {} : { explodeFrom: vw ? vw.explodeFrom : null, collapseAt: vw ? vw.collapseAt : null }), active: 0, solo: false }, () => { if (seq !== this.loadSeq) return; this.scan(); if (keep) this.select(keep.selId, true); else if (vw && this.state.selId !== '0') this.select(this.state.selId, true); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => this.scanSoon()); if (fw && keepCam) { const sv = this.spreadView(); if (sv) this.setState({ focus: { x: fw.x - sv.offs[sv.ai], y: fw.y, zd: fw.zd } }); } if (ps) this.enterSpread(ps.spread, ps.cam, { seq, man, activeId: curLayout.id, pageW: W, pageH: H }); });
     this.setState(s => ({ coverage: s.coverage && s.coverage.status === 'error' && s.coverage.error === COV_LOADING ? null : s.coverage })); // the "still loading" notice ends with the load; a real result or error stays
     setTimeout(() => { const n = this.state.nodes.length; if (this.state.project && n <= 1) this.setState({ loadError: { title: 'O mock tem só a raiz.', body: (autoNote ? autoNote + '\n\n' : '') + 'Isto costuma ser um shell de app (um <div id="app"> vazio): o DOM é montado por JavaScript, que o loader nunca executa. Rode tools/layers-snapshot.js no app aberto e salve o resultado como o mock.' } }); }, 400);
     this.toast('Projeto ' + name + ' · ' + W + '×' + H + ' · ' + css.length + ' folha(s) de estilo' + (warn.length ? ' · ' + warn.length + ' aviso(s): ' + warn[0] : '') + pendNote + oldNote + reqNote + bak + '.', warn.length || dropped || outdated || anyConfirm ? 'warn' : 'ok');
@@ -2083,6 +2279,7 @@ class Component extends DCLogic {
   }
   async openHist(e) {
     if (e.kind === 'repo') { this.setState({ cbOpen: null }); this.useRepo(e); return; }
+    if (e.kind === 'zip' && UI === 'mesa') { this.pickZip(); return; } // a .zip has no stored handle
     const h = await idbGet(e.id);
     if (h && h.requestPermission) { try { const p = await h.requestPermission({ mode: 'read' }); if (p === 'granted') { this.useDir(h, true); return; } } catch (err) {} }
     this.toast(h ? 'Permissão não concedida — selecione a pasta novamente.' : 'Handle da pasta não encontrado — selecione a pasta novamente.'); this.pickDir();
@@ -2154,7 +2351,7 @@ class Component extends DCLogic {
   acoesRef = React.createRef();
   // gearRef is never in the render model (ref unattached, gearAnchorNow inert); attaching it would move the popover, so the root has its own ref
   aparRef = React.createRef();
-  menuRoots = k => k === 'hist' ? [this.histRef] : k === 'apar' ? [this.aparRef] : k === 'inter' ? [this.interTrigRef, this.interDdRef] : k === 'acoes' ? [this.acoesRef] : [];
+  menuRoots = k => k === 'hist' ? [this.histRef] : k === 'apar' ? [this.aparRef] : k === 'inter' ? [this.interTrigRef, this.interDdRef] : k === 'acoes' ? [this.acoesRef] : k === 'mesaProj' ? [this.mesaProjRef] : [];
   menuHas = (k, n) => !!n && this.menuRoots(k).some(r => r.current && r.current.contains(n));
   menuGo = ev => {
     const r = LayersCore.menuStep(this.menuCur, ev); if (!r) return;
@@ -2171,14 +2368,45 @@ class Component extends DCLogic {
   menuEv = k => ({ enter: e => this.menuGo({ type: 'enter', key: k, pointer: e.pointerType, buttons: e.buttons }), leave: e => this.menuGo({ type: 'leave', key: k, pointer: e.pointerType }),
     click: () => this.menuGo({ type: 'click', key: k }), inside: () => this.menuGo({ type: 'inside', key: k }),
     blur: e => { if (this.menuCur.menu === k && e.relatedTarget && !this.menuHas(k, e.relatedTarget)) this.menuGo({ type: 'close' }); } });
-  menuH = { hist: this.menuEv('hist'), apar: this.menuEv('apar'), inter: this.menuEv('inter'), acoes: this.menuEv('acoes') }; // built once: render runs every orbit frame
+  menuH = { hist: this.menuEv('hist'), apar: this.menuEv('apar'), inter: this.menuEv('inter'), acoes: this.menuEv('acoes'), mesaProj: this.menuEv('mesaProj') }; // built once: render runs every orbit frame
   menuAct = fn => (...a) => { this.menuGo({ type: 'close' }); return fn(...a); };
   menuEscape = () => { const k = this.menuCur.menu, back = this.menuHas(k, document.activeElement); this.menuGo({ type: 'close' }); const root = back && this.menuRoots(k)[0].current; const t = root && root.querySelector('[data-menu]'); if (t) t.focus(); };
+  // Light Table project menu: opens by click only, on its first item.
+  mesaProjRef = React.createRef();
+  mesaMenuItems = () => [...this.mesaProjRef.current.querySelectorAll('[role="menuitem"]')];
+  mesaMenuClick = () => { this.menuH.mesaProj.click(); this.setState({}, () => { const first = this.mesaMenuItems()[0]; if (first) first.focus(); }); };
+  mesaMenuKey = e => {
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (this.menuCur.menu !== 'mesaProj' || !(step || e.key === 'Escape' || e.key === 'Tab')) return;
+    if (e.key === 'Tab') { this.menuEscape(); return; } // the browser moves on from the trigger
+    e.preventDefault(); e.stopPropagation(); if (!step) { this.menuEscape(); return; }
+    const items = this.mesaMenuItems(), i = items.indexOf(document.activeElement); items[i < 0 ? 0 : (i + step + items.length) % items.length].focus();
+  };
+  // Light Table dialogs; `at` is what takes the focus. focusLayers moves it once the layer is on the page.
+  openDlg = (name, at = '[data-first]') => { this.dlgAt = at; this.setState({ mesaDlg: name, histRepoQ: '', ghErr: false }); };
+  closeDlg = () => this.setState({ mesaDlg: null });
+  layerKey = e => { if (e.key === 'Escape') { e.stopPropagation(); this.escape(); } }; // onKey leaves early inside a field
+  layerBack = {}; // open layer -> the element that had the focus
+  focusLayers() {
+    const s = this.state;
+    [['dlg', s.mesaDlg, this.dlgAt], ['confirm', s.modal, '[data-first]']].forEach(([k, open, at]) => {
+      const back = this.layerBack[k]; if (!open === !back) return;
+      this.layerBack[k] = open ? document.activeElement : null;
+      const to = open ? document.querySelector('[data-mesa="' + k + '"] ' + at) : back.isConnected && back !== document.body ? back : this.mesaProjRef.current.querySelector('[data-menu]');
+      if (to) to.focus();
+    });
+  }
   interTrigRef = React.createRef();
   interAnchorNow = () => { const b = this.interTrigRef.current; if (!b) return; const r = b.getBoundingClientRect(); const a = { top: Math.round(r.bottom - 5), right: Math.round(r.right) }; const c = this.state.interAnchor; if (!c || c.top !== a.top || c.right !== a.right) this.setState({ interAnchor: a }); };
   gearAnchorNow = () => { const b = this.gearRef.current; if (!b) return; const r = b.getBoundingClientRect(); const a = { top: Math.round(r.bottom - 5) + 'px', right: Math.max(8, Math.round(window.innerWidth - r.right)) + 'px' }; const c = this.state.gearAnchor; if (!c || c.top !== a.top || c.right !== a.right) this.setState({ gearAnchor: a }); };
   pageRef = React.createRef(); stageRef = React.createRef(); els = {}; down = null; dragged = false;
   raf = 0; mv = null;
+  // The stage drag. The Light Table listens on the window while it lasts, so it crosses what lies on the stage and ends on any release.
+  stageMove = e => { const d = this.down; if (!d) return; if (UI === 'mesa' && !e.buttons) { this.stageUp(); return; } const dx = e.clientX - d.x, dy = e.clientY - d.y; if (!this.dragged && Math.abs(dx) < 3 && Math.abs(dy) < 3) return; this.dragged = this.camMoved = true;
+    if (d.mode === 'orbit') { const { base } = this.cam(); this.setState({ dragging: true, yaw: clamp(d.yaw + dx * .35, -85 - base, 85 - base), tilt: clamp(d.tilt - dy * .35, -70, 70) }); }
+    else if (d.mode === 'pan') this.setState({ dragging: true, panX: d.panX + dx, panY: d.panY + dy });
+    else { const { S } = this.cam(); const f = d.focus || this.defFocus(); this.setState({ dragging: true, ...this.panFocus(f, f.x - dx / S, f.y - dy / S) }); } };
+  stageUp = e => { window.removeEventListener('mousemove', this.stageMove); window.removeEventListener('mouseup', this.stageUp);
+    if (e && e.type === 'mouseup' && this.rdown) { const r = this.rdown; setTimeout(() => { if (this.rdown === r) this.rdown = null; }, 0); } if (this.down) { this.down = null; this.setState({ dragging: false }); setTimeout(() => { this.dragged = false; }, 0); } };
   // handlers estáveis: mantêm o React.memo dos planos válido entre renders
   H = {
     click: (id, e) => { e.stopPropagation(); if (this.dragged) return; if (this.state.interact || e.altKey) this.interactWith(id); else this.select(id); },
@@ -2203,7 +2431,7 @@ class Component extends DCLogic {
   setCfg(k, v) { this.setState(st => ({ cfg: { ...st.cfg, [k]: v } }), () => this.applyTheme()); }
   resetCfg() { this.setState({ cfg: {} }, () => { this.applyTheme(); this.writeConfig(); }); }
   applyTheme() {
-    if (UI === 'mesa') { Object.keys(MESA_VARS).forEach(k => document.documentElement.style.setProperty('--' + k, MESA_VARS[k])); return; }
+    if (UI === 'mesa') { const m = LayersCore.mesaVars(this.state.mesa, this.state.sysDark); Object.keys(m).forEach(k => document.documentElement.style.setProperty('--' + k, m[k])); return; }
     const t = THEMES[this.cfg('theme')] || THEMES[APPEARANCE_DEFAULTS.theme]; const a = ACCENTS[APPEARANCE_DEFAULTS.accent]; const light = t.scheme === 'light';
     const acc = a ? a[light ? 1 : 0] : t.acc; const sel = SELECTS[this.cfg('selectColor')] || t.acc;
     const oc = this.cfg('originColors') || ''; const base = /seleção/.test(oc) ? sel : acc; let oD = t.ok, oH = t.warn, oE = acc;
@@ -2213,6 +2441,58 @@ class Component extends DCLogic {
     ['bm0', 'bm1', 'bm2', 'bm3'].forEach(k => { v[k + 'Rgb'] = hexRgb(v[k]); });
     const st = document.documentElement.style; Object.keys(v).forEach(k => st.setProperty('--' + k, v[k]));
   }
+  setMesa(patch, done) { this.setState(st => ({ mesa: LayersCore.mesaPrefs({ ...st.mesa, ...patch }) }), () => { this.applyTheme(); if (done) done(); }); }
+  // The state born from the preferences; a flat page has no plane distance to follow.
+  mesaBorn(m) { return { persp: m.persp, ...(this.state.flat ? {} : { spacing: LayersCore.planeDepth(m.depth).spacing }) }; }
+  // Back to the factory preferences, with the state born from them; the current screen's keys and the history stay.
+  resetMesa() { this.setState(this.mesaBorn(LayersCore.MESA_DEFAULTS)); this.setMesa(LayersCore.MESA_DEFAULTS, () => this.writeConfig()); }
+  // A width is stored only when it changes what this window shows: a squeezed column keeps the stored one.
+  setColWidth(side, px) {
+    const p = this.state.mesa, vw = window.innerWidth;
+    if (LayersCore.mesaCols(LayersCore.mesaPrefs({ ...p, [side]: px }), vw)[side] !== LayersCore.mesaCols(p, vw)[side]) this.setMesa({ [side]: px });
+  }
+  // The column or rail button; a rail the window forced opens by closing the other side, else it is disabled.
+  colToggle(side, open) {
+    const p = this.state.mesa, key = side + 'Open', other = side === 'left' ? 'rightOpen' : 'leftOpen';
+    const fits = patch => LayersCore.mesaCols({ ...p, ...patch }, window.innerWidth)[side] !== 46;
+    const patch = open ? { [key]: false } : fits({ [key]: true }) ? { [key]: true } : { [key]: true, [other]: false };
+    const focus = () => { const b = document.querySelector('[data-mesa="' + side + '"] button[data-col-toggle]'); if (b) b.focus(); };
+    return { toggle: () => this.setMesa(patch, focus), blocked: !open && !fits(patch) };
+  }
+  // Column separator: the drag is state only, the preference is written on release; `px` is the width on screen.
+  colHandlers(side, px) {
+    const dir = side === 'left' ? 1 : -1;
+    // also runs on the lostpointercapture that follows a release: by then there is nothing to discard
+    const cancel = () => { this.colGrab = null; if (this.state.mesaDrag) this.setState({ mesaDrag: null }); };
+    return { cancel,
+      down: e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); this.colGrab = { x: e.clientX, from: px }; },
+      move: e => { const g = this.colGrab; if (g && (e.buttons & 1) && (e.clientX !== g.x || this.state.mesaDrag)) this.setState({ mesaDrag: { side, px: g.from + dir * (e.clientX - g.x) } }); },
+      up: () => { const d = this.state.mesaDrag; cancel(); if (d) this.setColWidth(d.side, d.px); },
+      reset: () => this.setMesa({ [side]: LayersCore.MESA_DEFAULTS[side] }),
+      key: e => { const step = e.key === 'ArrowRight' ? 10 : e.key === 'ArrowLeft' ? -10 : 0; if (!step) return; e.preventDefault(); e.stopPropagation(); this.setColWidth(side, px + dir * step); } };
+  }
+  // The Plano slider: 0 is the flat, centred opening view; the depth is stored only above it.
+  setPlane(v) {
+    const { flat, spacing } = LayersCore.planeDepth(v); this.camMoved = true;
+    if (flat) { this.setState({ flat, yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null }); return; }
+    this.setState({ flat, spacing }); this.setMesa({ depth: v });
+  }
+  setAngle(name) {
+    const [, yaw, tilt] = MESA_ANGLES.find(a => a[0] === name); this.camMoved = true;
+    this.setState({ flat: false, spacing: LayersCore.planeDepth(this.state.mesa.depth).spacing, yaw, tilt }, () => {
+      const { active } = this.state; this.frame('0'); this.setState({ active }); // the whole page fits; the level in use stays
+    });
+  }
+  // Camera panel title: like a column separator, a preview during the drag and one write on release.
+  camHandlers() {
+    const cancel = () => { this.camGrab = null; if (this.state.camDrag) this.setState({ camDrag: null }); };
+    return { cancel,
+      down: e => { if (e.button !== 0 || e.target.closest('button')) return; e.currentTarget.setPointerCapture(e.pointerId);
+        const box = e.currentTarget.parentElement.getBoundingClientRect(), stage = this.stageRef.current.getBoundingClientRect(); // from where it is shown, not from where it is stored
+        this.camGrab = { x: e.clientX, y: e.clientY, camX: Math.round(box.left - stage.left), camY: Math.round(stage.bottom - box.bottom), maxX: Math.round(stage.width - box.width) - 4, maxY: Math.round(stage.height - box.height) - 4 }; },
+      move: e => { const g = this.camGrab; if (g && (e.buttons & 1) && (e.clientX !== g.x || e.clientY !== g.y || this.state.camDrag)) this.setState({ camDrag: { camX: clamp(g.camX + e.clientX - g.x, 4, g.maxX), camY: clamp(g.camY - e.clientY + g.y, 4, g.maxY) } }); },
+      up: () => { const g = this.camGrab, d = this.state.camDrag; cancel(); if (g && d) this.setMesa(Object.fromEntries(Object.entries(d).filter(([k, v]) => v !== g[k]))); } };
+  }
   observeTopBar() {
     const tb = this.topBarRef.current; if (!tb || this.tbObserved === tb || !this.ro) return; this.tbObserved = tb; this.ro.observe(tb);
     const measure = () => { const t = this.topBarRef.current; if (t && t.offsetHeight && t.offsetHeight !== this.state.topBarH) this.setState({ topBarH: t.offsetHeight }); };
@@ -2221,6 +2501,7 @@ class Component extends DCLogic {
   componentDidUpdate(pp) {
     this.observeTopBar(); this.observeTree();
     this.releaseForce(this.state.selId);
+    if (UI === 'mesa') this.focusLayers();
     if (pp.fixture !== this.props.fixture && this.fixtureBase && !this.state.dir) this.setState({ dirName: this.fixtureBase.replace(/\/$/, '').split('/').pop() + ' (fixture)' }, () => this.loadProject());
     // Um ponto de gravação em vez de um por editor: a assinatura do que é persistido decide.
     const sig = JSON.stringify([this.uiSnapshot(), this.state.hist, this.sessionSnapshot()]);
@@ -2229,12 +2510,13 @@ class Component extends DCLogic {
   }
   componentDidMount() {
     this.applyTheme();
+    if (UI === 'mesa') { this.darkMq = matchMedia('(prefers-color-scheme: dark)'); this.onScheme = () => this.setState({ sysDark: this.darkMq.matches }, () => this.applyTheme()); this.darkMq.addEventListener('change', this.onScheme); }
     this.ro = new ResizeObserver(() => { const s = this.stageRef.current; const tb = this.topBarRef.current; const topBarH = tb ? tb.offsetHeight : this.state.topBarH; if (s) this.setState({ stageW: s.clientWidth, stageH: s.clientHeight, topBarH }); });
     // linha desmontada reporta altura 0: o callback nunca sobrescreve a medida com ela
     this.treeRO = new ResizeObserver(es => { let ch = false, h = null; es.forEach(e => { if (e.target === this._treeBox) { const v = e.target.clientHeight; if (v !== this.state.treeWin.h) h = v; } else { const k = e.target.dataset.codeKey, v = e.borderBoxSize && e.borderBoxSize[0] ? e.borderBoxSize[0].blockSize : e.target.offsetHeight; if (k && e.target.isConnected && v > 0 && Math.abs(v - (this.codeH[k] || 0)) >= 0.25) { this.codeH[k] = v; ch = true; } } }); if (ch || h !== null) this.setState(st => ({ treeWin: { ...st.treeWin, h: h !== null ? h : st.treeWin.h, v: st.treeWin.v + 1 } })); });
     this.observeTopBar(); this.observeTree();
     if (this.stageRef.current) this.ro.observe(this.stageRef.current);
-    this.restoreSession();
+    this.restoreSession().finally(() => { if (UI === 'mesa') this.setState({ booted: true }); }); // the start card waits for it
     if (this.fixtureBase && !this.state.dir) { const base = this.fixtureBase; this.setState({ dirName: base.replace(/\/$/, '').split('/').pop() + ' (fixture)' }, () => this.loadProject()); }
     this.keyRun = {
       panLeft: e => this.pan(-40, 0, e.shiftKey ? 'plane' : 'screen'), panRight: e => this.pan(40, 0, e.shiftKey ? 'plane' : 'screen'),
@@ -2246,6 +2528,7 @@ class Component extends DCLogic {
       shortcuts: () => this.setState(st => ({ shortcuts: !st.shortcuts })), rightPanel: () => this.setState(st => ({ rightOpen: !st.rightOpen })), escape: () => this.escape() };
     LayersCore.ACTIONS.forEach(a => { if (a.scope === 'global' && !this.keyRun[a.id]) console.error('keyRun: no handler for ' + a.id); });
     this.onKey = e => {
+      if (UI === 'mesa' && (this.state.mesaDlg || this.state.modal || this.state.menu) && LayersCore.keyAction(e.key) !== 'escape') return; // the open layer owns the keyboard
       const tg = e.target; const typing = tg && (tg.tagName === 'TEXTAREA' || (tg.tagName === 'INPUT' && !/^(range|color|checkbox|radio|button)$/.test(tg.type)));
       if (!typing && (e.ctrlKey || e.metaKey) && !e.altKey) { const k = String(e.key).toLowerCase(); if (k === 'z' || k === 'y') { e.preventDefault(); if (k === 'y' || e.shiftKey) this.redo(); else this.undo(); return; } }
       if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
@@ -2536,7 +2819,7 @@ class Component extends DCLogic {
     }
   }
   doReload() { const s = this.state; this.clearSpread(); this.clearProbe(); this.pendingSel = { id: this.projectId, selId: s.selId, isoId: s.isoId }; this.setState({ stale: null }); this.loadProject(); }
-  componentWillUnmount() { this.writeConfig(); window.removeEventListener('pagehide', this.onHide); window.removeEventListener('keydown', this.onKey); document.removeEventListener('pointerdown', this.onDocDown, true); clearTimeout(this.menuT); this.ro && this.ro.disconnect(); this.treeRO && this.treeRO.disconnect(); this.mo && this.mo.disconnect(); clearInterval(this.boot); clearTimeout(this.scanT); clearTimeout(this.staleT); window.removeEventListener('focus', this.onFocus); document.removeEventListener('visibilitychange', this.onFocus); }
+  componentWillUnmount() { this.stageUp(); if (this.darkMq) this.darkMq.removeEventListener('change', this.onScheme); this.writeConfig(); window.removeEventListener('pagehide', this.onHide); window.removeEventListener('keydown', this.onKey); document.removeEventListener('pointerdown', this.onDocDown, true); clearTimeout(this.menuT); this.ro && this.ro.disconnect(); this.treeRO && this.treeRO.disconnect(); this.mo && this.mo.disconnect(); clearInterval(this.boot); clearTimeout(this.scanT); clearTimeout(this.staleT); window.removeEventListener('focus', this.onFocus); document.removeEventListener('visibilitychange', this.onFocus); }
   scanSoon() { clearTimeout(this.scanT); this.scanT = setTimeout(() => this.scan(), 90); }
   startRightResize(e) {
     e.preventDefault(); e.stopPropagation(); const x0 = e.clientX, w0 = this.state.rightPx;
@@ -3172,6 +3455,7 @@ class Component extends DCLogic {
   zoomBy(f, cx = 0, cy = 0) { this.camMoved = true; const { shiftX: sx, shiftY: sy } = this.cam(); this.setState(st => { const z = clamp(st.zoom * f, .2, 12); const r = z / st.zoom; const ex = sx + st.panX, ey = sy + st.panY; return { zoom: z, panX: cx - (cx - ex) * r - sx, panY: cy - (cy - ey) * r - sy }; }); }
   escape() {
     const s = this.state;
+    if (UI === 'mesa' && (s.modal || s.mesaDlg || this.menuCur.menu)) { if (s.modal) this.setState({ modal: null }); else if (s.mesaDlg) this.closeDlg(); else this.menuEscape(); return; }
     if (s.ctx) this.closeCtx(); else if (s.shortcuts) this.setState({ shortcuts: false }); else if (s.pending) this.decide(false); else if (s.diff) this.setState({ diff: null }); else if (s.coverage && s.coverage.open) this.closeCoverage(); else if (s.modal) this.setState({ modal: null }); else if (s.cbOpen) this.setState({ cbOpen: null }); else if (this.menuCur.menu) this.menuEscape(); else if (s.spreadMenu) this.setState({ spreadMenu: false });
     else if (s.isoId) this.setState({ isoId: null }, () => this.resetView()); else if (s.solo) this.setState({ solo: false }); else this.setState({ selId: '0', active: 0 });
   }
@@ -4153,24 +4437,122 @@ class Component extends DCLogic {
     const stageRect = () => { const st = this.stageRef.current; return st ? st.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 }; };
     return { pageRef: this.pageRef, pageWpx: s.pageW + 'px', pageHpx: s.pageH + 'px', stageRef: this.stageRef, scene: this.scene(),
       onWheel: e => { const r = stageRect(); this.zoomBy(e.deltaY > 0 ? 0.9 : 1.1, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2); },
-      onDown: e => { if (e.button === 2) { this.rdown = { x: e.clientX, y: e.clientY }; return; } if (e.button === 1) e.preventDefault(); const mode = e.button === 1 || e.shiftKey ? 'pan' : (e.ctrlKey || e.metaKey) ? 'plane' : 'orbit'; this.down = { x: e.clientX, y: e.clientY, yaw: s.yaw, tilt: s.tilt, panX: s.panX, panY: s.panY, focus: s.focus, mode }; this.dragged = false; },
-      onMove: e => { const d = this.down; if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; if (!this.dragged && Math.abs(dx) < 3 && Math.abs(dy) < 3) return; this.dragged = this.camMoved = true;
-        if (d.mode === 'orbit') { const { base } = this.cam(); this.setState({ dragging: true, yaw: clamp(d.yaw + dx * .35, -85 - base, 85 - base), tilt: clamp(d.tilt - dy * .35, -70, 70) }); }
-        else if (d.mode === 'pan') this.setState({ dragging: true, panX: d.panX + dx, panY: d.panY + dy });
-        else { const { S } = this.cam(); const f = d.focus || this.defFocus(); this.setState({ dragging: true, ...this.panFocus(f, f.x - dx / S, f.y - dy / S) }); } },
-      onUp: e => { if (e && e.type === 'mouseup' && this.rdown) { const r = this.rdown; setTimeout(() => { if (this.rdown === r) this.rdown = null; }, 0); } if (this.down) { this.down = null; this.setState({ dragging: false }); setTimeout(() => { this.dragged = false; }, 0); } },
+      onDown: e => { if (e.button === 2) { this.rdown = { x: e.clientX, y: e.clientY }; return; } if (e.button === 1) e.preventDefault(); const mode = e.button === 1 || e.shiftKey ? 'pan' : (e.ctrlKey || e.metaKey) ? 'plane' : 'orbit'; this.down = { x: e.clientX, y: e.clientY, yaw: s.yaw, tilt: s.tilt, panX: s.panX, panY: s.panY, focus: s.focus, mode }; this.dragged = false;
+        if (UI === 'mesa') { window.addEventListener('mousemove', this.stageMove); window.addEventListener('mouseup', this.stageUp); } },
+      onMove: this.stageMove, onUp: this.stageUp,
       onStageDbl: () => { if (s.isoId) this.setState({ isoId: null }, () => this.resetView()); else this.resetView(); },
     };
   }
 
+  // Project data and actions common to both screens; colors and positions belong to each one.
+  projectVals(listHist = true) {
+    const s = this.state, m = s.modal, hist = s.hist || [], curId = s.dirName ? 'folder:' + s.dirName : null;
+    const sorted = !listHist ? [] : [...hist].sort((a, b) => (b.pinned - a.pinned) || (b.last - a.last));
+    return {
+      connectDir: this.menuAct(() => this.pickDir()), openZip: this.menuAct(() => this.pickZip()), reloadItem: this.menuAct(() => { this.setState({ cbOpen: null }); this.reloadProject(); }),
+      restructureItem: this.menuAct(() => { this.setState({ cbOpen: null }); this.restructureProject(); }), dismissStale: () => this.dismissStale(),
+      staleOpen: !!((s.stale || s.drift) && s.dir && s.project), staleMsg: s.stale ? 'Arquivos mudaram no disco' + (() => { const ids = LayersCore.staleLayouts(this.watchLayouts, s.stale), mixed = s.stale.some(p => !this.watchLayouts[p]); return ids.length ? (mixed ? ' (inclui layout ' : ' (layout ') + ids.map(id => (s.project.layouts.find(l => l.id === id) || { name: id }).name).join(', ') + ')' : ''; })() + ': ' + s.stale[0] + (s.stale.length > 1 ? ' +' + (s.stale.length - 1) : '') : s.drift ? 'Mock mais antigo que a fonte: ' + s.drift[0] + (s.drift.length > 1 ? ' +' + (s.drift.length - 1) : '') + ' — gere um novo snapshot (node tools/layers-snapshot-cli.mjs)' : '',
+      staleLayout: s.stale ? LayersCore.staleKind(s.stale, this.structural) === 'layout' : !!s.drift, staleReload: s.stale ? LayersCore.staleKind(s.stale, this.structural) !== 'layout' : false,
+      emptyTitle: s.loadError ? s.loadError.title : 'Nenhum projeto carregado.',
+      emptyBody: s.loadError ? s.loadError.body : (window.showDirectoryPicker ? 'Abra Projetos recentes (canto superior esquerdo) e conecte uma pasta que tenha layers.json na raiz.' : 'Este navegador não tem a File System Access API — use Chrome ou Edge para conectar uma pasta. O modo fixture (#layers=) continua funcionando aqui.'),
+      emptyShowCreateBtn: !!(s.loadError && s.loadError.canCreate), emptyCreateAction: () => this.retryCreateLayersJson(),
+      histEmpty: !hist.length, histHasItems: hist.length > 0, histCountLabel: hist.length + ' / ' + this.histMax(),
+      histItems: sorted.map(h => { const cur = h.id === curId; return { id: h.id, kind: h.kind, cur, pinned: !!h.pinned, name: h.name, isFolder: h.kind !== 'repo', isRepo: h.kind === 'repo', origin: h.kind === 'repo' ? h.path : 'Pasta local · ' + h.path, last: relTime(h.last), lastFull: 'Último uso: ' + new Date(h.last).toLocaleString('pt-BR'),
+        title: h.kind === 'repo' ? h.path : 'Reconectar ' + h.name,
+        open: this.menuAct(() => this.openHist(h)), pin: e => { e.stopPropagation(); this.saveHist(hist.map(x => x.id === h.id ? { ...x, pinned: !x.pinned } : x)); }, pinTitle: h.pinned ? 'Desafixar' : 'Fixar no topo',
+        remove: e => { e.stopPropagation(); idbDel(h.id); this.saveHist(hist.filter(x => x.id !== h.id)); } }; }),
+      histClear: () => { hist.filter(x => !x.pinned).forEach(x => idbDel(x.id)); this.saveHist(hist.filter(x => x.pinned)); },
+      histAdding: !!s.histAdding, histRepoQ: s.histRepoQ || '', histRepoStart: () => this.setState({ histAdding: true }), histRepoCancel: () => this.setState({ histAdding: false, histRepoQ: '' }),
+      histRepoInput: e => this.setState({ histRepoQ: e.target.value }), histRepoKey: e => { e.stopPropagation(); if (e.key === 'Enter') this.addRepo(); if (e.key === 'Escape') this.setState({ histAdding: false, histRepoQ: '' }); }, histRepoAdd: () => this.addRepo(),
+      modalTitle: m && m.stage === 'confirm' ? m.title : m && m.stage === 'export' ? 'Exportar versões completas' : 'Aplicar nos arquivos',
+      isConfirm: !!m && m.stage === 'confirm', confirmText: m && m.stage === 'confirm' ? m.text : '',
+      confirmLabel: (m && m.label) || 'Carregar', confirmYes: () => { if (this.writeBusy('nada foi feito. Confirme de novo')) return; const go = m && m.onYes; this.setState({ modal: null }, () => { if (go) go(); }); },
+      closeModal: () => this.setState({ modal: null }),
+    };
+  }
+
+  // The Aparência dialog: a theme for each system case while following it, one list when not.
+  aparVals() {
+    const s = this.state, p = s.mesa, { MESA_THEMES, MESA_SELS } = LayersCore, name = LayersCore.mesaTheme(p, s.sysDark), names = Object.keys(MESA_THEMES);
+    const option = (t, on, cs, go) => ({ t, cs, go, pressed: on ? 'true' : 'false', bd: on ? 'var(--fg0)' : 'var(--line1)', fw: on ? 700 : 400 });
+    const themes = (t, key, list) => ({ t, l: list.map(n => { const c = MESA_THEMES[n].c; return option(n, p[key] === n, [c[0], c[1], c[3]], () => this.setMesa({ [key]: n })); }) });
+    return {
+      apFollow: p.follow, apToggleFollow: () => this.setMesa(p.follow ? { follow: false, theme: name } : { follow: true }),
+      apFollowText: p.follow ? 'O sistema está no ' + (s.sysDark ? 'escuro' : 'claro') + ' agora, então o tema é ' + name + '.' : 'Desligado: o tema fica em ' + name + ', de dia e de noite.',
+      apGroups: [
+        ...(p.follow ? [themes('Quando o sistema está claro', 'light', names.filter(n => !MESA_THEMES[n].dark)), themes('Quando o sistema está escuro', 'dark', names.filter(n => MESA_THEMES[n].dark))] : [themes('Tema', 'theme', names)]),
+        { t: 'Cor da seleção', l: Object.keys(MESA_SELS).map(n => option(n, p.sel === n, [MESA_SELS[n][MESA_THEMES[name].dark ? 1 : 0]], () => this.setMesa({ sel: n }))) },
+      ],
+      apSize: Math.round(p.size * 100), apSetSize: e => this.setMesa({ size: e.target.value / 100 }),
+      apExport: () => this.exportCfg(), apImport: () => this.importCfg(), apReset: () => this.resetMesa(),
+    };
+  }
+
+  // The angle and button handlers, built only while the panel is open.
+  camPanelVals() {
+    const s = this.state;
+    return {
+      angles: MESA_ANGLES.map(([name, yaw, tilt]) => { const on = !s.flat && s.yaw === yaw && s.tilt === tilt;
+        return { name, pressed: on ? 'true' : 'false', line: on ? 'var(--fg0)' : 'var(--line1)', go: () => this.setAngle(name) }; }),
+      cam: {
+        turnLeft: () => this.orbit(-10, 0), tiltMore: () => this.orbit(0, 8), tiltLess: () => this.orbit(0, -8), turnRight: () => this.orbit(10, 0),
+        left: () => this.pan(-40, 0), up: () => this.pan(0, -40), down: () => this.pan(0, 40), right: () => this.pan(40, 0),
+        out: () => this.zoomBy(1 / 1.2), in: () => this.zoomBy(1.2), frame: () => this.frame(this.state.selId), center: () => this.resetView(),
+      },
+    };
+  }
+  // The Plano slider and the camera panel.
+  camVals() {
+    const s = this.state, open = s.mesa.camOpen, at = s.camDrag || s.mesa;
+    const toggle = () => this.setMesa({ camOpen: !open }, () => document.querySelector('[data-mesa="cam"] button[data-cam]').focus());
+    const range = (now, set) => e => { const v = +e.target.value; if (v !== now) set(v); };
+    const plane = s.flat ? 0 : s.spacing / 2, persp = LayersCore.perspAt(s.persp);
+    return {
+      plane, setPlane: range(plane, v => this.setPlane(v)),
+      camOpen: open, camClosed: !open, camToggle: toggle, camX: at.camX + 'px', camY: at.camY + 'px', camDrag: this.camHandlers(),
+      ...(open ? this.camPanelVals() : {}),
+      persp, setPersp: range(persp, v => { const px = LayersCore.perspOf(v); this.setState({ persp: px }); this.setMesa({ persp: px }); }),
+    };
+  }
+
   mesaVals() {
-    const s = this.state, err = s.loadError;
-    return { mesaProject: s.project ? s.project.name : '', stageCursor: s.dragging ? 'grabbing' : 'grab', mesaError: !!err, mesaErrorTitle: err ? err.title : '', mesaErrorBody: err ? err.body : '',
+    const s = this.state, has = !!s.project, drag = s.mesaDrag, mesaStart = s.booted && !has && !s.loadError && !s.dirName, dlgProjs = s.mesaDlg === 'projetos';
+    const pv = this.projectVals(mesaStart || dlgProjs), openId = has ? this.pendingKeyNow() : null; // the history is built only while it is on screen
+    const prefs = drag ? LayersCore.mesaPrefs({ ...s.mesa, [drag.side]: drag.px }) : s.mesa;
+    const cols = LayersCore.mesaCols(prefs, window.innerWidth);
+    const col = side => { const px = cols[side], open = px !== 46, [min, max] = LayersCore.MESA_RANGES[side];
+      return { open, rail: !open, px, min, max, ...this.colToggle(side, open), ...this.colHandlers(side, px) }; };
+    const lay = (s.project && s.project.layouts) || [];
+    const tabs = lay.length < 2 ? [] : lay.map(l => { const on = l.id === s.project.layoutId; return { name: l.name, pressed: on ? 'true' : 'false', bg: on ? 'var(--bg2)' : 'transparent', weight: on ? 700 : 400, pick: () => this.switchLayout(l.id) }; });
+    const sel = s.byId[s.selId], [file, , line] = ruleOf(sel);
+    const toStage = fn => () => { this.stageRef.current.focus(); fn(); }; // for a button that leaves the screen when it works
+    const menuOpen = s.menu === 'mesaProj', KIND = { folder: 'Pasta', zip: 'Arquivo .zip', repo: 'GitHub' };
+    const menuItems = !menuOpen ? [] : [
+      ['Abrir projeto', 'Pasta, .zip, GitHub e os últimos usados', true, () => this.openDlg('projetos')],
+      ['Fechar o projeto', 'Volta à tela sem projeto; os pendentes ficam guardados', has, () => this.askClose()],
+      ['Recarregar do disco', 'Tecla R. Com ajuste pendente, pede confirmação', !!s.dir, pv.reloadItem],
+      ['Analisar de novo, do zero', 'Relê tudo e guarda a versão atual em .design-history', !!s.dir && has, pv.restructureItem],
+      ['Aparência', 'Tema, cor da seleção, tamanho do texto', true, () => this.openDlg('aparencia')],
+    ].filter(([, , on]) => on).map(([t, d, , go]) => ({ t, d, go: () => { this.menuEscape(); go(); } }));
+    const mesaHist = pv.histItems.map(h => ({ ...h, desc: (KIND[h.kind] || 'Pasta') + ', ' + (/^\d+ /.test(h.last) ? 'há ' : '') + h.last, fw: h.id === openId ? 700 : 600, pressed: h.pinned ? 'true' : 'false', pinBg: h.pinned ? 'var(--bg2)' : 'transparent', pinName: 'Fixar ' + h.name, rmName: 'Remover ' + h.name + ' da lista' }));
+    return { ...pv, ...this.camVals(), mesaProject: has ? s.project.name : s.dirName || 'Projetos', mesaGrid: has ? cols.left + 'px minmax(0,1fr) ' + cols.right + 'px' : '0 minmax(0,1fr) 0',
+      mesaProjRef: this.mesaProjRef, menuOpen, menuItems, menuClick: this.mesaMenuClick, menuKey: this.mesaMenuKey, menuBlur: this.menuH.mesaProj.blur,
+      mesaInert: s.mesaDlg || pv.isConfirm ? '' : null, dlgInert: pv.isConfirm ? '' : null, dlgOpen: !!s.mesaDlg, dlgProjs, dlgApar: s.mesaDlg === 'aparencia', ...(s.mesaDlg === 'aparencia' ? this.aparVals() : {}), closeDlg: this.closeDlg, layerKey: this.layerKey,
+      dlgBackdrop: e => { if (e.target === e.currentTarget) { e.preventDefault(); this.closeDlg(); } }, openProjs: () => this.openDlg('projetos'), openGh: () => this.openDlg('projetos', 'input'),
+      mesaHist, ghErr: s.ghErr, ghErrId: s.ghErr ? 'mesa-gh-err' : null, ghInput: e => this.setState({ histRepoQ: e.target.value, ghErr: false }), ghOpen: e => { e.preventDefault(); if (parseRepo(pv.histRepoQ)) this.useRepo({ path: pv.histRepoQ }); else this.setState({ ghErr: true }); },
+      staleReloadGo: toStage(pv.reloadItem), staleLayoutGo: toStage(pv.restructureItem), staleIgnore: toStage(pv.dismissStale),
+      mesaStart, mesaError: !!s.loadError, mesaHasDir: !!s.dir, errCreate: toStage(pv.emptyCreateAction), errRetry: toStage(pv.reloadItem), errClose: toStage(() => this.setState({ loadError: null })),
+      colL: col('left'), colR: col('right'),
+      mesaHasTabs: tabs.length > 0, mesaTabs: tabs, mesaHasProject: has,
+      noUndo: !(this.undoS && this.undoS.length), noRedo: !(this.redoS && this.redoS.length), mesaUndo: () => this.undo(), mesaRedo: () => this.redo(),
+      pageCount: s.nodes.length + (s.nodes.length === 1 ? ' elemento' : ' elementos'),
+      elName: sel ? sel.name : '—', elWhere: file && line ? file + ':' + line : file, elSize: sel ? Math.round(sel.w) + ' × ' + Math.round(sel.h) + ' px' : '',
+      stageCursor: s.dragging ? 'grabbing' : 'grab',
       toastOpen: !!s.toast, toastMsg: s.toast ? s.toast.msg : '' };
   }
 
   atualVals() {
-    const s = this.state; const sel = s.byId[s.selId] || { name: '—', depth: 0, src: '||', w: 0, h: 0, parent: null };
+    const s = this.state; const pv = this.projectVals(); const sel = s.byId[s.selId] || { name: '—', depth: 0, src: '||', w: 0, h: 0, parent: null };
     const [selFile, selSelector, selLine] = ruleOf(sel);
     const el = this.els[s.selId]; const cs = el ? getComputedStyle(el) : null;
     const delBuf = k => this.setState(st => { const b = { ...st.buf }; delete b[k]; return { buf: b }; });
@@ -4379,11 +4761,8 @@ class Component extends DCLogic {
     const bmA = APPEARANCE_DEFAULTS.bmAlpha / 100;
     const bmRing = k => { const [col, lab, rgb] = BM[k]; const on = s.bmHover === k; const a = al => 'rgba(var(--' + rgb + '),' + (al * bmA).toFixed(3) + ')'; return { ['bm' + k + 'Bdr']: on ? a(1.6) : a(.9), ['bm' + k + 'Bg']: on ? a(.45) : a(.14), ['bm' + k + 'Lab']: lab, ['bm' + k + 'LabC']: on ? col : 'var(--fg3)', ['bm' + k + 'In']: e => { e.stopPropagation(); if (s.bmHover !== k) this.setState({ bmHover: k }); } }; };
     return {
-      ...bmV, bmCW, bmCH, ...bmRing('margin'), ...bmRing('border'), ...bmRing('padding'), ...bmRing('content'), bmOut: () => { if (s.bmHover) this.setState({ bmHover: null }); }, bmBoxSizing: cs ? cs.boxSizing : '',
+      ...pv, ...bmV, bmCW, bmCH, ...bmRing('margin'), ...bmRing('border'), ...bmRing('padding'), ...bmRing('content'), bmOut: () => { if (s.bmHover) this.setState({ bmHover: null }); }, bmBoxSizing: cs ? cs.boxSizing : '',
       selTokens, hasTokens: selTokens.length > 0, tokCount: selTokens.length, bmOpen: s.bmOpen, bmChev: s.bmOpen ? '▾' : '▸', toggleBmOpen: () => this.setState(st => ({ bmOpen: !st.bmOpen })), bmSummary: el ? bmCW + '×' + bmCH + ' conteúdo · ' + (cs.boxSizing === 'border-box' ? 'border-box' : 'content-box') + (selTokens.length ? ' · ' + selTokens.length + ' token(s)' : '') : '',
-      emptyTitle: s.loadError ? s.loadError.title : 'Nenhum projeto carregado.',
-      emptyBody: s.loadError ? s.loadError.body : (window.showDirectoryPicker ? 'Abra Projetos recentes (canto superior esquerdo) e conecte uma pasta que tenha layers.json na raiz.' : 'Este navegador não tem a File System Access API — use Chrome ou Edge para conectar uma pasta. O modo fixture (#layers=) continua funcionando aqui.'),
-      emptyShowCreateBtn: !!(s.loadError && s.loadError.canCreate), emptyCreateAction: () => this.retryCreateLayersJson(),
       showHint: !s.project || !!s.loadError,
       hasProject: !!s.project, hasDirProject: !!(s.dir && s.project), noProject: !s.project,
       hdrA: hs === 'A', hdrB: hs === 'B', hdrC: hs === 'C', ...gear, ...topMenus, ...interModel, ...cfgVals, cbBlur: this.cbBlur, preventBlur: this.preventBlur, phA: ph === 'A', phB: ph === 'B', phC: ph === 'C',
@@ -4451,30 +4830,18 @@ class Component extends DCLogic {
         return { ctxOpen: true, ctxRef: this.ctxRef, ctxX: c.fx + 'px', ctxY: c.fy + 'px', ctxTitle: cn.name, ctxMeta: 'L' + cn.depth + (cFile ? ' · ' + cFile + (cLine ? ' › L' + cLine : '') : ''), ctxRows: rows }; })(),
       selectParent: () => this.select(sel.parent || '0'), isolateSel: () => s.isoId ? this.setState({ isoId: null }, () => this.resetView()) : this.isolate(s.selId),
       dirLabel: s.dirName ? s.dirName : 'Conectar pasta', toastOpen: !!s.toast, toastMsg: s.toast ? s.toast.msg : '', toastBdr: s.toast && s.toast.kind === 'ok' ? 'var(--ok)' : 'var(--warn)', closeToast: () => this.setState({ toast: null }),
-      connectDir: this.menuAct(() => this.pickDir()), openZip: this.menuAct(() => this.pickZip()), exportCfg: this.menuAct(() => this.exportCfg()), importCfg: this.menuAct(() => this.importCfg()), histReset: this.menuAct(() => this.resetUI()), hasDir: !!s.dir, reloadItem: this.menuAct(() => { this.setState({ cbOpen: null }); this.reloadProject(); }), staleTop: (36 + s.topBarH + 12) + 'px', ...(() => { const vw = typeof window !== 'undefined' ? window.innerWidth : 1280; const colPx = s.colOpen ? Math.max(290, Math.min(384, 0.45 * vw)) * s.colScale : 30; const b = LayersCore.staleBannerBox(vw, colPx, s.rightOpen ? s.rightPx : 30); return { staleLeft: (b.left + b.width / 2) + 'px', staleWidth: b.width + 'px' }; })(), staleOpen: !!((s.stale || s.drift) && s.dir && s.project), staleMsg: s.stale ? 'Arquivos mudaram no disco' + (() => { const ids = LayersCore.staleLayouts(this.watchLayouts, s.stale), mixed = s.stale.some(p => !this.watchLayouts[p]); return ids.length ? (mixed ? ' (inclui layout ' : ' (layout ') + ids.map(id => (s.project.layouts.find(l => l.id === id) || { name: id }).name).join(', ') + ')' : ''; })() + ': ' + s.stale[0] + (s.stale.length > 1 ? ' +' + (s.stale.length - 1) : '') : s.drift ? 'Mock mais antigo que a fonte: ' + s.drift[0] + (s.drift.length > 1 ? ' +' + (s.drift.length - 1) : '') + ' — gere um novo snapshot (node tools/layers-snapshot-cli.mjs)' : '',
-      staleLayout: s.stale ? LayersCore.staleKind(s.stale, this.structural) === 'layout' : !!s.drift, staleReload: s.stale ? LayersCore.staleKind(s.stale, this.structural) !== 'layout' : false,
-      restructureItem: this.menuAct(() => { this.setState({ cbOpen: null }); this.restructureProject(); }), coverageItem: this.menuAct(() => this.analyzeCoverage()), ...this.covVals(), ...this.spreadUi(), spToggle: this.spToggle, spCloseKey: this.spCloseKey, dismissStale: () => this.dismissStale(),
-      ...(() => { const hist = s.hist || []; const open = s.menu === 'hist'; const he = this.menuH.hist; const curId = s.dirName ? 'folder:' + s.dirName : null;
-        const sorted = [...hist].sort((a, b) => (b.pinned - a.pinned) || (b.last - a.last));
-        return { hdrZ: (open || s.menu === 'apar') ? 70 : 30, histRef: this.histRef, histOpen: open, histToggle: he.click, histEnter: he.enter, histLeave: he.leave, histBlur: he.blur, histInside: he.inside, histBdr: open ? 'rgba(var(--selRgb),.6)' : 'transparent', histBg: open ? 'var(--bg2)' : 'transparent',
-          histEmpty: !hist.length, histHasItems: hist.length > 0, histCountLabel: hist.length + ' / ' + this.histMax(),
-          histItems: sorted.map(h => { const cur = h.id === curId; return { name: h.name, isFolder: h.kind !== 'repo', isRepo: h.kind === 'repo', origin: h.kind === 'repo' ? h.path : 'Pasta local · ' + h.path, last: relTime(h.last), lastFull: 'Último uso: ' + new Date(h.last).toLocaleString('pt-BR'),
-            title: h.kind === 'repo' ? h.path : 'Reconectar ' + h.name, bg: cur ? 'rgba(var(--selRgb),.1)' : 'transparent', color: cur ? 'var(--sel)' : 'var(--fg1)', iconColor: cur ? 'var(--sel)' : (h.kind === 'repo' ? 'var(--violet)' : 'var(--fg3)'),
-            open: this.menuAct(() => this.openHist(h)), pin: e => { e.stopPropagation(); this.saveHist(hist.map(x => x.id === h.id ? { ...x, pinned: !x.pinned } : x)); }, pinTitle: h.pinned ? 'Desafixar' : 'Fixar no topo', pinColor: h.pinned ? 'var(--sel)' : 'var(--fg3)', pinFill: h.pinned ? 'currentColor' : 'none',
-            remove: e => { e.stopPropagation(); idbDel(h.id); this.saveHist(hist.filter(x => x.id !== h.id)); } }; }),
-          histClear: () => { hist.filter(x => !x.pinned).forEach(x => idbDel(x.id)); this.saveHist(hist.filter(x => x.pinned)); },
-          histAdding: !!s.histAdding, histRepoQ: s.histRepoQ || '', histRepoBdr: 'rgba(var(--selRgb),.6)', histRepoStart: () => this.setState({ histAdding: true }), histRepoCancel: () => this.setState({ histAdding: false, histRepoQ: '' }),
-          histRepoInput: e => this.setState({ histRepoQ: e.target.value }), histRepoKey: e => { e.stopPropagation(); if (e.key === 'Enter') this.addRepo(); if (e.key === 'Escape') this.setState({ histAdding: false, histRepoQ: '' }); }, histRepoAdd: () => this.addRepo() }; })(),
+      exportCfg: this.menuAct(() => this.exportCfg()), importCfg: this.menuAct(() => this.importCfg()), histReset: this.menuAct(() => this.resetUI()), hasDir: !!s.dir, staleTop: (36 + s.topBarH + 12) + 'px', ...(() => { const vw = typeof window !== 'undefined' ? window.innerWidth : 1280; const colPx = s.colOpen ? Math.max(290, Math.min(384, 0.45 * vw)) * s.colScale : 30; const b = LayersCore.staleBannerBox(vw, colPx, s.rightOpen ? s.rightPx : 30); return { staleLeft: (b.left + b.width / 2) + 'px', staleWidth: b.width + 'px' }; })(), coverageItem: this.menuAct(() => this.analyzeCoverage()), ...this.covVals(), ...this.spreadUi(), spToggle: this.spToggle, spCloseKey: this.spCloseKey,
+      ...(() => { const open = s.menu === 'hist'; const he = this.menuH.hist;
+        return { hdrZ: (open || s.menu === 'apar') ? 70 : 30, histRef: this.histRef, histOpen: open, histToggle: he.click, histEnter: he.enter, histLeave: he.leave, histBlur: he.blur, histInside: he.inside, histBdr: open ? 'rgba(var(--selRgb),.6)' : 'transparent', histBg: open ? 'var(--bg2)' : 'transparent', histRepoBdr: 'rgba(var(--selRgb),.6)',
+          histItems: pv.histItems.map(h => ({ ...h, bg: h.cur ? 'rgba(var(--selRgb),.1)' : 'transparent', color: h.cur ? 'var(--sel)' : 'var(--fg1)', iconColor: h.cur ? 'var(--sel)' : (h.isRepo ? 'var(--violet)' : 'var(--fg3)'), pinColor: h.pinned ? 'var(--sel)' : 'var(--fg3)', pinFill: h.pinned ? 'currentColor' : 'none' })) }; })(),
       cancelAll: () => { if (s.changes.length) this.pushUndo(); this.repaint(s.changes, []); this.setState({ changes: [], buf: {}, pending: null }); this.scanSoon(); },
       openSave: () => { this.menuGo({ type: 'close' }); this.openSave(); },
-      modalOpen: !!m, modalTitle: m && m.stage === 'confirm' ? m.title : m && m.stage === 'export' ? 'Exportar versões completas' : 'Aplicar nos arquivos',
+      modalOpen: !!m,
       isApply: !!m && m.stage !== 'export' && m.stage !== 'confirm',
-      isConfirm: !!m && m.stage === 'confirm', confirmText: m && m.stage === 'confirm' ? m.text : '',
-      confirmLabel: (m && m.label) || 'Carregar', confirmYes: () => { if (this.writeBusy('nada foi feito. Confirme de novo')) return; const go = m && m.onYes; this.setState({ modal: null }, () => { if (go) go(); }); },
       stageLabel: m ? ({ plan: '1 · plano', draft: '2 · rascunho paralelo gerado', done: '3 · aprovado e substituído', export: m.stage === 'export' && !m.set.proof.kept.length ? 'nada foi gravado' : 'versões completas gravadas', confirm: 'confirmação' })[m.stage] : '', isPlan: !!m && m.stage === 'plan' && !m.loading, isDraft: !!m && m.stage === 'draft' && !m.drafting,
       branch: m ? m.branch : '', msg: m ? m.msg : '', setBranch: e => this.setState(st => ({ modal: { ...st.modal, branch: e.target.value } })), setMsg: e => this.setState(st => ({ modal: { ...st.modal, msg: e.target.value } })),
       modalFiles: m ? (m.loading ? [] : this.filesOf(m.stage === 'done' ? (s.history[0] ? s.history[0].changes : []) : this.planChanges())) : [], modalLog: m ? m.log.join('\n') : '',
-      closeModal: () => this.setState({ modal: null }), makeDraft: () => this.makeDraft(), discardDraft: () => this.discardDraft(), approve: () => this.approve(),
+      makeDraft: () => this.makeDraft(), discardDraft: () => this.discardDraft(), approve: () => this.approve(),
     };
   }
 }

@@ -15,33 +15,27 @@ O que a tela nova (`?ui=mesa`) já faz, função por função, do [inventário d
 - Folha: a que leva a função para a Mesa.
 - `test/parity.test.js` confere as 58 linhas e que o teste citado existe em `e2e/mesa.spec.js`.
 
-Já funcionam em parte na Mesa, e seguem `só na atual`:
-
-- Girar, inclinar, zoom no cursor, mover, enquadrar, recentrar: os testes cobrem girar e recentrar.
-- Desfazer e refazer: o teste cobre desfazer.
-- Mover no plano da página (Ctrl + arrastar): o gesto existe, sem teste na Mesa.
-
 ## Layers
 
 | Função | Grupo | Folha | Teste na tela nova | Situação |
 |---|---|---|---|---|
-| Abrir pasta, .zip e repositório do GitHub | Projeto e arquivos | S12.4b | — | só na atual |
-| Histórico de projetos: fixar, remover, limpar | Projeto e arquivos | S12.4b | — | só na atual |
-| Fechar o projeto | Projeto e arquivos | S12.4b | — | só na atual |
-| Criar layers.json quando não existe | Projeto e arquivos | S12.4b | — | só na atual |
-| Recarregar do disco (R) e analisar do zero | Projeto e arquivos | S12.4b | — | só na atual |
-| Aviso de arquivo mudado fora do Layers | Projeto e arquivos | S12.4b | — | só na atual |
-| Exportar e importar configuração, restaurar padrões | Projeto e arquivos | S12.4b | — | só na atual |
+| Abrir pasta, .zip e repositório do GitHub | Projeto e arquivos | S12.4b | `Mesa_AbreProjeto_PastaZipEGithub` | na Mesa |
+| Histórico de projetos: fixar, remover, limpar | Projeto e arquivos | S12.4b | `Mesa_Historico_FixaRemoveELimpa` | na Mesa |
+| Fechar o projeto | Projeto e arquivos | S12.4b | `Mesa_FechaProjeto_VoltaAoInicio` | na Mesa |
+| Criar layers.json quando não existe | Projeto e arquivos | S12.4b | `Mesa_SemLayersJson_CriaPeloBotao` | na Mesa |
+| Recarregar do disco (R) e analisar do zero | Projeto e arquivos | S12.4b | `Mesa_RecarregaEAnalisa` | na Mesa |
+| Aviso de arquivo mudado fora do Layers | Projeto e arquivos | S12.4b | `Mesa_ArquivoMudou_Avisa` | na Mesa |
+| Exportar e importar configuração, restaurar padrões | Projeto e arquivos | S12.4b | `Mesa_Configuracao_ExportaImportaERestaura` | na Mesa |
 | Cobertura | Projeto e arquivos | S12.4e | — | só na atual |
-| Girar, inclinar, zoom no cursor, mover, enquadrar, recentrar | Câmera e camadas | S12.4b | — | só na atual |
-| Mover no plano da página (Ctrl + arrastar) | Câmera e camadas | S12.4b | — | só na atual |
-| Painel de câmera na tela, que se arrasta | Câmera e camadas | S12.4b | — | só na atual |
-| Distância entre camadas | Câmera e camadas | S12.4b | — | só na atual |
-| Perspectiva contínua | Câmera e camadas | S12.4b | — | só na atual |
+| Girar, inclinar, zoom no cursor, mover, enquadrar, recentrar | Câmera e camadas | S12.4b | `Mesa_Gestos_GiraMoveAproxima` | na Mesa |
+| Mover no plano da página (Ctrl + arrastar) | Câmera e camadas | S12.4b | `Mesa_CtrlArrastar_MoveNoPlano` | na Mesa |
+| Painel de câmera na tela, que se arrasta | Câmera e camadas | S12.4b | `Mesa_Camera_AbreArrastaEFecha` | na Mesa |
+| Distância entre camadas | Câmera e camadas | S12.4b | `Mesa_Plano_SeparaEAchata` | na Mesa |
+| Perspectiva contínua | Câmera e camadas | S12.4b | `Mesa_Camera_Perspectiva` | na Mesa |
 | Separar a partir de um elemento e recolher até ele | Câmera e camadas | S12.4c | — | só na atual |
 | Mostrar só um nível; realce ao pousar no nível | Câmera e camadas | S12.4c | — | só na atual |
 | Força do destaque e opacidade das demais | Câmera e camadas | S12.4c | — | só na atual |
-| Frames com intensidade | Câmera e camadas | S12.4b | — | só na atual |
+| Frames com intensidade | Câmera e camadas | S12.4c | — | só na atual |
 | Isolar ramo com dois cliques | Câmera e camadas | S12.4a | `Mesa_Teclas_SoAsQueMostram` | na Mesa |
 | Medir | Câmera e camadas | S12.4e | — | só na atual |
 | Margem, borda e espaço interno no palco | Câmera e camadas | S12.4e | — | só na atual |
@@ -75,11 +69,11 @@ Já funcionam em parte na Mesa, e seguem `só na atual`:
 | Exportar versões completas | Ajustes e gravação | S12.5 | — | só na atual |
 | Pendências restauradas ao reabrir | Ajustes e gravação | S12.5 | — | só na atual |
 | Recusas: Tailwind e arquivo mudado | Ajustes e gravação | S12.5 | — | só na atual |
-| Desfazer e refazer | Ajustes e gravação | S12.4b | — | só na atual |
-| Temas | Aparência e janela | S12.4b | — | só na atual |
-| Cor da seleção | Aparência e janela | S12.4b | — | só na atual |
-| Cores de origem e estilo dos títulos | Aparência e janela | S12.4b | — | só na atual |
-| Tamanho do texto | Aparência e janela | S12.4b | — | só na atual |
-| Recolher colunas | Aparência e janela | S12.4b | — | só na atual |
-| Redimensionar painéis | Aparência e janela | S12.4b | — | só na atual |
+| Desfazer e refazer | Ajustes e gravação | S12.4b | `Mesa_DesfazerERefazer_PorBotao` | na Mesa |
+| Temas | Aparência e janela | S12.4b | `Mesa_Temas_UmPorCasoDoSistema` | na Mesa |
+| Cor da seleção | Aparência e janela | S12.4b | `Mesa_CorDaSelecao_NoPalcoENosControles` | na Mesa |
+| Cores de origem e estilo dos títulos | Aparência e janela | S12.4d | — | só na atual |
+| Tamanho do texto | Aparência e janela | S12.4b | `Mesa_TamanhoDoTexto_CresceSemCortar` | na Mesa |
+| Recolher colunas | Aparência e janela | S12.4b | `Mesa_Colunas_RecolhemEVoltam` | na Mesa |
+| Redimensionar painéis | Aparência e janela | S12.4b | `Mesa_Colunas_LarguraPorArrasteTeclaEDoisCliques` | na Mesa |
 | Atalhos | Aparência e janela | S12.4e | — | só na atual |

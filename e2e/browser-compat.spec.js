@@ -3,7 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { readNodes, readTree } from './tree-helpers.js';
-import { selectLayer } from './folder-helpers.js';
+import { act, edit } from './ctx-helpers.js';
+import { homeOf, openProjects, openRepo, SCREENS, selectLayer } from './folder-helpers.js';
 
 // S5.7 checklist E: branch on in-page feature detection (as the app does), never on the UA
 const SNAP = new URL('./__snapshots__/compat-probes.json', import.meta.url);
@@ -59,15 +60,6 @@ async function guardEgress(page) {
   page.on('request', (r) => seen.push(r.url()));
   await page.route(/^https?:\/\/(?!localhost:5180\/)/, (r) => r.abort());
   return seen;
-}
-
-// a click toggles the menu (hover-and-pin after S3.2): reopen when hidden
-async function openProjects(page, itemText) {
-  const trigger = page.getByText('Nenhum projeto').first();
-  const item = page.getByText(itemText).first();
-  await trigger.click();
-  if (!(await item.isVisible())) await trigger.click();
-  await item.click();
 }
 
 // plain-css `.card` has one use (no scope chips) and no box-shadow: the edit is auto-decided.
@@ -196,24 +188,29 @@ async function mockRepo(page, fixture) {
   });
 }
 
-test('Compat_GithubRepoMocked_LoadsReadOnlyAndRefusesWrite', async ({ page }) => {
-  const seen = await guardEgress(page);
-  await mockRepo(page, 'plain-css');
-  await page.goto('/');
-  await openProjects(page, /Registrar repositório GitHub/);
-  await page.getByPlaceholder('github.com/usuario/repo').fill('github.com/acme/demo');
-  await page.keyboard.press('Enter');
-  await expect(page.getByText('Repositório acme/demo registrado.')).toBeVisible();
-  // the Projetos menu is still open after addRepo; exact text skips the toast that also says acme/demo
-  await page.getByText('acme/demo', { exact: true }).first().click();
-  await page.getByRole('button', { name: 'Carregar' }).click();
-  await editCard(page, null);
-  await draftAndExport(page);
-  await expect(page.getByText('Projeto carregado de um repositório remoto, que é somente leitura.', { exact: false })).toBeVisible();
-  const hosts = new Set(seen.filter((u) => /^https?:/.test(u)).map((u) => new URL(u).host));
-  hosts.delete('localhost:5180');
-  expect([...hosts].sort(), 'only the two mocked GitHub hosts').toEqual(['api.github.com', 'raw.githubusercontent.com']);
-});
+for (const [ui, on] of SCREENS) {
+  test('Compat_GithubRepoMocked_LoadsReadOnlyAndRefusesWrite' + on, async ({ page }) => {
+    const seen = await guardEgress(page);
+    await mockRepo(page, 'plain-css');
+    await page.goto(homeOf(ui));
+    await openRepo(page, ui, 'acme/demo');
+    await page.getByRole('button', { name: 'Carregar' }).click();
+    if (ui === 'mesa') {
+      await readNodes(page);
+      await act(page);
+      expect(await edit(page, '.card', 'boxShadow', VALUE, 'one')).toHaveLength(1);
+      await act(page, 'openSave');
+      await act(page, 'makeDraft');
+    } else {
+      await editCard(page, null);
+      await draftAndExport(page);
+    }
+    await expect(page.getByText('Projeto carregado de um repositório remoto, que é somente leitura.', { exact: false })).toBeVisible();
+    const hosts = new Set(seen.filter((u) => /^https?:/.test(u)).map((u) => new URL(u).host));
+    hosts.delete('localhost:5180');
+    expect([...hosts].sort(), 'only the two mocked GitHub hosts').toEqual(['api.github.com', 'raw.githubusercontent.com']);
+  });
+}
 
 // not an assertion: images for the manual visual review (3D depth, fonts, layout) per engine
 test('Compat_TravalOrbit_ScreenshotsForManualReview', async ({ page }, info) => {

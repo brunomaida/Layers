@@ -3461,7 +3461,7 @@
       "bug",
       "scaffold"
     ],
-    "progress": 20,
+    "progress": 26,
     "docs": [
       {
         "name": "docs-261225-0-s12-light-table-redesign.md",
@@ -3650,18 +3650,30 @@
         "name": "Abertura, projetos e aparência da Mesa",
         "start": "2026-12-28",
         "end": "2026-12-30",
-        "status": "todo",
-        "statusLabel": "Registered",
+        "status": "done",
+        "statusLabel": "Completed",
         "tags": [
           "scaffold"
         ],
-        "progress": 0,
+        "progress": 100,
         "docs": [
           {
             "name": "2026-12-28-s12-4-light-table-screen-design.md)",
             "type": "spec",
             "path": "/[](superpowers/specs/2026-12-28-s12-4-light-table-screen-design.md)",
             "title": "2026-12-28-s12-4-light-table-screen-design.md)"
+          },
+          {
+            "name": "2026-12-29-s12-4b-light-table-opening.md)",
+            "type": "spec",
+            "path": "/[](superpowers/plans/2026-12-29-s12-4b-light-table-opening.md)",
+            "title": "2026-12-29-s12-4b-light-table-opening.md)"
+          },
+          {
+            "name": "feature-261229-0-s12-4b-light-table-opening.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/feature-261229-0-s12-4b-light-table-opening.md)",
+            "title": "feature-261229-0-s12-4b-light-table-opening.md)"
           }
         ],
         "reason": "Até 50 controles, sete temas com contraste 4,5, claro e escuro do sistema; pede mock da abertura calma; depende de S12.4a",

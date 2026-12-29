@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Layers, cores dos sete temas</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&amp;family=Bricolage+Grotesque:wght@400..800&amp;family=Poppins:wght@400;500;600;800&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="box-sizing: border-box; width: 100%; min-height: 100vh; padding: 36px 40px 40px; background: #F6F9FA; color: #13222C; font-family: Archivo, 'Helvetica Neue', Arial, sans-serif; font-size: 14px; line-height: 1.4; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 24px"><h1 style="margin: 0; font-size: 26px; font-weight: 700; font-stretch: 88%">Sete temas, quatro cores de seleção</h1><p style="margin: 0; color: #465864; max-width: 78ch">O número é o menor contraste de texto medido na interface com esse par. O mínimo é 4,5. Três tons mudaram.</p></div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{ temas }}" as="t" hint-placeholder-count="7">
+<section aria-label="{{ t.t }}" style="background: {{ t.mesa }}; color: {{ t.tinta }}; border-radius: 10px; padding: 12px; display: grid; grid-template-columns: 150px repeat(4, minmax(0, 1fr)); gap: 10px; align-items: stretch">
+<div style="background: {{ t.painel }}; border-radius: 7px; padding: 10px 12px"><b style="display: block; font-weight: 700; font-size: 15px">{{ t.t }}</b><span style="color: {{ t.sub }}; font-size: 13px">{{ t.q }}</span></div>
+<sc-for list="{{ t.cs }}" as="c" hint-placeholder-count="4">
+<div style="background: {{ t.painel }}; border-radius: 7px; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px"><div style="display: flex; align-items: center; gap: 8px"><span style="background: {{ c.cor }}; color: {{ c.on }}; font-size: 12.5px; font-weight: 600; padding: 3px 7px; border-radius: 4px">.eg, 120 × 286 px</span><span style="flex: 1 1 0"></span><b style="font-weight: 700; font-variant-numeric: tabular-nums">{{ c.r }}</b></div><div style="background: {{ t.campo }}; border-radius: 5px; padding: 3px 8px; display: flex; gap: 8px"><span style="color: {{ c.cor }}; font-weight: 700; flex: 1 1 0">.eg</span><span style="color: {{ t.sub }}">20</span></div><div style="display: flex; gap: 8px; font-size: 13px"><span style="font-weight: 600">{{ c.n }}</span><span style="color: {{ t.sub }}; font-family: 'Spline Sans Mono', monospace; font-size: 12.5px">{{ c.cor }}</span><span style="flex: 1 1 0"></span><span style="color: {{ t.sub }}; font-family: 'Spline Sans Mono', monospace; font-size: 12.5px">{{ c.era }}</span></div></div>
+</sc-for>
+</section>
+</sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1070}}'>
+class Component extends DCLogic {
+renderVals() { return { temas: [{"t": "Mesa de luz", "q": "claro", "mesa": "#D3DCE1", "painel": "#F6F9FA", "campo": "#E4EBEE", "tinta": "#13222C", "sub": "#465864", "linha": "#C5D0D6", "cs": [{"n": "Magenta", "cor": "#C4154A", "on": "#FFFFFF", "r": "4,90", "era": ""}, {"n": "Azul", "cor": "#0B5CC2", "on": "#FFFFFF", "r": "5,24", "era": ""}, {"n": "Laranja", "cor": "#AC4800", "on": "#FFFFFF", "r": "4,73", "era": "era #B24A00"}, {"n": "Verde", "cor": "#0E763C", "on": "#FFFFFF", "r": "4,74", "era": "era #0E7A3E"}]}, {"t": "Linho", "q": "claro", "mesa": "#D9D2C4", "painel": "#FBF9F4", "campo": "#EDE8DC", "tinta": "#2B2519", "sub": "#655C4B", "linha": "#D2C9B6", "cs": [{"n": "Magenta", "cor": "#C4154A", "on": "#FFFFFF", "r": "4,83", "era": ""}, {"n": "Azul", "cor": "#0B5CC2", "on": "#FFFFFF", "r": "5,17", "era": ""}, {"n": "Laranja", "cor": "#AC4800", "on": "#FFFFFF", "r": "4,67", "era": "era #B24A00"}, {"n": "Verde", "cor": "#0E763C", "on": "#FFFFFF", "r": "4,67", "era": "era #0E7A3E"}]}, {"t": "Papel", "q": "claro", "mesa": "#DADADA", "painel": "#FFFFFF", "campo": "#EEEEEE", "tinta": "#1B1B1B", "sub": "#555555", "linha": "#CFCFCF", "cs": [{"n": "Magenta", "cor": "#C4154A", "on": "#FFFFFF", "r": "5,09", "era": ""}, {"n": "Azul", "cor": "#0B5CC2", "on": "#FFFFFF", "r": "5,45", "era": ""}, {"n": "Laranja", "cor": "#AC4800", "on": "#FFFFFF", "r": "4,92", "era": "era #B24A00"}, {"n": "Verde", "cor": "#0E763C", "on": "#FFFFFF", "r": "4,92", "era": "era #0E7A3E"}]}, {"t": "Sala escura", "q": "escuro", "mesa": "#16212A", "painel": "#212E37", "campo": "#2E3D47", "tinta": "#ECF2F4", "sub": "#A9B8C0", "linha": "#3C4D58", "cs": [{"n": "Magenta", "cor": "#FF8CA9", "on": "#16212A", "r": "5,11", "era": "era #FF7A9C"}, {"n": "Azul", "cor": "#7DB6FF", "on": "#16212A", "r": "5,34", "era": ""}, {"n": "Laranja", "cor": "#FFA25C", "on": "#16212A", "r": "5,50", "era": ""}, {"n": "Verde", "cor": "#6FDC9A", "on": "#16212A", "r": "5,50", "era": ""}]}, {"t": "Ardósia", "q": "escuro", "mesa": "#1B2430", "painel": "#263241", "campo": "#344255", "tinta": "#EDF1F6", "sub": "#ABB8C8", "linha": "#42526A", "cs": [{"n": "Magenta", "cor": "#FF8CA9", "on": "#16212A", "r": "4,66", "era": "era #FF7A9C"}, {"n": "Azul", "cor": "#7DB6FF", "on": "#16212A", "r": "4,87", "era": ""}, {"n": "Laranja", "cor": "#FFA25C", "on": "#16212A", "r": "5,07", "era": ""}, {"n": "Verde", "cor": "#6FDC9A", "on": "#16212A", "r": "5,07", "era": ""}]}, {"t": "Cinza quente", "q": "escuro", "mesa": "#221F1C", "painel": "#302C28", "campo": "#403B36", "tinta": "#F3EFEA", "sub": "#B9B0A6", "linha": "#504A43", "cs": [{"n": "Magenta", "cor": "#FF8CA9", "on": "#16212A", "r": "5,05", "era": "era #FF7A9C"}, {"n": "Azul", "cor": "#7DB6FF", "on": "#16212A", "r": "5,18", "era": ""}, {"n": "Laranja", "cor": "#FFA25C", "on": "#16212A", "r": "5,18", "era": ""}, {"n": "Verde", "cor": "#6FDC9A", "on": "#16212A", "r": "5,18", "era": ""}]}, {"t": "Grafite", "q": "escuro", "mesa": "#1D1F23", "painel": "#2A2D32", "campo": "#383C42", "tinta": "#EEF0F2", "sub": "#AEB4BB", "linha": "#464B52", "cs": [{"n": "Magenta", "cor": "#FF8CA9", "on": "#16212A", "r": "5,06", "era": "era #FF7A9C"}, {"n": "Azul", "cor": "#7DB6FF", "on": "#16212A", "r": "5,29", "era": ""}, {"n": "Laranja", "cor": "#FFA25C", "on": "#16212A", "r": "5,31", "era": ""}, {"n": "Verde", "cor": "#6FDC9A", "on": "#16212A", "r": "5,31", "era": ""}]}] }; }
+}
+</script>
+</body>
+</html>

@@ -8,13 +8,14 @@ created: 2026-12-25
 
 # S12 — Mesa de luz, cópia do protótipo
 
-Export do canvas privado `https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm`, tirado em 2026-12-25 (versão `1798216034-da70`). O canvas é a versão editável; esta pasta serve para consulta. O pedido está no [text-spec da S12](../../text-specs/2026-12-25-s12-light-table-redesign.md).
+Export do canvas privado `https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm`, tirado em 2026-12-29 (versão `1798528177-adb8`). O canvas é a versão editável; esta pasta serve para consulta. O pedido está no [text-spec da S12](../../text-specs/2026-12-25-s12-light-table-redesign.md).
 
 - O canvas é a fonte visual da Mesa de luz (`?ui=mesa`). A cópia fica separada de `docs/design/ui-mock/`, que descreve a tela atual, até a S12.12.
 - Os boards não abrem sozinhos no navegador: o runtime `./support.js` do tipo Design não é versionado.
 - `Main` (Layers) e `Ve` (editor) são os dois protótipos completos. Os demais abrem um deles num estado, ou mostram um detalhe.
+- Os quadros `Abertura*` são estados do `Main` (`inicio="calma…"`), aprovados pelo dono em 2026-12-29 (D2 da [spec da S12.4](../../superpowers/specs/2026-12-28-s12-4-light-table-screen-design.md)). Os outros estados ainda mostram a abertura antiga: valem para o conteúdo deles, não para o que fica à vista.
 - Leitura de pasta, gravação, publicação e respostas do Claude são simuladas.
-- Ainda sem desenho: abertura calma, alças na página, aviso de choque, pinos, larguras por layout e as três abas do celular.
+- Ainda sem desenho: alças na página, aviso de choque, pinos, larguras por layout e as três abas do celular.
 
 ## Boards
 
@@ -43,3 +44,35 @@ Export do canvas privado `https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm`, ti
 | VeEstrutura.dc.html | ve com a gaveta de estrutura | 1280 × 760 |
 | VeTextos.dc.html | ve com a lista de textos | 1280 × 760 |
 | VeAvisos.dc.html | ve com avisos do rascunho | 1280 × 760 |
+| Abertura.dc.html | Abertura calma | 1440 × 900 |
+| AberturaPalco.dc.html | O que saiu da vista | 1440 × 900 |
+| AberturaAparencia.dc.html | Aparência, seguindo o sistema | 1440 × 900 |
+| AberturaVazia.dc.html | Sem projeto | 1440 × 900 |
+| AberturaErro.dc.html | Projeto sem layers.json | 1440 × 900 |
+| AberturaEscura.dc.html | Abertura calma na Sala escura | 1440 × 900 |
+| AberturaCheia.dc.html | Com Pedir ao Claude no lugar | 1440 × 900 |
+| AberturaCores.dc.html | Cores dos sete temas | 1440 × 1070 |
+
+## Estados dos quadros da abertura
+
+| Estado | Quadro |
+|---|---|
+| Normal | `Abertura`, `AberturaEscura`, `AberturaCheia` |
+| Empty-zero | `AberturaVazia` |
+| Load-error | `AberturaErro` (sem `layers.json`); os outros erros de carga usam o mesmo cartão, com o texto do erro |
+| Overlay | `AberturaPalco` (menu ⋯ e câmera), `AberturaAparencia` |
+| Loading | n/a: a barra de carga do `Main` não muda |
+| Empty-no-results | n/a: a busca é da S12.4c |
+| Dirty, Saving, Saved | n/a: gravar é da S12.5 |
+
+## Checklist
+
+Medido em 2026-12-29 no Chromium, sobre os quadros renderizados. O texto passa de 4,5 nos sete temas com as quatro cores (menor par: 4,66).
+
+| Board | Archetype | Date | Missing |
+|---|---|---|---|
+| Abertura | Foundations | 2026-12-29 | borda dos botões secundários a 1,5:1 (partial); 200% de zoom (unknown) |
+| AberturaPalco | Dropdown menu | 2026-12-29 | — |
+| AberturaAparencia | Modal | 2026-12-29 | fundo escurecido no celular (unknown) |
+| AberturaVazia | Foundations | 2026-12-29 | borda dos botões secundários a 1,5:1 (partial) |
+| AberturaErro | Foundations | 2026-12-29 | tentar de novo só no menu do projeto (partial) |

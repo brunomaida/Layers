@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readNodes, treeRow } from './tree-helpers.js';
-import { act, item, open as openFolder, project } from './ctx-helpers.js';
-import { readDisk } from './folder-helpers.js';
+import { act, edit, item, open as openFolder, project } from './ctx-helpers.js';
+import { readDisk, SCREENS } from './folder-helpers.js';
 
 // S2.14: pending changes survive a reload. Same axai setup as undo-redo.spec.js.
 const SHADOW = '0 0 0 3px rgb(1, 2, 3)';
@@ -13,9 +13,10 @@ function shadows() {
 }
 const count = (list, needle) => list.filter((v) => v.includes(needle)).length;
 
-async function open(page) {
-  await page.goto('/?layers=fixtures/axai/');
+async function open(page, ui) {
+  await page.goto('/?layers=fixtures/axai/' + (ui === 'mesa' ? '&ui=mesa' : ''));
   await readNodes(page);
+  if (ui === 'mesa') { await act(page); return; }
   await (await treeRow(page, { title: '.sum-stat' })).click();
   await page.getByText('Só este', { exact: false }).first().click();
 }
@@ -28,6 +29,9 @@ async function typeShadow(page, text) {
   await page.keyboard.press('Tab');
   await page.waitForTimeout(300);
 }
+
+// the same edit on each screen: the Light Table has no property field yet
+const editShadow = (page, ui) => (ui === 'mesa' ? edit(page, '.sum-stat', 'boxShadow', SHADOW, 'one') : typeShadow(page, SHADOW));
 
 async function press(page, combo) {
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
@@ -51,59 +55,67 @@ const parkTrailingWrite = (page) => page.addInitScript(() => {
   window.setTimeout = (fn, ms, ...rest) => st(fn, ms === 400 ? 600000 : ms, ...rest);
 });
 
-test('Reload_PendingEdit_RestoresInlineAndToasts', async ({ page }) => {
-  await parkTrailingWrite(page);
-  await open(page);
-  await typeShadow(page, SHADOW);
-  expect(await entry(page)).toBeNull(); // nothing written yet: the reload must go through pagehide
-  await reload(page);
-  expect(count(await page.evaluate(shadows), 'rgb(1, 2, 3)')).toBe(1);
-  await expect(page.getByText('1 ajuste(s) restaurado(s)')).toBeVisible();
-  expect((await entry(page)).changes).toHaveLength(1);
-});
-
-test('Reload_UndoneToEmpty_RestoresNothing', async ({ page }) => {
-  await open(page);
-  await typeShadow(page, SHADOW);
-  await expect.poll(() => entry(page)).not.toBeNull(); // the edit was persisted before the undo
-  await press(page, 'Control+z');
-  await expect.poll(() => entry(page)).toBeNull(); // the trailing write removes the entry
-  await reload(page);
-  expect(count(await page.evaluate(shadows), 'rgb(1, 2, 3)')).toBe(0);
-  await expect(page.getByText('restaurado(s)')).toHaveCount(0);
-  expect(await entry(page)).toBeNull();
-});
-
-test('Reload_SourceChanged_DiscardsAndWarns', async ({ page }) => {
-  await open(page);
-  await typeShadow(page, SHADOW);
-  await expect.poll(() => entry(page)).not.toBeNull();
-  await page.route('**/fixtures/axai/wwwroot/index.html', async (route) => {
-    const res = await route.fetch();
-    await route.fulfill({ response: res, body: (await res.text()) + '\n<!-- changed -->' });
+for (const [ui, on] of SCREENS) {
+  test('Reload_PendingEdit_RestoresInlineAndToasts' + on, async ({ page }) => {
+    await parkTrailingWrite(page);
+    await open(page, ui);
+    await editShadow(page, ui);
+    expect(await entry(page)).toBeNull(); // nothing written yet: the reload must go through pagehide
+    await reload(page);
+    expect(count(await page.evaluate(shadows), 'rgb(1, 2, 3)')).toBe(1);
+    await expect(page.getByText('1 ajuste(s) restaurado(s)')).toBeVisible();
+    expect((await entry(page)).changes).toHaveLength(1);
   });
-  await reload(page);
-  expect(count(await page.evaluate(shadows), 'rgb(1, 2, 3)')).toBe(0);
-  await expect(page.getByText('1 ajuste(s) salvo(s) descartado(s)')).toBeVisible();
-  await expect.poll(() => entry(page)).toBeNull();
-  await reload(page); // the entry is gone: no second warning
-  await expect(page.getByText('descartado(s)')).toHaveCount(0);
-});
+}
 
-test('Reload_LayersJsonChanged_DiscardsAndWarns', async ({ page }) => {
-  await open(page);
-  await typeShadow(page, SHADOW);
-  await expect.poll(() => entry(page)).not.toBeNull();
-  await page.route('**/fixtures/axai/layers.json', async (route) => {
-    const res = await route.fetch();
-    const man = JSON.parse(await res.text());
-    man.viewport.width += 1; // mock and styles untouched: only the manifest differs
-    await route.fulfill({ response: res, body: JSON.stringify(man) });
+for (const [ui, on] of SCREENS) {
+  test('Reload_UndoneToEmpty_RestoresNothing' + on, async ({ page }) => {
+    await open(page, ui);
+    await editShadow(page, ui);
+    await expect.poll(() => entry(page)).not.toBeNull(); // the edit was persisted before the undo
+    await press(page, 'Control+z');
+    await expect.poll(() => entry(page)).toBeNull(); // the trailing write removes the entry
+    await reload(page);
+    expect(count(await page.evaluate(shadows), 'rgb(1, 2, 3)')).toBe(0);
+    await expect(page.getByText('restaurado(s)')).toHaveCount(0);
+    expect(await entry(page)).toBeNull();
   });
-  await reload(page);
-  expect(count(await page.evaluate(shadows), 'rgb(1, 2, 3)')).toBe(0);
-  await expect(page.getByText('1 ajuste(s) salvo(s) descartado(s)')).toBeVisible();
-});
+}
+
+for (const [ui, on] of SCREENS) {
+  test('Reload_SourceChanged_DiscardsAndWarns' + on, async ({ page }) => {
+    await open(page, ui);
+    await editShadow(page, ui);
+    await expect.poll(() => entry(page)).not.toBeNull();
+    await page.route('**/fixtures/axai/wwwroot/index.html', async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, body: (await res.text()) + '\n<!-- changed -->' });
+    });
+    await reload(page);
+    expect(count(await page.evaluate(shadows), 'rgb(1, 2, 3)')).toBe(0);
+    await expect(page.getByText('1 ajuste(s) salvo(s) descartado(s)')).toBeVisible();
+    await expect.poll(() => entry(page)).toBeNull();
+    await reload(page); // the entry is gone: no second warning
+    await expect(page.getByText('descartado(s)')).toHaveCount(0);
+  });
+}
+
+for (const [ui, on] of SCREENS) {
+  test('Reload_LayersJsonChanged_DiscardsAndWarns' + on, async ({ page }) => {
+    await open(page, ui);
+    await editShadow(page, ui);
+    await expect.poll(() => entry(page)).not.toBeNull();
+    await page.route('**/fixtures/axai/layers.json', async (route) => {
+      const res = await route.fetch();
+      const man = JSON.parse(await res.text());
+      man.viewport.width += 1; // mock and styles untouched: only the manifest differs
+      await route.fulfill({ response: res, body: JSON.stringify(man) });
+    });
+    await reload(page);
+    expect(count(await page.evaluate(shadows), 'rgb(1, 2, 3)')).toBe(0);
+    await expect(page.getByText('1 ajuste(s) salvo(s) descartado(s)')).toBeVisible();
+  });
+}
 
 // S3.5 Task 6: manual requests share the entry of the pending changes.
 async function requestOnSelected(page, text) {
@@ -112,44 +124,59 @@ async function requestOnSelected(page, text) {
   await page.locator('[data-req="R1"] textarea').fill(text);
 }
 
-test('Reload_ChangeAndRequest_BothRestored', async ({ page }) => {
-  await parkTrailingWrite(page);
-  await open(page);
-  await typeShadow(page, SHADOW);
-  await requestOnSelected(page, 'Pedido ao lado do ajuste.');
-  await act(page);
-  const rec = await page.evaluate(() => window.__logic.state.requests[0]);
-  expect(rec.pendente).toMatch(/^box-shadow .* → .*rgb\(1, 2, 3\)/); // the node's pending De → Para travels with the request
-  await reload(page);
-  expect(count(await page.evaluate(shadows), 'rgb(1, 2, 3)')).toBe(1);
-  await expect(page.getByText('1 ajuste(s) restaurado(s) · 1 requisição(ões) restaurada(s)')).toBeVisible();
+// the Light Table has no request list yet: the text goes in and is read through the component
+async function request(page, ui, text) {
+  if (ui !== 'mesa') return requestOnSelected(page, text);
+  await act(page, 'addRequest', await page.evaluate(() => window.__logic.state.selId));
+  await act(page, 'setRequestText', 'R1', text);
+}
+async function expectRequest(page, ui, text) {
+  if (ui === 'mesa') { await act(page); expect(await page.evaluate(() => window.__logic.state.requests.map((r) => [r.id, r.text]))).toEqual([['R1', text]]); return; }
   await page.locator('[data-req-row="R1"]').click();
-  await expect(page.locator('[data-req="R1"] textarea')).toHaveValue('Pedido ao lado do ajuste.');
-  const e = await entry(page);
-  expect(e.changes).toHaveLength(1);
-  expect(e.requests).toHaveLength(1);
-});
+  await expect(page.locator('[data-req="R1"] textarea')).toHaveValue(text);
+}
 
-test('Reload_SourceChanged_DropsChangesKeepsRequest', async ({ page }) => {
-  await open(page);
-  await typeShadow(page, SHADOW);
-  await requestOnSelected(page, 'Sobrevive a fonte mudada.');
-  await expect.poll(async () => ((await entry(page)) || { requests: [] }).requests[0]?.text).toBe('Sobrevive a fonte mudada.');
-  await page.route('**/fixtures/axai/wwwroot/index.html', async (route) => {
-    const res = await route.fetch();
-    await route.fulfill({ response: res, body: (await res.text()) + '\n<!-- changed -->' });
+for (const [ui, on] of SCREENS) {
+  test('Reload_ChangeAndRequest_BothRestored' + on, async ({ page }) => {
+    await parkTrailingWrite(page);
+    await open(page, ui);
+    await editShadow(page, ui);
+    await request(page, ui, 'Pedido ao lado do ajuste.');
+    await act(page);
+    const rec = await page.evaluate(() => window.__logic.state.requests[0]);
+    expect(rec.pendente).toMatch(/^box-shadow .* → .*rgb\(1, 2, 3\)/); // the node's pending De → Para travels with the request
+    await reload(page);
+    expect(count(await page.evaluate(shadows), 'rgb(1, 2, 3)')).toBe(1);
+    await expect(page.getByText('1 ajuste(s) restaurado(s) · 1 requisição(ões) restaurada(s)')).toBeVisible();
+    await expectRequest(page, ui, 'Pedido ao lado do ajuste.');
+    const e = await entry(page);
+    expect(e.changes).toHaveLength(1);
+    expect(e.requests).toHaveLength(1);
   });
-  await reload(page);
-  expect(count(await page.evaluate(shadows), 'rgb(1, 2, 3)')).toBe(0);
-  await expect(page.getByText('1 ajuste(s) salvo(s) descartado(s): arquivo mudou · 1 requisição(ões) restaurada(s) · alvo a confirmar')).toBeVisible();
-  await page.locator('[data-req-row="R1"]').click();
-  await expect(page.locator('[data-req="R1"]')).toContainText('alvo a confirmar');
-  await expect(page.locator('[data-req="R1"] textarea')).toHaveValue('Sobrevive a fonte mudada.');
-  await expect.poll(async () => ((await entry(page)) || { changes: [1] }).changes.length).toBe(0); // the dropped changes are rewritten away
-  const e = await entry(page);
-  expect(e.requests).toHaveLength(1);
-  expect(e.requests[0].confirm).toBe(true); // and the request keeps its flag in the store
-});
+}
+
+for (const [ui, on] of SCREENS) {
+  test('Reload_SourceChanged_DropsChangesKeepsRequest' + on, async ({ page }) => {
+    await open(page, ui);
+    await editShadow(page, ui);
+    await request(page, ui, 'Sobrevive a fonte mudada.');
+    await expect.poll(async () => ((await entry(page)) || { requests: [] }).requests[0]?.text).toBe('Sobrevive a fonte mudada.');
+    await page.route('**/fixtures/axai/wwwroot/index.html', async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, body: (await res.text()) + '\n<!-- changed -->' });
+    });
+    await reload(page);
+    expect(count(await page.evaluate(shadows), 'rgb(1, 2, 3)')).toBe(0);
+    await expect(page.getByText('1 ajuste(s) salvo(s) descartado(s): arquivo mudou · 1 requisição(ões) restaurada(s) · alvo a confirmar')).toBeVisible();
+    await expectRequest(page, ui, 'Sobrevive a fonte mudada.');
+    if (ui === 'atual') await expect(page.locator('[data-req="R1"]')).toContainText('alvo a confirmar');
+    else expect(await page.evaluate(() => window.__logic.state.requests[0].confirm)).toBe(true);
+    await expect.poll(async () => ((await entry(page)) || { changes: [1] }).changes.length).toBe(0); // the dropped changes are rewritten away
+    const e = await entry(page);
+    expect(e.requests).toHaveLength(1);
+    expect(e.requests[0].confirm).toBe(true); // and the request keeps its flag in the store
+  });
+}
 
 // S12.1: an entry without `v` comes from a version that could name the wrong CSS rule.
 const olderVersion = (page, key) => page.addInitScript((key) => {
