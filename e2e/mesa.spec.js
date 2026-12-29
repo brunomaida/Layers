@@ -651,6 +651,28 @@ test('Mesa_SemProjeto_MostraComoAbrir', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('Mesa_CartaoSemProjeto_NaoPiscaNaCarga', async ({ page }) => {
+  // every mount of the card counts, even one that never reaches a frame
+  await page.addInitScript(() => {
+    const CARD = 'section[data-dc-tpl][aria-label="Nenhum projeto aberto"]'; // rendered, not the template in the file
+    window.__cards = 0;
+    new MutationObserver((list) => {
+      for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.matches(CARD) || n.querySelector(CARD))) window.__cards++;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  const cards = () => page.evaluate(() => window.__cards);
+  await openMesa(page, FIXTURE);
+  expect(await cards()).toBe(0);
+  await openFolder(page, FIXTURE);
+  await openMesaHere(page);
+  expect(await cards()).toBe(0);
+  await fromMenu(page, 'Fechar o projeto');
+  await expect(card(page)).toBeVisible();
+  await page.reload();
+  await expect(card(page)).toBeVisible();
+  expect(await cards()).toBeGreaterThan(0);
+});
+
 test('Mesa_BotoesELinhas_MedidasDosBoards', async ({ page }) => {
   await seedHist(page, HIST);
   await page.goto('/?ui=mesa');
@@ -1001,6 +1023,18 @@ test('Mesa_Dialogo_FocoEEsc', async ({ page }) => {
   await expect(card(page).getByRole('button', { name: 'GitHub' })).toBeFocused();
 });
 
+test('Mesa_CampoDoGithub_DescreveSoOErro', async ({ page }) => {
+  await page.goto('/?ui=mesa');
+  await fromMenu(page, 'Abrir projeto');
+  const field = dialog(page).getByRole('textbox');
+  await expect(field).not.toHaveAttribute('aria-describedby');
+  await field.fill('nada');
+  await field.press('Enter');
+  await expect(field).toHaveAccessibleDescription('Use github.com/usuario/repo.');
+  await field.fill('nada mais');
+  await expect(field).not.toHaveAttribute('aria-describedby');
+});
+
 test('Mesa_MenuDoProjeto_Teclado', async ({ page }) => {
   await openFolder(page, FIXTURE);
   await openMesaHere(page);
@@ -1238,6 +1272,31 @@ test('Mesa_ImportaDaAtual_GravaSemMexerNaMesa', async ({ page }) => {
 
 // S12.4b Task 5: the Plano slider, the camera panel and the stage gestures.
 const plano = (page) => page.getByRole('slider', { name: 'Separação dos planos' });
+
+test('Mesa_RestauraEImporta_DistanciaDosPlanos', async ({ page }) => {
+  await open(page, { spacing: 90 }, MESA);
+  await pickers(page);
+  const restore = async () => { await openAppearance(page); await appearance(page).getByRole('button', { name: 'Restaurar padrões' }).click(); await page.keyboard.press('Escape'); };
+  const importDepth = (depth) => page.evaluate(async (d) => { window.__file = JSON.stringify({ schema: 1, ui: { mesa: { depth: d, persp: 2000 } } }); await window.__logic.importCfg(); }, depth);
+  await plano(page).fill('100');
+  await restore();
+  await expect(plano(page)).toHaveValue('62');
+  expect(await view(page)).toMatchObject({ flat: false, spacing: 124 });
+  await importDepth(30);
+  await expect(plano(page)).toHaveValue('30');
+  expect(await view(page)).toMatchObject({ flat: false, spacing: 60 });
+  expect(await live(page, 'persp')).toBe(2000);
+  // a flat page stays flat, with what it had
+  await plano(page).fill('0');
+  const flat = await view(page);
+  await importDepth(80);
+  await expect.poll(async () => (await live(page, 'mesa')).depth).toBe(80);
+  expect(await view(page)).toEqual(flat);
+  await restore();
+  await expect.poll(async () => (await live(page, 'mesa')).depth).toBe(62);
+  expect(await view(page)).toEqual(flat);
+  expect((await saved(page)).spacing).toBe(90);
+});
 const camButton = (page) => page.getByRole('button', { name: 'Câmera', exact: true });
 const camPanel = (page) => page.getByRole('region', { name: 'Câmera', exact: true });
 const camBtn = (page, name) => camPanel(page).getByRole('button', { name, exact: true });
@@ -1361,6 +1420,131 @@ test('Mesa_Camera_AbreArrastaEFecha', async ({ page }) => {
   await expect(camPanel(page)).toHaveCount(0);
   await expect(camButton(page)).toBeFocused();
   expect((await prefs(page)).camOpen).toBe(false);
+});
+
+// the window listeners of a drag that are still on, without the ones Playwright adds around a click
+const watchDragListeners = (page) => page.addInitScript(() => {
+  const on = window.__on = { mousemove: new Set(), mouseup: new Set() };
+  const { addEventListener: add, removeEventListener: remove } = window;
+  window.addEventListener = function (type, fn, ...o) { if (on[type] && !String(fn).includes('_hitTarget')) on[type].add(fn); return add.call(this, type, fn, ...o); };
+  window.removeEventListener = function (type, fn, ...o) { if (on[type]) on[type].delete(fn); return remove.call(this, type, fn, ...o); };
+});
+const dragState = (page) => page.evaluate(() => ({ on: window.__on.mousemove.size + window.__on.mouseup.size, dragging: window.__logic.state.dragging, down: !!window.__logic.down }));
+const IDLE = { on: 0, dragging: false, down: false };
+const press = async (page, { x, y }) => { await page.mouse.move(x, y); await page.mouse.down(); };
+
+test('Mesa_Arraste_PassaPorCimaDosPaineis', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const s = await stageBox(page), at = { x: s.x + s.width / 2, y: s.y + s.height / 2 };
+  const start = await view(page);
+  // the first move already lands on the camera button
+  const cam = await middle(camButton(page)), from = { x: cam.x + 26, y: cam.y };
+  await press(page, from);
+  await page.mouse.move(cam.x, cam.y);
+  await act(page);
+  expect((await view(page)).yaw).toBeCloseTo(-26 * 0.35, 6);
+  await page.mouse.up();
+  await expect(camPanel(page)).toHaveCount(0);
+  // no text gets selected: the browser would drag it on the next press and freeze the gesture
+  expect(await page.evaluate(() => getSelection().toString())).toBe('');
+  // each gesture goes on across each card on the stage, and ends on a release over it
+  const CARDS = [
+    ['Aviso de arquivo mudado', { stale: ['style.css'], dir: {} }, page.getByRole('button', { name: 'Ignorar' })],
+    ['Erro de carga', { loadError: { title: 'Erro', body: 'Corpo' } }, alertCard(page).getByRole('button', { name: 'Fechar aviso' })],
+    ['Toast', { toast: { msg: 'Aviso do teste', kind: 'warn' } }, page.locator('[data-ui="mesa"] [role="status"]', { hasText: 'Aviso do teste' })],
+  ];
+  const CLEAR = { ...start, stale: null, dir: null, loadError: null, toast: null };
+  const moved = { orbit: (v) => v.yaw, pan: (v) => v.panX, plane: (v) => v.focus && v.focus.x };
+  for (const [name, patch, target] of CARDS) {
+    for (const [mode, key, button] of [['orbit', null, 'left'], ['pan', 'Shift', 'left'], ['plane', 'Control', 'left'], ['pan', null, 'middle']]) {
+      const step = `${name} ${mode} ${button}`;
+      await set(page, { ...CLEAR, ...patch });
+      const over = await middle(target);
+      await page.mouse.move(s.x + 20, s.y + 60);
+      if (key) await page.keyboard.down(key);
+      await page.mouse.down({ button });
+      await page.mouse.move(s.x + 30, s.y + 60);
+      await act(page);
+      const before = moved[mode](await view(page));
+      await page.mouse.move(over.x, over.y);
+      await act(page);
+      const after = await view(page);
+      expect(moved[mode](after), step).not.toBe(before);
+      await page.mouse.up({ button });
+      if (key) await page.keyboard.up(key);
+      await page.mouse.move(over.x - 40, over.y);
+      await act(page);
+      expect(await view(page), `${step}: goes on after the release`).toEqual(after);
+      expect(await live(page, 'dragging'), step).toBe(false);
+      await expect(target, `${step}: the release clicked it`).toBeVisible();
+    }
+  }
+  // the card buttons take a click again, and so do the planes
+  await set(page, { ...CLEAR, ...CARDS[0][1] });
+  await press(page, at);
+  const notice = await middle(CARDS[0][2]);
+  await page.mouse.move(notice.x, notice.y, { steps: 3 });
+  await page.mouse.move(at.x + 60, at.y + 20, { steps: 3 });
+  await page.mouse.move(at.x + 60, notice.y, { steps: 3 }); // released on the notice text
+  await page.mouse.up();
+  await CARDS[0][2].click();
+  await expect(CARDS[0][2]).toHaveCount(0);
+  const id = await page.evaluate(() => { const { nodes } = window.__logic.state; return nodes.find((n) => n.w > 40 && n.h > 15 && !nodes.some((c) => c.parent === n.id)).id; });
+  const p = await planePoint(page, id);
+  await page.mouse.click(p.x, p.y);
+  await expect.poll(() => live(page, 'selId')).toBe(id);
+});
+
+test('Mesa_Arraste_TerminaEmQualquerSoltura', async ({ page }) => {
+  await watchDragListeners(page);
+  await openFolder(page, FIXTURE);
+  await openMesaHere(page);
+  await camButton(page).click();
+  const s = await stageBox(page), at = { x: s.x + s.width / 2, y: s.y + s.height / 2 };
+  const moves = async (point) => { const was = (await view(page)).yaw; await page.mouse.move(point.x, point.y); await act(page); return (await view(page)).yaw !== was; };
+  // over a button of the panel, which is not clicked
+  const topo = await middle(camBtn(page, 'Topo'));
+  await press(page, at);
+  expect(await moves(topo)).toBe(true);
+  const held = await view(page);
+  await page.mouse.up();
+  await act(page);
+  expect(await dragState(page)).toEqual(IDLE);
+  expect(await view(page)).toEqual(held);
+  // outside the window
+  await press(page, at);
+  expect(await moves({ x: at.x + 40, y: at.y })).toBe(true);
+  await page.mouse.move(-20, -20);
+  await page.mouse.up();
+  expect(await moves({ x: at.x - 40, y: at.y })).toBe(false);
+  expect(await dragState(page)).toEqual(IDLE);
+  // a release the page never got: the next move has no button down
+  await press(page, at);
+  expect(await moves({ x: at.x + 40, y: at.y })).toBe(true);
+  const lost = await view(page);
+  await page.evaluate(() => window.dispatchEvent(new MouseEvent('mousemove', { clientX: 5, clientY: 5, buttons: 0 })));
+  await act(page);
+  expect(await view(page)).toEqual(lost);
+  expect(await dragState(page)).toEqual(IDLE);
+  await page.mouse.up();
+  // a second press during the drag
+  await press(page, at);
+  await page.mouse.move(at.x + 20, at.y);
+  await page.mouse.down({ button: 'middle' });
+  await page.mouse.move(at.x + 40, at.y);
+  await page.mouse.up({ button: 'middle' });
+  await page.mouse.up();
+  await act(page);
+  expect(await dragState(page)).toEqual(IDLE);
+  // the project closes under it
+  await press(page, at);
+  expect(await moves({ x: at.x - 40, y: at.y })).toBe(true);
+  await page.evaluate(() => window.__logic.closeProject());
+  await expect(card(page)).toBeVisible();
+  expect(await dragState(page)).toEqual(IDLE);
+  await page.mouse.move(at.x + 60, at.y);
+  await page.mouse.up();
+  expect(await view(page)).toMatchObject({ flat: true, yaw: 0, tilt: 0, panX: 0, panY: 0 });
 });
 
 const ANGLES = [['3/4', 0, 30], ['Topo', 32, 0], ['Frente', 32, 70], ['Lado', -53, 0]];

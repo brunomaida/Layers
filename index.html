@@ -1086,13 +1086,13 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
     </sc-if>
   </aside>
   </sc-if>
-  <div ref="{{ stageRef }}" data-mesa="stage" tabIndex="0" aria-label="Página" onWheel="{{ onWheel }}" onMouseMove="{{ onMove }}" onMouseDown="{{ onDown }}" onMouseUp="{{ onUp }}" onMouseLeave="{{ onUp }}" onDoubleClick="{{ onStageDbl }}" style="grid-area:2 / 2;position:relative;overflow:hidden;outline-offset:-2px;cursor:{{ stageCursor }}">
+  <div ref="{{ stageRef }}" data-mesa="stage" tabIndex="0" aria-label="Página" onWheel="{{ onWheel }}" onMouseDown="{{ onDown }}" onDoubleClick="{{ onStageDbl }}" style="grid-area:2 / 2;position:relative;overflow:hidden;outline-offset:-2px;user-select:none;cursor:{{ stageCursor }}">
     {{ scene }}
   </div>
   <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
   <div data-mesa="cam" style="grid-area:2 / 2;z-index:8;min-width:0;min-height:0;box-sizing:border-box;padding-top:4px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;pointer-events:none">
     <sc-if value="{{ camOpen }}" hint-placeholder-val="{{ false }}">
-      <section aria-label="Câmera" style="pointer-events:{{ camHit }};flex:0 1 auto;min-height:0;overflow:hidden auto;margin-left:max(4px,min({{ camX }},100% - 200px));width:196px;box-sizing:border-box;padding:0 10px 12px;border-radius:10px;background:var(--bg1);box-shadow:0 8px 24px var(--shadow2);display:flex;flex-direction:column;gap:8px">
+      <section aria-label="Câmera" style="pointer-events:auto;flex:0 1 auto;min-height:0;overflow:hidden auto;margin-left:max(4px,min({{ camX }},100% - 200px));width:196px;box-sizing:border-box;padding:0 10px 12px;border-radius:10px;background:var(--bg1);box-shadow:0 8px 24px var(--shadow2);display:flex;flex-direction:column;gap:8px">
         <div title="Arrastar para mover" onPointerDown="{{ camDrag.down }}" onPointerMove="{{ camDrag.move }}" onPointerUp="{{ camDrag.up }}" onPointerCancel="{{ camDrag.cancel }}" onLostPointerCapture="{{ camDrag.cancel }}" style="flex:none;display:flex;align-items:center;margin:0 -4px;height:36px;cursor:grab;touch-action:none;user-select:none"><b style="flex:1 1 0;font-weight:700;padding-left:4px">Câmera</b><button type="button" data-cam="1" aria-label="Recolher a câmera" title="Recolher a câmera" onClick="{{ camToggle }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;width:28px;height:28px;padding:0" style-hover="background:var(--bg2)"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M4 10h12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div>
         <div role="group" aria-label="Ângulo" style="flex:none;display:grid;grid-template-columns:repeat(4,auto);gap:4px">
           <sc-for list="{{ angles }}" as="g" hint-placeholder-count="4"><button type="button" aria-pressed="{{ g.pressed }}" onClick="{{ g.go }}" style="line-height:inherit;border:1px solid {{ g.line }};border-radius:6px;background:transparent;cursor:pointer;min-height:24px;padding:5px 3px;font-size:calc(13px*var(--fs))" style-hover="background:var(--bg2)">{{ g.name }}</button></sc-for>
@@ -1115,7 +1115,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
       </section>
     </sc-if>
     <sc-if value="{{ camClosed }}" hint-placeholder-val="{{ true }}">
-      <button type="button" data-cam="1" aria-label="Câmera" title="Câmera" onClick="{{ camToggle }}" style="pointer-events:{{ camHit }};flex:none;margin-left:max(4px,min({{ camX }},100% - 44px));border:0;border-radius:8px;background:var(--bg1);box-shadow:0 4px 14px var(--shadow2);cursor:pointer;display:grid;place-items:center;width:40px;height:40px;padding:0"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M10 3v3M10 14v3M3 10h3M14 10h3M10 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4M5.5 5.5l1.5 1.5M13 13l1.500 1.500" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+      <button type="button" data-cam="1" aria-label="Câmera" title="Câmera" onClick="{{ camToggle }}" style="pointer-events:auto;flex:none;margin-left:max(4px,min({{ camX }},100% - 44px));border:0;border-radius:8px;background:var(--bg1);box-shadow:0 4px 14px var(--shadow2);cursor:pointer;display:grid;place-items:center;width:40px;height:40px;padding:0"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M10 3v3M10 14v3M3 10h3M14 10h3M10 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4M5.5 5.5l1.5 1.5M13 13l1.500 1.500" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
     </sc-if>
     <div aria-hidden="true" style="flex:0 1000000 {{ camY }};min-height:4px"></div>
   </div>
@@ -1189,7 +1189,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
           <button type="button" onClick="{{ openZip }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:8px;background:transparent;cursor:pointer;padding:12px 14px;text-align:left" style-hover="background:var(--bg2)"><span style="display:block;font-weight:600">Arquivo .zip</span><span style="display:block"><span style="font-size:calc(13px*var(--fs));color:var(--fg3)">Abre sem descompactar</span></span></button>
         </div>
         <form onSubmit="{{ ghOpen }}" style="margin:0;display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px">
-          <label style="flex:1 1 220px;display:flex;flex-direction:column;gap:4px;font-weight:600">Repositório público do GitHub<input type="text" value="{{ histRepoQ }}" onChange="{{ ghInput }}" placeholder="github.com/usuario/repo" spellcheck="false" aria-invalid="{{ ghErr }}" aria-describedby="mesa-gh-err" style="line-height:inherit;border:0;border-radius:6px;background:var(--bg2);color:var(--fg0);padding:8px 11px;font-size:calc(16px*var(--fs));font-weight:400"></label>
+          <label style="flex:1 1 220px;display:flex;flex-direction:column;gap:4px;font-weight:600">Repositório público do GitHub<input type="text" value="{{ histRepoQ }}" onChange="{{ ghInput }}" placeholder="github.com/usuario/repo" spellcheck="false" aria-invalid="{{ ghErr }}" aria-describedby="{{ ghErrId }}" style="line-height:inherit;border:0;border-radius:6px;background:var(--bg2);color:var(--fg0);padding:8px 11px;font-size:calc(16px*var(--fs));font-weight:400"></label>
           <button type="submit" style="line-height:inherit;border:0;border-radius:6px;background:var(--fg0);color:var(--bg1);cursor:pointer;padding:10px 16px;font-weight:600;outline-color:currentColor">Abrir</button>
         </form>
         <sc-if value="{{ ghErr }}" hint-placeholder-val="{{ false }}"><p id="mesa-gh-err" role="alert" style="margin:0;color:var(--sel);font-weight:600">Use github.com/usuario/repo.</p></sc-if>
@@ -1625,7 +1625,7 @@ class Component extends DCLogic {
   state = { cfg: loadCfg(), hist: loadHist(), menu: null, menuPin: false, rightOpen: true, persp: UI === 'mesa' ? LayersCore.mesaPrefs(CONF.ui.mesa).persp : 1600, nodes: [], byId: {}, maxDepth: 0, selId: '0', force: [], hoverId: null, isoId: null, active: 0, solo: false,
     yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null, spacing: 90, flat: UI === 'mesa', explodeFrom: null, collapseAt: null, ctx: null, dragging: false, stageW: 800, stageH: 600, interact: false,
     project: null, coverage: null, spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadRev: 0, spreadMenu: false, lodHover: null, pageW: 1280, pageH: 760, interSel: 'mode', interSize: loadInterSize(), gearAnchor: null, interResizing: false, cbOpen: null, cbHover: null, measure: false, bmOpen: false, bmHover: null,
-    buf: {}, units: {}, changes: [], history: [], modal: null, dir: null, dirName: '', scope: 'ask', pending: null, remember: true, ajOpen: true, diff: null, requests: [], reqSel: null, mdOpen: false,
+    buf: {}, units: {}, changes: [], history: [], modal: null, dir: null, dirName: '', booted: false, scope: 'ask', pending: null, remember: true, ajOpen: true, diff: null, requests: [], reqSel: null, mdOpen: false,
     layoutBadges: Object.create(null), layoutPend: Object.create(null), toast: null, loadError: null, hoverLayer: null, wire: true, wireAlpha: 35, treeOpen: true, treeClosed: {}, grpClosed: {}, shortcuts: false, layerFocus: true, focusStr: 55, othersOp: 40, cssRules: {}, treeQ: '', treeMode: 'hl', splitPct: 65, splitDrag: false, pcOpen: false, elCode: {}, propQ: '', propMode: 'hl', originSel: {}, treeTab: 'hier', treeWin: { top: 0, h: 0, v: 0 }, elOpen: {}, codeBuf: {}, fileText: {}, hierCode: {}, topBarH: 38, colOpen: true, colScale: 1, rightPx: 340, navMin: false, navR: 12, navB: 52, navDrag: false, hovSl: null, mesa: LayersCore.mesaPrefs(CONF.ui.mesa), sysDark: UI === 'mesa' && matchMedia('(prefers-color-scheme: dark)').matches, mesaDrag: null, mesaDlg: null, ghErr: false,
     ...loadUi() };
   // Semeado da sessao salva: sem isto, uma carga em que o projeto nao reabre sozinho grava
@@ -1825,7 +1825,7 @@ class Component extends DCLogic {
     if (UI === 'mesa') { // the Light Table takes only its own preferences; the current screen's go to storage as it would take them
       const kept = { ...CONF.ui }; CFG_KEYS.forEach(k => { delete kept[k]; });
       CONF.ui = { ...kept, ...cfg, ...ui };
-      this.setState({ hist, ...(ui.mesa ? { mesa: ui.mesa, persp: ui.mesa.persp } : {}) }, done);
+      this.setState({ hist, ...(ui.mesa ? { mesa: ui.mesa, ...this.mesaBorn(ui.mesa) } : {}) }, done);
     } else this.setState({ cfg, hist, ...ui }, done);
     this.toast('Configuração importada — pastas locais precisam ser reconectadas (handles não são exportáveis).', 'warn');
   }
@@ -1848,7 +1848,7 @@ class Component extends DCLogic {
   // Light Table: leaves the project without discarding; what is pending stays stored under its keys.
   closeProject() {
     if (this.writeBusy('o projeto não foi fechado. Feche de novo')) return;
-    this.writeConfig(); this.loadSeq = (this.loadSeq || 0) + 1; this.unloadProject();
+    this.stageUp(); this.writeConfig(); this.loadSeq = (this.loadSeq || 0) + 1; this.unloadProject();
     this.zip = null; this.repo = null; this.projectId = null; this.markTab();
     this.setState({ dir: null, dirName: '', codeBuf: {}, yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, flat: true });
   }
@@ -2400,6 +2400,13 @@ class Component extends DCLogic {
   gearAnchorNow = () => { const b = this.gearRef.current; if (!b) return; const r = b.getBoundingClientRect(); const a = { top: Math.round(r.bottom - 5) + 'px', right: Math.max(8, Math.round(window.innerWidth - r.right)) + 'px' }; const c = this.state.gearAnchor; if (!c || c.top !== a.top || c.right !== a.right) this.setState({ gearAnchor: a }); };
   pageRef = React.createRef(); stageRef = React.createRef(); els = {}; down = null; dragged = false;
   raf = 0; mv = null;
+  // The stage drag. The Light Table listens on the window while it lasts, so it crosses what lies on the stage and ends on any release.
+  stageMove = e => { const d = this.down; if (!d) return; if (UI === 'mesa' && !e.buttons) { this.stageUp(); return; } const dx = e.clientX - d.x, dy = e.clientY - d.y; if (!this.dragged && Math.abs(dx) < 3 && Math.abs(dy) < 3) return; this.dragged = this.camMoved = true;
+    if (d.mode === 'orbit') { const { base } = this.cam(); this.setState({ dragging: true, yaw: clamp(d.yaw + dx * .35, -85 - base, 85 - base), tilt: clamp(d.tilt - dy * .35, -70, 70) }); }
+    else if (d.mode === 'pan') this.setState({ dragging: true, panX: d.panX + dx, panY: d.panY + dy });
+    else { const { S } = this.cam(); const f = d.focus || this.defFocus(); this.setState({ dragging: true, ...this.panFocus(f, f.x - dx / S, f.y - dy / S) }); } };
+  stageUp = e => { window.removeEventListener('mousemove', this.stageMove); window.removeEventListener('mouseup', this.stageUp);
+    if (e && e.type === 'mouseup' && this.rdown) { const r = this.rdown; setTimeout(() => { if (this.rdown === r) this.rdown = null; }, 0); } if (this.down) { this.down = null; this.setState({ dragging: false }); setTimeout(() => { this.dragged = false; }, 0); } };
   // handlers estáveis: mantêm o React.memo dos planos válido entre renders
   H = {
     click: (id, e) => { e.stopPropagation(); if (this.dragged) return; if (this.state.interact || e.altKey) this.interactWith(id); else this.select(id); },
@@ -2435,8 +2442,10 @@ class Component extends DCLogic {
     const st = document.documentElement.style; Object.keys(v).forEach(k => st.setProperty('--' + k, v[k]));
   }
   setMesa(patch, done) { this.setState(st => ({ mesa: LayersCore.mesaPrefs({ ...st.mesa, ...patch }) }), () => { this.applyTheme(); if (done) done(); }); }
+  // The state born from the preferences; a flat page has no plane distance to follow.
+  mesaBorn(m) { return { persp: m.persp, ...(this.state.flat ? {} : { spacing: LayersCore.planeDepth(m.depth).spacing }) }; }
   // Back to the factory preferences, with the state born from them; the current screen's keys and the history stay.
-  resetMesa() { this.setState({ persp: LayersCore.MESA_DEFAULTS.persp }); this.setMesa(LayersCore.MESA_DEFAULTS, () => this.writeConfig()); }
+  resetMesa() { this.setState(this.mesaBorn(LayersCore.MESA_DEFAULTS)); this.setMesa(LayersCore.MESA_DEFAULTS, () => this.writeConfig()); }
   // A width is stored only when it changes what this window shows: a squeezed column keeps the stored one.
   setColWidth(side, px) {
     const p = this.state.mesa, vw = window.innerWidth;
@@ -2507,7 +2516,7 @@ class Component extends DCLogic {
     this.treeRO = new ResizeObserver(es => { let ch = false, h = null; es.forEach(e => { if (e.target === this._treeBox) { const v = e.target.clientHeight; if (v !== this.state.treeWin.h) h = v; } else { const k = e.target.dataset.codeKey, v = e.borderBoxSize && e.borderBoxSize[0] ? e.borderBoxSize[0].blockSize : e.target.offsetHeight; if (k && e.target.isConnected && v > 0 && Math.abs(v - (this.codeH[k] || 0)) >= 0.25) { this.codeH[k] = v; ch = true; } } }); if (ch || h !== null) this.setState(st => ({ treeWin: { ...st.treeWin, h: h !== null ? h : st.treeWin.h, v: st.treeWin.v + 1 } })); });
     this.observeTopBar(); this.observeTree();
     if (this.stageRef.current) this.ro.observe(this.stageRef.current);
-    this.restoreSession();
+    this.restoreSession().finally(() => { if (UI === 'mesa') this.setState({ booted: true }); }); // the start card waits for it
     if (this.fixtureBase && !this.state.dir) { const base = this.fixtureBase; this.setState({ dirName: base.replace(/\/$/, '').split('/').pop() + ' (fixture)' }, () => this.loadProject()); }
     this.keyRun = {
       panLeft: e => this.pan(-40, 0, e.shiftKey ? 'plane' : 'screen'), panRight: e => this.pan(40, 0, e.shiftKey ? 'plane' : 'screen'),
@@ -2810,7 +2819,7 @@ class Component extends DCLogic {
     }
   }
   doReload() { const s = this.state; this.clearSpread(); this.clearProbe(); this.pendingSel = { id: this.projectId, selId: s.selId, isoId: s.isoId }; this.setState({ stale: null }); this.loadProject(); }
-  componentWillUnmount() { if (this.darkMq) this.darkMq.removeEventListener('change', this.onScheme); this.writeConfig(); window.removeEventListener('pagehide', this.onHide); window.removeEventListener('keydown', this.onKey); document.removeEventListener('pointerdown', this.onDocDown, true); clearTimeout(this.menuT); this.ro && this.ro.disconnect(); this.treeRO && this.treeRO.disconnect(); this.mo && this.mo.disconnect(); clearInterval(this.boot); clearTimeout(this.scanT); clearTimeout(this.staleT); window.removeEventListener('focus', this.onFocus); document.removeEventListener('visibilitychange', this.onFocus); }
+  componentWillUnmount() { this.stageUp(); if (this.darkMq) this.darkMq.removeEventListener('change', this.onScheme); this.writeConfig(); window.removeEventListener('pagehide', this.onHide); window.removeEventListener('keydown', this.onKey); document.removeEventListener('pointerdown', this.onDocDown, true); clearTimeout(this.menuT); this.ro && this.ro.disconnect(); this.treeRO && this.treeRO.disconnect(); this.mo && this.mo.disconnect(); clearInterval(this.boot); clearTimeout(this.scanT); clearTimeout(this.staleT); window.removeEventListener('focus', this.onFocus); document.removeEventListener('visibilitychange', this.onFocus); }
   scanSoon() { clearTimeout(this.scanT); this.scanT = setTimeout(() => this.scan(), 90); }
   startRightResize(e) {
     e.preventDefault(); e.stopPropagation(); const x0 = e.clientX, w0 = this.state.rightPx;
@@ -4428,12 +4437,9 @@ class Component extends DCLogic {
     const stageRect = () => { const st = this.stageRef.current; return st ? st.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 }; };
     return { pageRef: this.pageRef, pageWpx: s.pageW + 'px', pageHpx: s.pageH + 'px', stageRef: this.stageRef, scene: this.scene(),
       onWheel: e => { const r = stageRect(); this.zoomBy(e.deltaY > 0 ? 0.9 : 1.1, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2); },
-      onDown: e => { if (e.button === 2) { this.rdown = { x: e.clientX, y: e.clientY }; return; } if (e.button === 1) e.preventDefault(); const mode = e.button === 1 || e.shiftKey ? 'pan' : (e.ctrlKey || e.metaKey) ? 'plane' : 'orbit'; this.down = { x: e.clientX, y: e.clientY, yaw: s.yaw, tilt: s.tilt, panX: s.panX, panY: s.panY, focus: s.focus, mode }; this.dragged = false; },
-      onMove: e => { const d = this.down; if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; if (!this.dragged && Math.abs(dx) < 3 && Math.abs(dy) < 3) return; this.dragged = this.camMoved = true;
-        if (d.mode === 'orbit') { const { base } = this.cam(); this.setState({ dragging: true, yaw: clamp(d.yaw + dx * .35, -85 - base, 85 - base), tilt: clamp(d.tilt - dy * .35, -70, 70) }); }
-        else if (d.mode === 'pan') this.setState({ dragging: true, panX: d.panX + dx, panY: d.panY + dy });
-        else { const { S } = this.cam(); const f = d.focus || this.defFocus(); this.setState({ dragging: true, ...this.panFocus(f, f.x - dx / S, f.y - dy / S) }); } },
-      onUp: e => { if (e && e.type === 'mouseup' && this.rdown) { const r = this.rdown; setTimeout(() => { if (this.rdown === r) this.rdown = null; }, 0); } if (this.down) { this.down = null; this.setState({ dragging: false }); setTimeout(() => { this.dragged = false; }, 0); } },
+      onDown: e => { if (e.button === 2) { this.rdown = { x: e.clientX, y: e.clientY }; return; } if (e.button === 1) e.preventDefault(); const mode = e.button === 1 || e.shiftKey ? 'pan' : (e.ctrlKey || e.metaKey) ? 'plane' : 'orbit'; this.down = { x: e.clientX, y: e.clientY, yaw: s.yaw, tilt: s.tilt, panX: s.panX, panY: s.panY, focus: s.focus, mode }; this.dragged = false;
+        if (UI === 'mesa') { window.addEventListener('mousemove', this.stageMove); window.addEventListener('mouseup', this.stageUp); } },
+      onMove: this.stageMove, onUp: this.stageUp,
       onStageDbl: () => { if (s.isoId) this.setState({ isoId: null }, () => this.resetView()); else this.resetView(); },
     };
   }
@@ -4504,14 +4510,13 @@ class Component extends DCLogic {
     return {
       plane, setPlane: range(plane, v => this.setPlane(v)),
       camOpen: open, camClosed: !open, camToggle: toggle, camX: at.camX + 'px', camY: at.camY + 'px', camDrag: this.camHandlers(),
-      camHit: s.dragging ? 'none' : 'auto', // an orbit goes on across the panel
       ...(open ? this.camPanelVals() : {}),
       persp, setPersp: range(persp, v => { const px = LayersCore.perspOf(v); this.setState({ persp: px }); this.setMesa({ persp: px }); }),
     };
   }
 
   mesaVals() {
-    const s = this.state, has = !!s.project, drag = s.mesaDrag, mesaStart = !has && !s.loadError && !s.dirName, dlgProjs = s.mesaDlg === 'projetos';
+    const s = this.state, has = !!s.project, drag = s.mesaDrag, mesaStart = s.booted && !has && !s.loadError && !s.dirName, dlgProjs = s.mesaDlg === 'projetos';
     const pv = this.projectVals(mesaStart || dlgProjs), openId = has ? this.pendingKeyNow() : null; // the history is built only while it is on screen
     const prefs = drag ? LayersCore.mesaPrefs({ ...s.mesa, [drag.side]: drag.px }) : s.mesa;
     const cols = LayersCore.mesaCols(prefs, window.innerWidth);
@@ -4534,7 +4539,7 @@ class Component extends DCLogic {
       mesaProjRef: this.mesaProjRef, menuOpen, menuItems, menuClick: this.mesaMenuClick, menuKey: this.mesaMenuKey, menuBlur: this.menuH.mesaProj.blur,
       mesaInert: s.mesaDlg || pv.isConfirm ? '' : null, dlgInert: pv.isConfirm ? '' : null, dlgOpen: !!s.mesaDlg, dlgProjs, dlgApar: s.mesaDlg === 'aparencia', ...(s.mesaDlg === 'aparencia' ? this.aparVals() : {}), closeDlg: this.closeDlg, layerKey: this.layerKey,
       dlgBackdrop: e => { if (e.target === e.currentTarget) { e.preventDefault(); this.closeDlg(); } }, openProjs: () => this.openDlg('projetos'), openGh: () => this.openDlg('projetos', 'input'),
-      mesaHist, ghErr: s.ghErr, ghInput: e => this.setState({ histRepoQ: e.target.value, ghErr: false }), ghOpen: e => { e.preventDefault(); if (parseRepo(pv.histRepoQ)) this.useRepo({ path: pv.histRepoQ }); else this.setState({ ghErr: true }); },
+      mesaHist, ghErr: s.ghErr, ghErrId: s.ghErr ? 'mesa-gh-err' : null, ghInput: e => this.setState({ histRepoQ: e.target.value, ghErr: false }), ghOpen: e => { e.preventDefault(); if (parseRepo(pv.histRepoQ)) this.useRepo({ path: pv.histRepoQ }); else this.setState({ ghErr: true }); },
       staleReloadGo: toStage(pv.reloadItem), staleLayoutGo: toStage(pv.restructureItem), staleIgnore: toStage(pv.dismissStale),
       mesaStart, mesaError: !!s.loadError, mesaHasDir: !!s.dir, errCreate: toStage(pv.emptyCreateAction), errRetry: toStage(pv.reloadItem), errClose: toStage(() => this.setState({ loadError: null })),
       colL: col('left'), colR: col('right'),
