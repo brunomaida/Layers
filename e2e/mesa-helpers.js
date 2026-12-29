@@ -12,6 +12,15 @@ export async function openMesaHere(page, url = '/?ui=mesa') {
   await act(page);
 }
 
+// The project menu, its dialogs and the cards on the stage.
+export const projectButton = (page) => page.locator('[data-ui="mesa"] header button[aria-haspopup="menu"]');
+export const menu = (page) => page.getByRole('menu', { name: 'Projeto' });
+export const dialog = (page) => page.getByRole('dialog', { name: 'Abrir projeto' });
+export const confirmation = (page) => page.getByRole('alertdialog');
+export const card = (page) => page.getByRole('region', { name: 'Nenhum projeto aberto' });
+export const alertCard = (page) => page.locator('[data-ui="mesa"] [role="alert"]');
+export const fromMenu = async (page, name) => { await projectButton(page).click(); await page.getByRole('menuitem', { name }).click(); };
+
 // outerHTML of the app without the page host, data-dc-tpl and the scp classes, once two reads in a row agree.
 export async function appDom(page, fixture) {
   await page.goto(`/?layers=fixtures/${fixture}/`);

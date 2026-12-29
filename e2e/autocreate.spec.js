@@ -1,30 +1,34 @@
 import { test, expect } from '@playwright/test';
 import { readNodes } from './tree-helpers.js';
-import { connectEntries, readDisk } from './folder-helpers.js';
+import { connectEntries, readDisk, SCREENS } from './folder-helpers.js';
 import { act } from './ctx-helpers.js';
 
 // Characterization of autoCreateLayersJson (S9.1b Task 4): the folder-walk refactor must not change what it writes.
 // The folder is built inside the test in OPFS (no layers.json) and handed to the app through a stubbed showDirectoryPicker.
 
 // settle:false keeps the old harness behavior: the callers wait for the tree themselves (a skipped-only folder has none)
-const connect = (page, files) => connectEntries(page, files, { settle: false });
+const connect = (page, files, ui) => connectEntries(page, files, { settle: false, ui });
 
-test('autoCreate_FolderWithHtmlAndCss_WritesMinimalManifest', async ({ page }) => {
-  await connect(page, [
-    ['index.html', '<!doctype html><html><head><link rel="stylesheet" href="style.css"></head><body><div class="a"><p>hi</p></div></body></html>'],
-    ['style.css', '.a { color: red; }'],
-  ]);
-  await readNodes(page);
-  const raw = await readDisk(page, 'layers.json');
-  expect(raw).not.toBeNull();
-  expect(JSON.parse(raw)).toEqual({ name: 'proj', viewport: { width: 1280, height: 760 }, mock: 'index.html', styles: ['style.css'] });
-});
+for (const [ui, on] of SCREENS) {
+  test('autoCreate_FolderWithHtmlAndCss_WritesMinimalManifest' + on, async ({ page }) => {
+    await connect(page, [
+      ['index.html', '<!doctype html><html><head><link rel="stylesheet" href="style.css"></head><body><div class="a"><p>hi</p></div></body></html>'],
+      ['style.css', '.a { color: red; }'],
+    ], ui);
+    await readNodes(page);
+    const raw = await readDisk(page, 'layers.json');
+    expect(raw).not.toBeNull();
+    expect(JSON.parse(raw)).toEqual({ name: 'proj', viewport: { width: 1280, height: 760 }, mock: 'index.html', styles: ['style.css'] });
+  });
+}
 
-test('autoCreate_OnlyHtmlUnderSkippedFolder_ReportsNoReadableHtml', async ({ page }) => {
-  await connect(page, [['node_modules/x.html', '<!doctype html><html><body><p>x</p></body></html>']]);
-  await expect(page.getByText(/nenhum HTML legível/)).toBeVisible();
-  expect(await readDisk(page, 'layers.json')).toBeNull();
-});
+for (const [ui, on] of SCREENS) {
+  test('autoCreate_OnlyHtmlUnderSkippedFolder_ReportsNoReadableHtml' + on, async ({ page }) => {
+    await connect(page, [['node_modules/x.html', '<!doctype html><html><body><p>x</p></body></html>']], ui);
+    await expect(page.getByText(/nenhum HTML legível/)).toBeVisible();
+    expect(await readDisk(page, 'layers.json')).toBeNull();
+  });
+}
 
 // S9.1b Task 4 fix round: analyzeCoverage honors the loader defaults (mock, base) and the load guard.
 const PAGE = '<!doctype html><html><body><div class="a"><p>hi</p></div></body></html>';

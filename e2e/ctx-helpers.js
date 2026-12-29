@@ -61,7 +61,7 @@ export async function open(page, fixture = 'axai') {
     IDBObjectStore.prototype.get = function () {
       if (this.name !== 'h') return get.apply(this, arguments);
       const req = { result: undefined, error: null };
-      Object.defineProperty(req, 'onsuccess', { set(f) { navigator.storage.getDirectory().then((r) => r.getDirectoryHandle('proj')).then((h) => { h.queryPermission = async () => 'granted'; window.__proj = h; req.result = h; f(); }); } });
+      Object.defineProperty(req, 'onsuccess', { set(f) { navigator.storage.getDirectory().then((r) => r.getDirectoryHandle('proj')).then((h) => { h.queryPermission = async () => sessionStorage.getItem('__permission') || 'granted'; window.__proj = h; req.result = h; f(); }); } });
       return req;
     };
   });
