@@ -4382,7 +4382,7 @@ class Component extends DCLogic {
   scene() {
     const s = this.state; const { nodes, byId, selId, hoverId, isoId, active, solo, tilt, zoom, panX, panY, focus, dragging, interact } = s;
     const { spacing, yawT, fit, shiftX, shiftY } = this.cam(); const br = this.branchInfo(); const P = s.persp; const look = this.sceneLook(), hoverIds = s.hoverIds; const wire = look.wire; const wa = look.wireAlpha / 100; const dimOthers = true; const fs = look.hl / 100; const hL = look.focus ? (s.hoverLayer != null ? s.hoverLayer : (solo ? active : null)) : null; const oo = look.others / 100;
-    const scopeId = isoId || (selId !== '0' ? selId : null); let layerSet = null;
+    const scopeId = isoId || (UI !== 'mesa' && selId !== '0' ? selId : null); let layerSet = null; // the Light Table lights a whole level, as its row counts it
     if (hL != null) { layerSet = new Set(); const all = []; nodes.forEach(n => { if (n.depth !== hL || (isoId && !(n.id === isoId || n.id.startsWith(isoId + '.')))) return; all.push(n.id); if (!scopeId || n.id === scopeId || n.id.startsWith(scopeId + '.')) layerSet.add(n.id); }); if (!layerSet.size) all.forEach(i => layerSet.add(i)); }
     const sv = this.spreadView(); const offA = sv ? sv.offs[sv.ai] : 0; // S9.1c: world x of the active page (0 with Espalhar off)
     // overview pivot stays on the footprint: overviewFit bounds the eye-plane distance for a pivot there, a drag-panned focus far outside would break that bound

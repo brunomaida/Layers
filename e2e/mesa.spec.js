@@ -1979,3 +1979,18 @@ test('Mesa_CoresDasCamadas_TresRampas', async ({ page }) => {
   await plano(page).fill('0');
   await expect.poll(outlines).toBeLessThanOrEqual(1);
 });
+
+test('Mesa_Nivel_ComSelecao_DestacaONivelInteiro', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const d = 3;
+  const count = +(await openBtn(page, d).locator('span').last().textContent());
+  expect(count).toBeGreaterThan(1);
+  await openBtn(page, d).click();
+  await nodeRows(page).first().click();
+  await headerAway(page);
+  await expect.poll(() => live(page, 'hoverLayer')).toBeNull();
+  const base = await planeOps(page);
+  await openBtn(page, d).hover();
+  await dimmedBy(page, base, d, 0.13);
+  await expect(frameLabel(page)).toHaveText(new RegExp(`^L${d}\\s+·\\s+${count} elemento`));
+});
