@@ -34,12 +34,15 @@ created: 2026-12-29
 | Escopo do esconder | O elemento **e o que está dentro dele**, só no palco. A raiz não pode ser escondida | Esconder o cartão e deixar o texto flutuando não descobre nada |
 | Duração do esconder | Até trocar de layout, recarregar ou fechar o projeto. Não vai para sessão nem para desfazer | É estado de olhar, não de trabalho; o aviso no palco tem Mostrar tudo |
 | Identidade do escondido | Pelo elemento do DOM, não pelo id | O id é posicional e passa a apontar outro elemento depois de um `scan` |
-| `rem` no palco | Vale o corpo da raiz do app, lido na hora (13 px hoje), e não 16 nem o `html{font-size}` do projeto | É o que o navegador calcula ali. No `student-dashboard`, `2rem` é 26 px |
-| Valor escrito | `resolveProp` nas 18 propriedades de cada elemento, sem varredura prévia | Medido: 15 ms em 136 elementos, 19 ms em 414 |
+| `rem` no palco | Vale `getComputedStyle(document.documentElement).fontSize`, lido na hora (13 px hoje), e não 16, nem o corpo de `mockRoot`, nem o `html{font-size}` do projeto | É o que o navegador calcula ali. No `student-dashboard`, `2rem` é 26 px |
+| Valor escrito | `resolveProp` nas 18 propriedades de cada elemento, sem varredura prévia | Medido em protótipo, cinco vezes por projeto: 14 a 28 ms, com 106 a 414 elementos |
 | Cor por nome | `red` procura só texto | Como valor, qualquer palavra que é cor viraria busca de cor |
 | Opções do esqueleto com a coluna recolhida | Só o botão e a tecla K; as opções voltam ao abrir a coluna | O quadro tem um segundo painel solto, para o mesmo conteúdo |
 | Itens do menu fora | Medir, Ver margem e Pedir ao Claude ficam para as fatias deles | A Mesa não mostra botão sem função |
 | Cores das camadas | `Alternada` repete depois do oitavo nível; `Espectro` e `Azul` interpolam | Interpolar cores alternadas gera tons parecidos, o contrário do que ela promete |
+
+> [!DECISION] mock-esconder
+> Aprovar este plano aprova os quatro quadros novos do canvas: [Esconder o que cobre](https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm#artboard-PaginaEsconder), [Elementos escondidos](https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm#artboard-PaginaEscondidos), [Busca por valor](https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm#artboard-PaginaValor) e [Esqueleto com papéis](https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm#artboard-PaginaEsqueleto). Nenhum código de tela começa antes.
 
 ## Global Constraints
 
@@ -154,7 +157,7 @@ created: 2026-12-29
   - `LAYER_RAMPS`: objeto congelado `nome -> 8 cores '#RRGGBB'`;
   - `rampColor(ramp, depth, maxDepth) -> '#RRGGBB'`; `inkOn(hex) -> '#000000' | '#FFFFFF'`, a de maior `contrast`;
   - `valueQuery(text) -> null | { kind: 'color', css } | { kind: 'len', n, unit }`;
-  - `valueProps(query, probe) -> string[]`, com `probe = { computed: {prop: string}, written: prop => string | null, hasText: boolean, rootPx: number, rgba: css => [r, g, b, a] | null }`;
+  - `valueProps(query, probe) -> string[]`, com `probe = { computed: {prop: string}, written: prop => string | null, hasText: boolean, rootPx: number, rgba: css => [r, g, b, a] | null }`; `computed` traz as 18 e também `border-top-width`; `rgba` devolve os quatro canais de 0 a 255; `hasText` é `!!n.text` do `scan`, o texto de um elemento sem filhos;
   - `valueLabel(props, text) -> string`; `VALUE_PROPS`: as 18 propriedades;
   - `roleOf(f) -> string`, com `f = { role, label, tag, name, text, w, h, painted, kids: [f] }`;
   - `MESA_DEFAULTS` ganha `ramp: 'Espectro', list: 'niveis', onlyHits: true, hl: 0, others: 13, bones: 82, boneNames: true, boneFree: true, boneGroups: false`; `MESA_RANGES` ganha `hl [0,100]`, `others [2,100]`, `bones [0,100]`.
@@ -173,24 +176,26 @@ created: 2026-12-29
 
 | Busca | Casa quando |
 |---|---|
-| Cor | `rgba(computed)` difere de `rgba(query)` em até 1 por canal. Alfa 0 nunca casa. `border-top-color` só com `border-top-width` calculado acima de 0 |
+| Cor | `rgba(computed)` difere de `rgba(query)` em até 1 em cada um dos quatro canais. Alfa 0 nunca casa. `border-top-color` só com `border-top-width` calculado acima de 0 |
 | `px` | O calculado em px é igual, com folga de 0,01, em todas, com `width` e `height` |
 | `rem` | O escrito é o mesmo número com a mesma unidade; ou o calculado é `n * rootPx`, menos em `width` e `height` |
 | `em`, `%` | Só o escrito |
 
 `color`, `font-size`, `line-height` e `letter-spacing` são herdadas: só contam com `hasText`. As outras 14 são `background-color`, `border-top-color`, os quatro `padding-*`, os quatro `margin-*`, `border-top-left-radius`, `row-gap`, `width` e `height`.
 
-**`valueLabel`:** `<propriedade>: <texto digitado>`. Os quatro lados viram `padding` ou `margin`; `border-top-left-radius`, `border-radius`; `border-top-color`, `border-color`; `row-gap`, `gap`. Mais de uma: a primeira e ` e mais N`.
+**`valueLabel`:** `<propriedade>: <texto digitado>`. Os quatro lados viram `padding` ou `margin`; `border-top-left-radius`, `border-radius`; `border-top-color`, `border-color`; `row-gap`, `gap`. Os nomes repetidos depois dessa troca contam uma vez, e um lado sozinho mantém o nome dele. Mais de um nome: o primeiro e ` e mais N`.
 
 **`roleOf`,** a primeira que casar:
 
-1. `role` conhecido, traduzido pela tabela de tags; senão `label`, cortado em 24 caracteres; senão o próprio `role`.
+1. `role` conhecido: `button` botão; `link` link; `img` imagem; `heading` título; `list` lista; `listitem` item; `navigation` navegação; `banner` cabeçalho; `contentinfo` rodapé; `main` conteúdo principal; `complementary` lateral; `form` e `search` formulário; `textbox`, `searchbox`, `combobox`, `checkbox`, `radio` e `slider` campo; `table` e `grid` tabela; `row` linha da tabela; `cell`, `gridcell` e `columnheader` célula; `dialog` diálogo; `separator` linha. Senão `label`, cortado em 24 caracteres; senão o próprio `role`.
 2. Tag: `h1`–`h6` título; `ul ol dl` lista; `li dt dd` item; `button` botão; `a` link; `img svg canvas` imagem; `video` vídeo; `iframe` página embutida; `input select textarea` campo; `label` rótulo; `table` tabela; `thead tbody tfoot` parte da tabela; `tr` linha da tabela; `th td` célula; `nav` navegação; `header` cabeçalho; `footer` rodapé; `main` conteúdo principal; `form` formulário; `fieldset` grupo de campos; `aside` lateral; `section` seção; `article` artigo; `dialog` diálogo; `p` texto; `pre code` código; `figure` figura; `figcaption` legenda; `hr` linha.
 3. Três ou mais filhos, todos com a mesma `tag` e o mesmo `name`: `lista de N`.
 4. Sem filhos e com texto: `texto`.
 5. `name` que não é só a tag: o próprio `name`.
 6. Dois ou mais filhos: `grupo de N`. Um filho: `envolve ` e o papel dele.
 7. Menor lado até 2 px: `linha`. `painted`: `forma`. Senão, `caixa`.
+
+Quem chama monta `f` a partir do nó do `scan`: `role` e `label` são os atributos `role` e `aria-label` do elemento, ou `''`; `tag`, `name`, `text`, `w` e `h` são os do nó; `painted` é `hasBg || hasBorder || bgImg !== 'none'`; `kids` são os filhos presentes em `nodes`.
 
 - [ ] **Step 1:** unit que falha.
 
@@ -239,7 +244,7 @@ it.each([
 ```
 
 - [ ] **Step 2:** rodar `npx vitest run test/mesa.test.js`: falha por `LAYER_RAMPS` indefinido.
-- [ ] **Step 3:** implementar. `mesaPrefs` valida `ramp` por `LAYER_RAMPS` e `list` por `niveis`, `arvore`, `regras`. Completar os testes de `mesaPrefs` e a `DEFAULTS` do E2E com as chaves novas.
+- [ ] **Step 3:** implementar. `mesaPrefs` valida `ramp` por `LAYER_RAMPS` e `list` por `niveis`, `arvore`, `regras`, as duas com `dcHas` e antes do ramo que valida tema; `mesaPrefs_Invalido` ganha `{ ramp: 'toString' }` e `{ list: 'constructor' }`. Completar os testes de `mesaPrefs` e a `DEFAULTS` do E2E com as chaves novas.
 - [ ] **Step 4:** `npm test` e `mesa.spec.js` verdes.
 - [ ] **Step 5:** commit `feat(S12.4c): layer ramps, skeleton roles and value matching (S12.4c Task 1)`.
 
@@ -253,7 +258,7 @@ it.each([
 - Consumes: `rampColor`, preferências da Task 1.
 - Produces:
   - `state.hoverIds: Set<string> | null`, `null` sempre na tela atual;
-  - `sceneLook() -> { focus, hl, others, wire, wireAlpha, tint }`: na tela atual, `layerFocus`, `focusStr`, `othersOp`, `wire`, `wireAlpha` e `tint: null`; na Mesa, `true`, `mesa.hl`, `mesa.others`, `false`, `0` e `tint: depth => rampColor(mesa.ramp, depth, maxDepth)`;
+  - `sceneLook() -> { focus, hl, others, wire, wireAlpha, tint }`: na tela atual, `layerFocus`, `focusStr`, `othersOp`, `wire`, `wireAlpha` e `tint: null`; na Mesa, `true`, `mesa.hl`, `mesa.others`, `false`, `0` e `tint: string[]`, uma cor de `rampColor` por nível, refeita só quando `ramp` ou `maxDepth` muda;
   - `mesaList() -> 'niveis' | 'arvore' | 'regras'`, a lista à vista;
   - `levelLines() -> linhas`, `{ kind: 'level', id: 'n:' + d, d, name, count, open, solo }` e `{ kind: 'node', id, n }`.
 
@@ -262,16 +267,18 @@ it.each([
 | Teste | Asserção |
 |---|---|
 | `Mesa_Nivel_SoloERealce` | Clicar na amostra de um nível liga `solo` nele, e de novo desliga. Pousar na linha põe `hoverLayer`, os planos dos outros níveis ficam com opacidade 0,13 vezes a deles e o quadro do nível aparece; sair desfaz. Com `layerFocus: false` gravado pela tela atual, tudo acima vale, e o valor gravado não muda |
-| `Mesa_Nivel_AbreEListaTodos` | Abrir um nível mostra tantas linhas quanto o número ao lado; clicar numa delas a seleciona. O nível da seleção e os dos ancestrais mostram o nome do elemento, o seguinte diz `N elementos dentro` e os demais, `Nível N` |
+| `Mesa_Nivel_AbreEListaTodos` | No `student-dashboard`, abrir um nível mostra tantas linhas de elemento quanto o número ao lado; clicar numa delas a seleciona. O nível da seleção e os dos ancestrais mostram o nome do elemento, o seguinte diz `N elementos dentro` e os demais, `Nível N` |
 | `Mesa_Foco_DestaqueEOpacidade` | No painel Câmera e foco, Opacidade das demais em 60 muda a opacidade dos outros níveis para 0,6 e Destaque do nível em 100 aumenta o alfa da borda do quadro; os dois ficam em `mesa` e voltam ao recarregar; `focusStr` e `othersOp` gravados não mudam |
 | `Mesa_CoresDasCamadas_TresRampas` | Com os planos separados, contorno do plano e amostra do nível têm a cor de `rampColor`. Trocar em Aparência muda os dois. Com a página plana, nenhum plano ganha contorno |
+
+Dois testes mudam junto: `Mesa_LinhaDeDados_SoOndeVale` aceita também a lista da coluna Página, e `Mesa_Camera_AbreArrastaEFecha`, com o localizador `camPanel`, passa a procurar `Câmera e foco` no título do painel.
 
 - [ ] **Step 2:** implementar.
   - `scene()` lê `sceneLook()`. `hoverIds`, quando existe, entra no lugar de `layerSet` e de `hL` na conta de `dim`, `op` e `z`; o quadro do nível só aparece com `hL`.
   - `Plane` ganha `lv`, a cor do nível ou `null`. Com `lv`, separação acima de 0, sem seleção, pouso ou realce: contorno de 1 px na cor e, sem fundo, texto, borda ou svg próprios, fundo na cor com alfa 0,25. `lv` é string, para o `React.memo` continuar valendo.
   - Níveis do mais fundo ao 0. Cada linha tem a amostra inclinada, `Mostrar só o nível N` com `aria-pressed`, e o botão que abre, com `aria-expanded`. O nível aberto é `state.levelOpen`, um por vez, e não é gravado.
   - Três botões com `aria-pressed`, Níveis, Árvore e Regras, gravam `mesa.list`. Até a Task 3, só Níveis aparece.
-  - O painel Câmera passa a `Câmera e foco` no título; o botão continua `Câmera`. Entram os dois deslizadores.
+  - O painel Câmera passa a `Câmera e foco` no título e no `aria-label`; o botão continua `Câmera`. Entram os dois deslizadores.
   - Aparência ganha `Cores das camadas`, com quatro amostras por opção, no desenho dos grupos que já existem.
 - [ ] **Step 3:** `mesa`, `appearance-defaults`, `layouts` e `npm test` verdes; `Orbit_Mesa_NoMaximo1p1DaAtual`, sozinho, verde; captura ao lado de `Main`.
 - [ ] **Step 4:** commit `feat(S12.4c): levels, level focus and layer colors on the Light Table (S12.4c Task 2)`.
@@ -299,12 +306,12 @@ it.each([
 | `Mesa_Arvore_BuscaDestacaEFiltra` | Digitar parte do nome mostra `N achados`, só as linhas achadas e os ancestrais delas. Sem `Só os achados`, todas as linhas voltam, as achadas em negrito e com fundo de seleção. Texto que só existe no conteúdo de um elemento também acha. Limpar volta a Níveis, e `mesa.list` não mudou. Busca sem resultado diz `0 achados` e a lista fica vazia |
 | `Mesa_Arvore_SelecionaIsolaEPousa` | Clique seleciona, pousar põe `hoverId`, duplo clique isola. Clicar num plano do palco com a Árvore à vista rola até a linha dele |
 | `Mesa_Regras_UsosESelecao` | Arquivo, regra e usos com a contagem de `defaultGroup`. Pousar na regra põe os usos em `hoverIds` e apaga os outros planos; clicar abre e seleciona o primeiro uso, a não ser que a seleção já seja um deles; duplo clique isola |
-| `Mesa_Codigo_NaLinhaAplica` | O código abre sob a linha na Árvore e em Regras, com o texto do arquivo; editar e Aplicar, ou Ctrl+Enter, cria a mudança; Descartar volta. Esc no campo só tira o foco: a seleção fica. Com um estado forçado, o campo é só leitura e mostra `FIXED_RULE` |
+| `Mesa_Codigo_NaLinhaAplica` | Com a pasta conectada (`openFolder` e `openMesaHere`), o código abre sob a linha na Árvore e em Regras, com o texto do arquivo; editar e Aplicar, ou Ctrl+Enter, cria a mudança; Descartar volta. Esc no campo só tira o foco: a seleção fica. Com um estado forçado, o campo é só leitura e mostra `FIXED_RULE` |
 | `Mesa_Lista_RecolheEAbreTudo` | Em Árvore e em Regras, `Recolher tudo` deixa a raiz e os filhos, ou os arquivos; `Abrir tudo` mostra tudo |
 | `Mesa_Lista_1500Nos_MontaPoucasLinhas` | Com a página de `virtual-tree.spec.js`, Árvore e o nível aberto montam menos de 120 linhas, e rolar até o fim mostra o último elemento |
 
 - [ ] **Step 3:** implementar.
-  - `TREE_ROW_H` passa a `UI === 'mesa' ? 26 : 22`, declarada depois de `UI`. As três listas usam 26 px e a mesma caixa, com `treeScrollRef` e os manipuladores de rolagem e foco de hoje; a linha leva `data-row`, `data-node-id` ou `data-code-key`. Trocar de lista ou de busca zera a rolagem.
+  - `TREE_ROW_H` passa a `UI === 'mesa' ? 26 : 22`. A instrução `const` inteira, com `TREE_PAD`, `TREE_OVERSCAN` e `TREE_SCROLL_STEP`, vai para logo depois da de `UI`: antes dela, a leitura de `UI` derruba as duas telas na carga. As três listas usam 26 px e a mesma caixa, com `treeScrollRef` e os manipuladores de rolagem e foco de hoje; a linha leva `data-row`, `data-node-id` ou `data-code-key`. Trocar de lista ou de busca zera a rolagem.
   - A assinatura de alturas em `observeTree` ganha `mesa.size` e a largura da coluna.
   - `revealInTree` roda com a Árvore à vista; em Níveis e Regras, só quando a linha existe em `_treeAll`.
   - Linha da Árvore: abrir, amostra do nível, nome, texto do elemento em sub e, no fim, o botão de código. Fora da família da seleção, a amostra fica a 0,45. Família é a seleção, os ancestrais e os descendentes.
@@ -327,12 +334,12 @@ it.each([
 
 | Teste | Asserção |
 |---|---|
-| `Mesa_BuscaPorValor_Comprimento` | `student-dashboard`, `2rem`: exatamente os 16 elementos `0.0.1.0` a `0.0.1.4`, `0.0.3`, `0.1.0.0`, `0.1.1.1.0` a `0.1.1.1.4`, `0.1.1.2`, `0.1.1.2.2`, `0.1.2.0.1` e `0.1.2.1`; `.eg` mostra `border-radius: 2rem`, embora a regra diga `var(--card-border-radius)`. `26px` acha pelo menos os mesmos |
+| `Mesa_BuscaPorValor_Comprimento` | `student-dashboard`, `2rem`: exatamente os 17 elementos `0.0.0.0` (`width` e `height` escritos), `0.0.1.0` a `0.0.1.4`, `0.0.3`, `0.1.0.0`, `0.1.1.1.0` a `0.1.1.1.4`, `0.1.1.2`, `0.1.1.2.2`, `0.1.2.0.1` e `0.1.2.1`; `.eg` mostra `border-radius: 2rem`, embora a regra diga `var(--card-border-radius)`. `26px` acha os mesmos 17, porque a imagem do logo também mede 26 px, e pode achar outros pela largura e pela altura |
 | `Mesa_BuscaPorValor_Cor` | `#7380ec`, `rgb(115, 128, 236)` e a mesma cor em `hsl()`: exatamente `0.0.3.0`, `0.1.1.1.0.0` e `0.1.1.1.4.0`, com `background-color`. `#73` e `red` só procuram texto |
-| `Mesa_BuscaPorValor_EsperaEAcompanha` | Dez teclas em 100 ms fazem uma varredura, e não dez. Com a busca aberta, pintar `background-color: #7380ec` num elemento o inclui no resultado; remover do DOM um achado o tira, sem erro |
+| `Mesa_BuscaPorValor_EsperaEAcompanha` | Dez teclas em 100 ms fazem uma varredura, e não dez. Com a busca aberta, mudar o fundo de um elemento para `#7380ec` pelo helper `edit` o inclui no resultado; remover do DOM um achado e chamar `scan()` o tira, sem erro. O `scan` não vem sozinho nesse caso: o observador só vê o tamanho da raiz |
 | `Mesa_BuscaPorValor_Ate200ms` (`perf.spec.js`) | Na página de 1500 elementos de `Scan_1500Tags_UnderBudget`, a mediana de 5 chamadas de `valueScan` por `2rem`, com `hitsOf` já calculado, fica abaixo de 200 ms, e o número é registrado |
 
-- [ ] **Step 2:** implementar. `componentDidUpdate`, só na Mesa, agenda a varredura 150 ms depois da última mudança de `treeQ`, e de novo quando `nodes` muda com a busca aberta. O resultado com `q` ou `nodes` diferentes dos atuais é ignorado. O valor escrito vem de `resolveProp(hitsOf(el), prop, envOf(el), authorInline)`: a declaração do vencedor, expandida por `expandDecl`; sem vencedor por folha, o `style=""`. O texto continua sendo procurado junto. Em Regras, uma regra com um uso achado também conta. O temporizador cai ao desmontar.
+- [ ] **Step 2:** implementar. `componentDidUpdate`, só na Mesa, agenda a varredura 150 ms depois da última mudança de `treeQ`, e de novo quando `nodes` muda com a busca aberta. O resultado com `q` ou `nodes` diferentes dos atuais é ignorado. O valor escrito vem de `resolveProp(hitsOf(el), prop, envOf(el), authorInline)`: percorrendo as declarações do bloco vencedor da última para a primeira, com as `!important` antes, a que cobre a propriedade segundo `expandDecl`, que só devolve nomes. O valor dela sai do `scratchStyle`: `setProperty(nome, valor)` e `getPropertyValue(propriedade)`, com cache por `nome:valor:propriedade`. Com `var()`, o navegador devolve vazio, e vale só o calculado. Quando `resolveProp` diz `inline`, o valor vem de `el.style`. O texto continua sendo procurado junto. Em Regras, uma regra com um uso achado também conta. O temporizador cai ao desmontar.
 - [ ] **Step 3:** `mesa` e `npm test` verdes; depois, sozinho, o teste de custo. Acima de 200 ms, parar e trazer a medida: não reduzir a lista de propriedades por conta própria.
 - [ ] **Step 4:** commit `feat(S12.4c): search elements by color and length (S12.4c Task 4)`.
 
@@ -353,24 +360,26 @@ it.each([
 
 | Teste | Asserção |
 |---|---|
-| `Mesa_Coberto_AteDoisCliques` | `student-dashboard`, `traval` e `vcard-portfolio`, página plana. Para **todo** elemento cujo centro está no palco, `layersAt` no centro contém o id dele. Em 10 elementos por projeto, espaçados pela lista e cobertos no próprio centro por outro plano: botão direito ali, um clique na camada e `selId` é ele |
+| `Mesa_Coberto_AteDoisCliques` | `student-dashboard`, `traval` e `vcard-portfolio`, página plana. Para **todo** elemento cujo plano tem 1 px ou mais de lado na tela e o centro no palco, `layersAt` no centro contém o id dele. Em 10 elementos por projeto, espaçados pela lista e cobertos no próprio centro por outro plano: botão direito ali, um clique na camada e `selId` é ele |
 | `Mesa_MenuDireito_ItensETeclado` | Seleciona o da frente e mostra as camadas da frente para trás. Foco no primeiro item; setas, Home e End andam; Esc fecha e devolve o foco ao palco, sem mudar a seleção. Pousar numa camada põe `hoverId`. Clicar nela seleciona e o menu fica, agora para ela. Clicar fora fecha |
-| `Mesa_MenuDireito_NaoAbre` | No fundo do palco, e depois de arrastar mais de 3 px com o botão direito |
+| `Mesa_MenuDireito_NaoAbre` | No fundo do palco. Também depois de arrastar mais de 3 px com o botão direito: o teste despacha `mousedown` com `button: 2` e `contextmenu` 10 px adiante. Com o mouse do Playwright, o caso só existe no Windows; no Linux e no macOS o `contextmenu` vem antes do arrasto, e o menu abre, como na tela atual |
 | `Mesa_MenuDireito_CabeNaJanela` | Nos quatro cantos do palco e em 1024 × 500: o menu inteiro na janela, com rolagem própria quando é mais alto que ela |
-| `Mesa_MenuDireito_Acoes` | Só este ramo isola; Só este nível liga `solo`; Selecionar o pai sobe um; Código da regra abre a Árvore com o código na linha; Copiar seletor põe o texto na área de transferência e avisa. Na raiz, Selecionar o pai não aparece |
-| `Mesa_SepararDaqui_SoORamo` | Na página plana: só o ramo ganha profundidade, a câmera gira para 3/4 e a faixa `A partir de <nome>` aparece. Plano muda a distância do ramo; em 0, desfaz. Recolher até aqui junta os níveis seguintes, e o item vira Abrir as camadas daqui. Os quatro ângulos mantêm o ramo. Página toda separa todos os planos |
-| `Mesa_SepararDaqui_FicaNaSessao` | Depois de separar na Mesa, a tela atual abre com o mesmo ramo. Só abrir a Mesa não muda o ramo guardado (`Mesa_RamoExplodido_NaoAbreNemSePerde` continua verde) |
+| `Mesa_MenuDireito_Acoes` | Só este ramo isola; Só este nível liga `solo`; Selecionar o pai sobe um; Código da regra abre a Árvore com o código na linha; Copiar seletor põe na área de transferência o seletor da regra mostrada, ou o nome do elemento quando não há regra, e avisa. Na raiz, Selecionar o pai não aparece |
+| `Mesa_SepararDaqui_SoORamo` | Na página plana: só o ramo ganha profundidade, a câmera gira para 3/4 e a faixa `A partir de <nome>` aparece. Plano mostra a distância do ramo e a muda; em 0, desfaz. Recolher até aqui junta os níveis seguintes, e o item vira Abrir as camadas daqui. Os quatro ângulos mantêm o ramo. Página toda separa todos os planos |
+| `Mesa_SepararDaqui_FicaNaSessao` | Com a pasta conectada, porque o fixture não guarda ramo: depois de separar na Mesa, a tela atual abre com o mesmo ramo. Só abrir a Mesa não muda o ramo guardado (`Mesa_RamoExplodido_NaoAbreNemSePerde` continua verde) |
 | `Mesa_Teclas_Proprias` | `/` foca a busca sem escrever nela; Shift+Enter sobe para o pai, e com o foco num botão aciona só o botão. Com menu, diálogo ou campo em uso, nenhuma age. Na tela atual, nenhuma faz nada |
 
-`Mesa_Teclas_SoAsQueMostram` deixa de afirmar que o botão direito não abre nada; `h` sai de `filtered` na Task 6.
+`Mesa_Teclas_SoAsQueMostram` passa a esperar o menu no botão direito e o fecha com Esc antes de seguir para o `q`. `Mesa_LinhaDeDados_SoOndeVale` aceita as camadas do menu. `h` sai de `filtered` na Task 6.
 
 - [ ] **Step 2:** implementar.
   - `onKey` resolve `MESA_OWN_KEYS` antes de `keyAction`, sem Ctrl, Meta ou Alt. `ctx` aberto entra na guarda da camada aberta: só Esc passa.
-  - O palco da Mesa ganha `onContextMenu`. Pela tecla de menu, sem plano sob o ponto, vale a seleção, no centro do plano dela.
+  - O palco da Mesa ganha `onContextMenu`. Sem `rdown`, o evento veio do teclado: vale a seleção, no centro do plano dela, seja qual for o ponto.
   - Mesmo `ctxRef` e mesmo fechamento de hoje. `fitCtx` ganha o ramo da Mesa, que mede o menu e o prende a 8 px das bordas; a conta da tela atual não muda.
-  - Itens, nesta ordem: Só este ramo, Só este nível, Separar a partir daqui ou Separar a página toda, Recolher até aqui ou Abrir as camadas daqui (só dentro do ramo), Selecionar o pai, Código da regra, Copiar seletor. Esconder e Ver no esqueleto entram nas tasks deles.
+  - Itens, nesta ordem: Só este ramo, Só este nível, Separar a partir daqui ou Separar a página toda, Recolher até aqui ou Abrir as camadas daqui, Selecionar o pai, Código da regra, Copiar seletor. Esconder e Ver no esqueleto entram nas tasks deles.
+  - Na raiz do ramo separado, o item é Separar a página toda, que chama `branchClear()`, e Recolher não aparece. Dentro do ramo, abaixo da raiz, Recolher até aqui chama `collapseHere`; no nível recolhido ou abaixo dele, vira Abrir as camadas daqui, que põe `collapseAt: null`. Fora do ramo, só Separar a partir daqui.
+  - `/` com a coluna recolhida abre a coluna e foca a busca; se a janela não a comporta, não faz nada.
   - `branchFrom(id)`: `flat: true`, `explodeFrom: id`, `collapseAt: null`, `spacing` de `mesa.depth`. A guinada visível não muda: vindo de `flat: false`, `yaw - 32`; com yaw e tilt em 0, yaw −32 e tilt 30. `branchClear()` faz o caminho inverso.
-  - `setPlane`, com ramo: `flat` fica ligado, e 0 limpa o ramo. `setAngle`, com ramo: usa `yaw - 32` e mantém `flat`.
+  - `setPlane`, com ramo: `flat` fica ligado, e 0 limpa o ramo e volta à página plana. `setAngle`, com ramo: usa `yaw - 32` e mantém `flat`. Em `camVals`, com ramo, `plane` é `spacing / 2`, e não 0; em `camPanelVals`, o ângulo aceso compara com `yaw + 32`.
   - `mesaSession` só devolve o ramo guardado enquanto `branchMoved` é falso; as ações acima o ligam, junto com `camMoved`.
 - [ ] **Step 3:** `mesa`, `context-menu`, `onkey-keys`, `shortcuts` e `npm test` verdes; captura ao lado de `PaginaEsconder`.
 - [ ] **Step 4:** commit `feat(S12.4c): layers under the cursor, branch depth and keys on the Light Table (S12.4c Task 5)`.
@@ -389,10 +398,10 @@ it.each([
 
 | Teste | Asserção |
 |---|---|
-| `Mesa_Esconder_TiraORamoDoPalco` | Pelo menu e pela tecla H: nenhum `[data-plane]` do ramo no palco; o DOM do projeto, as mudanças e a sessão não mudam; a câmera não se mexe; a seleção passa ao pai. O que estava embaixo recebe o clique no mesmo ponto |
+| `Mesa_Esconder_TiraORamoDoPalco` | Pelo menu e pela tecla H: nenhum `[data-plane]` do ramo no palco; o DOM do projeto e as mudanças não mudam; na sessão, só `selId`; a câmera não se mexe; a seleção passa ao pai. O que estava embaixo recebe o clique no mesmo ponto |
 | `Mesa_Esconder_MarcaEMostra` | O aviso diz `1 elemento escondido` e `2 elementos escondidos`, tem `role="status"` e aparece com a coluna recolhida. A linha tem o botão `Mostrar <nome>`, que devolve só aquele. Mostrar tudo devolve todos |
 | `Mesa_Esconder_SelecaoEIsolamento` | Esconder o pai da seleção sobe a seleção para o primeiro visível; esconder a raiz do isolamento sai dele. A raiz da página não tem o item, e H nela não faz nada. Selecionar pela Árvore um escondido não o mostra, e então H o mostra |
-| `Mesa_Esconder_SegueOElemento` | Escondido `.cs`, remover do DOM o irmão anterior e esperar o `scan`: `.cs` continua fora do palco, e o elemento que ficou com o id antigo aparece |
+| `Mesa_Esconder_SegueOElemento` | Escondido `.cs`, remover do DOM o irmão anterior e chamar `scan()`: `.cs` continua fora do palco, e o elemento que ficou com o id antigo aparece |
 | `Mesa_Esconder_NaoFica` | Trocar de layout, R, fechar e recarregar a página mostram tudo |
 | `Mesa_Esconder_ForaDasOutrasLeituras` | O escondido não aparece em Camadas sob o cursor nem entra no quadro do nível; continua na busca, com a marca |
 
@@ -429,7 +438,7 @@ it.each([
   - `Bone` vem logo depois do plano, no mesmo z, e entra em `leaf` durante o arrasto, com chave própria, para dividir o grupo.
   - Contorno na cor do nível, dentro da caixa: tracejado quando o elemento só agrupa (sem texto, svg, fundo, imagem ou borda), contínuo nos demais. Texto vira barras na altura da linha; imagem e svg, uma caixa com um X; a seleção usa `--sel`.
   - Espessuras e nomes dividem por `fit * zoom`, com piso de 0,24, para manter o tamanho na tela. O nome só aparece se couber no elemento.
-  - Botão `Esqueleto` no canto superior direito do palco, com `aria-pressed`. As opções ficam no pé da coluna esquerda, com o texto `Tracejado só agrupa, contínuo tem estilo próprio. Nesta página, N de M só agrupam.`
+  - Botão `Esqueleto` no canto superior direito do palco, com `aria-pressed`. Só com ele ligado, as opções ficam no pé da coluna esquerda, com o texto `Tracejado só agrupa, contínuo tem estilo próprio. Nesta página, N de M só agrupam.`
   - Item `Ver no esqueleto`, tecla K, depois de Selecionar o pai; com ele ligado, `Sair do esqueleto`.
 - [ ] **Step 3:** `mesa`, `viewport-culling` e `npm test` verdes; depois, sozinhos, os dois testes de órbita da Mesa. Se o do esqueleto passar de 1,1, parar e trazer a medida. Captura ao lado de `Esqueleto` e `PaginaEsqueleto`.
 - [ ] **Step 4:** commit `feat(S12.4c): page skeleton with roles on the Light Table (S12.4c Task 7)`.
@@ -448,9 +457,9 @@ it.each([
 | Teste | Mudança |
 |---|---|
 | `Mesa_Abertura_Ate50Controles` | Continua até 50. São 10 hoje; o esperado é 15, com as três listas, a busca e Esqueleto. Diferença vai para o relatório, com a lista |
-| `Mesa_LinhaDeDados_SoOndeVale` | Entram a lista da coluna Página e as camadas do menu. Nas três listas, todo botão de elemento, nível ou regra está num `[data-row]`; os itens de ação do menu, não |
+| `Mesa_LinhaDeDados_SoOndeVale` | Nas três listas, todo botão de elemento, nível ou regra está num `[data-row]`; os itens de ação do menu, não |
 | `Mesa_Contraste_TodoTexto` | Cenas novas: Níveis com um aberto, Árvore com achados e `Só os achados` desligado, Regras com código aberto, menu do botão direito, dois escondidos com a Árvore à vista, esqueleto com as opções, Câmera e foco |
-| `Mesa_Celular_SemRolagemLateral` | Também com o menu do botão direito aberto e com a busca preenchida |
+| `Mesa_Celular_SemRolagemLateral` | Também com o menu do botão direito aberto; as duas colunas ficam em trilho e a busca não aparece |
 
 - [ ] **Step 2:** paridade. Só mudam as colunas Teste e Situação, que passa a `na Mesa`:
 
@@ -487,9 +496,6 @@ it.each([
 | Revisão da branch inteira | review | Architectural | Architect | antes do merge |
 
 Executor: none — toda task escreve teste ou decide layout.
-
-> [!DECISION] mock-esconder
-> Aprovar este plano aprova os quatro quadros novos do canvas: [Esconder o que cobre](https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm#artboard-PaginaEsconder), [Elementos escondidos](https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm#artboard-PaginaEscondidos), [Busca por valor](https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm#artboard-PaginaValor) e [Esqueleto com papéis](https://claude.ai/artifact/TMb683EkXdmuLXLHqCvcLm#artboard-PaginaEsqueleto). Nenhum código de tela começa antes.
 
 > [!DECISION] gh-issue-gate
 > Issue-worthy: **No** — o trabalho já é rastreado pela folha S12.4c no roadmap.
