@@ -34,7 +34,11 @@ created: 2026-12-29
 | Cores de origem e estilo dos títulos | A linha de paridade passa à S12.4d | Só têm efeito no painel de propriedades |
 | Cores das camadas | Entram na S12.4c | Só têm efeito em Níveis |
 | Projeto sem `layers.json` | Botão Criar layers.json, sem a lista de páginas a marcar do quadro | A criação automática de hoje escolhe a página; marcar é função nova |
-| Fechar e recarregar com ajuste pendente | Pedem confirmação, e o texto do menu diz isso | O quadro promete guardar os pendentes, mas o motor de hoje os descarta. Guardar é da S12.5 |
+| Fechar com ajuste pendente | `closeProject()` nova guarda ajustes e requisições, como no quadro. Só confirma quando algo se perderia | `resetUI` apaga também as requisições e os ajustes dos outros layouts |
+| Recarregar com ajuste pendente | Pede confirmação e descarta, como na tela atual; o texto do menu diz isso | O quadro diz que os ajustes continuam; reaplicar depois da releitura é da S12.5 |
+| Lista de projetos no início | O cartão sem projeto mostra também `Últimos projetos` | O quadro só tem os três botões; reabrir o último custaria um clique a mais |
+| Importar | Seletor de arquivo, como na tela atual | O quadro cola texto; o arquivo já existe e funciona |
+| E2E nas duas telas | `autoCreate_*`, `Watch_*`, `WatchGlobs_*`, `Restructure_*`, `Reload_*` e `Compat_GithubRepoMocked_*` | É o grupo Projetos e arquivos que a spec pede |
 | Tamanho do texto | `calc(Npx*var(--fs))`, como na tela atual, e não `zoom` | `zoom` muda as coordenadas do palco |
 
 ## Global Constraints
@@ -51,7 +55,10 @@ created: 2026-12-29
 - A Mesa grava só `mesa` em `layers/v1/ui`, com uma exceção: Importar.
 - `index.html` é editado por âncora única, com a contagem conferida.
 - Testes: `Metodo_Cenario_Esperado`; os da Mesa em `e2e/mesa.spec.js`. Comentários e commits em EN, sem atribuição a IA. `npm test` verde em cada commit.
-- Toda task de tela abre o app no Chromium e confere a captura ao lado do quadro antes do commit.
+- Toda task de tela abre o app no Chromium e confere a captura ao lado do quadro antes do commit. Os quadros não abrem do repositório, porque falta o runtime do Design: quem coordena passa a captura do quadro no despacho.
+- O contêiner da Mesa continua com só dois filhos, a raiz `data-ui="mesa"` e o host. O palco mantém `aria-label="Página"`, único na tela, e o cartão de erro mantém `role="alert"`.
+- Setas, Enter, Espaço e Esc tratados por menu, divisória, deslizador ou diálogo não chegam ao `onKey` da janela.
+- `ok` e `err` só colorem o palco; texto da Mesa usa tinta, sub ou seleção.
 - E2E: `npx playwright test <arquivo> --project=chromium --trace off`; execuções em paralelo com `--output` próprio.
 
 ## Review Focus
@@ -60,7 +67,7 @@ created: 2026-12-29
 |---|---|---|
 | Janela de 1024 px com as duas colunas no máximo | O palco fica com 360 px ou mais, e a largura guardada não muda | 2 |
 | Projeto do GitHub aberto na Mesa | A confirmação aparece antes de qualquer requisição | 3 |
-| Fechar ou recarregar com ajuste pendente | Pede confirmação; Cancelar mantém o ajuste | 3 |
+| Fechar com ajuste e requisição pendentes, e reabrir | Os dois voltam, e também os do outro layout | 3 |
 | Importar na Mesa um arquivo da tela atual | O tema e os painéis da tela atual são gravados e não mexem na Mesa aberta | 4 |
 | Só mexer no Plano e abrir a tela atual | A câmera da Mesa é a que vale, como nos outros movimentos | 5 |
 
@@ -155,7 +162,7 @@ it('mesaPrefs_DaFatiaA_SegueOSistema', () => expect(core.mesaPrefs({ theme: 'Mes
 ```
 
 - [ ] **Step 2:** rodar `npx vitest run test/mesa.test.js`: falha por `MESA_SELS` indefinido.
-- [ ] **Step 3:** implementar. Faixas: `size` 0,8 a 1,3; `left` 220 a 520; `right` 260 a 560; `persp` 900 a 20000; `depth` 1 a 100; `camX` e `camY` 4 a 4000. Número finito fora da faixa é limitado; outro tipo volta ao padrão. `light` só aceita tema claro e `dark`, só escuro. `mesaVars` devolve `scheme` (`light` ou `dark`), `bg0`, `bg1`, `bg2`, `fg0`, `fg1` = tinta, `fg2` = `fg3` = sub, `line1`, `acc` = `sel` = `selHover`, `onSel` (`#FFFFFF` no claro, `#16212A` no escuro), `hlFg` = tinta, `bg1Rgb`, `selRgb`, `fs` = `String(size)`, `shadow2` (`rgba(19,34,44,.18)` no claro, `rgba(0,0,0,.45)` no escuro), e `ok`, `err`, `okRgb`, `errRgb` com os valores de `LIGHT_SEM` e `DARK_SEM` do `index.html`.
+- [ ] **Step 3:** implementar. Faixas: `size` 0,8 a 1,3; `left` 220 a 520; `right` 260 a 560; `persp` 900 a 20000; `depth` 1 a 100; `camX` e `camY` 4 a 4000. Número finito fora da faixa é limitado; `NaN`, `Infinity` e outro tipo voltam ao padrão. `light` só aceita tema claro e `dark`, só escuro. `mesaVars` devolve `scheme` (`light` ou `dark`), `bg0`, `bg1`, `bg2`, `fg0`, `fg1` = tinta, `fg2` = `fg3` = sub, `line1`, `acc` = `sel` = `selHover`, `onSel` (`#FFFFFF` no claro, `#16212A` no escuro), `hlFg` = tinta, `bg1Rgb` e `selRgb` no formato `'196,21,74'`, sem espaços, `fs` = `String(size)`, `shadow2` (`rgba(19,34,44,.24)` no claro, `rgba(0,0,0,.45)` no escuro), e `ok`, `err`, `okRgb`, `errRgb` com os valores de `LIGHT_SEM` e `DARK_SEM` do `index.html`.
 - [ ] **Step 4:** ajustar os testes da fatia a que esperam só `{ theme }`: `test/mesa.test.js` e `DEFAULTS` em `e2e/mesa.spec.js`, que passa a ser o objeto completo. `npm test` verde.
 - [ ] **Step 5:** commit `feat(S12.4b): Light Table themes, colors and preferences (S12.4b Task 1)`.
 
@@ -163,7 +170,7 @@ it('mesaPrefs_DaFatiaA_SegueOSistema', () => expect(core.mesaPrefs({ theme: 'Mes
 
 **Files:**
 - Modify: `lib/layers-core.js` (`mesaCols`); `index.html` (raiz da Mesa, `applyTheme`, `componentDidMount`, `componentWillUnmount`, `mesaVals`, estado inicial; remover `MESA_VARS`)
-- Test: `test/mesa.test.js`, `e2e/mesa.spec.js`
+- Test: `test/mesa.test.js`, `e2e/mesa.spec.js`, `e2e/perf.spec.js`, `e2e/perf-helpers.js`
 
 **Interfaces:**
 - Consumes: Task 1.
@@ -183,7 +190,7 @@ it('mesaCols_JanelaEstreita_PalcoFicaCom360', () => {
 });
 ```
 
-Sem lugar para 220 e 260 mais 360 de palco, a coluna direita recolhe para 46 e, se ainda faltar, a esquerda também.
+Quando falta lugar para os 360 px de palco, a ordem é: encolher a direita até 260, encolher a esquerda até 220, recolher a direita para 46, recolher a esquerda para 46.
 
 - [ ] **Step 2:** E2E.
 
@@ -192,26 +199,30 @@ Sem lugar para 220 e 260 mais 360 de palco, a coluna direita recolhe para 46 e, 
 | `Mesa_SeguirOSistema_TrocaSemRecarregar` | `emulateMedia` claro, escuro, claro: `--bg0` vai de `#D3DCE1` a `#16212A` e volta; um marcador posto em `window` continua lá; `color-scheme` calculado acompanha |
 | `Mesa_SistemaDesligado_FicaNoTema` | `follow: false, theme: 'Linho'`: `emulateMedia` escuro não muda `--bg0` |
 | `Mesa_Colunas_RecolhemEVoltam` | O botão recolhe para 46 px, `aria-expanded` acompanha, o palco cresce e a página se reenquadra; recarregada, continua recolhida |
-| `Mesa_Colunas_LarguraPorArrasteTeclaEDoisCliques` | Arrastar 60 px dá 332; seta para a direita soma 10; dois cliques voltam a 272; `aria-valuenow` acompanha; a coluna direita faz o espelho |
+| `Mesa_Colunas_LarguraPorArrasteTeclaEDoisCliques` | Arrastar 60 px dá 332; seta para a direita soma 10 e não muda `panX`; dois cliques voltam a 272; `aria-valuenow` acompanha; a coluna direita faz o espelho |
 | `Mesa_JanelaDe1024_PalcoVisivel` | Com 520 e 560 guardados: palco com 360 px ou mais, sem rolagem horizontal, e `mesa.left` e `mesa.right` intactos |
 | `Mesa_Layouts_Trocam` | Em `multi-layout`: um botão por layout, `aria-pressed` no ativo, clique troca `project.layoutId`; em `student-dashboard`, sem `nav` |
 | `Mesa_DesfazerERefazer_PorBotao` | Sem histórico, os dois `disabled`; depois de `edit`, Desfazer tira a mudança e Refazer a devolve; sem projeto, os dois somem |
 
-- [ ] **Step 3:** implementar. `applyTheme`, na Mesa, escreve `mesaVars(state.mesa, state.sysDark)`. O ouvinte de `matchMedia('(prefers-color-scheme: dark)')` só existe na Mesa e sai no `componentWillUnmount`. Cores literais da raiz viram variáveis; textos em `calc(Npx*var(--fs))`; altura de cabeçalho e botões com `min-height`. O arraste usa `pointer capture` e grava ao soltar. `Página` conta `s.nodes.length`. Na direita, `sel.name`, `arquivo:linha` de `ruleOf(sel)` e `w × h`.
-- [ ] **Step 4:** `mesa.spec.js`, `appearance-defaults`, `layouts` e `npm test` verdes; captura ao lado de `Abertura.dc.html` e `AberturaEscura.dc.html`.
-- [ ] **Step 5:** commit `feat(S12.4b): Light Table shell, columns and system theme (S12.4b Task 2)`.
+- [ ] **Step 3:** adaptar os testes que a casca muda.
+  - `Mesa_ControlesDaAtual_Inalcancaveis`: sai a contagem zero de controles. Ficam `[data-menu="hist"]` ausente, `Importar configuração…` ausente e a checagem do Tab.
+  - `Orbit_Mesa_NoMaximo1p1DaAtual`: a janela da Mesa passa a 1508 px de largura (940 + 272 + 296), com a altura que der o palco de 724 px; `CAMERA` ganha `persp: 1600`; `orbitDrag` acha o palco por `[data-mesa="stage"]`. A igualdade de cena continua exigida.
+- [ ] **Step 4:** implementar. `applyTheme`, na Mesa, escreve `mesaVars(state.mesa, state.sysDark)`. O ouvinte de `matchMedia('(prefers-color-scheme: dark)')` só existe na Mesa e sai no `componentWillUnmount`. Cores literais da raiz viram variáveis; textos em `calc(Npx*var(--fs))`; altura de cabeçalho e botões com `min-height`. A coluna esquerda leva `aria-label="Painel da página"` e a direita, `Painel do elemento`. O arraste usa `pointer capture` e grava ao soltar. `Página` conta `s.nodes.length`. Na direita, `sel.name`, `arquivo:linha` de `ruleOf(sel)` e `w × h`.
+- [ ] **Step 5:** `mesa.spec.js`, `appearance-defaults`, `layouts` e `npm test` verdes; `Orbit_Mesa_NoMaximo1p1DaAtual`, sozinho, verde; captura ao lado de `Abertura.dc.html` e `AberturaEscura.dc.html`.
+- [ ] **Step 6:** commit `feat(S12.4b): Light Table shell, columns and system theme (S12.4b Task 2)`.
 
 ### Task 3: Projetos, erros e avisos
 
 **Files:**
-- Modify: `index.html` (`atualVals` para `projectVals`, `menuRoots`, `menuH`, `MESA_KEYS`, `onKey`, `escape`, `restoreSession`, raiz da Mesa); `e2e/folder-helpers.js`, `e2e/mesa-helpers.js`, `e2e/autocreate.spec.js`, `e2e/stale-banner.spec.js`
+- Modify: `index.html` (`atualVals` para `projectVals`, `menuRoots`, `menuH`, `MESA_KEYS`, `onKey`, `escape`, `restoreSession`, raiz da Mesa); `e2e/folder-helpers.js`, `e2e/mesa-helpers.js`, `e2e/autocreate.spec.js`, `e2e/stale-banner.spec.js`, `e2e/watch-globs.spec.js`, `e2e/layout-drift.spec.js`, `e2e/pending-persist.spec.js`, `e2e/browser-compat.spec.js`
 - Test: `e2e/mesa.spec.js`
 
 **Interfaces:**
 - Consumes: `setMesa`, `data-mesa`.
 - Produces:
-  - `projectVals()`: `hist*`, `connectDir`, `openZip`, `reloadItem`, `restructureItem`, `stale*` menos posição, `dismissStale`, `confirm*`, `isConfirm`, `closeModal`, `empty*`; as duas telas o espalham;
-  - `state.mesaDlg: null | 'projetos' | 'aparencia'`; `openDlg(name)` e `closeDlg()`, que devolve o foco a quem abriu; menu `mesaProj` em `menuGo`, só por clique;
+  - `projectVals()`: `hist*`, `connectDir`, `openZip`, `reloadItem`, `restructureItem`, `stale*` menos posição, `dismissStale`, `confirm*`, `isConfirm`, `modalTitle`, `closeModal`, `empty*`; só dados e ações, as cores (`iconColor`, `color`) ficam em `atualVals`;
+  - `closeProject()`: sai se `writeBusy`; `writeConfig()`, `loadSeq + 1`, `unloadProject()`, `dir: null`, `dirName: ''`, `zip` e `repo` nulos, `projectId = null`, `markTab()`, câmera plana e centrada. Não chama `dropPending`, `clearLayoutEntries` nem `resetUI`;
+  - `state.mesaDlg: null | 'projetos' | 'aparencia'`; `openDlg(name)` e `closeDlg()`, que devolve o foco ao botão do cabeçalho que abriu o menu, ou ao botão do cartão; menu `mesaProj` em `menuGo`, só por clique;
   - `connectFixture`, `connectEntries` e `connectZip` com opção `ui: 'atual' | 'mesa'`, padrão `'atual'`.
 
 - [ ] **Step 1:** E2E.
@@ -219,30 +230,31 @@ Sem lugar para 220 e 260 mais 360 de palco, a coluna direita recolhe para 46 e, 
 | Teste | Asserção |
 |---|---|
 | `Mesa_SemProjeto_MostraComoAbrir` | Título `Nenhum projeto aberto`; botões `Pasta deste computador`, `Arquivo .zip` e `GitHub`; com histórico, `Últimos projetos`; o botão do cabeçalho diz `Projetos`; colunas ausentes |
-| `Mesa_AbreProjeto_PastaZipEGithub` | Pasta e `.zip` pelos botões; GitHub com `route` em `api.github.com` e `raw.githubusercontent.com`: nenhuma requisição antes de Carregar, e a página monta depois. Endereço inválido mostra `Use github.com/usuario/repo.` junto ao campo e não fecha o diálogo |
-| `Mesa_Historico_FixaRemoveELimpa` | Fixar sobe o item e troca `aria-pressed`; Remover tira só aquele; `Limpar histórico` mantém os fixados |
-| `Mesa_FechaProjeto_VoltaAoInicio` | Sem pendência, fecha direto; com pendência, pede confirmação, Cancelar mantém a mudança e Fechar deixa a tela sem projeto |
+| `Mesa_AbreProjeto_PastaZipEGithub` | Pasta e `.zip` pelos botões; GitHub com `route` em `api.github.com` e `raw.githubusercontent.com`: nenhuma requisição antes de Carregar, e a página monta depois; Cancelar não deixa o repositório no histórico. Abrir fecha o diálogo. Com a cena separada, outro projeto abre plano e centrado. Endereço inválido mostra `Use github.com/usuario/repo.` junto ao campo e não fecha o diálogo |
+| `Mesa_Historico_FixaRemoveELimpa` | Fixar sobe o item e troca `aria-pressed`; Remover tira só aquele; `Limpar os não fixados` mantém os fixados |
+| `Mesa_FechaProjeto_VoltaAoInicio` | Com ajuste e requisição, em `multi-layout` e com ajuste também no outro layout: fecha direto, a tela fica sem projeto, e F5 não reabre a pasta; reabrir traz tudo de volta. Com texto não aplicado em `codeBuf`, pede confirmação e Cancelar mantém |
 | `Mesa_RecarregaEAnalisa` | `r` relê um arquivo mudado; com pendência, confirma; Analisar grava `.design-history/` depois de confirmar. Em `.zip` e fixture, os dois itens somem |
 | `Mesa_SemLayersJson_CriaPeloBotao` | Pasta reaberta sem clique e sem o arquivo: cartão com `Criar layers.json`; clicar grava o arquivo e monta a página |
 | `Mesa_ErroDeCarga_TemSaida` | JSON inválido: texto do erro, `Tentar de novo` (só com pasta conectada) e `Abrir outro projeto`; corrigido o arquivo, `Tentar de novo` monta a página |
-| `Mesa_UltimoProjeto_CitaOMenuDaMesa` | O texto do cartão não contém `Projetos ▾` |
+| `Mesa_UltimoProjeto_CitaOMenuDaMesa` | O texto do cartão é o do Step 3 para pasta, `.zip` e GitHub, e o caminho que ele descreve reabre a pasta |
 | `Mesa_ArquivoMudou_Avisa` | Mudar o `.css` no disco e focar a janela: aviso com o nome do arquivo e `Recarregar`; mudar o mock: `Analisar de novo`; `Ignorar` fecha |
-| `Mesa_Dialogo_FocoEEsc` | Abrir põe o foco dentro e a casca fica `inert`; Esc fecha só o diálogo, sem soltar a seleção, e devolve o foco; `f` com o diálogo aberto não mexe na câmera |
-| `Mesa_MenuDoProjeto_Teclado` | Enter abre no primeiro item; setas circulam; Esc fecha e devolve o foco; clicar fora fecha |
+| `Mesa_Dialogo_FocoEEsc` | Abrir põe o foco dentro e a casca fica `inert`; Esc fecha só o diálogo, sem soltar a seleção, e devolve o foco, também com o foco no campo do GitHub; `f` com o diálogo aberto não mexe na câmera |
+| `Mesa_MenuDoProjeto_Teclado` | Enter abre no primeiro item; setas circulam sem mudar `panX` e `panY`; Esc fecha e devolve o foco; clicar fora fecha |
 
 - [ ] **Step 2:** extrair `projectVals()` sem mudar valores; `Atual_SemUi_DomIgual`, `menu-open` e `stale-banner` verdes antes de tocar na raiz da Mesa.
 - [ ] **Step 3:** implementar.
-  - Menu, título e descrição: `Abrir projeto` / `Pasta, .zip, GitHub e os últimos usados`; `Fechar o projeto` / `Volta à tela sem projeto. Com ajuste pendente, pede confirmação`; `Recarregar do disco` / `Tecla R. Com ajuste pendente, pede confirmação`; `Analisar de novo, do zero` / `Relê tudo e guarda a versão atual em .design-history`; `Aparência` / `Tema, cor da seleção, tamanho do texto`. Aparência entra na Task 4.
+  - Menu, título e descrição: `Abrir projeto` / `Pasta, .zip, GitHub e os últimos usados`; `Fechar o projeto` / `Volta à tela sem projeto; os pendentes ficam guardados`; `Recarregar do disco` / `Tecla R. Com ajuste pendente, pede confirmação`; `Analisar de novo, do zero` / `Relê tudo e guarda a versão atual em .design-history`; `Aparência` / `Tema, cor da seleção, tamanho do texto`. Aparência entra na Task 4.
   - Visíveis: Fechar com projeto; Recarregar com `s.dir`; Analisar com `s.dir` e projeto.
-  - O diálogo `Abrir projeto` e o cartão sem projeto usam os mesmos botões e a mesma lista. O campo do GitHub usa `parseRepo`, chama `touchHist` e em seguida `useRepo`. Na Mesa, abrir é o que se pediu; a tela atual continua só registrando.
-  - Fechar com `LayersCore.hasUnsaved` abre a confirmação `Fechar o projeto?`, texto `Há edições não salvas; fechar descarta todas.`, botão `Fechar`, que chama `resetUI`.
+  - O diálogo `Abrir projeto` e o cartão sem projeto usam os mesmos botões e a mesma lista. O campo do GitHub usa `parseRepo` e chama `useRepo`; quem registra no histórico é `loadRepo`, depois de Carregar. Na Mesa, abrir é o que se pediu; a tela atual continua só registrando.
+  - Fechar chama `closeProject()`. Confirma antes só se algo se perderia: `codeBuf` com texto, ou ajustes que `writePending` não grava (`pendingReady` falso, sem `pendingKey`, acima de `PENDING_CAP` ou armazenamento cheio). Título `Fechar o projeto?`, texto `Há edições que não podem ser guardadas; fechar descarta todas.`, botão `Fechar`.
   - A confirmação é `role="alertdialog"`, com Cancelar e `confirmLabel`; o foco começa em Cancelar.
-  - `escape()`, na Mesa: confirmação, diálogo, menu e só então o que a fatia a já faz. `onKey` para nas teclas do palco com `mesaDlg` ou `modal`.
-  - `reload` entra em `MESA_KEYS`.
-  - Textos de `restoreSession` na Mesa: `Abra o menu do projeto e clique em <nome> para reconectar: o navegador só dá acesso à pasta a partir de um clique seu.`; zip: `Um .zip não fica guardado: abra o arquivo de novo em Abrir projeto.`; GitHub: `Para carregar de novo, abra o menu do projeto e clique em <nome>.` Os da tela atual não mudam.
+  - `escape()`, na Mesa: confirmação, diálogo, menu e só então o que a fatia a já faz. `onKey` para nas teclas do palco com `mesaDlg`, `modal` ou menu aberto. O `onKey` sai cedo quando o foco está em campo, então a raiz do diálogo trata Esc no próprio `onKeyDown`. O React 18 ignora `inert` booleano: o valor é `''` quando ativo e `null` quando não.
+  - `reload` entra em `MESA_KEYS`. Em `Mesa_Teclas_SoAsQueMostram`, `r` sai de `filtered`; a prova dele fica em `Mesa_RecarregaEAnalisa`.
+  - `staleMsg` não muda: os `Watch_*` conferem o texto.
+  - Textos de `restoreSession` na Mesa: `Abra o menu do projeto, escolha Abrir projeto e clique em <nome>: o navegador só dá acesso à pasta a partir de um clique seu.`; zip: `Um .zip não fica guardado: abra o arquivo de novo em Abrir projeto.`; GitHub: `Para carregar de novo, abra o menu do projeto, escolha Abrir projeto e clique em <nome>.` Os da tela atual não mudam.
   - Erro com o projeto ainda aberto fica sobre o palco, com `Fechar aviso`.
-- [ ] **Step 4:** rodar nas duas telas, por um laço em `ui`, os testes `autoCreate_*` e `Watch_*`. Os seletores por tela ficam nos helpers.
-- [ ] **Step 5:** `mesa`, `autocreate`, `stale-banner`, `menu-open`, `onkey-keys`, `watch-globs`, `pending-persist` e `npm test` verdes; capturas ao lado de `AberturaVazia` e `AberturaErro`.
+- [ ] **Step 4:** rodar nas duas telas, por um laço em `ui`, os testes `autoCreate_*`, `Watch_*`, `WatchGlobs_*`, `Restructure_*`, `Reload_*` e `Compat_GithubRepoMocked_*`. Os seletores por tela ficam nos helpers.
+- [ ] **Step 5:** `mesa`, `autocreate`, `stale-banner`, `menu-open`, `onkey-keys`, `watch-globs`, `layout-drift`, `pending-persist`, `browser-compat` e `npm test` verdes; capturas ao lado de `AberturaVazia` e `AberturaErro`.
 - [ ] **Step 6:** commit `feat(S12.4b): open, close and reload projects on the Light Table (S12.4b Task 3)`.
 
 ### Task 4: Aparência e configuração
@@ -253,7 +265,7 @@ Sem lugar para 220 e 260 mais 360 de palco, a coluna direita recolhe para 46 e, 
 
 **Interfaces:**
 - Consumes: `openDlg`, `setMesa`, `MESA_THEMES`, `MESA_SELS`.
-- Produces: diálogo `Aparência`; `resetMesa()`.
+- Produces: diálogo `Aparência`; `resetMesa()`, que grava `MESA_DEFAULTS` e leva junto o que nasce deles no estado, como `persp`.
 
 - [ ] **Step 1:** E2E.
 
@@ -261,7 +273,7 @@ Sem lugar para 220 e 260 mais 360 de palco, a coluna direita recolhe para 46 e, 
 |---|---|
 | `Mesa_Temas_UmPorCasoDoSistema` | Ligado: `Quando o sistema está claro` com três temas e `Quando o sistema está escuro` com quatro; escolher Grafite no claro não muda a tela até o sistema ficar escuro. Desligar fixa o tema em uso e mostra uma lista de sete; religar volta às duas escolhas guardadas |
 | `Mesa_CorDaSelecao_NoPalcoENosControles` | Escolher Azul: a borda calculada do plano selecionado é a azul do tema; no escuro, a azul clara |
-| `Mesa_TamanhoDoTexto_CresceSemCortar` | Em 130%: o texto do cabeçalho cresce 1,3 vez, nenhum botão da casca tem `scrollWidth` maior que `clientWidth` e a escala da página no palco é a de uma coluna igual |
+| `Mesa_TamanhoDoTexto_CresceSemCortar` | Em 130%: o texto do cabeçalho cresce 1,3 vez, nenhum botão da casca tem `scrollWidth` maior que `clientWidth` e `cam().fit` é o mesmo de 100%, com diferença só pela altura do cabeçalho |
 | `Mesa_Configuracao_ExportaImportaERestaura` | Exportar grava `ui.mesa` completa e as outras chaves como estavam; importar aplica `mesa` e o histórico; `Restaurar padrões` volta a `MESA_DEFAULTS` e não toca nas chaves da tela atual nem no histórico |
 | `Mesa_ImportaDaAtual_GravaSemMexerNaMesa` | Arquivo com `theme: 'Dark'`, `spacing: 200` e `colOpen: false`, sem `mesa`: a Mesa aberta não muda; aberta sem `?ui`, a tela atual mostra os três |
 
@@ -276,7 +288,7 @@ Sem lugar para 220 e 260 mais 360 de palco, a coluna direita recolhe para 46 e, 
 - Test: `test/mesa.test.js`, `e2e/mesa.spec.js`
 
 **Interfaces:**
-- Consumes: `setMesa`, `mesaPrefs`.
+- Consumes: `setMesa`, `mesaPrefs`; o clamp de `orbit` (yaw −85 a 85 menos a base −32; tilt −70 a 70).
 - Produces: `planeDepth(v) -> { flat, spacing }`; `perspOf(v) -> px` e `perspAt(px) -> v`, com `v` de 0 a 100; `setAngle(name)`.
 
 - [ ] **Step 1:** unit.
@@ -296,12 +308,12 @@ it('perspAt_IdaEVolta', () => { for (let v = 0; v <= 100; v++) expect(core.persp
 |---|---|
 | `Mesa_Plano_SeparaEAchata` | De 0 a 62: `flat` é `false`, `spacing` é 124 e os planos têm profundidades diferentes; de volta a 0, plana e centrada. `mesa.depth` guarda 62. A sessão recebe a câmera, e `layers/v1/ui.spacing` não muda |
 | `Mesa_Camera_AbreArrastaEFecha` | O botão abre o painel; arrastar pelo título move e a posição volta depois de recarregar; em janela menor, o painel fica inteiro dentro do palco |
-| `Mesa_Camera_AngulosEBotoes` | Os quatro ângulos e os doze botões mudam só o campo esperado; `aria-pressed` marca o ângulo em uso e some ao girar |
+| `Mesa_Camera_AngulosEBotoes` | Os quatro ângulos dão os valores do Step 3. Girar muda só `yaw`; inclinar, só `tilt`; mover, só `panX` ou `panY`; afastar e aproximar mudam `zoom` por 1,2 e compensam `panX` e `panY`; enquadrar e recentrar dão o mesmo estado de `f` e `0`; `aria-pressed` marca o ângulo em uso e some ao girar |
 | `Mesa_Camera_Perspectiva` | Mover até 100 dá `state.persp` 900 e `perspective: 900px` no palco; recarregada, continua. A tela atual abre com 1600 |
 | `Mesa_Gestos_GiraMoveAproxima` | Arrastar gira; Shift + arrastar move; roda aproxima mantendo parado o ponto sob o cursor, com folga de 2 px; `f` enquadra; `0` recentra |
 | `Mesa_CtrlArrastar_MoveNoPlano` | Com a cena inclinada, Ctrl + arrastar muda `focus` e deixa `panX` e `panY` |
 
-- [ ] **Step 3:** implementar. Ângulos, sempre com `camMoved = true`, `flat: false`, `spacing` de `mesa.depth`, `zoom: 1`, `panX: 0`, `panY: 0`, `focus: null`, e `yaw`, `tilt`: 3/4 `0, 30`; Topo `32, 0`; Frente `32, 70`; Lado `-53, 0`. Os botões chamam `orbit(∓10, 0)`, `orbit(0, ±8)`, `pan(∓40, 0)`, `pan(0, ∓40)`, `zoomBy(1.2)`, `zoomBy(1 / 1.2)`, `frame(selId)` e `resetView()`. `state.persp` da Mesa nasce de `mesa.persp`. Destaque do nível e Opacidade das demais ficam para a S12.4c.
+- [ ] **Step 3:** implementar. O Plano mostra `flat ? 0 : spacing / 2` e sempre põe `camMoved = true`. Em 0, liga `flat` e não grava `depth`; de 1 a 100, grava. Ângulos, sempre com `camMoved = true`, `flat: false`, `spacing` de `mesa.depth`, `zoom: 1`, `panX: 0`, `panY: 0`, `focus: null`, e `yaw`, `tilt`: 3/4 `0, 30`; Topo `32, 0`; Frente `32, 70`; Lado `-53, 0`. Os botões chamam `orbit(∓10, 0)`, `orbit(0, ±8)`, `pan(∓40, 0)`, `pan(0, ∓40)`, `zoomBy(1.2)`, `zoomBy(1 / 1.2)`, `frame(selId)` e `resetView()`. `state.persp` da Mesa nasce de `mesa.persp`. Destaque do nível e Opacidade das demais ficam para a S12.4c.
 - [ ] **Step 4:** `mesa`, `forced-state` e `npm test` verdes; depois, sozinho, `perf.spec.js` no teste de órbita comparada da S12.4a. Captura ao lado de `AberturaPalco`.
 - [ ] **Step 5:** commit `feat(S12.4b): Light Table plane slider and camera panel (S12.4b Task 5)`.
 
@@ -324,6 +336,8 @@ it('perspAt_IdaEVolta', () => { for (let v = 0; v <= 100; v++) expect(core.persp
 | `Mesa_Celular_SemRolagemLateral` | 390 × 844: sem rolagem horizontal, menu e diálogos inteiros na janela |
 
 - [ ] **Step 2:** paridade. Passam a `na Mesa`, com o teste da linha:
+
+Só as colunas Teste e Situação mudam: `test/parity.test.js` confere o nome das 58 funções, e os rótulos abaixo são abreviados.
 
 | Função | Teste |
 |---|---|
