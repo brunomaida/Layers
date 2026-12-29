@@ -241,7 +241,7 @@ Uma fatia com "falta" começa pelo board, no canvas da S12, e só vira código d
 ## Implementation Outline
 
 - **S12.4a** — fundação e motor de estado → plano em [2026-12-28-s12-4a-light-table-foundation](../plans/2026-12-28-s12-4a-light-table-foundation.md)
-- **S12.4b** — board da abertura calma e das cores, depois casca, projetos e temas → plano próprio
+- **S12.4b** — casca, projetos, temas e câmera → plano em [2026-12-29-s12-4b-light-table-opening](../plans/2026-12-29-s12-4b-light-table-opening.md)
 - **S12.4c** — Níveis, Árvore, Regras, busca por valor, esconder e esqueleto → plano próprio
 - **S12.4d** — propriedades, regras que perdem e estado forçado na tela → plano próprio
 - **S12.4e** — medir, usar a página, lado a lado, cobertura, atalhos e aceite → plano próprio
