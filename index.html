@@ -1787,8 +1787,8 @@ class Component extends DCLogic {
     const pin = ok.filter(x => x.pinned), rest = ok.filter(x => !x.pinned).slice(0, Math.max(0, this.histMax() - pin.length));
     const hist = [...pin, ...rest], done = () => { this.applyTheme(); this.writeConfig(); };
     if (UI === 'mesa') { // the Light Table takes only its own preferences; the current screen's go to storage as it would take them
-      const kept = {}; UI_KEYS.forEach(k => { const v = k in ui ? ui[k] : CONF.ui[k]; if (v !== undefined) kept[k] = v; });
-      CONF.ui = { ...kept, ...cfg };
+      const kept = { ...CONF.ui }; CFG_KEYS.forEach(k => { delete kept[k]; });
+      CONF.ui = { ...kept, ...cfg, ...ui };
       this.setState({ hist, ...(ui.mesa ? { mesa: ui.mesa } : {}) }, done);
     } else this.setState({ cfg, hist, ...ui }, done);
     this.toast('Configuração importada — pastas locais precisam ser reconectadas (handles não são exportáveis).', 'warn');

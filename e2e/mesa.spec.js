@@ -1162,12 +1162,12 @@ test('Mesa_Configuracao_ExportaImportaERestaura', async ({ page }) => {
   await appearance(page).getByRole('button', { name: 'Importar' }).click();
   await expect.poll(() => live(page, 'mesa')).toEqual({ ...DEFAULTS, sel: 'Azul' });
   expect((await live(page, 'hist')).map((h) => h.id)).toContain('folder:importado');
-  expect(await stores(page)).toEqual({ theme: 'Bright · 1 Papel', spacing: 90, mesa: { ...DEFAULTS, sel: 'Azul' } });
+  expect(await stores(page)).toEqual({ theme: 'Bright · 1 Papel', spacing: 90, doFuturo: { a: 1 }, mesa: { ...DEFAULTS, sel: 'Azul' } });
   const hist = await live(page, 'hist');
   await appearance(page).getByRole('button', { name: 'Restaurar padrões' }).click();
   await expect.poll(() => live(page, 'mesa')).toEqual(DEFAULTS);
   expect(await live(page, 'persp')).toBe(DEFAULTS.persp);
-  expect(await stores(page)).toEqual({ theme: 'Bright · 1 Papel', spacing: 90, mesa: DEFAULTS });
+  expect(await stores(page)).toEqual({ theme: 'Bright · 1 Papel', spacing: 90, doFuturo: { a: 1 }, mesa: DEFAULTS });
   expect(await live(page, 'hist')).toEqual(hist);
   await expect(appearance(page)).toBeVisible();
 });
