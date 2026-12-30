@@ -1336,6 +1336,12 @@ const compound = sel => (sel || '').trim().split(/\s*>\s*|\s+/).pop();
 const sliderBounds = (unit, x) => unit === 'px' ? [x.min, x.max, x.step] : unit === '%' ? [0, 200, 1] : unit === '' ? [0, 4, .05] : [+(x.min / 16).toFixed(3), +(x.max / 16).toFixed(3), .05];
 const DIFF_PAINT = { '-': ['var(--err)', 'rgba(var(--errRgb),.08)'], '+': ['var(--ok)', 'rgba(var(--okRgb),.08)'], ' ': ['var(--fg2)', 'transparent'] };
 const lineDiff = (a, b) => LayersCore.lineDiff(a, b).map(l => ({ no: l.no, text: l.text, color: DIFF_PAINT[l.kind][0], bg: DIFF_PAINT[l.kind][1] }));
+const notUtf8 = path => new Error(path + ' não está em UTF-8 — nada foi gravado; converta-o para UTF-8 e recarregue o projeto (R)');
+// The text of a file that will be written back, without its BOM. A lenient decode would replace the bytes it cannot read, and the write would keep the replacements.
+const utf8Text = (bytes, path) => { try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) { throw notUtf8(path); } };
+const hasBom = bytes => bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF;
+const sameBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+const fileBytes = async file => new Uint8Array(await file.arrayBuffer());
 async function writeInto(dir, path, text) { const ok = LayersCore.safePath(path); if (!ok) throw new Error('caminho recusado: ' + path); let d = dir; const parts = ok.split('/'); for (let i = 0; i < parts.length - 1; i++) d = await d.getDirectoryHandle(parts[i], { create: true }); const h = await d.getFileHandle(parts[parts.length - 1], { create: true }); const w = await h.createWritable(); await w.write(text); await w.close(); }
 
 // S4.5: durante o arrasto, plano cuja projeção cai inteira fora do palco (+ CULL_MARGIN) fica display:none (LayersCore.viewCuller).
@@ -1868,6 +1874,7 @@ class Component extends DCLogic {
     const sv0 = this.state.spread.on ? this.spreadView() : null, fw = sv0 && this.state.focus ? { x: this.state.focus.x + sv0.offs[sv0.ai], y: this.state.focus.y, zd: this.state.focus.zd } : null; // overview focus in WORLD x (it lives in active-page coordinates): re-based on the new active page after the load
     this.loadSeq = (this.loadSeq || 0) + 1; const seq = this.loadSeq; if (this.state.coverage) this.setState({ coverage: null }); // S9.1b: a result never outlives the project it read
     const bak = this.bakNote ? ' · ' + this.bakNote : ''; this.bakNote = null; // so a carga que o Reanalisar disparou mostra a nota; carga falha ou superada a descarta
+    this.lastRead = {}; // {path: bytes} of the last readText of each file of the connected folder
     this.mtimes = {}; // mtimes sao por projeto: sem isto o watch herda os da pasta anterior e o 1o foco acusa um aviso falso
     // F:66 — capturado JA AQUI, antes do primeiro await: se lido de novo depois de
     // this.readText() (que pode ficar pendente por um bom tempo numa pasta grande), um clique
@@ -1875,9 +1882,9 @@ class Component extends DCLogic {
     // passaria a tentar auto-criar sobre a pasta errada.
     const viaClick = this.dirViaClick;
     const semLayersJson = { title: 'Pasta sem layers.json legível na raiz.', body: 'O loader precisa de um layers.json na raiz da pasta conectada. O contrato está em docs/layers-json.md; se a interface mora numa subpasta, use o campo "base".' };
-    let raw, autoNote = null;
+    let raw, rawBytes = null, autoNote = null;
     try {
-      raw = await this.readText('layers.json');
+      raw = await this.readText('layers.json'); rawBytes = this.lastRead['layers.json'];
     } catch (e) {
       // outra conexao ja terminou e comprometeu this.state.dir enquanto este readText() estava
       // pendente — qualquer decisao daqui pra frente seria sobre a pasta errada
@@ -1902,7 +1909,7 @@ class Component extends DCLogic {
     if (mb.stale) return; // outra conexao comecou durante a leitura de mock/css ou o hoist das fontes
     if (seq !== this.loadSeq) return; // o await acima devolve o controle: ultima checagem, seguida SINCRONAMENTE do mount e das escritas de singleton
     this.varIdx = mb.built.varIdx; const host = this.pageRef.current; if (!host) { this.loadedSeq = seq; return; }
-    const { built, html, css, mockPath, dcFile, dcText, warn, dc } = mb; const { utility, snapMock, hostAttrs } = built; this.dropForce(); const { sh, rootEl } = this.mountMockDom(host, mb, true);
+    const { built, css, mockPath, dcFile, dcText, warn, dc } = mb; const { utility, snapMock, hostAttrs } = built; this.dropForce(); const { sh, rootEl } = this.mountMockDom(host, mb, true);
     this.applyHostAttrs(host, hostAttrs); this.mockRoot = rootEl; // host attributes first: ':host(...)' selectors depend on them
     this.sheets = built.sheets; this.origin = built.origin; this.soloRoot = built.soloRoot; this.styleFor = mb.styleFor; this.refreshHits();
     // the author's style="" as longhands, read before any preview is written; the wrapper's style is the loader's own
@@ -1956,7 +1963,7 @@ class Component extends DCLogic {
     this.watch = LayersCore.pickWatched(this.mtimes || {}, ['layers.json', mockPath, ...css.map(c => c.file), ...(dcText !== null ? [dcFile] : [])]); this.loadedSeq = seq;
     this.watchLayouts = {}; this.layoutProbe.delete(curLayout.id); // S9.1d: the layout that becomes active leaves the probe cache; the other layouts' watch is rebuilt by probeLayout
     if (!newProject && this.loaded && this.loaded.manifest !== raw) this.clearProbe(); // S9.1d: the manifest moved on disk, every cached probe hash was made against the old one
-    this.loaded = { manifest: raw, mock: html, mockPath, mt: { 'layers.json': (this.mtimes || {})['layers.json'], [mockPath]: (this.mtimes || {})[mockPath] } }; this.maskedCss = built.maskedCss; this.structural = ['layers.json', mockPath, ...this.maskedCss]; // S2.21: texto lido, base do backup do layout
+    this.loaded = { manifest: raw, manifestBytes: rawBytes || raw, mockBytes: mb.mockBytes, mockPath, mt: { 'layers.json': (this.mtimes || {})['layers.json'], [mockPath]: (this.mtimes || {})[mockPath] } }; this.maskedCss = built.maskedCss; this.structural = ['layers.json', mockPath, ...this.maskedCss]; // S2.21: o que foi lido, base do backup do layout
     if (!keepUndo || newProject) this.resetUndo(); else this.lastEdit = null;
     // S9.1d: a layout's steps survive only while its source is the one they were made against (the pending entry cannot tell: undone edits leave none)
     if (keepUndo && !newProject && (incomplete || (this.undoHash[curLayout.id] !== undefined && this.undoHash[curLayout.id] !== hash))) this.dropUndoFor(curLayout.id);
@@ -1990,7 +1997,7 @@ class Component extends DCLogic {
     const rd = p => this.readText(p, !opts.active);
     const base = man.base ? String(man.base).replace(/^\/+|\/+$/g, '') + '/' : ''; const P = p => joinPath(base, p);
     const mockPath = this.mockPathOf(man, layout, opts.state); const mockDir = mockPath.replace(/[^/]*$/, '');
-    let html; try { html = await rd(mockPath); } catch (e) { return { missing: true, mockPath }; }
+    let html; try { html = await rd(mockPath); } catch (e) { return { missing: true, mockPath }; } const mockBytes = this.lastRead[mockPath];
     const doc = new DOMParser().parseFromString(html, 'text/html'); const cssFiles = []; const warn = [];
     // <link rel=stylesheet> relativos → lidos da pasta; externos são descartados (só fontes do Google passam, no documento)
     doc.querySelectorAll('link[rel~="stylesheet"]').forEach(l => { const href = l.getAttribute('href') || ''; if (/^https?:/i.test(href)) { useLocalFaces(href, warn); } else if (href) cssFiles.push(joinPath(mockDir, href.replace(/^\/+/, ''))); });
@@ -2012,7 +2019,7 @@ class Component extends DCLogic {
     };
     // The mock's css with the given texts ({path: text}) in place of the ones read at load.
     const styleFor = texts => [':host{display:block}', ...sheets.map((x, i) => x.whole && Object.hasOwn(texts, x.file) && texts[x.file] !== x.text ? redo(x.file, texts[x.file]) : pasted[i]), ...vars].join('\n');
-    return { rootEl, styleText: styleFor({}), styleFor, dc: built.dc, built, html, css, mockPath, dcFile, dcText, warn };
+    return { rootEl, styleText: styleFor({}), styleFor, dc: built.dc, built, html, mockBytes, css, mockPath, dcFile, dcText, warn };
   }
   // Synchronous mount of a buildMockDom result into host's shadow root. active:true (loadProject, right after its seq check) may target the live stage host; otherwise that host is refused, never cleared.
   mountMockDom(host, mb, active = false) {
@@ -2803,14 +2810,14 @@ class Component extends DCLogic {
       if (l.id === P.layoutId) continue;
       const st = LayersCore.pickState(l.states, this.stateMap[LayersCore.stateMapKey(this.baseKey, l.id)]), src = joinPath(base, st ? st.mock : l.mock || 'layers/mock.html');
       if (src === L.mockPath) continue;
-      try { extra.push({ dest: LayersCore.layoutBackupPaths(at, src, l.id).mock, text: await (await (await this.fileHandle(src, false)).getFile()).text() }); } catch (e) { warns.push(l.name); }
+      try { extra.push({ dest: LayersCore.layoutBackupPaths(at, src, l.id).mock, bytes: await this.readBytes(src) }); } catch (e) { warns.push(l.name); }
     }
     if (this.state.dir !== dir) throw new Error('a pasta conectada mudou durante o backup');
     try {
-      await this.writeText(p.manifest, L.manifest);
+      await this.writeText(p.manifest, L.manifestBytes);
       if (this.state.dir !== dir) throw new Error('a pasta conectada mudou durante o backup');
-      await this.writeText(p.mock, L.mock);
-      for (const x of extra) { if (this.state.dir !== dir) throw new Error('a pasta conectada mudou durante o backup'); await this.writeText(x.dest, x.text); }
+      await this.writeText(p.mock, L.mockBytes);
+      for (const x of extra) { if (this.state.dir !== dir) throw new Error('a pasta conectada mudou durante o backup'); await this.writeText(x.dest, x.bytes); }
       return { dir: p.dir, files: extra.map(x => x.dest.slice(p.dir.length + 1)), warns };
     } catch (e) {
       // backup parcial nao conta: remove o carimbo meio escrito (melhor esforco)
@@ -3650,7 +3657,7 @@ class Component extends DCLogic {
     const disk = {}, failed = {}, files = this.filesOf(changes).filter(f => CSS_FILE.test(f.path)), active = this.curLayoutId();
     const partsOf = c => c.parts || [{ layoutId: active, key: c.key }], lists = (set && set.byLayout) || { [active]: changes }, partKey = (id, key) => id + '\n' + key;
     for (const f of files) {
-      try { disk[f.path] = read && Object.hasOwn(read, f.path) ? read[f.path] : await this.readText(f.path); } catch (e) { failed[f.path] = e.message; }
+      try { disk[f.path] = read && Object.hasOwn(read, f.path) ? read[f.path] : (await this.readSource(f.path)).text; } catch (e) { failed[f.path] = e.message; }
       if (!live()) return null;
       if (!failed[f.path] && this.drifted(f, disk[f.path], (set || {}).probed)) failed[f.path] = DRIFTED;
     }
@@ -3840,16 +3847,22 @@ class Component extends DCLogic {
   async readBytes(path) {
     const p = LayersCore.safePath(path);
     if (!p) throw new Error('caminho recusado: ' + path);
-    if (this.state.dir) { const h = await this.fileHandle(p, false); return new Uint8Array(await (await h.getFile()).arrayBuffer()); }
+    if (this.state.dir) { const h = await this.fileHandle(p, false); return fileBytes(await h.getFile()); }
     if (this.zip) { const hit = this.zip.files.get(this.zip.root + p); if (!hit) throw new Error('404 ' + p); return hit; }
     if (this.repo) return new Uint8Array(await this.repoFetch(p, 'arrayBuffer'));
     if (this.fixtureBase) { const r = await fetch(this.fixtureBase + p.split('/').map(encodeURIComponent).join('/')); if (!r.ok) throw new Error(r.status + ' ' + p); return new Uint8Array(await r.arrayBuffer()); }
     throw new Error('nenhum projeto conectado');
   }
   async readText(path, quiet) { // quiet: do not record the mtime (reads that must not feed the watch/external-edit guard)
-    if (this.state.dir) { const mt = this.mtimes = this.mtimes || {}; const h = await this.fileHandle(path, false); const f = await h.getFile(); if (!quiet) mt[path] = f.lastModified; return f.text(); }
+    if (this.state.dir) { const mt = this.mtimes = this.mtimes || {}; const h = await this.fileHandle(path, false); const f = await h.getFile(); if (!quiet) mt[path] = f.lastModified;
+      return new TextDecoder().decode(this.lastRead[path] = await fileBytes(f)); }
     if (this.fixtureBase && !this.zip && !this.repo) { const r = await fetch(this.fixtureBase + path.split('/').map(encodeURIComponent).join('/')); if (!r.ok) throw new Error(r.status + ' ' + path); return r.text(); }
     return new TextDecoder().decode(await this.readBytes(path));
+  }
+  // A file of the connected folder whose text or bytes go back to the disk: {text, bytes} of one read. Refuses one that is not UTF-8, which readText only shows.
+  async readSource(path, quiet) {
+    await this.readText(path, quiet); const bytes = this.lastRead[path]; if (!bytes) throw new Error('o projeto foi recarregado durante a leitura de ' + path);
+    return { text: utf8Text(bytes, path), bytes };
   }
   // GitHub publico: a arvore vem da API, os blobs de raw. Dois hosts, ambos com ACAO '*'
   // (medido). Nenhum token e pedido nem guardado — repositorio privado simplesmente 404.
@@ -3893,30 +3906,55 @@ class Component extends DCLogic {
     if (await d.requestPermission({ mode: 'readwrite' }) === 'granted') return true;
     throw new Error('permissão de escrita não concedida para a pasta ' + d.name);
   }
-  // F:63/64/70 — grava em .tmp e renomeia, guarda .bak da primeira versao da sessao, recusa
+  // F:63/64/70 — grava em .layers.tmp e renomeia, guarda .bak do que nao foi esta pagina que gravou, recusa
   // se o arquivo mudou fora do LAYERS desde a leitura, e registra o que foi feito.
-  async writeText(path, text) {
+  // data: text (the file must be UTF-8 and keeps its BOM) or bytes, written as they are.
+  // this.baks: {path: {bytes, bak}}, the last bytes this page wrote over a file it had copied. this.histCopied: {path: bytes} just copied to the history.
+  async writeText(path, data) {
     await this.ensureWrite();
-    this.mtimes = this.mtimes || {}; this.baks = this.baks || {};
+    this.mtimes = this.mtimes || {}; if (this.baksDir !== this.state.dir) { this.baksDir = this.state.dir; this.baks = {}; this.histCopied = {}; }
     const seen = this.mtimes[path], changed = () => new Error('o arquivo ' + path + ' mudou fora do LAYERS desde a leitura — recarregue o projeto (R) ou reconecte a pasta e refaça o ajuste para não sobrescrever a alteração');
-    let h = null, before = ''; // only NotFoundError means a new file: any other failure to read aborts before anything is created
+    let h = null, before = new Uint8Array(); // only NotFoundError means a new file: any other failure to read aborts before anything is created
     try { h = await this.fileHandle(path, false); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
-    if (h) { const f = await h.getFile(); before = await f.text(); if (seen !== undefined && f.lastModified !== seen) throw changed(); }
+    if (h) { const f = await h.getFile(); before = await fileBytes(f); if (seen !== undefined && f.lastModified !== seen) throw changed(); }
     else if (seen !== undefined) throw changed(); // read and then deleted outside: refuse, do not recreate it
-    if (before && !this.baks[path]) { try { await this.rawWrite(path + '.bak', before); this.baks[path] = true; } catch (e) {} }
-    const tmp = path + '.tmp';
+    let bytes = data;
+    if (typeof data === 'string') { // the BOM comes back, unless data brings it; a file with two reads as a text that starts with U+FEFF, and its draft needs both
+      const BOM = '\uFEFF', was = utf8Text(before, path); bytes = new TextEncoder().encode((hasBom(before) !== data.startsWith(BOM) || was.startsWith(BOM) ? BOM : '') + data);
+    }
+    const own = this.baks[path], hist = this.histCopied[path], inHist = !!hist && sameBytes(hist, before); let bak = !!own && own.bak;
+    if (before.length && !(own && sameBytes(own.bytes, before))) {
+      try { bak = await this.keepBak(path, before, inHist); }
+      catch (e) { if (!inHist) throw new Error('não foi possível guardar a cópia .bak de ' + path + ' (' + e.message + ') — nada foi gravado'); }
+    }
+    const tmp = path + '.layers.tmp';
     let moved = false;
     try {
       const th = await this.fileHandle(tmp, true);
-      const w = await th.createWritable(); await w.write(text); await w.close();
+      const w = await th.createWritable(); await w.write(bytes); await w.close();
       if (typeof th.move === 'function') { await th.move(path.split('/').pop()); moved = true; }
-      else { await this.rawWrite(path, text); const dir = await this.dirOf(tmp); await dir.removeEntry(tmp.split('/').pop()); moved = true; }
-    } catch (e) { if (!moved) await this.rawWrite(path, text); }
+      else { await this.rawWrite(path, bytes); const dir = await this.dirOf(tmp); await dir.removeEntry(tmp.split('/').pop()); moved = true; }
+    } catch (e) { if (!moved) await this.rawWrite(path, bytes); }
+    if (own || before.length) this.baks[path] = { bytes, bak };
     try { this.mtimes[path] = (await (await this.fileHandle(path, false)).getFile()).lastModified; if (this.watch && path in this.watch) this.watch[path] = this.mtimes[path]; } catch (e) { delete this.mtimes[path]; if (this.watch && path in this.watch) this.watch[path] = null; } // the old date would read as an outside change; null: checkStale takes the next date as the baseline
-    const [a, b] = await Promise.all([LayersCore.contentHash(before), LayersCore.contentHash(text)]);
-    this.writeLog = (this.writeLog || []).concat({ path, at: new Date().toISOString(), from: a.bytes, to: b.bytes, fromHash: a.sha256, toHash: b.sha256, bak: !!this.baks[path] });
+    const [a, b] = await Promise.all([LayersCore.contentHash(before), LayersCore.contentHash(bytes)]);
+    this.writeLog = (this.writeLog || []).concat({ path, at: new Date().toISOString(), from: a.bytes, to: b.bytes, fromHash: a.sha256, toHash: b.sha256, bak });
   }
-  async rawWrite(path, text) { const h = await this.fileHandle(path, true); const w = await h.createWritable(); await w.write(text); await w.close(); }
+  // Copies what is about to be replaced to <path>.bak, never over another file: one with the same bytes serves, else the first free of .bak-2, .bak-3…
+  // inHist: the history already has them, so any .bak there dispenses the copy. Returns whether a .bak holds them.
+  async keepBak(path, bytes, inHist) {
+    for (let n = 1; ; n++) {
+      const bak = path + '.bak' + (n > 1 ? '-' + n : ''); let h = null;
+      try { h = await this.fileHandle(bak, false); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+      if (!h) { try { await this.rawWrite(bak, bytes); return true; } catch (e) { await this.dropDraft(bak, true); throw e; } }
+      if (inHist) return false;
+      if (sameBytes(await fileBytes(await h.getFile()), bytes)) return true;
+    }
+  }
+  async rawWrite(path, data) {
+    const h = await this.fileHandle(path, true), w = await h.createWritable();
+    try { await w.write(data); await w.close(); } catch (e) { try { await w.abort(); } catch (e2) { /* already closed or errored */ } throw e; } // an open stream locks the file: it could not be removed
+  }
   async dirOf(path) { const ok = LayersCore.safePath(path); if (!ok) throw new Error('caminho recusado: ' + path); let d = this.state.dir; const parts = ok.split('/'); for (let i = 0; i < parts.length - 1; i++) d = await d.getDirectoryHandle(parts[i], { create: true }); return d; }
   log(line) { this.setState(s => ({ modal: s.modal ? { ...s.modal, log: [...s.modal.log, line] } : null })); }
   filesOf(changes) {
@@ -4066,7 +4104,7 @@ class Component extends DCLogic {
   notCssCode(path) { const p = this.state.project; return p && p.snapMock && path === p.mockPath ? 'SNAPSHOT_STYLE' : 'SOURCE_NOT_CSS'; }
   async draftDc(f, say = l => this.log(l), dir = this.state.dir) { // say: the calling run's logger (silent once that run was superseded)
     try {
-      const r = this.patchedDc(await this.readText(f.path), f.list);
+      const r = this.patchedDc((await this.readSource(f.path)).text, f.list);
       f.list.forEach(c => { if (c.ids.length > 1 || this.changeGroup(c).length > 1) say('⚠ ' + f.path + ':' + (ruleOf(c)[2] || '?') + ' ' + kebab(c.prop) + ' — TPL_FANOUT: ' + dcWhy({ code: 'TPL_FANOUT' })); });
       f.list.filter(c => !isTplChange(c)).forEach(c => say('✗ ' + f.path + ':' + (ruleOf(c)[2] || '?') + ' ' + kebab(c.prop) + ' — SOURCE_NOT_CSS: ' + dcWhy({ code: 'SOURCE_NOT_CSS' })));
       r.refused.forEach(x => say('✗ ' + f.path + ':' + (ruleOf(x.item.c)[2] || '?') + ' ' + x.item.prop + ' — ' + x.code + ': ' + dcWhy(x) + '\n    snippet: ' + x.item.prop + ': ' + x.item.to));
@@ -4184,16 +4222,16 @@ class Component extends DCLogic {
       if (!f.dc && !/\.css$/.test(f.path)) { if (HTML_FILE.test(f.path)) why[f.path] = dcWhy({ code: this.notCssCode(f.path) }); continue; }
       if (!this.state.dir) { this.log('· ' + f.path + ' → ' + f.hist + ' (histórico) · rascunho promovido (simulado)'); entry.files.push(f); continue; }
       if (!(this.draftedPaths && this.draftedPaths.has(f.path))) { refuse(f, '⚠', 'sem rascunho gravado por este run — nada foi gravado neste arquivo'); continue; } // a draft this run did not write may be a stale or hand-edited file
-      try { const orig = await this.readText(f.path); if (!f.dc && this.drifted(f, orig, (set || {}).probed)) { refuse(f, '✗', DRIFTED); continue; } const draft = await this.readText(f.draft, true); if (f.dc && this.patchedDc(orig, f.list).text !== draft) { refuse(f, '✗', 'o arquivo mudou depois do rascunho — refaça o rascunho (nada foi gravado)'); continue; } if (!f.dc && draft === '' && orig !== '') { refuse(f, '✗', 'rascunho vazio — refaça o rascunho (nada foi gravado)'); continue; } ready.push({ f, orig, draft }); }
+      try { const { text: orig, bytes } = await this.readSource(f.path); if (!f.dc && this.drifted(f, orig, (set || {}).probed)) { refuse(f, '✗', DRIFTED); continue; } const draft = (await this.readSource(f.draft, true)).text; if (f.dc && this.patchedDc(orig, f.list).text !== draft) { refuse(f, '✗', 'o arquivo mudou depois do rascunho — refaça o rascunho (nada foi gravado)'); continue; } if (!f.dc && draft === '' && orig !== '') { refuse(f, '✗', 'rascunho vazio — refaça o rascunho (nada foi gravado)'); continue; } ready.push({ f, orig, bytes, draft }); }
       catch (e) { refuse(f, '✗', e.message); }
     }
     const write = await this.proveDrafts(ready, { set, seq, refuse, say, gone }); if (!write || gone() && !stale()) return; // closed before the first write: nothing is written
     const unproved = new Set(ready.filter(r => !write.includes(r)).map(r => r.f.path)); entry.changes = changes.filter(c => !unproved.has(ruleOf(c)[0])); // what the proof refused stays out of the history
-    for (const { f, orig, draft } of write) {
+    for (const { f, bytes, draft } of write) {
       try {
         f.hist = await this.freeHist(f.hist); (this.histNames = this.histNames || {})[f.path] = f.hist;
         if (stale()) throw new Error(RELOADED + ' — nada foi gravado neste arquivo');
-        await this.writeText(f.hist, orig);
+        await this.writeText(f.hist, bytes); this.histCopied = { [f.path]: bytes };
         if (stale()) throw new Error(RELOADED + ' — nada foi gravado neste arquivo'); // writeText writes into the folder connected NOW
         await this.writeText(f.path, draft); if (!stale()) this.savedTexts[f.path] = draft; entry.written[f.path] = this.mtimes[f.path]; if (entry.written[f.path] === undefined) entry.text[f.path] = draft; if (!f.dc && draft !== this.draftedPaths.get(f.path)) entry.hand.push(f.path); entry.files.push(f); if (f.dc && !stale()) this.dc.text = draft; say('✓ ' + f.path + ' substituído · histórico em ' + f.hist); /* the file is replaced: rollback must see it even when the draft cleanup fails */
         if (this.state.dir === dir0) { try { const dir = await this.dirOf(f.draft); delete this.mtimes[f.draft]; await dir.removeEntry(f.draft.split('/').pop()); } catch (e) { say('⚠ ' + f.draft + ': rascunho não removido (' + e.message + ')'); } }
@@ -4268,7 +4306,7 @@ class Component extends DCLogic {
       if (moved.length) { this.toast('Reverter recusado: ' + moved.join(', ') + ' mudou fora do LAYERS depois da aprovação. Recarregue (R) e revise.'); return; }
     }
     const failed = {}, back = []; // the files first: the preview and the history follow what was really restored
-    if (this.state.dir) for (const f of h.files) { try { const text = await this.readText(f.hist); await this.writeText(f.path, text); if (seq === this.loadSeq) this.savedTexts[f.path] = text; back.push(f); } catch (e) { failed[f.path] = e.message; } }
+    if (this.state.dir) for (const f of h.files) { try { const { text, bytes } = await this.readSource(f.hist); await this.writeText(f.path, bytes); if (seq === this.loadSeq) this.savedTexts[f.path] = text; back.push(f); } catch (e) { failed[f.path] = e.message; } }
     const lost = Object.keys(failed), stays = c => Object.hasOwn(failed, ruleOf(c)[0]);
     if (lost.length) this.toast('Reverter não gravou ' + lost.map(p => p + ' (' + failed[p] + ')').join(', ') + ': o valor aprovado continua lá e a entrada fica no histórico.' + (back.length ? ' Restaurado: ' + back.map(f => f.path).join(', ') + '.' : ''), 'warn');
     if (lost.length && !back.length) return;
@@ -4290,9 +4328,10 @@ class Component extends DCLogic {
     if (set && set.warnings.length) this.toast(set.warnings.join(' · '), 'warn');
     const changes = set ? set.changes : this.state.changes, files = this.filesOf(changes); const out = [];
     for (const f of files) {
-      const isCss = /\.css$/.test(f.path); let orig = null;
-      if (this.state.dir && (isCss || f.dc)) { try { orig = await this.readText(f.path); } catch (e) {} }
-      if (orig !== null && f.dc) { const r = this.patchedDc(orig, f.list); out.push({ path: f.path, note: r.refused.length ? '(' + r.refused.length + ' de ' + f.list.length + ' edição(ões) recusada(s) — ver Rascunho)' : '', lines: lineDiff(orig, r.text) }); }
+      const isCss = /\.css$/.test(f.path); let orig = null, why = '';
+      if (this.state.dir && (isCss || f.dc)) { try { orig = (await this.readSource(f.path)).text; } catch (e) { if (e.message === notUtf8(f.path).message) why = e.message; } }
+      if (why) { out.push({ path: f.path, note: '(' + why + ')', lines: [] }); this.toast(why, 'warn'); }
+      else if (orig !== null && f.dc) { const r = this.patchedDc(orig, f.list); out.push({ path: f.path, note: r.refused.length ? '(' + r.refused.length + ' de ' + f.list.length + ' edição(ões) recusada(s) — ver Rascunho)' : '', lines: lineDiff(orig, r.text) }); }
       else if (orig !== null && this.drifted(f, orig, set && set.probed)) { out.push({ path: f.path, note: '(' + DRIFTED + ')', lines: [] }); this.toast(f.path + ': ' + DRIFTED, 'warn'); }
       else if (orig !== null) out.push({ path: f.path, note: '', lines: lineDiff(orig, this.patched(orig, f.list, f.path)) });
       else { const lines = []; f.list.forEach(c => { const ln = ruleOf(c)[2]; const g = { color: 'var(--fg2)', bg: 'transparent' };
@@ -4323,7 +4362,7 @@ class Component extends DCLogic {
     if (failure) { log.push('✗ a prova falhou: ' + failure.message + ' — nada foi gravado'); show([]); return; }
     const changes = proof.kept, files = this.filesOf(changes); log.push(...this.proofLines(proof));
     if (this.nothingLeft(proof)) { files.filter(f => proof.failed[f.path]).forEach(f => log.push('✗ ' + f.path + ': ' + proof.failed[f.path])); show([], this.nothingWritten(proof)); return; }
-    for (const f of files) { if (f.dc) { try { const r = this.patchedDc(await this.readText(f.path), f.list); if (!r.applied) { log.push('⚠ ' + f.path + ': nenhuma edição gravável'); continue; } await writeInto(target, f.path, r.text); log.push('✓ ' + f.path + ' (' + r.applied + '/' + f.list.length + ')'); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } continue; } if (!/\.css$/.test(f.path)) { log.push('⚠ ' + f.path + ': fonte TS — não exportado'); continue; } try { if (proof.failed[f.path]) throw new Error(proof.failed[f.path]); await writeInto(target, f.path, proof.texts[f.path]); log.push('✓ ' + f.path); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } }
+    for (const f of files) { if (f.dc) { try { const r = this.patchedDc((await this.readSource(f.path)).text, f.list); if (!r.applied) { log.push('⚠ ' + f.path + ': nenhuma edição gravável'); continue; } await writeInto(target, f.path, r.text); log.push('✓ ' + f.path + ' (' + r.applied + '/' + f.list.length + ')'); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } continue; } if (!/\.css$/.test(f.path)) { log.push('⚠ ' + f.path + ': fonte TS — não exportado'); continue; } try { if (proof.failed[f.path]) throw new Error(proof.failed[f.path]); await writeInto(target, f.path, proof.texts[f.path]); log.push('✓ ' + f.path); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } }
     const manifest = changes.map(c => ({ file: ruleOf(c)[0], selector: this.patchSel(c), line: ruleOf(c)[2], property: kebab(c.prop), from: c.from, to: c.to, elements: c.ids.length, scope: c.scope }));
     try { await writeInto(target, 'layers-changes.json', JSON.stringify(manifest, null, 2)); log.push('✓ layers-changes.json (manifesto)'); } catch (e) { log.push('✗ manifesto: ' + e.message); }
     // F:70 — what this session wrote: path, when, size before/after, SHA-256 before/after (format v2)

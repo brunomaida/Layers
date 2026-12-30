@@ -247,10 +247,10 @@ for (let part = 0; part < 5; part++) {
 // The ten closes, as [phase, call]: the writes and the swaps (close, move) of drafts, histories, .bak and originals. By name, not by
 // number: the number of reads can vary between runs.
 const CLOSE_AT = [
-  [0, 'write a.design-draft.css.tmp'], [0, 'move b.design-draft.css.tmp'],
+  [0, 'write a.design-draft.css.layers.tmp'], [0, 'move b.design-draft.css.layers.tmp'],
   // the two 'close <file>.css.<stamp>' points are the only guard of "history before the original": keep them
-  [1, 'close a.css.<stamp>'], [1, 'write a.css.bak'], [1, 'close a.css.tmp'], [1, 'close b.css.<stamp>'], [1, 'close b.css.tmp'],
-  [2, 'write a.css.tmp'], [2, 'move a.css.tmp'], [2, 'move b.css.tmp'],
+  [1, 'close a.css.<stamp>'], [1, 'write a.css.bak'], [1, 'close a.css.layers.tmp'], [1, 'close b.css.<stamp>'], [1, 'close b.css.layers.tmp'],
+  [2, 'write a.css.layers.tmp'], [2, 'move a.css.layers.tmp'], [2, 'move b.css.layers.tmp'],
 ];
 
 for (let part = 0; part < 2; part++) {
