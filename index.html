@@ -3953,7 +3953,7 @@ class Component extends DCLogic {
   // se o arquivo mudou fora do LAYERS desde a leitura, e registra o que foi feito.
   // data: text (the file must be UTF-8 and keeps its BOM) or bytes, written as they are.
   // Every handle comes from the folder of the call: another one connected meanwhile is never touched, and the write stops.
-  // this.baks: {path: the last bytes this page wrote there}, once it made a .bak of the file. this.histCopied: {path: bytes} just copied to the history.
+  // this.baks: {path: {bytes, bak}}, the last bytes this page wrote there, once what they replaced had a copy; bak: that was a .bak, not only the history. this.histCopied: {path: bytes} just copied to the history.
   async writeText(path, data) {
     const dir = this.state.dir, sameDir = () => { if (this.state.dir !== dir) throw new Error('a pasta conectada mudou — nada foi gravado'); };
     await this.ensureWrite(); sameDir();
@@ -3965,8 +3965,8 @@ class Component extends DCLogic {
     else if (seen !== undefined) throw changed(); // read and then deleted outside: refuse, do not recreate it
     const bytes = typeof data === 'string' ? withBom(data, before, path) : data;
     sameDir();
-    const own = this.baks[path], hist = this.histCopied[path], inHist = !!hist && sameBytes(hist, before); let bak = !!own;
-    if (before.length && !(own && sameBytes(own, before))) {
+    const own = this.baks[path], hist = this.histCopied[path], inHist = !!hist && sameBytes(hist, before); let bak = !!own && own.bak;
+    if (before.length && !(own && sameBytes(own.bytes, before))) {
       try { bak = await this.keepBak(path, before, inHist, dir) || bak; }
       catch (e) { sameDir(); if (!inHist) throw new Error('não foi possível guardar a cópia .bak de ' + path + ' (' + e.message + ') — nada foi gravado'); }
     }
@@ -3981,7 +3981,7 @@ class Component extends DCLogic {
       if (th && typeof th.move === 'function') { try { await th.move(path.split('/').pop()); moved = true; } catch (e) { await unchanged(); } }
       if (!moved) await this.rawWrite(path, bytes, dir);
     } finally { if (!moved) { try { await (await this.dirOf(tmp, dir)).removeEntry(tmp.split('/').pop()); } catch (e) { /* never created */ } } }
-    const here = this.state.dir === dir; if (here && bak) this.baks[path] = bytes; // the registers belong to the folder connected now
+    const here = this.state.dir === dir; if (here && (bak || inHist)) this.baks[path] = { bytes, bak }; // the registers belong to the folder connected now
     if (here) try { this.mtimes[path] = (await (await this.fileHandle(path, false, dir)).getFile()).lastModified; if (this.watch && path in this.watch) this.watch[path] = this.mtimes[path]; } catch (e) { delete this.mtimes[path]; if (this.watch && path in this.watch) this.watch[path] = null; } // the old date would read as an outside change; null: checkStale takes the next date as the baseline
     const [a, b] = await Promise.all([LayersCore.contentHash(before), LayersCore.contentHash(bytes)]);
     this.writeLog = (this.writeLog || []).concat({ path, at: new Date().toISOString(), from: a.bytes, to: b.bytes, fromHash: a.sha256, toHash: b.sha256, bak });

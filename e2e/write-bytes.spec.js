@@ -163,7 +163,23 @@ test('Aprovar_BakDoUsuario_NaoSobrescreve', async ({ page }) => {
   files = await disk(page);
   expect(files['style.css']).toBe(RULE);
   expect(files['style.css.bak']).toBe('MY OWN BACKUP');
-  expect(files['style.css.bak-2'], 'the approved version, which nothing else keeps').toBe('.a { padding-top: 8px; }\n');
+  expect(Object.keys(files).filter((p) => p.startsWith('style.')).sort(), 'the approved version is what this page wrote: no copy').toEqual(['style.css', 'style.css.bak']);
+  expect(await page.evaluate(() => window.__logic.writeLog.filter((w) => w.path === 'style.css').map((w) => w.bak)), 'the user\'s .bak is not claimed as a copy').toEqual([false, false]);
+});
+
+test('Reverter_EmVariasSessoes_NaoAcumulaBak', async ({ page }) => {
+  await start(page, {});
+  for (const value of ['8px', '9px', '10px']) {
+    await page.evaluate(() => { const l = window.__logic; l.baks = {}; l.histCopied = {}; }); // what a new page starts with
+    await press(page);
+    await edit(page, '#a', 'paddingTop', value, 'one');
+    await run(page, 'makeDraft');
+    await run(page, 'approve');
+    expect((await disk(page))['style.css']).toContain(value);
+    await run(page, 'rollback');
+  }
+  const files = await disk(page);
+  expect(Object.fromEntries(Object.entries(files).filter(([p]) => p.startsWith('style.')))).toEqual({ 'style.css': RULE, 'style.css.bak': RULE });
 });
 
 // The history entry of an earlier Aprovar does not stand for what the file holds now.
