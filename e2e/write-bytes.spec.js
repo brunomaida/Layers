@@ -536,6 +536,34 @@ for (const held of [false, true]) {
   });
 }
 
+// Another program has the new empty file open: `tries` removals fail, and it saves its text and closes during the last of them.
+async function savedWhileHeld(page, name, tries) {
+  await diskFull(page);
+  await page.evaluate(([name, tries]) => {
+    const proto = FileSystemDirectoryHandle.prototype, orig = proto.removeEntry; let n = 0;
+    proto.removeEntry = async function (entry, ...rest) {
+      if (entry !== name || ++n > tries) return orig.call(this, entry, ...rest);
+      if (n === tries) { window.__armFaults(null); const w = await (await this.getFileHandle(name)).createWritable(); await w.write('saved outside'); await w.close(); window.__reached = true; }
+      throw new DOMException('held', 'NoModificationAllowedError');
+    };
+  }, [name, tries]);
+}
+test('GravarPedidos_DiscoCheioESalvoForaEntreTentativas_FicaOTexto', async ({ page }) => {
+  await startRequests(page, {});
+  await savedWhileHeld(page, REQ, 3);
+  await run(page, 'exportRequests');
+  expect(await page.evaluate(() => window.__reached)).toBe(true);
+  expect((await disk(page))[REQ]).toBe('saved outside');
+});
+test('Gerar_DiscoCheioESalvoForaEntreTentativas_FicaOTexto', async ({ page }) => {
+  await start(page, {});
+  await editA(page);
+  await savedWhileHeld(page, DRAFT, 8); // the 6 tries of writeText, then the ones of dropDraft
+  await run(page, 'makeDraft');
+  expect(await page.evaluate(() => window.__reached)).toBe(true);
+  expect((await disk(page))[DRAFT]).toBe('saved outside');
+});
+
 test('GravarPedidos_DiscoCheioComArquivoVazioDoUsuario_Fica', async ({ page }) => {
   await startRequests(page, { [REQ]: '' });
   const before = await disk(page);
