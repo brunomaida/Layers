@@ -1100,12 +1100,12 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
           <sc-if value="{{ n.isTree }}" hint-placeholder-val="{{ false }}">
             <div role="listitem" data-row="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:26px;border-radius:5px;padding-left:{{ n.indent }};background:{{ n.bg }}">
               <button type="button" aria-label="{{ n.foldName }}" aria-expanded="{{ n.open }}" onClick="{{ n.toggle }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;flex:none;width:24px;height:26px;padding:0;margin:0 -2px;visibility:{{ n.fold }}"><span aria-hidden="true" style="flex:none;width:5px;height:5px;border-right:1.5px solid var(--fg3);border-bottom:1.5px solid var(--fg3);transform:{{ n.turn }}"></span></button>
-              <button type="button" data-name="1" title="{{ n.name }}" aria-current="{{ n.current }}" onClick="{{ n.pick }}" onDoubleClick="{{ n.isolate }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 6px 0 0;display:flex;align-items:center;gap:7px;text-align:left;white-space:nowrap;font-size:calc(13.5px*var(--fs));font-weight:{{ n.weight }};color:{{ n.fg }}"><span data-swatch="1" aria-hidden="true" style="width:12px;height:7px;flex:none;transform:skewX(-38deg);border-radius:1px;background:{{ n.color }};opacity:{{ n.fade }}"></span><span style="flex:0 1 auto;overflow:hidden;text-overflow:ellipsis">{{ n.name }}</span><span style="flex:0 9999 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--fg3)">{{ n.text }}</span></button>
+              <button type="button" data-name="1" title="{{ n.title }}" aria-current="{{ n.current }}" onClick="{{ n.pick }}" onDoubleClick="{{ n.isolate }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 6px 0 0;display:flex;align-items:center;gap:7px;text-align:left;white-space:nowrap;font-size:calc(13.5px*var(--fs));font-weight:{{ n.weight }};color:{{ n.fg }}"><span data-swatch="1" aria-hidden="true" style="width:12px;height:7px;flex:none;transform:skewX(-38deg);border-radius:1px;background:{{ n.color }};opacity:{{ n.fade }}"></span><span style="flex:0 1 auto;overflow:hidden;text-overflow:ellipsis">{{ n.name }}</span><span style="flex:0 9999 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--fg3)">{{ n.text }}</span></button>
               <sc-if value="{{ n.hasCode }}" hint-placeholder-val="{{ false }}"><button type="button" data-code="1" aria-label="{{ n.codeName }}" title="Código da regra" aria-expanded="{{ n.codeOpen }}" onClick="{{ n.toggleCode }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;flex:none;width:26px;height:24px;padding:0;color:var(--fg3)" style-hover="background:var(--bg2)"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M7 5l-4 5 4 5M13 5l4 5-4 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></sc-if>
             </div>
           </sc-if>
           <sc-if value="{{ n.isFile }}" hint-placeholder-val="{{ false }}">
-            <div role="listitem" data-row="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:26px;border-radius:5px;"><button type="button" data-name="1" aria-expanded="{{ n.open }}" onClick="{{ n.pick }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 8px;display:flex;align-items:center;gap:9px;text-align:left;white-space:nowrap;font-size:calc(13px*var(--fs));font-weight:600;color:var(--fg3)"><span style="overflow:hidden;text-overflow:ellipsis">{{ n.name }}</span><span aria-hidden="true" style="flex:none;width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:{{ n.turn }}"></span></button></div>
+            <div role="listitem" data-row="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:26px;border-radius:5px;background:{{ n.bg }}"><button type="button" data-name="1" aria-expanded="{{ n.open }}" onClick="{{ n.pick }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 8px;display:flex;align-items:center;gap:9px;text-align:left;white-space:nowrap;font-size:calc(13px*var(--fs));font-weight:600;color:var(--fg3)"><span style="overflow:hidden;text-overflow:ellipsis">{{ n.name }}</span><span aria-hidden="true" style="flex:none;width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:{{ n.turn }}"></span></button></div>
           </sc-if>
           <sc-if value="{{ n.isRule }}" hint-placeholder-val="{{ false }}">
             <div role="listitem" data-row="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:26px;border-radius:5px;background:{{ n.bg }}">
@@ -1529,11 +1529,13 @@ const rgbaOf = css => {
   }
   return v;
 };
+// The value a style holds for the physical prop, under its own name or a logical one.
+const styleValue = (style, prop) => { const name = [...style].filter(p => physicalProp(p) === prop).pop(); return name ? style.getPropertyValue(name) : ''; };
 // The longhand a declaration gives prop; '' through var(), which only the browser resolves on an element.
 const longCache = new Map();
 const longValue = (name, value, prop) => {
   const key = name + ':' + value + ':' + prop; let v = longCache.get(key);
-  if (v === undefined) { scratchStyle.cssText = ''; scratchStyle.setProperty(name, value); longCache.set(key, v = scratchStyle.getPropertyValue(prop)); }
+  if (v === undefined) { scratchStyle.cssText = ''; scratchStyle.setProperty(name, value); longCache.set(key, v = styleValue(scratchStyle, prop)); }
   return v;
 };
 // Longhands a block declares: a property outside them has no cascade to resolve.
@@ -1985,6 +1987,7 @@ class Component extends DCLogic {
     this.varIdx = mb.built.varIdx; const host = this.pageRef.current; if (!host) { this.loadedSeq = seq; return; }
     const { built, html, css, mockPath, dcFile, dcText, warn, dc } = mb; const { utility, snapMock, hostAttrs } = built; this.dropForce(); const { sh, rootEl } = this.mountMockDom(host, mb, true);
     this.applyHostAttrs(host, hostAttrs); this.mockRoot = rootEl; // host attributes first: ':host(...)' selectors depend on them
+    if (UI === 'mesa') rootEl.addEventListener('transitionend', () => { if (rootEl === this.mockRoot && this.state.treeQ.trim()) this.valueSoon(); }); // goes with the page
     this.sheets = built.sheets; this.origin = built.origin; this.soloRoot = built.soloRoot; this.styleFor = mb.styleFor; this.refreshHits();
     // the author's style="" as longhands, read before any preview is written; the wrapper's style is the loader's own
     this.authorInline = new WeakMap([...(built.soloRoot ? [rootEl] : []), ...rootEl.querySelectorAll('[style]')].map(e => [e, inlineLongs(e)]));
@@ -3421,7 +3424,7 @@ class Component extends DCLogic {
     const s = this.state; const cf = this.codeFor(rule); const buf = s.codeBuf[rule.key]; const code = buf !== undefined ? buf : cf.text; const dirty = buf !== undefined && buf !== cf.text; const isCss = /\.css$/.test(rule.file);
     return { isNode: false, isCode: true, codeKey: rule.key, indent, code, rows: Math.min(16, Math.max(3, code.split('\n').length + 1)), dirty, codeBdr: dirty ? 'var(--sel)' : cf.real ? 'rgba(var(--selRgb),.45)' : 'var(--line1)',
       codeLabel: (cf.real ? 'arquivo real · ' : 'síntese do mock · ') + rule.file + (rule.line ? ' L' + rule.line : ''),
-      note: !isCss ? 'Fonte TS/JS: o código é referência — declarações "prop: valor;" dentro de { } são aplicadas ao mock e registradas em Ajustes (patch manual no .ts).' : UI === 'mesa' && !cf.real ? 'Regra montada a partir da página. Conecte a pasta para ver a do arquivo.' : (cf.real ? 'Edite as declarações e Aplicar: ' : 'Regra reconstruída dos estilos do mock (conecte a pasta 📁 para ver o bloco real). Aplicar: ') + (scopeNote || 'vale para todos os ' + (UI === 'mesa' ? this.codeCount(rule.ids[0], rule.ids) : rule.ids.length) + ' uso(s) e entra em Ajustes (De → Para).'),
+      note: UI === 'mesa' && !cf.real ? 'Regra montada a partir da página. Conecte a pasta para ver a do arquivo.' : !isCss ? 'Fonte TS/JS: o código é referência — declarações "prop: valor;" dentro de { } são aplicadas ao mock e registradas em Ajustes (patch manual no .ts).' : (cf.real ? 'Edite as declarações e Aplicar: ' : 'Regra reconstruída dos estilos do mock (conecte a pasta 📁 para ver o bloco real). Aplicar: ') + (scopeNote || 'vale para todos os ' + (UI === 'mesa' ? this.codeCount(rule.ids[0], rule.ids) : rule.ids.length) + ' uso(s) e entra em Ajustes (De → Para).'),
       set: e => { const v = e.target.value; this.setState(st => ({ codeBuf: { ...st.codeBuf, [rule.key]: v } })); }, key: e => { e.stopPropagation(); if (e.key === 'Escape') e.target.blur(); if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') this.applyCode(rule); },
       apply: () => this.applyCode(rule), discard: () => this.setState(st => { const b = { ...st.codeBuf }; delete b[rule.key]; return { codeBuf: b }; }) };
   }
@@ -4445,8 +4448,8 @@ class Component extends DCLogic {
     if (!this._tint || this._tint.k !== k) this._tint = { k, v: Array.from({ length: s.maxDepth + 1 }, (_, d) => LayersCore.rampColor(m.ramp, d, s.maxDepth)) };
     return { focus: true, hl: m.hl, others: m.others, wire: false, wireAlpha: 0, tint: this._tint.v };
   }
-  // The list on screen: a search shows the tree and leaves the stored mode as it is.
-  mesaList() { return this.state.treeQ.trim() ? 'arvore' : this.state.mesa.list; }
+  // The list on screen: the levels have no search, so there it shows the tree and the stored mode stays.
+  mesaList() { const list = this.state.mesa.list; return list === 'niveis' && this.state.treeQ.trim() ? 'arvore' : list; }
   // The element's own text, flattened as the search compares it.
   ownText(n) {
     const nodes = this.state.nodes; if (!this._said || this._said.nodes !== nodes) this._said = { nodes, text: new Map() };
@@ -4464,9 +4467,10 @@ class Component extends DCLogic {
   // What the values of one element are written with: style="" when it wins (the preview writes there), else the winning declaration.
   writtenBy(el) {
     const hits = this.hitsOf(el), env = envOf(el), inline = el === this.mockRoot && !this.soloRoot ? undefined : inlineLongs(el);
+    const own = new Map([...el.style].map(name => [physicalProp(name), name])); // physical name -> the one style="" holds it under
     return prop => {
-      if (!hits.some(h => declares(h.block, prop)) && !el.style.getPropertyValue(prop)) return ''; // most properties of an element: skip the cascade
-      const r = LayersCore.resolveProp(hits, prop, env, inline); if (r.inline) return el.style.getPropertyValue(prop);
+      if (!own.has(prop) && !hits.some(h => declares(h.block, prop))) return ''; // most properties of an element: skip the cascade
+      const r = LayersCore.resolveProp(hits, prop, env, inline); if (r.inline) return el.style.getPropertyValue(own.get(prop));
       const covers = r.winner ? r.winner.block.props.filter(p => expandDecl(p.name, p.value).includes(prop)) : [];
       const d = covers.filter(p => p.important).pop() || covers.pop();
       return d ? longValue(d.name, d.value, prop) : '';
@@ -4699,7 +4703,7 @@ class Component extends DCLogic {
     const quoted = n => { const t = n.text || ''; return n.name + (t ? ' “' + (t.length > 22 ? t.slice(0, 21) + '…' : t) + '”' : ''); };
     const family = id => id === selId || selId.startsWith(id + '.') || id.startsWith(selId + '.');
     const toggle = (key, k) => this.setState(st => ({ [key]: { ...st[key], [k]: !st[key][k] } }));
-    const turn = open => open ? 'rotate(45deg)' : 'rotate(-45deg)', bool = v => v ? 'true' : 'false';
+    const turn = open => open ? 'rotate(45deg)' : 'rotate(-45deg)', bool = v => v ? 'true' : 'false', tintHit = 'rgba(var(--selRgb),.16)';
     // the code opens with the text of the file, and on the element the panel shows
     const code = (key, k, open, file, id) => ({ codeOpen: bool(open), toggleCode: () => { toggle(key, k); if (open) return; this.loadFile(file); if (id !== selId) this.select(id, false, true); } });
     const element = l => { const on = l.id === selId; return { id: l.id, name: quoted(l.n), current: on ? 'true' : null, weight: on ? 700 : 400, fg: on ? 'var(--sel)' : 'var(--fg0)', pick: () => this.select(l.id, false, true) }; };
@@ -4715,15 +4719,15 @@ class Component extends DCLogic {
         const n = l.n; if (levels) return { isNode: true, ...element(l), ...hover({ hoverLayer: n.depth }) };
         const hit = l.hit === 'hit', found = hit && this.mesaHit(n), on = l.id === selId, file = ruleOf(n)[0];
         // indent: 138px keeps 60px for the name beside the arrow (20), the sample (12), the code button (26) and the gaps (20)
-        return { isTree: true, ...element(l), ...hover({ hoverId: l.id }), name: n.name, text: (found && found.value) || n.text || '', weight: on || hit ? 700 : 400, bg: on ? 'var(--bg2)' : hit ? 'rgba(var(--selRgb),.16)' : 'transparent',
+        return { isTree: true, ...element(l), ...hover({ hoverId: l.id }), name: n.name, title: found && found.value ? n.name + ' · ' + found.value : n.name, text: (found && found.value) || n.text || '', weight: on || hit ? 700 : 400, bg: on ? 'var(--bg2)' : hit ? tintHit : 'transparent',
           indent: 'min(' + n.depth * 11 + 'px, calc(100% - 138px))', color: tint[n.depth], fade: family(l.id) ? 1 : 0.45, isolate: () => this.isolate(l.id),
           fold: l.folds ? 'visible' : 'hidden', foldName: 'Abrir ' + n.name, turn: turn(!l.closed), open: bool(!l.closed), toggle: () => toggle('treeClosed', l.id),
           hasCode: n.own && !!file, codeName: 'Código da regra de ' + n.name, ...code('hierCode', l.id, l.codeOpen, file, l.id) };
       },
-      file: l => ({ isFile: true, id: l.id, ...hover(), name: l.file, open: bool(l.open), turn: turn(l.open), pick: () => this.setState(st => ({ elOpen: { ...st.elOpen, [l.file]: !l.open } })) }),
+      file: l => ({ isFile: true, id: l.id, ...hover(), name: l.file, bg: l.hit ? tintHit : 'transparent', open: bool(l.open), turn: turn(l.open), pick: () => { if (!l.forced) this.setState(st => ({ elOpen: { ...st.elOpen, [l.file]: !l.open } })); } }),
       rule: l => {
         const { rule: r, uses } = l, first = uses.includes(selId) ? selId : uses[0], on = r.key === selRule;
-        return { isRule: true, id: l.id, ...hover({ hoverIds: new Set(uses) }), name: r.selector, count: uses.length + (uses.length === 1 ? ' uso' : ' usos'), bg: on ? 'var(--bg2)' : 'transparent', fg: on ? 'var(--sel)' : 'var(--fg0)',
+        return { isRule: true, id: l.id, ...hover({ hoverIds: new Set(uses) }), name: r.selector, count: uses.length + (uses.length === 1 ? ' uso' : ' usos'), bg: on ? 'var(--bg2)' : l.hit ? tintHit : 'transparent', fg: on ? 'var(--sel)' : 'var(--fg0)',
           foldName: 'Abrir ' + r.selector, turn: turn(l.open), open: bool(l.open), toggle: () => toggle('elOpen', r.key),
           pick: () => { this.setState(st => ({ elOpen: { ...st.elOpen, [r.key]: true } })); this.loadFile(r.file); if (first !== selId) this.select(first, false, true); }, isolate: () => this.isolate(first),
           codeName: 'Código de ' + r.selector, ...code('elCode', r.key, l.codeOpen, r.file, first) };
@@ -4738,14 +4742,16 @@ class Component extends DCLogic {
   }
   // The Page column: the mode buttons, the search and the rows of the list on screen. Only the mounted rows are painted.
   listVals() {
-    const s = this.state, list = this.mesaList(), q = s.treeQ.trim(), none = () => false;
-    const found = list === 'arvore' ? this.treeLines({ hit: n => !!this.mesaHit(n), filter: !!q && s.mesa.onlyHits }) : list === 'regras' ? this.ruleLines({ hit: none, fileHit: none, ruleHit: none, filter: false }) : { lines: this.levelLines() };
+    const s = this.state, list = this.mesaList(), q = s.treeQ.trim();
+    const has = text => !!q && flatText(text).includes(flatText(q)), search = { hit: n => !!this.mesaHit(n), filter: !!q && s.mesa.onlyHits };
+    const found = list === 'arvore' ? this.treeLines(search) : list === 'regras' ? this.ruleLines({ ...search, fileHit: has, ruleHit: r => has(r.selector) }) : { lines: this.levelLines() };
     const lines = found.lines.map(l => l.kind === 'code' ? { ...l, ...this.codeRow(l.rule) } : l), paint = this.rowVals();
     const files = lines.filter(l => l.kind === 'file'), kids = found.collapsible || [];
     const closed = list === 'arvore' ? kids.every(n => s.treeClosed[n.id]) : !files.some(l => l.open), all = (keys, v = true) => Object.fromEntries(keys.map(k => [k, v]));
     const fold = () => this.setState(list === 'arvore' ? { treeClosed: closed ? {} : all(kids.map(n => n.id)), hierCode: {} } : { elOpen: closed ? all(files.flatMap(l => [l.file, ...l.rules.map(r => r.key)])) : all(files.map(l => l.file), false), elCode: {} });
     return {
-      listModes: MESA_MODES.map(([k, name]) => { const on = s.mesa.list === k; return { name, pressed: on ? 'true' : 'false', bg: on ? 'var(--bg1)' : 'transparent', weight: on ? 700 : 400, pick: () => { if (!on) { this.setMesa({ list: k }); this.freshList(); } } }; }),
+      listModes: MESA_MODES.map(([k, name]) => { const on = list === k; return { name, pressed: on ? 'true' : 'false', bg: on ? 'var(--bg1)' : 'transparent', weight: on ? 700 : 400,
+        pick: () => { const clear = k === 'niveis' && !!q; if (k === s.mesa.list && !clear) return; this.setMesa({ list: k }); this.freshList(clear ? { treeQ: '' } : undefined); } }; }),
       listQ: s.treeQ, setListQ: e => { if (e.target.value !== s.treeQ) this.freshList({ treeQ: e.target.value }); },
       listQKey: e => { e.stopPropagation(); if (e.key !== 'Escape') return; e.preventDefault(); if (s.treeQ) this.freshList({ treeQ: '' }); else this.stageRef.current.focus(); },
       searching: !!q, listHits: found.hits + (found.hits === 1 ? ' achado' : ' achados'), onlyHits: s.mesa.onlyHits, setOnlyHits: () => { this.setMesa({ onlyHits: !s.mesa.onlyHits }); this.freshList(); },
@@ -4821,10 +4827,11 @@ class Component extends DCLogic {
     Object.values(byKey).forEach(r => (files[r.file] = files[r.file] || []).push(r));
     Object.keys(files).sort().forEach(file => {
       const rules = files[file].sort((a, b) => (+a.line || 0) - (+b.line || 0)), fHit = fileHit(file);
-      const rHits = rules.map(r => ruleHit(r) || r.ids.some(id => hit(s.byId[id]))), some = rHits.some(Boolean);
+      // the Light Table lists the whole group under a rule, so a found use of it counts
+      const rHits = rules.map(r => ruleHit(r) || (UI === 'mesa' && s.treeQ.trim() ? this.defaultGroup(r.ids[0]) : r.ids).some(id => hit(s.byId[id]))), some = rHits.some(Boolean);
       if (filter && !fHit && !some) return; if (fHit) hits++;
-      const open = (UI === 'mesa' ? s.elOpen[file] !== false : !!s.elOpen[file]) || (filter && some); // the Light Table starts with the files open
-      lines.push({ kind: 'file', id: 'f:' + file, file, rules, open, hit: fHit });
+      const forced = (filter || UI === 'mesa') && some, open = (UI === 'mesa' ? s.elOpen[file] !== false : !!s.elOpen[file]) || forced; // the Light Table starts with the files open
+      lines.push({ kind: 'file', id: 'f:' + file, file, rules, open, forced, hit: fHit });
       if (open) rules.forEach((rule, i) => {
         if (filter && !rHits[i] && !fHit) return; if (rHits[i]) hits++;
         const rOpen = !!s.elOpen[rule.key], codeOpen = s.elCode[rule.key] === true, id = 'r:' + rule.key;

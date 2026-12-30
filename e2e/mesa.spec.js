@@ -2590,6 +2590,10 @@ test('Mesa_BuscaPorValor_EsperaEAcompanha', async ({ page }) => {
   const h1 = await idOf(page, 'main h1');
   await edit(page, 'main h1', 'backgroundColor', '#7380ec', 'one');
   await expect.poll(async () => (await valueHits(page)).map(([id]) => id)).toContain(h1);
+  // mid-transition the computed value is not there yet: the search reads again when it ends
+  const eg = await idOf(page, 'main .subjects .eg');
+  await edit(page, 'main .subjects .eg', 'backgroundColor', '#7380ec', 'one');
+  await expect.poll(async () => (await valueHits(page)).map(([id]) => id)).toContain(eg);
   const marked = () => page.evaluate(() => { const l = window.__logic; return [...l.state.valHits.map.keys()].map((id) => l.els[id].parentElement.className); });
   const before = await marked();
   const stale = await page.evaluate(async () => {
@@ -2604,4 +2608,87 @@ test('Mesa_BuscaPorValor_EsperaEAcompanha', async ({ page }) => {
   await expect.poll(async () => (await valueHits(page)).length).toBe(before.length - 1);
   expect((await marked()).filter((c) => c === 'eg')).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+// The pressed button is the list on screen; a search stays in Regras, and only Níveis goes to the tree.
+const pressedMode = (page) => part(page, 'left').getByRole('group', { name: 'Modo da lista' }).locator('[aria-pressed="true"]');
+
+test('Mesa_Busca_BotaoMostraALista', async ({ page }) => {
+  await openTall(page);
+  await searchBox(page).fill('prog');
+  await expect(pressedMode(page)).toHaveText('Árvore');
+  expect((await prefs(page)).list).toBe('niveis');
+  await listMode(page, 'Níveis');
+  await expect(searchBox(page)).toHaveValue('');
+  await expect(levels(page)).toBeVisible();
+  await expect(pressedMode(page)).toHaveText('Níveis');
+  await searchBox(page).fill('prog');
+  for (const [mode, list] of [['Regras', rules], ['Árvore', tree]]) {
+    await listMode(page, mode);
+    await expect(searchBox(page)).toHaveValue('prog');
+    await expect(list(page)).toBeVisible();
+    await expect(pressedMode(page)).toHaveText(mode);
+  }
+});
+
+// the rows of the list that carry the hit tint
+const tinted = (list) => list.locator('[data-node-id]').evaluateAll((els) => els.filter((e) => getComputedStyle(e).backgroundColor.endsWith(', 0.16)')).map((e) => e.dataset.nodeId).sort());
+
+test('Mesa_Regras_Busca', async ({ page }) => {
+  await openTall(page);
+  await listMode(page, 'Regras');
+  const all = await rowIds(rules(page));
+  const lines = await page.evaluate(() => window.__logic._treeAll.map((l) => (l.kind === 'file' ? { id: l.id, text: l.file, uses: [] } : { id: l.id, text: l.rule.selector, uses: l.uses })));
+  // a file the user closed opens for its hits, and stays closed afterwards
+  await nameBtn(rowOf(rules(page), 'f:style.css')).click();
+  const closed = await rowIds(rules(page));
+  for (const q of ['subjects', '#7380ec']) {
+    if (q.startsWith('#')) await searchValue(page, q); else await searchBox(page).fill(q);
+    await expect(rules(page)).toBeVisible();
+    await expect(tree(page)).toHaveCount(0);
+    const want = await page.evaluate(({ lines, q }) => {
+      const l = window.__logic, found = new Set(l.state.nodes.filter((n) => l.mesaHit(n)).map((n) => n.id));
+      return lines.filter((x) => x.text.includes(q) || x.uses.some((id) => found.has(id))).map((x) => x.id).sort();
+    }, { lines, q });
+    expect(want.length).toBeGreaterThan(0);
+    await expect.poll(() => tinted(rules(page)), q).toEqual(want);
+    await expect(part(page, 'left').getByText(`${want.length} ${want.length === 1 ? 'achado' : 'achados'}`, { exact: true })).toBeVisible();
+    // only the hits, under their files
+    const shown = await rowIds(rules(page));
+    expect(shown.filter((id) => !id.startsWith('f:')).sort()).toEqual(want.filter((id) => !id.startsWith('f:')));
+    await nameBtn(rowOf(rules(page), 'f:style.css')).click(); // held open by the search: the click writes nothing
+    await onlyHits(page).uncheck();
+    expect(await rowIds(rules(page))).toEqual(all);
+    expect(await tinted(rules(page))).toEqual(want);
+    await onlyHits(page).check();
+    await searchBox(page).fill('');
+    await expect.poll(() => rowIds(rules(page))).toEqual(closed);
+    await expect(pressedMode(page)).toHaveText('Regras');
+  }
+});
+
+test('Mesa_BuscaPorValor_PropriedadeLogica', async ({ page }) => {
+  await page.route('**/student-dashboard/index.html', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, body: (await res.text()).replace('<h1>', '<h1 style="padding-inline:0.37em">') });
+  });
+  await page.route('**/student-dashboard/style.css', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, body: (await res.text()) + '\nmain h1{inline-size:23rem}' });
+  });
+  await openSized(page);
+  const h1 = await idOf(page, 'main h1');
+  expect(await searchValue(page, '0.37em')).toEqual({ [h1]: 'padding: 0.37em' });
+  await expect(nameBtn(rowOf(tree(page), h1))).toHaveAttribute('title', 'h1 · padding: 0.37em');
+  expect(await searchValue(page, '23rem')).toEqual({ [h1]: 'width: 23rem' });
+});
+
+test('Mesa_Codigo_SemArquivo_FonteNaoCss', async ({ page }) => {
+  await openTall(page);
+  await openMesa(page, 'traval');
+  await listMode(page, 'Regras');
+  const key = await page.evaluate(() => window.__logic._treeAll.find((l) => l.kind === 'rule' && !/\.css$/.test(l.rule.file)).id);
+  await codeBtn(rowOf(rules(page), key).first()).click();
+  await expect(codeBox(page)).toBeVisible();
+  await expect(rules(page).getByText('Regra montada a partir da página. Conecte a pasta para ver a do arquivo.')).toBeVisible();
 });
