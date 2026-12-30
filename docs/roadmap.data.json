@@ -3461,7 +3461,7 @@
       "bug",
       "scaffold"
     ],
-    "progress": 33,
+    "progress": 31,
     "docs": [
       {
         "name": "docs-261225-0-s12-light-table-redesign.md",
@@ -4055,6 +4055,32 @@
           }
         ],
         "reason": "Achados da rerrevisão de 2026-12-30: \"Só este\" gravava na regra comum, folha com `media` ou alternativa vencia sem valer, e a Mesa abria com um isolamento antigo",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.16",
+        "type": "spec",
+        "name": "`<body>` de verdade no palco",
+        "start": "2026-12-30",
+        "end": "2027-01-01",
+        "status": "todo",
+        "statusLabel": "Registered",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 0,
+        "docs": [
+          {
+            "name": "2026-12-30-s12-16-real-body-design.md)",
+            "type": "spec",
+            "path": "/[](superpowers/specs/2026-12-30-s12-16-real-body-design.md)",
+            "title": "2026-12-30-s12-16-real-body-design.md)"
+          }
+        ],
+        "reason": "O loader troca o `<body>` por uma classe: a prévia difere da página e a edição pode ir para uma regra que não vence; achado da revisão de 2026-12-30",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
