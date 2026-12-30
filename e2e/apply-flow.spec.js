@@ -952,9 +952,36 @@ test('Approve_SetAgainOverALateEdit_StaysPending', async ({ page }) => {
   await approvePlan(page);
   expect(await bytesDisk(page, 'style.css')).toBe('.a { margin-top: 1px;\n  padding-top: 8px; }\n');
   expect((await changesOf(page)).map(([prop, , to]) => [prop, to])).toEqual([['padding', '4px'], ['paddingTop', '8px']]);
-  const shown = await paddingOf(page);
+  // the 8px leaves the stage by the patcher's rule: padding-top is in the file now and keeps its place, so the padding still to be written wins
+  expect(await paddingOf(page)).toBe('4px');
   await reload(page);
-  expect(await paddingOf(page), 'list plus file').toBe(shown);
+  expect(await paddingOf(page), 'list plus file').toBe('4px');
+});
+
+// The same value on both sides: the order changes nothing, and nothing is left to write.
+test('Approve_ReorderedWithTheSameValues_IsApproved', async ({ page }) => {
+  await project(page, BARE);
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await edit(page, '#a', 'padding', '8px', 'one');
+  await save(page).click();
+  await edit(page, '#a', 'paddingTop', '20px', 'one');
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  expect((await changesOf(page)).map(([prop]) => prop), 'moved to the end').toEqual(['padding', 'paddingTop']);
+  await approvePlan(page);
+  expect(await changesOf(page)).toEqual([]);
+  expect(await paddingOf(page)).toBe('8px');
+});
+
+// No late edit: a refused change that stays does not hold the written one after it.
+test('Approve_LonghandAfterARefusedShorthand_LeavesTheList', async ({ page }) => {
+  await project(page, { ...ONE, css: '.a { padding-top: 2px !important; }\n' });
+  await edit(page, '#a', 'padding', '4px', 'one');
+  await edit(page, '#a', 'paddingLeft', '9px', 'one');
+  await save(page).click();
+  await approvePlan(page);
+  expect(await bytesDisk(page, 'style.css')).toContain('padding-left: 9px');
+  expect((await changesOf(page)).map(([prop]) => prop), 'padding was refused').toEqual(['padding']);
+  expect(await page.evaluate(() => window.__logic.state.history[0].dom.map((c) => c.prop))).toEqual(['paddingLeft']);
 });
 
 test('Salvar_AbertoPeloMenuAcoes_DevolveOFocoAoMenu', async ({ page }) => {

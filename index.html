@@ -4272,11 +4272,13 @@ class Component extends DCLogic {
     const stays = c => refusedKeys.has(c.key) || unwritten.has(ruleOf(c)[0]) || (HTML_FILE.test(ruleOf(c)[0]) && !isTplChange(c));
     entry.dom = listed.filter(c => !stays(c)); // the active layout's own list (merging may collapse it): rollback restores THESE inline styles
     // edits, reverts and undos made meanwhile (modal closed). Every edit clones the list, so a change is told apart by what it holds, not by identity
-    const now = this.state.changes, approved = new Map(entry.dom.map(c => [c.key, c])), isApproved = c => { const a = approved.get(c.key); return !!a && a.src === c.src && a.ord === c.ord && a.scopedSel === c.scopedSel && a.to === c.to && a.ids.join() === c.ids.join(); };
-    // the file has the listed order: a change now after an overlapping one that it preceded there, or that stays, wins on the stage and loses in the file, so it stays too
-    const at = new Map(listed.map((c, i) => [c.key, i])), order = this.fileOrder(now), turned = this.fileOrder([...now].reverse()); // clash: x and c overlap where only their order in the list decides
-    const clash = (x, c) => sameLonghand(x.prop, c.prop) && x.ids.some(i => c.ids.includes(i) && order(i, [x, c]).pop() === c && turned(i, [c, x]).pop() === x);
-    let left = []; now.forEach((c, i) => { if (!isApproved(c) || now.slice(0, i).some(x => (left.includes(x) || at.get(x.key) > at.get(c.key)) && clash(x, c))) left.push(c); });
+    const now = this.state.changes, approved = new Map(entry.dom.map(c => [c.key, c])), planned = new Map(listed.map(c => [c.key, c])), sameIn = (map, c) => { const a = map.get(c.key); return !!a && a.src === c.src && a.ord === c.ord && a.scopedSel === c.scopedSel && a.to === c.to && a.ids.join() === c.ids.join(); };
+    // the file has the listed order: a written change now after an overlapping one that it preceded there, or after a late edit, wins on the stage and loses in the file, so it stays too
+    const at = new Map(listed.map((c, i) => [c.key, i])), order = this.fileOrder(now), turned = this.fileOrder([...now].reverse()), held = new Set();
+    const inline = list => { scratchStyle.cssText = ''; list.forEach(c => writeInline(scratchStyle, c.prop, c.to)); return scratchStyle.cssText; };
+    const clash = (x, c) => sameLonghand(x.prop, c.prop) && x.ids.some(i => c.ids.includes(i) && inline(order(i, [x, c])) !== inline(turned(i, [c, x]))); // only their order in the list decides, and it shows
+    now.forEach((c, i) => { if (sameIn(approved, c) && now.slice(0, i).some(x => (!sameIn(planned, x) || held.has(x) || at.get(x.key) > at.get(c.key)) && clash(x, c))) held.add(c); });
+    let left = now.filter(c => !sameIn(approved, c) || held.has(c));
     const kept = new Set(now.filter(c => !left.includes(c)).map(c => c.key));
     if (entry.dom.length && left.length) { const order = this.fileOrder(entry.dom), known = [...left, ...listed], base = (i, prop) => this.els[i] ? this.inlineBefore(known, i, prop, order(i, entry.dom.filter(d => !d.states && d.ids.includes(i)))) : ''; left = left.map(c => ({ ...c, ...(approved.has(c.key) ? { from: (!c.states && base(c.id, c.prop)) || approved.get(c.key).to } : {}), fromInline: Object.fromEntries(c.ids.map(i => [i, base(i, c.prop)])) })); } // what is left now starts from the approved values
     if (entry.dom.some(c => !kept.has(c.key))) this.repaint([], [...entry.dom, ...left]); // reverted, undone, moved or made again meanwhile, but written: the preview shows the file
