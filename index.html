@@ -3270,8 +3270,10 @@ class Component extends DCLogic {
     const md = this.requestsMd(); if (!md) return; const n = this.allRequests().length; const ok = await this.copyText(md);
     if (ok) this.toast(n + (n === 1 ? ' requisição copiada' : ' requisições copiadas') + ' como Markdown.', 'ok'); else this.toast('Não foi possível copiar: o navegador recusou o acesso à área de transferência.', 'warn');
   }
-  async exportRequests() {
-    const md = this.requestsMd(); if (!md || !this.state.dir) return; const n = this.allRequests().length;
+  // One write at a time: two at once would refuse each other as an outside change. The list is read on its turn, so the last one writes the newest.
+  exportRequests() { const dir = this.state.dir, go = () => this.writeRequests(dir); return this.reqWrite = (this.reqWrite || Promise.resolve()).then(go, go); }
+  async writeRequests(dir) {
+    const md = this.requestsMd(); if (!md || !dir || this.state.dir !== dir) return; const n = this.allRequests().length;
     try { await this.writeText('layers-requests.md', md); this.toast(n + (n === 1 ? ' requisição gravada' : ' requisições gravadas') + ' em layers-requests.md.', 'ok'); } catch (e) { this.toast('Não foi possível gravar layers-requests.md: ' + e.message, 'warn'); }
   }
   // template data of the Ajustes request block (list, footer, header badge, Ações items)

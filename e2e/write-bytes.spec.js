@@ -286,9 +286,12 @@ test('GravarPedidos_EditadoDuasVezesComR_GuardaAsDuas', async ({ page }) => {
 // Runs `what` once, right before the first `op` on the file `name`: at that point of the write, whichever method makes the call.
 const beforeOp = (page, op, name, what, arg) => page.evaluate(({ op, name, what, arg }) => {
   const l = window.__logic, proto = (op === 'getFileHandle' ? FileSystemDirectoryHandle : FileSystemFileHandle).prototype, orig = proto[op];
+  const saveOutside = async ([rel, text]) => { await new Promise((r) => setTimeout(r, 20)); const w = await (await window.__proj.getFileHandle(rel, { create: true })).createWritable(); await w.write(text); await w.close(); };
   const acts = {
+    saveOutside,
+    saveOutsideAndFail: async (arg) => { await saveOutside(arg); throw new DOMException('injected', 'NoModificationAllowedError'); }, // the call itself never happens
+    hold: () => new Promise((r) => { window.__release = r; }),
     switchTo: async (dirName) => { l.useDir(await (await navigator.storage.getDirectory()).getDirectoryHandle(dirName)); do await new Promise((r) => setTimeout(r, 50)); while (l.state.dir.name !== dirName || l.loadedSeq !== l.loadSeq || !l.state.project); },
-    saveOutside: async ([rel, text]) => { await new Promise((r) => setTimeout(r, 20)); const w = await (await window.__proj.getFileHandle(rel, { create: true })).createWritable(); await w.write(text); await w.close(); },
   };
   proto[op] = async function (...args) {
     if ((op === 'getFileHandle' ? args[0] : this.name) === name) { proto[op] = orig; window.__reached = true; await acts[what](arg); }
@@ -330,6 +333,45 @@ for (const [name, files] of [['Existente', { [REQ]: 'my notes' }], ['Novo', {}]]
     expect((await state(page)).toast).toContain('mudou fora do LAYERS');
   });
 }
+
+// The move fails, and the direct write would go over what was saved outside meanwhile.
+test('GravarPedidos_SalvoForaNaTrocaQueFalha_Recusa', async ({ page }) => {
+  await startRequests(page, { [REQ]: 'my notes' });
+  await beforeOp(page, 'move', REQ + '.layers.tmp', 'saveOutsideAndFail', [REQ, 'saved outside']);
+  await run(page, 'exportRequests');
+  expect(await page.evaluate(() => window.__reached)).toBe(true);
+  const after = await disk(page);
+  expect(after[REQ]).toBe('saved outside');
+  expect(Object.keys(after).filter((p) => /layers\.tmp/.test(p)), 'no temporary file left').toEqual([]);
+  expect((await state(page)).toast).toContain('mudou fora do LAYERS');
+});
+
+// The second call starts while the first one is writing, with one more request in the list.
+const twice = (page, between) => page.evaluate(async (between) => {
+  const l = window.__logic, toast = l.toast.bind(l), toasts = []; l.toast = (msg, kind) => { toasts.push([kind, msg]); toast(msg, kind); };
+  const first = l.exportRequests(); while (!window.__release) await new Promise((r) => setTimeout(r, 10));
+  if (between === 'add') { await l.addRequest('0'); await new Promise((r) => l.setState({}, r)); }
+  const second = l.exportRequests(); await new Promise((r) => setTimeout(r, 300));
+  if (between === 'switch') { l.loadProject = () => {}; /* still loading: the list is the old project's */ l.useDir(await (await navigator.storage.getDirectory()).getDirectoryHandle('empty', { create: true })); while (l.state.dir.name !== 'empty') await new Promise((r) => setTimeout(r, 10)); }
+  window.__release(); await Promise.all([first, second]); return toasts;
+}, between);
+
+test('GravarPedidos_DuasVezesAoMesmoTempo_GravaAListaNova', async ({ page }) => {
+  await startRequests(page, {});
+  await beforeOp(page, 'createWritable', REQ + '.layers.tmp', 'hold');
+  const toasts = await twice(page, 'add');
+  expect(toasts.filter(([kind]) => kind !== 'ok')).toEqual([]);
+  const written = (await disk(page))[REQ];
+  expect(written).toContain('R1');
+  expect(written).toContain('R2');
+});
+
+test('GravarPedidos_TrocaDePastaComOutroNaFila_NaoGravaNaNova', async ({ page }) => {
+  await startRequests(page, {});
+  await beforeOp(page, 'createWritable', REQ + '.layers.tmp', 'hold');
+  await twice(page, 'switch');
+  expect(await disk(page, 'empty')).toEqual({});
+});
 
 test('GravarPedidos_FalhaNoTemporario_GravaDiretoSemDeixarSobra', async ({ page }) => {
   await startRequests(page, {});
