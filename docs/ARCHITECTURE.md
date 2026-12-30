@@ -811,7 +811,7 @@ espaços duplos escapados (`\xNN`), então não forja nem quebra linha do log.
 
 #### Limites da gravação (S12.2a)
 
-Aceitos nesta fatia; nenhum danifica um arquivo do projeto, salvo o 8 e o 12 (o 7 sobrescreve, sem cópia, um de fora dele).
+Aceitos nesta fatia; nenhum danifica um arquivo do projeto, salvo o 8, o 12 e o 13 (o 7 sobrescreve, sem cópia, um de fora dele).
 
 | # | Limite | Consequência |
 |---|---|---|
