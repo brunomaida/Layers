@@ -3461,7 +3461,7 @@
       "bug",
       "scaffold"
     ],
-    "progress": 29,
+    "progress": 33,
     "docs": [
       {
         "name": "docs-261225-0-s12-light-table-redesign.md",
@@ -4022,6 +4022,39 @@
           }
         ],
         "reason": "Achado da revisão de 2026-12-30: o filtro deixava passar endereços com script; anterior à S12, vale para as duas telas",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.15",
+        "type": "spec",
+        "name": "Gravação e abertura que miram o alvo certo",
+        "start": "2026-12-30",
+        "end": "2027-01-01",
+        "status": "done",
+        "statusLabel": "Completed",
+        "tags": [
+          "bug",
+          "scaffold"
+        ],
+        "progress": 100,
+        "docs": [
+          {
+            "name": "fix-261230-0-s12-15-wrong-writes.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/fix-261230-0-s12-15-wrong-writes.md)",
+            "title": "fix-261230-0-s12-15-wrong-writes.md)"
+          },
+          {
+            "name": "2026-12-30-s12-15-wrong-writes.md",
+            "type": "report",
+            "path": "/docs/superpowers/reports/2026-12-30-s12-15-wrong-writes.md",
+            "title": "Implementation Report — s12-15-wrong-writes"
+          }
+        ],
+        "reason": "Achados da rerrevisão de 2026-12-30: \"Só este\" gravava na regra comum, folha com `media` ou alternativa vencia sem valer, e a Mesa abria com um isolamento antigo",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
