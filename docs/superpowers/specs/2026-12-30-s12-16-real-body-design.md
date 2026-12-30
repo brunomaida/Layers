@@ -37,11 +37,11 @@ Medido no app em 2026-12-30, com a mesma página aberta no Chromium:
 | `<body>` real e sempre L0 | Regras de `body` editáveis em toda página | Em página de filho único todo id desce um nível: exige migrar pendências, seleção e sessões | Recusada |
 | Só corrigir a reescrita | Menor mudança | `<body>` e filho único continuam fundidos: respiro e fundo errados | Recusada |
 
-Spike nas 31 fixtures, com `getComputedStyle` de todos os elementos de dentro do `<body>` contra a página real:
+Spike nas 29 fixtures com mock legível, com `getComputedStyle` de todos os elementos de dentro do `<body>` contra a página real:
 
 | Palco | Fixtures com diferença | Observação |
 |---|---|---|
-| Hoje | 25 | De 1 valor (`app-shell`) a 2.301 (`pico-css`) |
+| Hoje | 24 | De 1 valor (`app-shell`) a 2.301 (`pico-css`) |
 | Proposto | 2 | `student-dashboard` e `pico-css`, as duas por `rem`. Com o `rem` alinhado, `pico-css` cai a 0 e `student-dashboard` a 285 valores, ainda sem causa apurada |
 
 O spike trocou os seletores por texto e não passou pelo app. Ele prova o DOM, não o código.
@@ -114,7 +114,7 @@ Os ids não mudam. Um ajuste salvo que mirava uma regra de `body` pelo L0 de fil
 
 | # | Dado | Então |
 |---|---|---|
-| A1 | As 31 fixtures, página real e palco no mesmo tamanho | Zero diferença de `getComputedStyle` dentro do `<body>`, fora `student-dashboard` e `pico-css`, que não pioram |
+| A1 | As 29 fixtures do spike, página real e palco no mesmo tamanho | Zero diferença de `getComputedStyle` dentro do `<body>`, fora `student-dashboard` e `pico-css`, que não pioram |
 | A2 | Os quatro casos de § Contexto, com vários filhos e com filho único | Mesmos valores da página, e editar `color` de `.x` mira `html body .x` |
 | A3 | Cada fixture, antes e depois | Mesmos ids, profundidades e nomes de camada |
 | A4 | Sessão com pendências gravada antes da mudança | Reabre com as mesmas pendências nos mesmos elementos |
