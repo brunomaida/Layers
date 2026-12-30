@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
-import { edit, project } from './ctx-helpers.js';
+import { act, edit, project } from './ctx-helpers.js';
 import { faults } from './fault-helpers.js';
+import { connectFixture } from './folder-helpers.js';
 
 // S12.2a: what the user did not edit survives a write, byte by byte. Disk content is compared as binary strings
 // (one char per byte), never as decoded text: a decoded text hides exactly what these tests look for.
@@ -16,8 +18,8 @@ const put = (page, rel, bytes) => page.evaluate(async ([rel, bytes]) => {
   await w.write(Uint8Array.from(bytes, (c) => c.charCodeAt(0)));
   await w.close();
 }, [rel, bytes]);
-// { path: bytes } of every file in the connected folder
-const disk = (page) => page.evaluate(async () => {
+// { path: bytes } of every file in the connected folder, or in the OPFS folder of that name
+const disk = (page, name) => page.evaluate(async (name) => {
   const out = {};
   const walk = async (dir, prefix) => {
     for await (const [name, h] of dir.entries()) {
@@ -25,9 +27,9 @@ const disk = (page) => page.evaluate(async () => {
       out[prefix + name] = Array.from(new Uint8Array(await (await h.getFile()).arrayBuffer()), (b) => String.fromCharCode(b)).join('');
     }
   };
-  await walk(window.__proj, '');
+  await walk(name ? await (await navigator.storage.getDirectory()).getDirectoryHandle(name) : window.__proj, '');
   return out;
-});
+}, name);
 const historyOf = (files, name) => Object.keys(files).filter((p) => p.startsWith('.design-history/' + name + '.')).map((p) => files[p]);
 const press = (page) => page.evaluate(async () => { await window.__logic.loadProject(); await new Promise((r) => setTimeout(r, 200)); }); // R
 // The project with the given bytes in style.css (and other files), read again from the disk.
@@ -177,6 +179,64 @@ test('WriteText_BytesForaDoHistorico_GuardaCopiaNova', async ({ page }) => {
   expect(files).toMatchObject({ 'style.css': '.a {}\n', 'style.css.bak': 'MY OWN BACKUP', 'style.css.bak-2': '.a { color: red; }\n' });
 });
 
+test('Reverter_RascunhoEditadoAMao_GuardaOTextoDaMao', async ({ page }) => {
+  await start(page, {});
+  await editA(page);
+  await run(page, 'makeDraft');
+  const hand = '/* by hand */\n.a { padding-top: 8px; }\n';
+  await put(page, 'style.design-draft.css', hand);
+  await run(page, 'approve');
+  expect((await disk(page))['style.css']).toBe(hand);
+  await run(page, 'rollback');
+  expect(await disk(page)).toMatchObject({ 'style.css': RULE, 'style.css.bak': RULE, 'style.css.bak-2': hand });
+});
+
+// The template of a dc project (dcSource), written by draftDc and compared again by Aprovar.
+const TPL = fs.readFileSync('fixtures/dc-template/index.html', 'latin1'), BAD_TPL = TPL.replace('dc-template fixture', 'Bot\xe3o');
+async function startTemplate(page, bytes) {
+  await connectFixture(page, 'dc-template');
+  await act(page);
+  await put(page, 'index.html', bytes);
+  await press(page);
+  await edit(page, 'h1', 'fontSize', '22px', 'one');
+}
+
+test('Gerar_TemplateForaDeUtf8_Recusa', async ({ page }) => {
+  await startTemplate(page, BAD_TPL);
+  const before = await disk(page);
+  expect(before['index.html']).toContain('Bot\xe3o');
+  await run(page, 'makeDraft');
+  expect((await state(page)).log).toContain('✗ index.html: index.html ' + NOT_UTF8);
+  await run(page, 'approve');
+  expect(await disk(page)).toEqual(before);
+  expect(await state(page)).toMatchObject({ changes: ['fontSize'], history: 0 });
+});
+
+test('Aprovar_TemplateViraForaDeUtf8_Recusa', async ({ page }) => {
+  await startTemplate(page, BAD_TPL.replace('\xe3', '\xef\xbf\xbd'));
+  await run(page, 'makeDraft');
+  await put(page, 'index.html', BAD_TPL);
+  const before = await disk(page);
+  expect(Object.keys(before), 'there is a draft to approve').toContain('index.design-draft.html');
+  await run(page, 'approve');
+  expect(await disk(page)).toEqual(before);
+  expect((await state(page)).log).toContain('✗ index.html: index.html ' + NOT_UTF8);
+  expect(await state(page)).toMatchObject({ changes: ['fontSize'], history: 0 });
+});
+
+test('Aprovar_TemplateComBom_PreservaOsBytes', async ({ page }) => {
+  const old = BOM + TPL, now = old.replace('font-size:20px', 'font-size:22px');
+  await startTemplate(page, old);
+  await run(page, 'makeDraft');
+  await run(page, 'approve');
+  const files = await disk(page);
+  expect(files['index.html']).toBe(now);
+  expect(files['index.html.bak']).toBe(old);
+  expect(historyOf(files, 'index.html')).toEqual([old]);
+  await run(page, 'rollback');
+  expect((await disk(page))['index.html']).toBe(old);
+});
+
 test('Aprovar_TmpDoUsuario_NaoSobrescreve', async ({ page }) => {
   await start(page, { 'style.css.tmp': 'MY OWN TMP' });
   await editA(page);
@@ -221,6 +281,65 @@ test('GravarPedidos_EditadoDuasVezesComR_GuardaAsDuas', async ({ page }) => {
     expect((await disk(page))[REQ]).toContain('R1');
   }
   expect(copies(await disk(page))).toEqual({ [REQ + '.bak']: 'first notes', [REQ + '.bak-2']: 'second notes' });
+});
+
+// Runs `what` once, right before the first `op` on the file `name`: at that point of the write, whichever method makes the call.
+const beforeOp = (page, op, name, what, arg) => page.evaluate(({ op, name, what, arg }) => {
+  const l = window.__logic, proto = (op === 'getFileHandle' ? FileSystemDirectoryHandle : FileSystemFileHandle).prototype, orig = proto[op];
+  const acts = {
+    switchTo: async (dirName) => { l.useDir(await (await navigator.storage.getDirectory()).getDirectoryHandle(dirName)); do await new Promise((r) => setTimeout(r, 50)); while (l.state.dir.name !== dirName || l.loadedSeq !== l.loadSeq || !l.state.project); },
+    saveOutside: async ([rel, text]) => { await new Promise((r) => setTimeout(r, 20)); const w = await (await window.__proj.getFileHandle(rel, { create: true })).createWritable(); await w.write(text); await w.close(); },
+  };
+  proto[op] = async function (...args) {
+    if ((op === 'getFileHandle' ? args[0] : this.name) === name) { proto[op] = orig; window.__reached = true; await acts[what](arg); }
+    return orig.apply(this, args);
+  };
+}, { op, name, what, arg });
+
+for (const [where, op] of [['DentroDoBak', 'getFileHandle'], ['DepoisDoBak', 'createWritable']]) {
+  test('GravarPedidos_TrocaDePasta' + where + '_NaoTocaNaOutra', async ({ page }) => {
+    await startRequests(page, { [REQ]: 'notes of A' });
+    await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      try { await root.removeEntry('other', { recursive: true }); } catch (e) { /* first run */ }
+      const to = await root.getDirectoryHandle('other', { create: true });
+      for (const name of ['layers.json', 'index.html', 'style.css', 'layers-requests.md']) {
+        const w = await (await to.getFileHandle(name, { create: true })).createWritable();
+        await w.write(name === 'layers-requests.md' ? 'notes of B' : await (await window.__proj.getFileHandle(name)).getFile()); await w.close();
+      }
+    });
+    const other = await disk(page, 'other');
+    await beforeOp(page, op, REQ + '.bak', 'switchTo', 'other');
+    await run(page, 'exportRequests');
+    expect(await page.evaluate(() => window.__reached)).toBe(true);
+    expect(await disk(page, 'other')).toEqual(other);
+    expect(await disk(page)).toMatchObject({ [REQ]: 'notes of A', [REQ + '.bak']: 'notes of A' });
+    expect((await state(page)).toast).toContain('a pasta conectada mudou — nada foi gravado');
+  });
+}
+
+for (const [name, files] of [['Existente', { [REQ]: 'my notes' }], ['Novo', {}]]) {
+  test('GravarPedidos_SalvoForaAntesDaTroca_Recusa ' + name, async ({ page }) => {
+    await startRequests(page, files);
+    await beforeOp(page, 'getFileHandle', REQ + '.layers.tmp', 'saveOutside', [REQ, 'saved outside']);
+    await run(page, 'exportRequests');
+    expect(await page.evaluate(() => window.__reached)).toBe(true);
+    const after = await disk(page);
+    expect(after[REQ]).toBe('saved outside');
+    expect(Object.keys(after).filter((p) => /layers\.tmp/.test(p)), 'no temporary file left').toEqual([]);
+    expect((await state(page)).toast).toContain('mudou fora do LAYERS');
+  });
+}
+
+test('GravarPedidos_FalhaNoTemporario_GravaDiretoSemDeixarSobra', async ({ page }) => {
+  await startRequests(page, {});
+  await faults(page, { at: 1, only: ['write'], mode: 'throw' });
+  await run(page, 'exportRequests');
+  expect(await page.evaluate(() => window.__faultOps[0])).toEqual({ op: 'write', name: REQ + '.layers.tmp' });
+  await faults(page, null);
+  const files = await disk(page);
+  expect(files[REQ]).toContain('R1');
+  expect(Object.keys(files).sort()).toEqual(['index.html', 'layers-requests.md', 'layers.json', 'style.css']);
 });
 
 // The bytes on disk are the last ones this page wrote, but in another folder: here they are the user's.

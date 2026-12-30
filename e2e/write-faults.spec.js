@@ -25,8 +25,8 @@ const writeOutside = (page, rel, text) => page.evaluate(async ([rel, text]) => {
 const rollback = (page) => page.evaluate(() => window.__logic.rollback(window.__logic.state.history[0]));
 const historyLength = (page) => page.evaluate(() => window.__logic.state.history.length);
 
-// Approves one edit with the getFile that reads the date of the replaced style.css failing: the 2nd of
-// the two in writeText('style.css') (the 1st is the read before writing).
+// Approves one edit with the getFile that reads the date of the replaced style.css failing: the 3rd of
+// the three in writeText('style.css') (the 1st is the read before writing, the 2nd the date right before the swap).
 async function approveWithUnreadDate(page) {
   await open(page, 'plain-css');
   await selectLayer(page, '.card');
@@ -44,8 +44,8 @@ async function approveWithUnreadDate(page) {
     const l = window.__logic, orig = l.writeText.bind(l);
     l.writeText = async (p, text) => {
       if (p !== 'style.css') return orig(p, text);
-      window.__armFaults({ at: 2, only: ['getFile'], mode: 'throw' });
-      try { return await orig(p, text); } finally { window.__hit = window.__faultOps[1]; window.__armFaults(null); l.writeText = orig; }
+      window.__armFaults({ at: 3, only: ['getFile'], mode: 'throw' });
+      try { return await orig(p, text); } finally { window.__hit = window.__faultOps[2]; window.__armFaults(null); l.writeText = orig; }
     };
   });
   await page.getByRole('button', { name: /Aprovar, substituir e commitar/ }).click();

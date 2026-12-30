@@ -3840,7 +3840,7 @@ class Component extends DCLogic {
 
   // modo fixture (dev/teste): pasta servida por HTTP em vez de handle local — prop `fixture` ou ?layers=<base>
   get fixtureBase() { if (!this.props.fixture) { const pb = typeof location !== 'undefined' ? LayersCore.projectBase(location.search) : null; if (pb) return pb; } const p = this.props.fixture || (typeof location !== 'undefined' ? (new URLSearchParams(location.search).get('layers') || (location.hash.match(/layers=([^&]+)/) || [])[1]) : ''); if (!p) return ''; const u = decodeURIComponent(p); return u.endsWith('/') ? u : u + '/'; }
-  async fileHandle(path, create) { const ok = LayersCore.safePath(path); if (!ok) throw new Error('caminho recusado: ' + path); let d = this.state.dir; const parts = ok.split('/'); for (let i = 0; i < parts.length - 1; i++) d = await d.getDirectoryHandle(parts[i], { create }); return d.getFileHandle(parts[parts.length - 1], { create }); }
+  async fileHandle(path, create, dir = this.state.dir) { const ok = LayersCore.safePath(path); if (!ok) throw new Error('caminho recusado: ' + path); let d = dir; const parts = ok.split('/'); for (let i = 0; i < parts.length - 1; i++) d = await d.getDirectoryHandle(parts[i], { create }); return d.getFileHandle(parts[parts.length - 1], { create }); }
   // Ordem das origens: pasta conectada > .zip em memoria > repositorio publico > fixture HTTP.
   // Esta e a unica porta de leitura do loader — foi por isso que .zip e GitHub couberam aqui
   // sem tocar em loadProject.
@@ -3909,53 +3909,60 @@ class Component extends DCLogic {
   // F:63/64/70 — grava em .layers.tmp e renomeia, guarda .bak do que nao foi esta pagina que gravou, recusa
   // se o arquivo mudou fora do LAYERS desde a leitura, e registra o que foi feito.
   // data: text (the file must be UTF-8 and keeps its BOM) or bytes, written as they are.
+  // Every handle comes from the folder of the call: another one connected meanwhile is never touched, and the write stops.
   // this.baks: {path: the last bytes this page wrote there}, once it made a .bak of the file. this.histCopied: {path: bytes} just copied to the history.
   async writeText(path, data) {
-    await this.ensureWrite();
-    this.mtimes = this.mtimes || {}; if (this.baksDir !== this.state.dir) { this.baksDir = this.state.dir; this.baks = {}; this.histCopied = {}; }
+    const dir = this.state.dir, sameDir = () => { if (this.state.dir !== dir) throw new Error('a pasta conectada mudou — nada foi gravado'); };
+    await this.ensureWrite(); sameDir();
+    this.mtimes = this.mtimes || {}; if (this.baksDir !== dir) { this.baksDir = dir; this.baks = {}; this.histCopied = {}; }
     const seen = this.mtimes[path], changed = () => new Error('o arquivo ' + path + ' mudou fora do LAYERS desde a leitura — recarregue o projeto (R) ou reconecte a pasta e refaça o ajuste para não sobrescrever a alteração');
-    let h = null, before = new Uint8Array(); // only NotFoundError means a new file: any other failure to read aborts before anything is created
-    try { h = await this.fileHandle(path, false); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
-    if (h) { const f = await h.getFile(); before = await fileBytes(f); if (seen !== undefined && f.lastModified !== seen) throw changed(); }
+    let h = null, date, before = new Uint8Array(); // only NotFoundError means a new file: any other failure to read aborts before anything is created
+    try { h = await this.fileHandle(path, false, dir); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+    if (h) { const f = await h.getFile(); date = f.lastModified; before = await fileBytes(f); if (seen !== undefined && f.lastModified !== seen) throw changed(); }
     else if (seen !== undefined) throw changed(); // read and then deleted outside: refuse, do not recreate it
     let bytes = data;
     if (typeof data === 'string') { // the BOM comes back, unless data brings it; a file with two reads as a text that starts with U+FEFF, and its draft needs both
       const BOM = '\uFEFF', was = utf8Text(before, path); bytes = new TextEncoder().encode((hasBom(before) !== data.startsWith(BOM) || was.startsWith(BOM) ? BOM : '') + data);
     }
+    sameDir();
     const own = this.baks[path], hist = this.histCopied[path], inHist = !!hist && sameBytes(hist, before); let bak = !!own;
     if (before.length && !(own && sameBytes(own, before))) {
-      try { bak = await this.keepBak(path, before, inHist) || bak; }
-      catch (e) { if (!inHist) throw new Error('não foi possível guardar a cópia .bak de ' + path + ' (' + e.message + ') — nada foi gravado'); }
+      try { bak = await this.keepBak(path, before, inHist, dir) || bak; }
+      catch (e) { sameDir(); if (!inHist) throw new Error('não foi possível guardar a cópia .bak de ' + path + ' (' + e.message + ') — nada foi gravado'); }
     }
-    const tmp = path + '.layers.tmp';
-    let moved = false;
+    const tmp = path + '.layers.tmp', unchanged = async () => { // asked again right before the file is replaced: the copies above took time
+      let now; try { now = (await (await this.fileHandle(path, false, dir)).getFile()).lastModified; } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+      sameDir(); if (now !== date) throw changed();
+    };
+    sameDir(); let th = null, moved = false;
+    try { th = await this.rawWrite(tmp, bytes, dir); } catch (e) { /* written directly below */ }
     try {
-      const th = await this.fileHandle(tmp, true);
-      const w = await th.createWritable(); await w.write(bytes); await w.close();
-      if (typeof th.move === 'function') { await th.move(path.split('/').pop()); moved = true; }
-      else { await this.rawWrite(path, bytes); const dir = await this.dirOf(tmp); await dir.removeEntry(tmp.split('/').pop()); moved = true; }
-    } catch (e) { if (!moved) await this.rawWrite(path, bytes); }
-    if (bak) this.baks[path] = bytes;
-    try { this.mtimes[path] = (await (await this.fileHandle(path, false)).getFile()).lastModified; if (this.watch && path in this.watch) this.watch[path] = this.mtimes[path]; } catch (e) { delete this.mtimes[path]; if (this.watch && path in this.watch) this.watch[path] = null; } // the old date would read as an outside change; null: checkStale takes the next date as the baseline
+      await unchanged();
+      if (th && typeof th.move === 'function') { try { await th.move(path.split('/').pop()); moved = true; } catch (e) { await unchanged(); } }
+      if (!moved) await this.rawWrite(path, bytes, dir);
+    } finally { if (!moved) { try { await (await this.dirOf(tmp, dir)).removeEntry(tmp.split('/').pop()); } catch (e) { /* never created */ } } }
+    const here = this.state.dir === dir; if (here && bak) this.baks[path] = bytes; // the registers belong to the folder connected now
+    if (here) try { this.mtimes[path] = (await (await this.fileHandle(path, false, dir)).getFile()).lastModified; if (this.watch && path in this.watch) this.watch[path] = this.mtimes[path]; } catch (e) { delete this.mtimes[path]; if (this.watch && path in this.watch) this.watch[path] = null; } // the old date would read as an outside change; null: checkStale takes the next date as the baseline
     const [a, b] = await Promise.all([LayersCore.contentHash(before), LayersCore.contentHash(bytes)]);
     this.writeLog = (this.writeLog || []).concat({ path, at: new Date().toISOString(), from: a.bytes, to: b.bytes, fromHash: a.sha256, toHash: b.sha256, bak });
   }
   // Copies what is about to be replaced to <path>.bak, never over another file: one with the same bytes serves, else the first free of .bak-2, .bak-3…
   // inHist: the history already has them, so any .bak there dispenses the copy. Returns whether a .bak holds them.
-  async keepBak(path, bytes, inHist) {
+  async keepBak(path, bytes, inHist, dir) {
     for (let n = 1; ; n++) {
       const bak = path + '.bak' + (n > 1 ? '-' + n : ''); let h = null;
-      try { h = await this.fileHandle(bak, false); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
-      if (!h) { try { await this.rawWrite(bak, bytes); return true; } catch (e) { await this.dropDraft(bak, true); throw e; } }
+      try { h = await this.fileHandle(bak, false, dir); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+      if (!h) { try { await this.rawWrite(bak, bytes, dir); return true; } catch (e) { await this.dropDraft(bak, true, dir); throw e; } }
       if (inHist) return false;
       if (sameBytes(await fileBytes(await h.getFile()), bytes)) return true;
     }
   }
-  async rawWrite(path, data) {
-    const h = await this.fileHandle(path, true), w = await h.createWritable();
+  async rawWrite(path, data, dir) {
+    const h = await this.fileHandle(path, true, dir), w = await h.createWritable();
     try { await w.write(data); await w.close(); } catch (e) { try { await w.abort(); } catch (e2) { /* already closed or errored */ } throw e; } // an open stream locks the file: it could not be removed
+    return h;
   }
-  async dirOf(path) { const ok = LayersCore.safePath(path); if (!ok) throw new Error('caminho recusado: ' + path); let d = this.state.dir; const parts = ok.split('/'); for (let i = 0; i < parts.length - 1; i++) d = await d.getDirectoryHandle(parts[i], { create: true }); return d; }
+  async dirOf(path, dir = this.state.dir) { const ok = LayersCore.safePath(path); if (!ok) throw new Error('caminho recusado: ' + path); let d = dir; const parts = ok.split('/'); for (let i = 0; i < parts.length - 1; i++) d = await d.getDirectoryHandle(parts[i], { create: true }); return d; }
   log(line) { this.setState(s => ({ modal: s.modal ? { ...s.modal, log: [...s.modal.log, line] } : null })); }
   filesOf(changes) {
     const map = {}; changes.forEach(c => { const file = ruleOf(c)[0]; (map[file] = map[file] || []).push(c); });
@@ -4233,7 +4240,7 @@ class Component extends DCLogic {
         if (stale()) throw new Error(RELOADED + ' — nada foi gravado neste arquivo');
         await this.writeText(f.hist, bytes); this.histCopied = { [f.path]: bytes };
         if (stale()) throw new Error(RELOADED + ' — nada foi gravado neste arquivo'); // writeText writes into the folder connected NOW
-        await this.writeText(f.path, draft); if (!stale()) this.savedTexts[f.path] = draft; entry.written[f.path] = this.mtimes[f.path]; if (entry.written[f.path] === undefined) entry.text[f.path] = draft; if (!f.dc && draft !== this.draftedPaths.get(f.path)) entry.hand.push(f.path); entry.files.push(f); if (f.dc && !stale()) this.dc.text = draft; say('✓ ' + f.path + ' substituído · histórico em ' + f.hist); /* the file is replaced: rollback must see it even when the draft cleanup fails */
+        await this.writeText(f.path, draft); if (!stale()) this.savedTexts[f.path] = draft; entry.written[f.path] = this.mtimes[f.path]; if (entry.written[f.path] === undefined) entry.text[f.path] = draft; if (!f.dc && draft !== this.draftedPaths.get(f.path)) { entry.hand.push(f.path); delete this.baks[f.path]; /* text of the user's own: Reverter copies it */ } entry.files.push(f); if (f.dc && !stale()) this.dc.text = draft; say('✓ ' + f.path + ' substituído · histórico em ' + f.hist); /* the file is replaced: rollback must see it even when the draft cleanup fails */
         if (this.state.dir === dir0) { try { const dir = await this.dirOf(f.draft); delete this.mtimes[f.draft]; await dir.removeEntry(f.draft.split('/').pop()); } catch (e) { say('⚠ ' + f.draft + ': rascunho não removido (' + e.message + ')'); } }
       } catch (e) { refuse(f, '✗', e.message); }
     }
