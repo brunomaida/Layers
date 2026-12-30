@@ -191,6 +191,48 @@ test('Reverter_RascunhoEditadoAMao_GuardaOTextoDaMao', async ({ page }) => {
   expect(await disk(page)).toMatchObject({ 'style.css': RULE, 'style.css.bak': RULE, 'style.css.bak-2': hand });
 });
 
+// The draft saved once more by hand: what Aprovar put in the original is not what the draft holds any more.
+const DRAFT = 'style.design-draft.css', LATE = '/* saved late */\n.a { padding-top: 8px; }\n';
+// Runs `then` once, right after the first call of a method of the app whose first argument passes `at`.
+const afterCall = (page, method, at, draft) => page.evaluate(({ method, at, draft }) => {
+  const l = window.__logic, orig = l[method];
+  l[method] = async function (...args) {
+    const out = await orig.apply(this, args);
+    if (at && args[0] !== at) return out;
+    l[method] = orig;
+    const w = await (await window.__proj.getFileHandle(draft.path)).createWritable(); await w.write(draft.text); await w.close();
+    if (draft.close) await new Promise((r) => l.setState({ modal: null }, r));
+    return out;
+  };
+}, { method, at, draft });
+// The next Gerar replaces a draft that was kept, with a copy of it first.
+async function gerarKeepsACopy(page) {
+  await edit(page, '#a', 'marginTop', '3px', 'one');
+  await run(page, 'makeDraft');
+  const files = await disk(page);
+  expect((await state(page)).log).toContain('✓ rascunho gravado: ' + DRAFT);
+  expect(files[DRAFT]).toContain('margin-top: 3px');
+  expect(Object.keys(files).filter((p) => p.startsWith(DRAFT + '.')).map((p) => files[p])).toEqual([LATE]);
+}
+
+for (const [when, method, at] of [['DuranteAProva', 'proveSet', null], ['DepoisDeGravarOOriginal', 'writeText', 'style.css']]) {
+  test('Aprovar_RascunhoSalvo' + when + '_FicaComAviso', async ({ page }) => {
+    await start(page, {});
+    await editA(page);
+    await run(page, 'makeDraft');
+    const hand = '/* by hand */\n.a { padding-top: 8px; }\n';
+    if (!at) await put(page, DRAFT, hand); // only a draft edited by hand is proved again
+    await afterCall(page, method, at, { path: DRAFT, text: LATE });
+    await run(page, 'approve');
+    const files = await disk(page), now = await state(page);
+    expect(files['style.css'], 'what Aprovar read').toBe(at ? '.a { padding-top: 8px; }\n' : hand);
+    expect(files[DRAFT], 'the late save is in no other file').toBe(LATE);
+    expect(now).toMatchObject({ changes: [], history: 1 });
+    expect(now.log).toContain('⚠ ' + DRAFT + ' mantido: mudou durante o Aprovar');
+    await gerarKeepsACopy(page);
+  });
+}
+
 // The template of a dc project (dcSource), written by draftDc and compared again by Aprovar.
 const TPL = fs.readFileSync('fixtures/dc-template/index.html', 'latin1'), BAD_TPL = TPL.replace('dc-template fixture', 'Bot\xe3o');
 async function startTemplate(page, bytes) {

@@ -4215,6 +4215,14 @@ class Component extends DCLogic {
   }
   // A draft deleted outside the app has nothing to overwrite: forget its mtime so writeText creates it again. Other errors are writeText's to report.
   async forgetGoneDraft(path) { try { await this.fileHandle(path, false); } catch (e) { if (e.name === 'NotFoundError' && this.mtimes) delete this.mtimes[path]; } }
+  // Was the draft saved again since it held `text`? Such a save is in no other file, so the draft must stay. Its date is forgotten: the next Gerar copies it to a .bak and replaces it.
+  async draftSaved(path, text, dir) {
+    const bytes = await fileBytes(await (await this.fileHandle(path, false, dir)).getFile());
+    let now = null; try { now = utf8Text(bytes, path); } catch (e) { /* not UTF-8, so not the text */ }
+    if (now === text) return false;
+    if (this.state.dir === dir) delete this.mtimes[path];
+    return true;
+  }
   // Removes a draft file and forgets its mtime (writeText's external-change guard would refuse the next draft under the same name). onlyEmpty: failure cleanup, a non-empty file may be a hand edit the guard protected. Never creates folders; does nothing once the connected folder changed.
   async dropDraft(path, onlyEmpty = false, dir = this.state.dir) {
     try {
@@ -4283,7 +4291,7 @@ class Component extends DCLogic {
         await this.writeText(f.hist, bytes); this.histCopied = { [f.path]: bytes };
         if (stale()) throw new Error(RELOADED + ' — nada foi gravado neste arquivo'); // writeText writes into the folder connected NOW
         await this.writeText(f.path, draft); if (!stale()) this.savedTexts[f.path] = draft; entry.written[f.path] = this.mtimes[f.path]; if (entry.written[f.path] === undefined) entry.text[f.path] = draft; if (!f.dc && draft !== this.draftedPaths.get(f.path)) { entry.hand.push(f.path); delete this.baks[f.path]; /* text of the user's own: Reverter copies it */ } entry.files.push(f); if (f.dc && !stale()) this.dc.text = draft; say('✓ ' + f.path + ' substituído · histórico em ' + f.hist); /* the file is replaced: rollback must see it even when the draft cleanup fails */
-        if (this.state.dir === dir0) { try { const dir = await this.dirOf(f.draft); delete this.mtimes[f.draft]; await dir.removeEntry(f.draft.split('/').pop()); } catch (e) { say('⚠ ' + f.draft + ': rascunho não removido (' + e.message + ')'); } }
+        if (this.state.dir === dir0) { try { if (await this.draftSaved(f.draft, draft, dir0)) say('⚠ ' + f.draft + ' mantido: mudou durante o Aprovar'); else { const dir = await this.dirOf(f.draft, dir0); delete this.mtimes[f.draft]; await dir.removeEntry(f.draft.split('/').pop()); } } catch (e) { say('⚠ ' + f.draft + ': rascunho não removido (' + e.message + ')'); } }
       } catch (e) { refuse(f, '✗', e.message); }
     }
     const wrote = files.filter(f => Object.hasOwn(entry.written, f.path)), refused = Object.keys(why); // only links to a .ts and the like: nothing to write, the edit is a record
