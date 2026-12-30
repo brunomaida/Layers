@@ -3461,7 +3461,7 @@
       "bug",
       "scaffold"
     ],
-    "progress": 35,
+    "progress": 37,
     "docs": [
       {
         "name": "docs-261225-0-s12-light-table-redesign.md",
@@ -3548,13 +3548,13 @@
         "name": "Gravação que não perde nem danifica arquivos",
         "start": "2026-12-27",
         "end": "2026-12-30",
-        "status": "wip",
-        "statusLabel": "In Progress",
+        "status": "done",
+        "statusLabel": "Completed",
         "tags": [
           "bug",
           "scaffold"
         ],
-        "progress": 60,
+        "progress": 100,
         "docs": [
           {
             "name": "2026-12-27-s12-2-effect-proof-design.md)",
@@ -3569,10 +3569,16 @@
             "title": "2026-12-30-s12-2a-file-write-safety.md)"
           },
           {
-            "name": "fix-261230-0-s12-2a-file-write-safety.md",
+            "name": "fix-261230-0-s12-2a-file-write-safety.md)",
             "type": "report",
-            "path": "/changelog.d/fix-261230-0-s12-2a-file-write-safety.md",
-            "title": "Fixed"
+            "path": "/[](../changelog.d/fix-261230-0-s12-2a-file-write-safety.md)",
+            "title": "fix-261230-0-s12-2a-file-write-safety.md)"
+          },
+          {
+            "name": "2026-12-30-s12-2a-file-write-safety.md",
+            "type": "report",
+            "path": "/docs/superpowers/reports/2026-12-30-s12-2a-file-write-safety.md",
+            "title": "Implementation Report — s12-2a-file-write-safety"
           }
         ],
         "reason": "Rerrevisão da S12.2: CSS fora de UTF-8 corrompido, edição atrás do Salvar perdida, Exportar sobre o projeto e `.bak` alheio sobrescrito",
