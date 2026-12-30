@@ -68,13 +68,17 @@ A medição usou um protótipo que troca os seletores por texto, fora do app, co
 - A folha começa com a base do palco, igual em todos os hosts (palco, LOD, outro layout, cópia da prova):
 
 ```css
-:host { all: initial; display: block }
-:where(html) { display: flow-root; pointer-events: auto }
+@layer {
+  :host { all: initial; display: block }
+  :where(html) { display: flow-root; pointer-events: auto; color: CanvasText }
+}
 ```
+
+A camada anônima vem antes de tudo, então qualquer regra do autor vence a base. `color: CanvasText` faz o texto sem cor seguir o `color-scheme` do `<html>`.
 
 A primeira regra impede que fonte, cor e `pointer-events` do editor cheguem à página. A segunda dá ao `<html>` o contexto de bloco que ele tem como raiz do documento; sem ela as margens vazam e as camadas saem do lugar em `traval`, `mobile-select` e `vcard-portfolio`.
 
-- **Atributos:** `<html>` e `<body>` passam pelo mesmo filtro dos outros elementos. Além do que ele já tira (`on*`, URL remota), caem `background`, `data-layers-*`, `data-src`, `data-name`, `data-dc-tpl` e, no `<body>`, `hidden`, com aviso em `warn`. O `style` passa por `dropRemoteUrls`. As variáveis `--*` ficam no `style` do `<html>`. O filtro passa a tirar `background` de qualquer elemento.
+- **Atributos:** `<html>` e `<body>` passam pelo mesmo filtro dos outros elementos. Além do que ele já tira (`on*`, URL remota), caem `background`, `data-layers-*`, `data-src`, `data-name`, `data-dc-tpl` e, com aviso em `warn`, o `hidden` do `<body>` e o `display:none` do `style` do `<html>` e do `<body>`. O `style` passa por `dropRemoteUrls`. As variáveis `--*` ficam no `style` do `<html>`. O filtro passa a tirar `background` de qualquer elemento.
 - **Caixa zero:** `scanRoot` nunca descarta o L0 quando ele é o `<body>`. Um `<body>` só com filhos fixos, absolutos ou flutuantes tem altura 0, e `scanRoot` para numa raiz sem tamanho: a Árvore ficaria vazia. Hoje o `min-height` do `<div>` evita isso.
 
 ### Seletores
@@ -94,7 +98,7 @@ Saem `hostTail`, `dropRootName`, `dropRootNames`, a opção `soloRoot` do core, 
 
 ### Página e fundo
 
-- O navegador pinta na janela inteira o fundo do `<html>`, ou o do `<body>` quando o do `<html>` é transparente. Sem nenhum dos dois, pinta branco (escuro com `color-scheme: dark`). Numa página de filho único esse fundo não pertence a camada nenhuma.
+- O navegador pinta na janela inteira o fundo do `<html>`, ou o do `<body>` quando o do `<html>` é transparente. Sem nenhum dos dois, `page.bg` é a cor `Canvas` calculada com o `color-scheme` do `<html>`: branco, ou escuro quando ele é `dark`. Numa página de filho único esse fundo não pertence a camada nenhuma.
 - `scanRoot` devolve também `page: { bg, bgImg }`, lido por essa regra. O palco pinta `page` numa folha de `pageW × pageH` atrás do L0, sem seleção, sem hover e fora da Árvore. Ela não se desloca na vista explodida e some ao isolar uma camada.
 - O fundo que foi para a folha não é pintado de novo no L0. Se o `<html>` tem fundo próprio, o do `<body>` fica no L0.
 - `page` entra no estado, no retorno de `lodSnapshot` e em `spreadFrozen`. `LodPlane`, que hoje usa a caixa do L0 como placa, desenha uma placa `pageW × pageH`.
@@ -115,15 +119,15 @@ Saem `hostTail`, `dropRootName`, `dropRootNames`, a opção `soloRoot` do core, 
 
 ### Pendências salvas
 
-Os ids não mudam. Um ajuste salvo pelo L0 que mirava uma regra de `html{}` não alcança mais o elemento. Ele continua na lista e a prova o trata como hoje: recusa com motivo ou `UNPROVEN`, nunca grava calado.
+Os ids não mudam. Um ajuste salvo pelo L0 que mirava uma regra de `html{}` não alcança mais o elemento. Ele continua na lista, mas não é gravado: um ajuste do L0 cujo bloco não casa mais com o `<body>` é recusado, com o motivo «regras de `html` não são editáveis pelo painel».
 
 ## Mudanças
 
 | Arquivo | O quê |
 |---|---|
 | `lib/layers-core.js` | `scopeSelector`, `scopeAst`, `parseSheet`, `buildOrigin`, `matchBlocks`, `varIndex`; sai `hostAttrsFromHtml` |
-| `index.html` | `buildProjectFromHtml`, `styleFor`, `mountMockDom`, `applyHostAttrs` (sai), `lodSnapshot`, `mountOther`, `matchOn`, `forceNodes`, `markedSet`, `pageEls`, `shownRule`, `authorInline`, `twinCopies`, `ctxOf`, `asked`, `scanRoot`, `LodPlane`, `freezeLeaving`, a folha da página |
-| `tools/layers-snapshot.js` | Grava todos os atributos do `<body>` menos `on*`; hoje só `class`, e `body[data-theme]` se perde na captura |
+| `index.html` | `buildProjectFromHtml`, `styleFor`, `mountMockDom`, `applyHostAttrs` (sai), `lodSnapshot`, `mountOther`, `matchOn`, `forceNodes`, `markedSet`, `pageEls`, `shownRule`, `authorInline`, `twinCopies`, `proveSet`, `ctxOf`, `asked`, `scanRoot`, `LodPlane`, `freezeLeaving`, a folha da página |
+| `tools/layers-snapshot.js` | Grava todos os atributos do `<body>` menos `on*`, com `esc()` no valor, como já faz com os do `<html>`; hoje só `class`, e `body[data-theme]` se perde na captura |
 | `tools/layers-suggest.js` | Acha o L0 sem supor que é o último filho do shadow root |
 | Testes que supõem o DOM de hoje | `test/layers-core.test.js`, `test/forced-state.test.js`; em `e2e/`: `snap-fidelity`, `context-menu`, `origin-rule`, `origin-default`, `perf`, `spread`, `forced-state` (remonta o palco com `innerHTML`, que apaga `<html>` e `<body>`: passa a clonar), `tree-helpers.js` e `__snapshots__/tree.json` |
 | `docs/` | ARCHITECTURE (§ Fidelidade do snapshot, § Loader), layers-json (itens 2 e 3), layers-requisitos, limites da spec S12.1 |
@@ -134,15 +138,15 @@ Os ids não mudam. Um ajuste salvo pelo L0 que mirava uma regra de `html{}` não
 
 | # | Dado | Então |
 |---|---|---|
-| A1 | As 29 fixtures, página real e palco, com a janela do navegador do tamanho do layout | Zero diferença de `getComputedStyle` e de posição e tamanho dentro do `<body>`. Exceções: `student-dashboard` (até 822 valores) e `pico-css` (até 2.301). `<html>` e `<body>` também, fora `display`, `view-transition-name` e o que § Limites cita |
+| A1 | As 29 fixtures, página real e palco, com a janela do navegador do tamanho do layout | Zero diferença de `getComputedStyle` e de posição e tamanho dentro do `<body>`. Exceções, contando só valores de `getComputedStyle`: `student-dashboard` (até 822) e `pico-css` (até 2.301); nelas, posição e tamanho não são comparados. `<html>` e `<body>` também, fora `display`, `view-transition-name` e o que § Limites cita |
 | A2 | Os quatro casos de § Contexto, com vários filhos e com filho único | Mesmos valores da página, `<body>` incluído; editar `color` de `.x` mira `html body .x` |
 | A3 | Cada fixture, antes e depois | Mesmos ids, profundidades e nomes de camada |
 | A4 | Sessão com pendências gravada antes da mudança, uma delas em `html{}` numa página de vários filhos | Reabre com as mesmas pendências nos mesmos elementos; a de `html{}` é recusada com motivo |
 | A5 | `<body onload onclick background="http://…" data-layers-x data-src data-name style="background:url(http://…)">` | Esses atributos e a URL não existem no palco |
-| A6 | Filho único menor que a página, com `body{background:…}`, com `html{background:…}` e sem nenhum | A folha cobre a página com a cor certa (branco no último), não é selecionável e não está na Árvore |
+| A6 | Filho único menor que a página, com `body{background:…}`, com `html{background:…}`, sem nenhum, e sem nenhum com `html{color-scheme:dark}` | A folha cobre a página com a cor certa (branco no terceiro; escura, com texto claro, no último), não é selecionável e não está na Árvore |
 | A7 | `:root[data-theme=dark]`, `html.dark .x`, `html:has(.x)`, `* + *`, `body:not(:first-child)`, `.card{html.dark &{}}`, `.card{:root.dark &{}}`, `.card{@media all{:root.dark &{}}}`, `body{> div{}}`, `:host,:root{font-size:120%}` | Mesmo resultado da página, em prévia e em origem |
 | A8 | `body:hover .x` e `:root:hover .x`, dois `.x`, um em hover forçado, com filho único | A regra vale na prévia e na prova, e o grupo tem os dois |
-| A9 | `<body>` de vários filhos, todos `fixed`, `absolute` ou `float` | Mesmos nós de antes |
+| A9 | `<body>` de vários filhos, todos `fixed`, `absolute` ou `float`; e `<body hidden>` e `<body style="display:none">` | Mesmos nós de antes |
 | A10 | Filho único, `.card` editado em `body, .card{…}` | O alcance conta o `<body>`, e a prova mostra o efeito nele |
 | A11 | Um mock de 1.500 nós | Carga e montagem dentro dos orçamentos de RELEASE-CHECKLIST § D |
 
