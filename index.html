@@ -4412,7 +4412,8 @@ class Component extends DCLogic {
     const fold = name => name.normalize('NFC').toLowerCase(), parts = path => fold(LayersCore.safePath(path) || '').split('/'); // as a disk that ignores case and Unicode form
     if (below && [...out.map(f => f.path), 'layers-changes.json', 'layers-export.log'].map(parts).some(p => below.every((name, i) => fold(name) === p[i]))) { inProject(); return; }
     const entries = new Map(changes.map(c => [c, { file: ruleOf(c)[0], selector: this.patchSel(c), line: ruleOf(c)[2], property: kebab(c.prop), from: c.from, to: c.to, elements: c.ids.length, scope: c.scope }]));
-    this.exportBusy = (this.exportBusy || 0) + 1; // a count: two exports can reach this point
+    if (this.exportBusy && this.writeBusy('nada foi exportado. Exporte de novo')) return; // another export started before this one wrote; a running Gerar does not stop it
+    this.exportBusy = true;
     try {
       let wrote = false; const put = async (path, data, line, fail) => { try { await writeInto(target, path, data); log.push('✓ ' + line); return true; } catch (e) { log.push('✗ ' + fail + ': ' + e.message); return false; } };
       for (const f of out) if (await put(f.path, f.bytes, f.path + f.note, f.path)) { unsent.delete(f.path); wrote = true; }
@@ -4422,7 +4423,7 @@ class Component extends DCLogic {
       // F:70 — what this session wrote: path, when, size before/after, SHA-256 before/after (format v2)
       if ((this.writeLog || []).length) await put('layers-export.log', LayersCore.writeLogText(this.writeLog), 'layers-export.log (' + this.writeLog.length + ' gravação(ões))', 'layers-export.log');
       log.unshift('Exportado para a pasta: ' + target.name); show(sent);
-    } finally { this.exportBusy--; }
+    } finally { this.exportBusy = false; }
   }
 
   scene() {

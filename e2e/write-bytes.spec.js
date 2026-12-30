@@ -743,3 +743,28 @@ for (const name of ['layers-changes.json', 'layers-export.log']) {
     expect((await state(page)).toast).toBe(PICK_OUTSIDE);
   });
 }
+
+// both pass the check of the click; the second gets to its writes while the first is held in its own
+test('Exportar_DuasAoMesmoTempo_ASegundaNaoGrava', async ({ page }) => {
+  await start(page, {});
+  await editA(page);
+  await dropDir(page, 'export');
+  await beforeOp(page, 'createWritable', 'style.css', 'hold');
+  await page.evaluate(async () => {
+    const l = window.__logic, target = await (await navigator.storage.getDirectory()).getDirectoryHandle('export', { create: true }), waiting = new Promise((r) => { window.__pick = () => r(target); });
+    window.showDirectoryPicker = () => waiting; window.__second = l.exportFull();
+    window.showDirectoryPicker = async () => target; window.__first = l.exportFull();
+  });
+  await expect.poll(() => page.evaluate(() => !!window.__release)).toBe(true);
+  await page.evaluate(async () => { window.__pick(); await window.__second; await new Promise((r) => window.__logic.setState({}, r)); });
+  const refused = 'O Exportar ainda está gravando — nada foi exportado. Exporte de novo quando ele terminar.';
+  expect((await state(page)).toast).toBe(refused);
+  expect((await disk(page, 'export'))['layers-changes.json'], 'the second wrote nothing').toBe(undefined);
+  expect(await page.evaluate(() => window.__logic.writeBusy('x')), 'the first still holds the lock').toBe(true);
+  await page.evaluate(async () => { window.__release(); await window.__first; await new Promise((r) => window.__logic.setState({}, r)); });
+  const files = await disk(page, 'export');
+  expect(files['style.css']).toBe(RULE.replace('1px', '8px'));
+  expect(manifestOf(files)).toEqual([['style.css', 'padding-top', '8px']]);
+  expect((await state(page)).log).toContain('Exportado para a pasta: export');
+  expect(await page.evaluate(() => window.__logic.writeBusy('x')), 'and releases it').toBe(false);
+});
