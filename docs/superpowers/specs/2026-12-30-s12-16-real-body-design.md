@@ -1,0 +1,178 @@
+---
+title: "S12.16 — <body> de verdade no palco: design"
+type: spec
+solution: Layers
+status: approved
+created: 2026-12-30
+---
+
+# S12.16 · `<body>` de verdade no palco (design)
+
+O palco passa a ter um `<html>` e um `<body>` de verdade. As regras do projeto casam neles como na página, sem reescrita. A árvore de camadas continua igual.
+
+## Contexto
+
+O loader não põe `<body>` no shadow root. Ele troca `html` e `body` por uma classe em cada seletor (`scopeSelector`) e, conforme o mock, põe essa classe num `<div>` novo (vários filhos) ou no próprio filho único. O índice de origem casa pelos mesmos seletores reescritos, então o erro da prévia vira erro de gravação.
+
+Medido no app em 2026-12-30, com a mesma página aberta no Chromium:
+
+| Caso | Página | Palco hoje |
+|---|---|---|
+| `html body .x` contra `main .x` | vence `html body .x` | vence `main .x`, e a edição de `color` mira `main .x` |
+| `body.dark .x`, filho único | borda de 3px | sem borda: a classe do `<body>` se perde |
+| `body{padding:20px}`, filho único | respiro no `<body>` | respiro no filho, que também perde o próprio fundo |
+| Margem padrão do `<body>` | 8px | não existe |
+
+- **Objetivo:** com o mesmo HTML, CSS e tamanho, o palco calcula os mesmos valores que a página, e a edição mira a regra que vence nela.
+- **Seria um fracasso:** mudar o id de uma camada. Pendências, seleção e sessões salvas usam esse id.
+- **Resolve limites da [spec S12.1](2026-12-25-s12-1-origin-rule-design.md#riscos):** R3, R8 e, em § Limites aceitos, a regra aninhada com `html`/`body`/`:root`, `html:not(.a .b)` e `body { > div {} }`.
+- **Reuses:** `buildProjectFromHtml`, `mountMockDom`, `mountOther`, `hostAttrsFromHtml`, `scanRoot`, `twinCopies`, `scopeAst`.
+- **Out of scope:** `rem` (§ Limites), `<body>` como camada em página de filho único, `ve/`, visual do dock e dos painéis.
+
+## Approaches
+
+| Abordagem | Ganha | Perde | Situação |
+|---|---|---|---|
+| **`<body>` real, árvore igual** | Mesmo resultado da página; ids preservados | Regras de `html` e `body` só são editáveis quando o `<body>` é o L0, e aí só as que casam no `<body>` | **Escolhida pelo dono em 2026-12-30** |
+| `<body>` real e sempre L0 | Regras de `body` editáveis em toda página | Em página de filho único todo id desce um nível: exige migrar pendências, seleção e sessões | Recusada |
+| Só corrigir a reescrita | Menor mudança | `<body>` e filho único continuam fundidos: respiro e fundo errados | Recusada |
+
+Medido nas 29 fixtures com mock legível: todos os elementos de dentro do `<body>`, página real contra shadow root, mesmo tamanho.
+
+| Palco | Fixtures com diferença | Observação |
+|---|---|---|
+| Hoje | 24 | De 1 valor (`app-shell`) a 2.301 (`pico-css`) |
+| Proposto | 2 | `student-dashboard` e `pico-css`, que usam `rem`. Com o `rem` alinhado, `pico-css` cai a 0 e `student-dashboard` a 285 valores, ainda sem causa apurada. Nas outras 27, posição e tamanho também são iguais |
+
+A medição usou um protótipo que troca os seletores por texto, fora do app, com os valores herdados do editor aplicados no host. Ela prova o DOM, não o código.
+
+## Design: Architecture & Flows
+
+```
+ hoje                                  proposto
+ host  ◀─ atributos do <html>          host  ◀─ só tamanho e posição
+ └ #shadow                             └ #shadow
+   ├ <style>  html, body ▶ classe        ├ <html data-layers-page …atributos>
+   └ L0                                  │   ├ <head> vazio
+     (div novo ou filho único)           │   └ <body …atributos>   ◀─ L0 se há vários filhos
+                                         │       └ filho único     ◀─ L0 se há um só
+                                         └ <style>  base do palco + CSS do autor
+```
+
+### Montagem
+
+- `buildProjectFromHtml` devolve `pageEl` (o `<html>`) além de `rootEl` (o L0). `mountMockDom` insere `pageEl`; quem usa o L0 continua recebendo `rootEl`, então `elAtPath` e os ids não mudam.
+- O L0 segue a regra de hoje: filho único que não é `<dialog>`; senão o `<body>`, sempre com o nome `body`.
+- O `<div>` sintético, seu `style` e a classe `__layers-root` deixam de existir.
+- O `<style>` entra depois do `<html>`, e o `<head>` fica, vazio. Com outra ordem, `* + *` e `:first-child` casam no elemento errado.
+- A folha começa com a base do palco, igual em todos os hosts (palco, LOD, outro layout, cópia da prova):
+
+```css
+@layer {
+  :host { all: initial; display: block }
+  :where(html) { display: flow-root; pointer-events: auto; color: CanvasText }
+}
+```
+
+A camada anônima vem antes de tudo, então qualquer regra do autor vence a base. `color: CanvasText` faz o texto sem cor seguir o `color-scheme` do `<html>`.
+
+A primeira regra impede que fonte, cor e `pointer-events` do editor cheguem à página. A segunda dá ao `<html>` o contexto de bloco que ele tem como raiz do documento; sem ela as margens vazam e as camadas saem do lugar em `traval`, `mobile-select` e `vcard-portfolio`.
+
+- **Atributos:** `<html>` e `<body>` passam pelo mesmo filtro dos outros elementos. Além do que ele já tira (`on*`, URL remota), caem `background`, `data-layers-*`, `data-src`, `data-name`, `data-dc-tpl` e, com aviso em `warn`, o `hidden` do `<body>` e o `display:none` do `style` do `<html>` e do `<body>`. O `style` passa por `dropRemoteUrls`. As variáveis `--*` ficam no `style` do `<html>`. O filtro passa a tirar `background` de qualquer elemento.
+- **Caixa zero:** `scanRoot` nunca descarta o L0 quando ele é o `<body>`. Um `<body>` só com filhos fixos, absolutos ou flutuantes tem altura 0, e `scanRoot` para numa raiz sem tamanho: a Árvore ficaria vazia. Hoje o `min-height` do `<div>` evita isso.
+
+### Seletores
+
+`scopeSelector` passa a trocar só isto:
+
+| Autor | Palco | Motivo |
+|---|---|---|
+| `html`, `body`, `*` | sem troca | Casam nos elementos reais, com a força certa |
+| `:root` | `[data-layers-page]` | `:root` não casa dentro de um shadow root; um atributo tem a mesma força (0,1,0) |
+| `:host`, `:host(…)`, `:host-context(…)` | `[data-layers-none]` | Não casam numa página comum. No palco casariam no host e aplicariam duas vezes o que o autor pôs em `:host,:root` (caso do `pico-css`) |
+| Estado forçado | como hoje | S12.4a |
+
+`scopeAst` faz a mesma troca em seletores aninhados, inclusive dentro de `@media`. Hoje só o índice faz: `.card{:root.dark &{…}}` não é pintado, mas a edição mira essa regra.
+
+Saem `hostTail`, `dropRootName`, `dropRootNames`, a opção `soloRoot` do core, `facts.notPage` e o `tag: ''` do L0 em `matchOn`. `varIndex` deixa de preferir `:host` e `.__layers-root`. `[data-layers-page]` e `[data-layers-none]` nunca aparecem em `selector`, `full` nem num arquivo: só em `match` e na folha do palco. O filtro do mock remove os dois do HTML do projeto, como já faz com a marca de estado.
+
+### Página e fundo
+
+- O navegador pinta na janela inteira o fundo do `<html>`, ou o do `<body>` quando o do `<html>` é transparente. Sem nenhum dos dois, `page.bg` é a cor `Canvas` calculada com o `color-scheme` do `<html>`: branco, ou escuro quando ele é `dark`. Numa página de filho único esse fundo não pertence a camada nenhuma.
+- `scanRoot` devolve também `page: { bg, bgImg }`, lido por essa regra. O palco pinta `page` numa folha de `pageW × pageH` atrás do L0, sem seleção, sem hover e fora da Árvore. Ela não se desloca na vista explodida e some ao isolar uma camada.
+- O fundo que foi para a folha não é pintado de novo no L0. Se o `<html>` tem fundo próprio, o do `<body>` fica no L0.
+- `page` entra no estado. No Espalhar, a placa escura que hoje é a caixa do L0 passa a ter `pageW × pageH`, com a mesma cor.
+
+### Origem e edição
+
+- Com filho único, o L0 só tem as próprias regras. Hoje já é assim: com `body{color}`, editar a cor do L0 cria `body > div`.
+- Com vários filhos, o L0 casa as regras de `body`. As de `html`, que hoje ele também casa, deixam de ser alvo.
+- `authorInline` inclui o L0 nos dois casos: o `style` dele agora é do autor.
+- Uma regra que também atinge `<html>` ou `<body>` conta esses elementos no alcance (`pageEls`, `hasSibs`, `reachOf`) e no teste de seletor único. Hoje, editar `.card` em `body, .card{…}` não avisa que a página toda muda.
+- `man.rules` com a chave `"body"` passa a valer para o L0 `<body>`, como o nome diz.
+- Estado forçado: `forceNodes` e `markedSet` marcam de `pageEl` para baixo. O host deixa de receber marca.
+
+### Prova de efeito
+
+`twinCopies` clona `pageEl` e acha o L0 da cópia pela mesma posição. A comparação inclui `<html>` e `<body>`: uma mudança que altera um deles sem ser alvo é `SIDE_EFFECT`. Para o aviso não se perder, `ctxOf` testa contra `pageEl`, e `asked` não desculpa nem `<html>` nem `<body>`.
+
+### Pendências salvas
+
+Os ids não mudam. Um ajuste salvo pelo L0 que mirava uma regra de `html{}` não alcança mais o elemento. Ele continua na lista, mas não é gravado: um ajuste do L0 cujo bloco não casa mais com o `<body>` é recusado, com o motivo «regras de `html` não são editáveis pelo painel».
+
+## Mudanças
+
+| Arquivo | O quê |
+|---|---|
+| `lib/layers-core.js` | `scopeSelector`, `scopeAst`, `parseSheet`, `buildOrigin`, `matchBlocks`, `varIndex`; sai `hostAttrsFromHtml` |
+| `index.html` | `buildProjectFromHtml`, `styleFor`, `mountMockDom`, `applyHostAttrs` (sai), `lodSnapshot`, `mountOther`, `matchOn`, `forceNodes`, `markedSet`, `pageEls`, `authorInline`, `twinCopies`, `proveSet`, `ctxOf`, `asked`, `scanRoot`, `LodPlane`, a folha da página |
+| `tools/layers-snapshot.js` | Grava todos os atributos do `<body>` menos `on*`, com `esc()` no valor, como já faz com os do `<html>`; hoje só `class`, e `body[data-theme]` se perde na captura |
+| `tools/layers-suggest.js` | Acha o L0 sem supor que é o último filho do shadow root |
+| Testes que supõem o DOM de hoje | `test/layers-core.test.js`, `test/forced-state.test.js`; em `e2e/`: `snap-fidelity`, `context-menu`, `origin-rule`, `origin-default`, `perf`, `spread`, `forced-state` (remonta o palco com `innerHTML`, que apaga `<html>` e `<body>`: passa a clonar), `tree-helpers.js` e `__snapshots__/tree.json` |
+| `docs/` | ARCHITECTURE (§ Fidelidade do snapshot, § Loader), layers-json (itens 2 e 3), layers-requisitos, limites da spec S12.1 |
+
+`index.html` também está em edição na S12.2a e na S12.4c, em outra sessão, ainda sem branch no GitHub. Esta leaf começa depois do merge delas.
+
+## Critérios de aceite
+
+| # | Dado | Então |
+|---|---|---|
+| A1 | As 29 fixtures, página real e palco, com a janela do navegador do tamanho do layout | Zero diferença de `getComputedStyle` e de posição e tamanho dentro do `<body>`. Exceções, contando só valores de `getComputedStyle`: `student-dashboard` (até 822) e `pico-css` (até 2.301); nelas, posição e tamanho não são comparados. `<html>` e `<body>` também, fora `display`, `view-transition-name` e o que § Limites cita |
+| A2 | Os quatro casos de § Contexto, com vários filhos e com filho único | Mesmos valores da página, `<body>` incluído; editar `color` de `.x` mira `html body .x` |
+| A3 | Cada fixture, antes e depois | Mesmos ids, profundidades e nomes de camada |
+| A4 | Sessão com pendências gravada antes da mudança, uma delas em `html{}` numa página de vários filhos | Reabre com as mesmas pendências nos mesmos elementos; a de `html{}` é recusada com motivo |
+| A5 | `<body onload onclick background="http://…" data-layers-x data-src data-name style="background:url(http://…)">` | Esses atributos e a URL não existem no palco |
+| A6 | Filho único menor que a página, com `body{background:…}`, com `html{background:…}`, sem nenhum, e sem nenhum com `html{color-scheme:dark}` | A folha cobre a página com a cor certa (branco no terceiro; escura, com texto claro, no último), não é selecionável e não está na Árvore |
+| A7 | `:root[data-theme=dark]`, `html.dark .x`, `html:has(.x)`, `* + *`, `body:not(:first-child)`, `.card{html.dark &{}}`, `.card{:root.dark &{}}`, `.card{@media all{:root.dark &{}}}`, `body{> div{}}`, `:host,:root{font-size:120%}` | Mesmo resultado da página, em prévia e em origem |
+| A8 | `body:hover .x` e `:root:hover .x`, dois `.x`, um em hover forçado, com filho único | A regra vale na prévia e na prova, e o grupo tem os dois |
+| A9 | `<body>` de vários filhos, todos `fixed`, `absolute` ou `float`; e `<body hidden>` e `<body style="display:none">` | Mesmos nós de antes |
+| A10 | Filho único, `.card` editado em `body, .card{…}` | O alcance conta o `<body>`, e a prova mostra o efeito nele |
+| A11 | Um mock de 1.500 nós | Carga e montagem dentro dos orçamentos de RELEASE-CHECKLIST § D |
+
+A1 a A10 viram teste automático. A1 relê a pasta de fixtures, para pegar fixture nova.
+
+## Limites
+
+| Área | Limite |
+|---|---|
+| `rem` | Continua relativo ao documento do editor (16px), não ao `<html>` do projeto. Já é assim hoje. Pede outra leaf, porque a saída é trocar valores, não seletores |
+| Edição | Regra de `html` nunca é editável pelo painel; a de `body`, só com vários filhos |
+| Variáveis do editor | `all: initial` não limpa `--*`: um `var(--x)` sem definição no projeto pode achar a do editor. Já é assim hoje |
+| Fundo da página | A folha não repete `background-size`, `position` nem `repeat` |
+| Nome e tag do L0 | Com vários filhos a tag passa de `div` a `body`; com só um `<dialog>` e `<body class>`, o nome passa da classe a `body` |
+| `position: fixed` | Continua preso ao host, como hoje |
+| Rolagem | `overflow` do `<body>` não passa para a janela: não há janela no palco. Com ele, a margem dos filhos fica dentro da caixa do `<body>`, que sai mais alta que na página; os filhos não mudam de lugar |
+| `document.documentElement` alheio | O `<html>` do palco é um elemento comum; `document.body` do editor não muda (conferido no spike) |
+
+## Riscos
+
+| # | Risco | Tratamento |
+|---|---|---|
+| R1 | O visual de projetos conhecidos muda (margem de 8px, fundo no lugar certo) | É o valor da página. Entra na nota de versão |
+| R2 | Algo dependia do `min-height:100%` do `<div>` | A1 mede altura; A6 cobre o fundo; A9, a caixa zero |
+| R3 | Firefox ou WebKit tratam `<html>`/`<body>` em shadow root de outro modo | Só medido em Chromium: os outros não existem no container. A `e2e/browser-compat.spec.js` roda na máquina do dono antes da release |
+| R4 | Conflito com a outra sessão em `index.html` | Começar depois da S12.2a e da S12.4c |
+
+## Decisões
+
+Do dono, em 2026-12-30: `<body>` real com a árvore igual; branco quando a página não define fundo; regras de `html{}` deixam de ser editáveis. Minhas, para conferir: o fundo da página como folha não selecionável; os atributos que caem; `:host` do projeto sem efeito; `man.rules` com `"body"`; `rem` fora desta leaf.

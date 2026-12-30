@@ -3454,14 +3454,14 @@
     "type": "phase",
     "name": "Mesa de luz: nova interface do Layers e do ve",
     "start": "2026-10-19",
-    "end": "2026-12-30",
+    "end": "2027-01-01",
     "status": "wip",
     "statusLabel": "In Progress",
     "tags": [
       "bug",
       "scaffold"
     ],
-    "progress": 27,
+    "progress": 35,
     "docs": [
       {
         "name": "docs-261225-0-s12-light-table-redesign.md",
@@ -3551,6 +3551,7 @@
         "status": "wip",
         "statusLabel": "In Progress",
         "tags": [
+          "bug",
           "scaffold"
         ],
         "progress": 60,
@@ -3566,6 +3567,12 @@
             "type": "spec",
             "path": "/[](superpowers/plans/2026-12-30-s12-2a-file-write-safety.md)",
             "title": "2026-12-30-s12-2a-file-write-safety.md)"
+          },
+          {
+            "name": "fix-261230-0-s12-2a-file-write-safety.md",
+            "type": "report",
+            "path": "/changelog.d/fix-261230-0-s12-2a-file-write-safety.md",
+            "title": "Fixed"
           }
         ],
         "reason": "Rerrevisão da S12.2: CSS fora de UTF-8 corrompido, edição atrás do Salvar perdida, Exportar sobre o projeto e `.bak` alheio sobrescrito",
@@ -4021,6 +4028,104 @@
           }
         ],
         "reason": "Dezesseis itens na seção Pendências da spec; primeiro a ordem de gravação com vários layouts e a edição recusada num dc gravado. A tabela \"Rerrevisão de 2026-12-30\" da mesma seção traz os 14 graves (antes da S12.4d) e os menores das S12.1 a S12.4b",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.14",
+        "type": "spec",
+        "name": "Filtro do HTML de projeto na abertura",
+        "start": "2026-12-30",
+        "end": "2027-01-01",
+        "status": "done",
+        "statusLabel": "Completed",
+        "tags": [
+          "bug",
+          "scaffold"
+        ],
+        "progress": 100,
+        "docs": [
+          {
+            "name": "fix-261230-0-s12-14-import-filter.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/fix-261230-0-s12-14-import-filter.md)",
+            "title": "fix-261230-0-s12-14-import-filter.md)"
+          },
+          {
+            "name": "2026-12-30-s12-14-import-filter.md",
+            "type": "report",
+            "path": "/docs/superpowers/reports/2026-12-30-s12-14-import-filter.md",
+            "title": "Implementation Report — s12-14-import-filter"
+          }
+        ],
+        "reason": "Achado da revisão de 2026-12-30: o filtro deixava passar endereços com script; anterior à S12, vale para as duas telas",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.15",
+        "type": "spec",
+        "name": "Gravação e abertura que miram o alvo certo",
+        "start": "2026-12-30",
+        "end": "2027-01-01",
+        "status": "done",
+        "statusLabel": "Completed",
+        "tags": [
+          "bug",
+          "scaffold"
+        ],
+        "progress": 100,
+        "docs": [
+          {
+            "name": "fix-261230-0-s12-15-wrong-writes.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/fix-261230-0-s12-15-wrong-writes.md)",
+            "title": "fix-261230-0-s12-15-wrong-writes.md)"
+          },
+          {
+            "name": "2026-12-30-s12-15-wrong-writes.md",
+            "type": "report",
+            "path": "/docs/superpowers/reports/2026-12-30-s12-15-wrong-writes.md",
+            "title": "Implementation Report — s12-15-wrong-writes"
+          }
+        ],
+        "reason": "Achados da rerrevisão de 2026-12-30: \"Só este\" gravava na regra comum, folha com `media` ou alternativa vencia sem valer, e a Mesa abria com um isolamento antigo",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.16",
+        "type": "spec",
+        "name": "`<body>` de verdade no palco",
+        "start": "2026-12-30",
+        "end": "2027-01-01",
+        "status": "wip",
+        "statusLabel": "In Progress",
+        "tags": [
+          "scaffold"
+        ],
+        "progress": 60,
+        "docs": [
+          {
+            "name": "2026-12-30-s12-16-real-body-design.md)",
+            "type": "spec",
+            "path": "/[](superpowers/specs/2026-12-30-s12-16-real-body-design.md)",
+            "title": "2026-12-30-s12-16-real-body-design.md)"
+          },
+          {
+            "name": "docs-261230-0-s12-16-real-body.md",
+            "type": "report",
+            "path": "/changelog.d/docs-261230-0-s12-16-real-body.md",
+            "title": "Documentation"
+          }
+        ],
+        "reason": "O loader troca o `<body>` por uma classe: a prévia difere da página e a edição pode ir para uma regra que não vence; achado da revisão de 2026-12-30",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
