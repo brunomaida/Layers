@@ -1282,7 +1282,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
     </div>
   </sc-if>
   <sc-if value="{{ elMenu }}" hint-placeholder-val="{{ false }}">
-    <div ref="{{ ctxRef }}" role="menu" aria-label="Ações do elemento" onKeyDown="{{ ctxKey }}" onContextMenu="{{ ctxPrevent }}" style="position:fixed;left:{{ ctxX }};top:{{ ctxY }};z-index:45;width:262px;max-height:calc(100vh - 16px);overflow:hidden auto;box-sizing:border-box;padding:6px;border:1px solid var(--line1);border-radius:10px;background:var(--bg1);box-shadow:0 14px 34px var(--shadow2);display:flex;flex-direction:column">
+    <div ref="{{ ctxRef }}" role="menu" tabIndex="-1" aria-label="Ações do elemento" onKeyDown="{{ ctxKey }}" onContextMenu="{{ ctxPrevent }}" style="position:fixed;left:{{ ctxX }};top:{{ ctxY }};z-index:45;width:262px;max-height:calc(100vh - 16px);overflow:hidden auto;box-sizing:border-box;padding:6px;border:1px solid var(--line1);border-radius:10px;background:var(--bg1);box-shadow:0 14px 34px var(--shadow2);display:flex;flex-direction:column">
       <div role="group" aria-labelledby="mesa-ctx-layers" style="display:flex;flex-direction:column">
         <b id="mesa-ctx-layers" style="font-size:calc(13px*var(--fs));padding:3px 10px 4px">Camadas sob o cursor</b>
         <sc-for list="{{ ctxLayers }}" as="c" hint-placeholder-count="4"><button type="button" role="menuitemradio" tabIndex="-1" data-row="1" data-node-id="{{ c.id }}" aria-checked="{{ c.on }}" onClick="{{ c.pick }}" onMouseEnter="{{ c.enter }}" onMouseLeave="{{ c.leave }}" style="line-height:inherit;border:0;border-radius:6px;background:transparent;cursor:pointer;padding:5px 10px;text-align:left;display:flex;align-items:center;gap:8px;font-weight:{{ c.weight }};color:{{ c.fg }}" style-hover="background:var(--bg2)"><span aria-hidden="true" style="width:12px;height:7px;flex:none;transform:skewX(-38deg);border-radius:1px;background:{{ c.color }}"></span><span style="flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.name }}</span><span style="font-size:calc(12.5px*var(--fs));font-weight:400;color:var(--fg3)">{{ c.size }}</span></button></sc-for>
@@ -3291,14 +3291,21 @@ class Component extends DCLogic {
   closeCtx(back) { if (!this.state.ctx) return; this.setState({ ctx: null }); if (back && UI === 'mesa') this.focusBack(); }
   // Light Table: the planes under a point, the front one first.
   layersAt(x, y) { return [...new Set(document.elementsFromPoint(x, y).map(el => el.closest('[data-plane]')).filter(Boolean).map(p => p.dataset.plane))]; }
+  // A contextmenu from the pointer, and not from the keyboard; Ctrl + click on macOS presses the main button.
+  byPointer(e) { return e.button === 2 || e.ctrlKey || e.nativeEvent.pointerType === 'touch'; }
   stageMenu(e) {
-    e.preventDefault(); const r = this.rdown || this.down, id = this.state.selId; this.rdown = null; // Ctrl + click on macOS presses the main button
-    if (!r) { // from the keyboard: the selection, at the center of its plane
+    e.preventDefault(); const r = this.rdown, id = this.state.selId; this.rdown = null;
+    if (!this.byPointer(e)) { // from the keyboard: the selection, at the center of its plane
       const b = (document.querySelector('[data-plane="' + id + '"]') || this.stageRef.current).getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, at = this.layersAt(x, y);
       this.openMenu(id, x, y, at.includes(id) ? at : null); return;
     }
-    if (Math.abs(e.clientX - r.x) > 3 || Math.abs(e.clientY - r.y) > 3) return;
+    if (r && (Math.abs(e.clientX - r.x) > 3 || Math.abs(e.clientY - r.y) > 3)) return;
     const at = this.layersAt(e.clientX, e.clientY); if (at.length) this.openMenu(at[0], e.clientX, e.clientY, at);
+  }
+  // From a list row: at the pointer, or beside the row that has the focus.
+  rowMenu(e, id) {
+    e.preventDefault(); const row = e.currentTarget, b = row.getBoundingClientRect(), at = this.byPointer(e);
+    this.openMenu(id, at ? e.clientX : b.right, at ? e.clientY : b.top, null, row);
   }
   // Without `layers` the menu lists the element and what holds it, up to the root. `row`: the list row that asked for it.
   openMenu(id, x, y, layers, row) {
@@ -3307,7 +3314,7 @@ class Component extends DCLogic {
     this.ctxFrom = row ? { row, id } : null;
     this.setState({ ctx: { id, stack, fx: x, fy: y } }, () => { const first = this.ctxRef.current && this.ctxRef.current.querySelector('button'); if (first) first.focus(); });
   }
-  // The focus after the menu: the row that opened it while it still shows that element, else the stage.
+  // The focus after the menu is dismissed: the row that opened it while it still shows that element, else the stage.
   focusBack() {
     const { row, id } = this.ctxFrom || {}, own = row && row.isConnected && row.dataset.nodeId === id;
     ((own && row.querySelector('[data-name]')) || (own && row.querySelector('button')) || this.stageRef.current).focus({ preventScroll: true });
@@ -4774,8 +4781,8 @@ class Component extends DCLogic {
   // The right-click menu of an element: the layers it was opened on, then what can be done with it.
   menuVals() {
     const s = this.state, c = s.ctx, n = c && s.byId[c.id]; if (!n) return { elMenu: false };
-    const br = this.branchInfo(), top = !!br && br.root === n, tint = this.sceneLook().tint, act = fn => () => { this.closeCtx(true); fn(); };
-    const joined = !!br && br.collapseAt !== null && n.depth >= br.collapseAt;
+    const br = this.branchInfo(), top = !!br && br.root === n, tint = this.sceneLook().tint, act = fn => () => { this.ctxFrom = null; this.closeCtx(true); fn(); }; // what acts gives the focus to the stage
+    const joined = !!br && br.set.has(n.id) && br.collapseAt !== null && n.depth >= br.collapseAt;
     return { elMenu: true, ctxRef: this.ctxRef, ctxKey: this.ctxKey, ctxPrevent: e => e.preventDefault(), ctxX: c.fx + 'px', ctxY: c.fy + 'px',
       ctxLayers: c.stack.filter(id => s.byId[id]).map(id => { const l = s.byId[id], on = id === c.id; return { id, name: l.name, size: Math.round(l.w) + ' × ' + Math.round(l.h), color: tint[l.depth], on: on ? 'true' : 'false', weight: on ? 700 : 400, fg: on ? 'var(--sel)' : 'var(--fg0)',
         enter: e => this.hoverRow(e, { hoverId: id }), leave: () => this.hoverRow(null), pick: () => { if (on) return; this.select(id); this.setState({ ctx: { ...c, id } }); } }; }),
@@ -4801,7 +4808,7 @@ class Component extends DCLogic {
     const turn = open => open ? 'rotate(45deg)' : 'rotate(-45deg)', bool = v => v ? 'true' : 'false', tintHit = 'rgba(var(--selRgb),.16)';
     // the code opens with the text of the file, and on the element the panel shows
     const code = (key, k, open, file, id) => ({ codeOpen: bool(open), toggleCode: () => { toggle(key, k); if (open) return; this.loadFile(file); if (id !== selId) this.select(id, false, true); } });
-    const element = l => { const on = l.id === selId; return { id: l.id, name: quoted(l.n), current: on ? 'true' : null, weight: on ? 700 : 400, fg: on ? 'var(--sel)' : 'var(--fg0)', pick: () => this.select(l.id, false, true), ctx: e => { e.preventDefault(); this.openMenu(l.id, e.clientX, e.clientY, null, e.currentTarget); } }; };
+    const element = l => { const on = l.id === selId; return { id: l.id, name: quoted(l.n), current: on ? 'true' : null, weight: on ? 700 : 400, fg: on ? 'var(--sel)' : 'var(--fg0)', pick: () => this.select(l.id, false, true), ctx: e => this.rowMenu(e, l.id) }; };
     return {
       level: l => {
         const d = l.d, on = !!sel && d === sel.depth, above = !!sel && d < sel.depth;

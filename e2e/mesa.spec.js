@@ -2746,6 +2746,8 @@ test('Mesa_Coberto_AteDoisCliques', async ({ page }) => {
   test.setTimeout(180_000);
   for (const fixture of [FIXTURE, 'traval', 'vcard-portfolio']) {
     await openMesa(page, fixture);
+    let last = ''; // the entrance animations of the project end in more scans, which move the planes
+    await expect.poll(async () => { const now = JSON.stringify(await page.locator('[data-plane]').evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width]; }))), same = now === last; last = now; return same; }, { intervals: [1500], timeout: 30_000 }).toBe(true);
     // the flat page: every element on screen, with its center, and whether the point reaches it and what is in front
     const all = await page.evaluate(() => {
       const l = window.__logic, st = document.querySelector('[data-mesa="stage"]').getBoundingClientRect();
@@ -2797,6 +2799,11 @@ test('Mesa_MenuDireito_ItensETeclado', async ({ page }) => {
   }
   for (const key of ['q', '0', '+']) await page.keyboard.press(key);
   expect(await view(page)).toEqual(cam);
+  // a click on its title keeps the arrows in the menu
+  await elMenu(page).getByText('Camadas sob o cursor').click();
+  await page.keyboard.press('ArrowDown');
+  await expect(items.first()).toBeFocused();
+  expect(await view(page)).toEqual(cam);
   // the hover of a layer goes with the menu, whatever closes it
   const back = stack[2], byKey = () => page.keyboard.press('Escape');
   for (const [name, close] of [['Esc', byKey], ['fora', async () => { const s = await stageBox(page); await page.mouse.click(s.x + 5, s.y + 5); }], ['item', () => elItem(page, 'Só este nível').press('Enter')], ['varredura', () => page.evaluate(() => { const l = window.__logic; l.mockRoot.replaceChildren(); l.scan(); })]]) {
@@ -2829,39 +2836,59 @@ test('Mesa_MenuDireito_FicaParaACamada', async ({ page }) => {
   await expect(stage(page)).toBeFocused();
 });
 
-test('Mesa_MenuDireito_DeUmaLinha', async ({ page }) => {
+const chainOf = (id) => id.split('.').map((_, i, p) => p.slice(0, p.length - i).join('.'));
+const layerIds = (page) => layerRows(page).evaluateAll((els) => els.map((e) => e.dataset.nodeId));
+
+test('Mesa_MenuDireito_NaLinha', async ({ page }) => {
   await openTall(page);
-  await listMode(page, 'Árvore');
-  const id = await idOf(page, 'main .eg h3'), row = rowOf(tree(page), id);
-  await nameBtn(row).click({ button: 'right' });
-  await expect(elMenu(page)).toBeVisible();
-  expect(await live(page, 'selId')).toBe(id);
-  // the element up to the root
-  const chain = id.split('.').map((_, i, p) => p.slice(0, p.length - i).join('.'));
-  expect(await layerRows(page).evaluateAll((els) => els.map((e) => e.dataset.nodeId))).toEqual(chain);
-  await page.keyboard.press('Escape');
-  await expect(nameBtn(row)).toBeFocused();
-  // from the keyboard, on the row that has the focus
-  await page.keyboard.press('ContextMenu');
-  await expect(elMenu(page)).toBeVisible();
-  await page.keyboard.press('Tab');
-  await expect(elMenu(page)).toHaveCount(0);
-  expect(await focusInList(page)).toBe(true);
-  for (const mode of ['Níveis', 'Regras']) {
+  const id = await idOf(page, 'main .eg h3');
+  for (const mode of ['Árvore', 'Níveis', 'Regras']) {
     await listMode(page, mode);
-    if (mode === 'Níveis') await openBtn(page, 2).click(); else await foldAll(page, 'Recolher tudo').click().then(() => foldAll(page, 'Abrir tudo').click());
-    const li = part(page, 'left').locator(mode === 'Níveis' ? '[data-node]' : '[data-rule]').first();
-    await li.locator('button').click({ button: 'right' });
+    if (mode === 'Níveis') await openBtn(page, id.split('.').length - 1).click();
+    const row = part(page, 'left').getByRole('list').locator(`[data-node-id="${id}"]`).first(), name = row.getByRole('button', { name: 'h3' }).first();
+    await act(page, 'select', '0');
+    await name.click({ button: 'right' });
     await expect(elMenu(page), mode).toBeVisible();
-    expect(await live(page, 'selId'), mode).toBe(await li.getAttribute('data-node-id'));
+    expect(await live(page, 'selId'), mode).toBe(id);
+    expect(await layerIds(page), mode).toEqual(chainOf(id)); // the element up to the root
     await page.keyboard.press('Escape');
+    await expect(name, mode).toBeFocused();
+    // from the keyboard, beside the row that has the focus
+    await act(page, 'select', '0');
+    await name.focus();
+    await page.keyboard.press('ContextMenu');
+    await expect(elMenu(page), mode).toBeVisible();
+    expect(await live(page, 'selId'), mode).toBe(id);
+    expect(await layerIds(page), mode).toEqual(chainOf(id));
+    const r = await row.boundingBox(), m = await elMenu(page).boundingBox();
+    expect(m.x, mode).toBeCloseTo(r.x + r.width, 0);
+    expect(m.y, mode).toBeCloseTo(Math.min(r.y, page.viewportSize().height - 8 - m.height), 0);
+    await page.keyboard.press('Tab');
+    await expect(elMenu(page), mode).toHaveCount(0);
+    expect(await focusInList(page), mode).toBe(true);
+    // an item that acts gives the focus to the stage
+    await name.click({ button: 'right' });
+    await elItem(page, 'Selecionar o pai').click();
+    await expect(stage(page), mode).toBeFocused();
   }
 });
 
-// a right button press and a contextmenu, as Windows sends them at the end of a drag
+test('Mesa_MenuDireito_SelecaoSemPlano', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  await act(page, 'isolate', await idOf(page, '.eg'));
+  const id = await idOf(page, 'header img');
+  await openOn(page, id);
+  expect(await layerIds(page)).toEqual(chainOf(id));
+  const s = await stageBox(page), m = await elMenu(page).boundingBox();
+  expect(m.x).toBeCloseTo(s.x + s.width / 2, 0);
+  expect(m.y).toBeCloseTo(Math.min(s.y + s.height / 2, page.viewportSize().height - 8 - m.height), 0);
+});
+
+// a right button press, its release and a contextmenu, as Windows sends them at the end of a drag
 const rightDrag = (page, id, { x, y }, dx) => page.evaluate(([id, x, y, dx]) => {
   const el = document.querySelector(`[data-plane="${id}"]`), ev = (type, at) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 2, clientX: at, clientY: y }));
   ev('mousedown', x);
+  ev('mouseup', x + dx);
   return ev('contextmenu', x + dx);
 }, [id, x, y, dx]);
 
@@ -2878,6 +2905,17 @@ test('Mesa_MenuDireito_NaoAbre', async ({ page }) => {
   await expect(elMenu(page)).toHaveCount(0);
   await rightDrag(page, id, point, 0);
   await expect(elMenu(page)).toBeVisible();
+});
+
+test('Mesa_MenuDireito_ToqueLongo', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  await act(page, 'select', await idOf(page, 'main h1'));
+  const h3 = await idOf(page, 'main .eg h3'), at = await middle(page.locator(`[data-plane="${h3}"]`)), stack = await layersAt(page, at.x, at.y);
+  // a touch sends contextmenu with no button pressed before it
+  await page.evaluate(([x, y]) => document.elementFromPoint(x, y).dispatchEvent(new PointerEvent('contextmenu', { bubbles: true, cancelable: true, pointerType: 'touch', clientX: x, clientY: y })), [at.x, at.y]);
+  await expect(elMenu(page)).toBeVisible();
+  expect(await live(page, 'selId')).toBe(stack[0]);
+  expect(await layerIds(page)).toEqual(stack);
 });
 
 test('Mesa_MenuDireito_SolturaForaDoPalco', async ({ page }) => {
@@ -3000,6 +3038,10 @@ test('Mesa_SepararDaqui_SoORamo', async ({ page }) => {
   await choose(page, mid, 'Recolher até aqui');
   await separated(40, at(mid));
   for (const id of [mid, deep]) expect(await branchItems(id)).toEqual(['Separar a partir daqui', 'Abrir as camadas daqui']);
+  // the cut is of the branch: as deep as it, an element outside only starts another branch
+  const out = await idOf(page, 'header img');
+  expect([inside(out), at(out) >= at(mid)]).toEqual([false, true]);
+  expect(await branchItems(out)).toEqual(['Separar a partir daqui']);
   await choose(page, deep, 'Abrir as camadas daqui');
   await separated(40);
   for (const [name, yaw, tilt] of ANGLES) {
