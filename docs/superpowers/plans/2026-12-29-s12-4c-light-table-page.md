@@ -401,7 +401,7 @@ Dois testes mudam junto: `Mesa_LinhaDeDados_SoOndeVale` aceita também a lista d
 
 | Teste | Asserção |
 |---|---|
-| `Mesa_Esconder_TiraORamoDoPalco` | Pelo menu e pela tecla H: nenhum `[data-plane]` do ramo no palco; o DOM do projeto e as mudanças não mudam; na sessão, só `selId`; a câmera não se mexe; a seleção passa ao pai. O que estava embaixo recebe o clique no mesmo ponto. Vale também com os planos separados (a caixa de um plano que fica não se move) e com `solo` ligado (o mesmo nível continua à vista). `keydown` com `repeat` não esconde o seguinte |
+| `Mesa_Esconder_TiraORamoDoPalco` | Pelo menu e pela tecla H: nenhum `[data-plane]` do ramo no palco; o DOM do projeto e as mudanças não mudam; na sessão, sem ramo nem isolamento feitos na Mesa, só `selId`; a câmera não se mexe; a seleção passa ao pai. O que estava embaixo recebe o clique no mesmo ponto. Vale também com os planos separados (a caixa de um plano que fica não se move) e com `solo` ligado (o mesmo nível continua à vista). `keydown` com `repeat` não esconde o seguinte |
 | `Mesa_Esconder_MarcaEMostra` | O aviso diz `1 elemento escondido` e `2 elementos escondidos`, tem `role="status"` e aparece com a coluna recolhida. A linha tem o botão `Mostrar <nome>`, que devolve só aquele. Mostrar tudo devolve todos. Esconder `h3` e depois o pai dele conta 1. Duplo clique em Mostrar tudo não mexe na câmera. Depois de cada ação, o foco não cai em `BODY` |
 | `Mesa_Esconder_SelecaoEIsolamento` | Esconder o pai da seleção sobe a seleção para o primeiro visível; esconder a raiz do isolamento sai dele. A raiz da página não tem o item, e H nela não faz nada. Selecionar pela Árvore um escondido não o mostra, e então H o mostra. Duplo clique na linha de um escondido o mostra e isola. Esconder a raiz do ramo separado, ou um ancestral dela, volta à página plana |
 | `Mesa_Esconder_SegueOElemento` | Escondido `.cs`, remover do DOM o irmão anterior e chamar `scan()`: `.cs` continua fora do palco, e o elemento que ficou com o id antigo aparece |
@@ -411,8 +411,9 @@ Dois testes mudam junto: `Mesa_LinhaDeDados_SoOndeVale` aceita também a lista d
 - [ ] **Step 2:** implementar.
   - `scan` tira de `hiddenEls` os que saíram do DOM e refaz `state.hidden` pelos ids novos. `all` são as raízes escondidas e os descendentes delas.
   - Em `scene()`, um id em `hidden.all` é pulado no ponto em que `isoId` já filtra, e também na conta do quadro do nível.
-  - `hideEl` mantém `active`, porque a câmera gira e o `solo` mostra por ele, e zera `hoverId`. Tira de `hiddenEls` os que estão dentro do que acaba de esconder. Se a raiz do ramo separado entra em `hidden.all`, chama `branchClear()` e volta à página plana. Tirar o isolamento por esconder não mexe na câmera.
-  - `isolate` de um elemento em `hidden.all` mostra antes a raiz escondida que o cobre.
+  - `hideEl` mantém `active`, porque a câmera gira e o `solo` mostra por ele, e zera `hoverId`. Tira de `hiddenEls` os que estão dentro do que acaba de esconder. Se a raiz do ramo separado entra em `hidden.all`, chama `setPlane(0)`, que volta à página plana; `branchClear()` não serve, porque deixa todos os planos separados. Com isso a câmera e o ramo da sessão passam a ser os da Mesa. Tirar o isolamento por esconder não mexe na câmera: é `isoId: null`, e não `isoOff()`, que recentra.
+  - Esconder só pula planos: o elemento continua no DOM, em `nodes` e em `pageEls()`. As contagens de `defaultGroup`, `codeCount` e `reachOf`, os usos em Regras e a busca por valor não mudam.
+  - `isolate` de um elemento em `hidden.all` mostra antes a raiz escondida que o cobre. Ele já liga `isoMoved`: daí em diante a sessão guarda o isolamento da Mesa, e não o da tela atual.
   - Tudo volta no `setState` do fim da carga e em `unloadProject`, e não em `switchLayout`, que ainda pode ser cancelado.
   - `h` e `k` ignoram `e.repeat`.
   - A marca aparece nas três listas; o botão `Mostrar`, só na Árvore, com a reserva do recuo em 164 px nessa linha.
@@ -464,7 +465,7 @@ Dois testes mudam junto: `Mesa_LinhaDeDados_SoOndeVale` aceita também a lista d
 
 | Teste | Mudança |
 |---|---|
-| `Mesa_Abertura_Ate50Controles` | Continua até 50. São 10 hoje; o esperado é 15, com as três listas, a busca e Esqueleto. Diferença vai para o relatório, com a lista |
+| `Mesa_Abertura_Ate50Controles` | Continua até 50. Eram 10 antes desta fatia e são 14 depois da Task 5, com as três listas e a busca; o esperado é 15, com Esqueleto. Diferença vai para o relatório, com a lista |
 | `Mesa_LinhaDeDados_SoOndeVale` | Nas três listas, todo botão de elemento, nível ou regra está num `[data-row]`; os itens de ação do menu, não |
 | `Mesa_Contraste_TodoTexto` | Cenas novas: Níveis com um aberto, Árvore com achados e `Só os achados` desligado, Regras com código aberto, menu do botão direito, dois escondidos com a Árvore à vista, um deles selecionado e outro achado pela busca, esqueleto com as opções e os nomes, Câmera e foco |
 | `Mesa_Celular_SemRolagemLateral` | Também com o menu do botão direito aberto; as duas colunas ficam em trilho e a busca não aparece. Com dois escondidos, o aviso e o botão Esqueleto não se cruzam, em 390 e em 1024 com `size` 1,3 |
@@ -484,7 +485,7 @@ Dois testes mudam junto: `Mesa_LinhaDeDados_SoOndeVale` aceita também a lista d
 | Menu do botão direito | `Mesa_MenuDireito_ItensETeclado` |
 | Camadas sob o cursor no menu | `Mesa_Coberto_AteDoisCliques` |
 
-- [ ] **Step 3:** docs: `ARCHITECTURE.md` § Tela nova (lista única, `treeLines`/`ruleLines`/`listWindow`, `sceneLook`, busca por valor, esconder, menu, esqueleto, ramo na sessão); na spec, as linhas da fatia c em "As-built deviations"; `LOCAL-SETUP.md` (padrões novos de `mesa`); `RELEASE-CHECKLIST.md` (linha da S12.4c); fragmento de changelog com `### Perf` e as medidas das Tasks 4 e 7.
+- [ ] **Step 3:** docs: `ARCHITECTURE.md` § Tela nova (lista única, `treeLines`/`ruleLines`/`listWindow`, `sceneLook`, busca por valor, esconder, menu, esqueleto; o ramo na sessão entra no texto de `mesaSession` que já está em "Preferências e câmera"); na spec, as linhas da fatia c em "As-built deviations"; `LOCAL-SETUP.md` (padrões novos de `mesa`); `RELEASE-CHECKLIST.md` (linha da S12.4c); fragmento de changelog com `### Perf` e as medidas das Tasks 4 e 7.
 - [ ] **Step 4:** `npm test` e a suíte E2E inteira, em partes paralelas com `perf.spec.js` à parte. Falha só vale como antiga se também falhar no commit-base.
 - [ ] **Step 5:** commit `test(S12.4c): control count, contrast and parity of the page column (S12.4c Task 8)`.
 

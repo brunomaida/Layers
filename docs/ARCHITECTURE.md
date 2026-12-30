@@ -280,7 +280,7 @@ Com um diálogo aberto (Salvar, Exportar ou confirmação), `backInert` marca co
 
 **Câmera.** O painel da câmera é um irmão da célula do palco na grade, com `pointer-events` só nos filhos, então ponteiro e roda sobre ele não chegam ao palco. Já o arraste que começou no palco segue por cima de painel, aviso, cartão e toast e termina em qualquer soltura: enquanto dura, `stageMove` e `stageUp` escutam na janela. Os ângulos enquadram a página inteira (`frame('0')`) e o Plano em 0 volta à página plana e centrada.
 
-**Preferências e câmera.** Na Mesa, `uiSnapshot()` devolve as chaves de `layers/v1/ui` como foram lidas na carga e só troca `mesa`, validada por `LayersCore.mesaPrefs`. A exceção é Importar: tema e painéis da tela atual que vêm no arquivo são gravados como ela os gravaria, sem mexer na Mesa aberta. A Mesa abre plana e centrada; enquanto o usuário não mexe na câmera (`camMoved`) nem isola um elemento (`isoMoved`), `mesaSession` regrava o que estava guardado, e só no layout em que foi guardado (`viewLayout`).
+**Preferências e câmera.** Na Mesa, `uiSnapshot()` devolve as chaves de `layers/v1/ui` como foram lidas na carga e só troca `mesa`, validada por `LayersCore.mesaPrefs`. A exceção é Importar: tema e painéis da tela atual que vêm no arquivo são gravados como ela os gravaria, sem mexer na Mesa aberta. A Mesa abre plana e centrada; enquanto o usuário não mexe na câmera (`camMoved`) nem isola um elemento (`isoMoved`) nem separa ou recolhe um ramo (`branchMoved`), `mesaSession` regrava o que estava guardado, e só no layout em que foi guardado (`viewLayout`). As três marcas são de cada layout: `switchLayout` as guarda em `viewCache` com a vista, e a carga do outro layout põe as dele.
 
 ```
  .eg:hover .t ─ scopeSelector ─▶ .eg:is(:hover, [data-layers-force~="hover"]) .t
@@ -455,7 +455,7 @@ chip da faixa LAYOUTS ─▶ switchLayout(id)               ▼
 | `stateMap` (estado do mock) | `<base>` (ou `-`) | `<base>\|<id>` (ou `-\|<id>`) | memória e `session › states` |
 | layout ativo (`layoutMap`) | `{ <base ou ->: '<id>' }` | idem | `session › layouts`, só se não vazio |
 | vista da sessão (`selId`, câmera) | carimbo `viewLayout` | idem | `session › viewLayout`, só com 2+ layouts |
-| `viewCache` (`selId`, `isoId`, câmera, `flat`, `explodeFrom`, `collapseAt`) | `stateMapKey(base, id)` | idem | memória; esvazia em `unloadProject` |
+| `viewCache` (`selId`, `isoId`, câmera, `flat`, `explodeFrom`, `collapseAt`, `moved`) | `stateMapKey(base, id)` | idem | memória; esvazia em `unloadProject` |
 
 `restoreSession` só reaproveita câmera, seleção e ramo se o `viewLayout` gravado bate com o layout ativo, então fechar a aba durante uma troca não pareia a vista de um layout com o mock de outro. `stateMapKey` e `layoutPendingKey` são puras em `LayersCore` (`test/layers-core.test.js`).
 
