@@ -2494,8 +2494,8 @@
     "id": "S8",
     "type": "phase",
     "name": "Trilha MCP e plugin",
-    "start": "2026-12-30",
-    "end": "2027-01-06",
+    "start": "2026-12-31",
+    "end": "2027-01-07",
     "status": "todo",
     "statusLabel": "Registered",
     "tags": [
@@ -2515,8 +2515,8 @@
         "id": "S8.1",
         "type": "spec",
         "name": "Spike de servidor MCP stdio sobre o core",
-        "start": "2026-12-30",
-        "end": "2027-01-01",
+        "start": "2026-12-31",
+        "end": "2027-01-02",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2534,8 +2534,8 @@
         "id": "S8.2",
         "type": "spec",
         "name": "Spike Playwright: data-vite-dev-id sobrevive",
-        "start": "2026-12-31",
-        "end": "2027-01-02",
+        "start": "2027-01-01",
+        "end": "2027-01-03",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2553,8 +2553,8 @@
         "id": "S8.3",
         "type": "spec",
         "name": "Snapshot headless (slice 3)",
-        "start": "2027-01-01",
-        "end": "2027-01-03",
+        "start": "2027-01-02",
+        "end": "2027-01-04",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2572,8 +2572,8 @@
         "id": "S8.4",
         "type": "spec",
         "name": "apply_patch e porta Node de writeText",
-        "start": "2027-01-02",
-        "end": "2027-01-04",
+        "start": "2027-01-03",
+        "end": "2027-01-05",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2591,8 +2591,8 @@
         "id": "S8.5",
         "type": "spec",
         "name": "Proveniência SPA via data-vite-dev-id",
-        "start": "2027-01-03",
-        "end": "2027-01-05",
+        "start": "2027-01-04",
+        "end": "2027-01-06",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2610,8 +2610,8 @@
         "id": "S8.6",
         "type": "spec",
         "name": "Re-snapshot sem renovar mtimes com changes pendentes",
-        "start": "2027-01-04",
-        "end": "2027-01-06",
+        "start": "2027-01-05",
+        "end": "2027-01-07",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3454,14 +3454,14 @@
     "type": "phase",
     "name": "Mesa de luz: nova interface do Layers e do ve",
     "start": "2026-10-19",
-    "end": "2026-12-30",
+    "end": "2027-01-01",
     "status": "wip",
     "statusLabel": "In Progress",
     "tags": [
       "bug",
       "scaffold"
     ],
-    "progress": 26,
+    "progress": 29,
     "docs": [
       {
         "name": "docs-261225-0-s12-light-table-redesign.md",
@@ -3993,6 +3993,39 @@
         "start_synthetic": false,
         "end_synthetic": false,
         "version": "Unreleased"
+      },
+      {
+        "id": "S12.14",
+        "type": "spec",
+        "name": "Filtro do HTML de projeto na abertura",
+        "start": "2026-12-30",
+        "end": "2027-01-01",
+        "status": "done",
+        "statusLabel": "Completed",
+        "tags": [
+          "bug",
+          "scaffold"
+        ],
+        "progress": 100,
+        "docs": [
+          {
+            "name": "fix-261230-0-s12-14-import-filter.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/fix-261230-0-s12-14-import-filter.md)",
+            "title": "fix-261230-0-s12-14-import-filter.md)"
+          },
+          {
+            "name": "2026-12-30-s12-14-import-filter.md",
+            "type": "report",
+            "path": "/docs/superpowers/reports/2026-12-30-s12-14-import-filter.md",
+            "title": "Implementation Report — s12-14-import-filter"
+          }
+        ],
+        "reason": "Achado da revisão de 2026-12-30: o filtro deixava passar endereços com script; anterior à S12, vale para as duas telas",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
       }
     ]
   },
@@ -4001,7 +4034,7 @@
     "type": "phase",
     "name": "Project & Cross-cutting Docs",
     "start": "2026-09-12",
-    "end": "2027-01-06",
+    "end": "2027-01-07",
     "statusLabel": "Reference",
     "tags": [
       "bdn",
