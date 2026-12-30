@@ -2272,6 +2272,11 @@ describe('ContentHash', () => {
   it('NaoAscii_HashEBytesUtf8', async () => {
     expect(await core.contentHash('ç')).toEqual({ sha256: '8bfa829b8119a6f39b91fd8decec63830b556e4d88a9da29334d7b0558829f2d', bytes: 2 });
   });
+
+  it('Bytes_HashDosBytesComoEstao', async () => {
+    expect(await core.contentHash(new Uint8Array([0xc3, 0xa7]))).toEqual(await core.contentHash('ç'));
+    expect(await core.contentHash(new Uint8Array([0xe3]))).toEqual({ sha256: '457e4854863e7efaa03266ad781822ecce69df31a511786118c10771a87e69f2', bytes: 1 });
+  });
 });
 
 describe('WriteLogText', () => {

@@ -5,7 +5,7 @@ solution: Layers
 
 # LAYERS — Checklist de release v1
 
-Estados: `[ ]` aberto · `[~]` parcial · `[x]` concluído. Hoje: 64 concluídos, 9 parciais, 1 aberto.
+Estados: `[ ]` aberto · `[~]` parcial · `[x]` concluído. Hoje: 64 concluídos, 10 parciais, 2 abertos.
 
 ## A. Setup local (visual idêntico)
 
@@ -35,6 +35,7 @@ Estados: `[ ]` aberto · `[~]` parcial · `[x]` concluído. Hoje: 64 concluídos
 - [x] Patch em `.css` por recorte de bytes no intervalo da declaração (`patchCssAt`): round-trip validado por teste, formatação e `!important` preservados, `@media` acerta o bloco. Origem TS/JS aparece como "manual" no cabeçalho do painel de propriedades e na lista de Ajustes (S2.15; `e2e/manual-marker.spec.js`).
 - [ ] Gravação dc em pasta real conferida à mão (conectar pasta → editar → aprovar → diff), passos em [LOCAL-SETUP.md](LOCAL-SETUP.md) § Verificação manual da gravação dc. O E2E `e2e/dc-write.spec.js` cobre o mesmo caminho em pasta OPFS (S2.18); falta só o disco real, que o Playwright não alcança (o seletor nativo exige gesto).
 - [~] Prova de efeito antes de gravar (S12.2): Gerar, Aprovar (rascunho editado à mão) e Exportar recusam a mudança que o arquivo não mostraria, avisam `SIDE_EFFECT` e `UNPROVEN` (inclui a ligação autoral que o mock não alcança, `Draft_TravalAuthoredLink_WarnsAndIsWritten`) e mantêm a recusada na lista (`e2e/effect-proof.spec.js`; gravação interrompida em 50 pontos e 10 fechamentos, `e2e/write-faults.spec.js`; gate manual E2E). Pasta real, Chrome, Edge, Firefox e WebKit não verificados.
+- [ ] Gravação que não perde nem danifica arquivos (S12.2a) conferida em pasta real: Windows e macOS, no Chrome e no Edge, passos em [LOCAL-SETUP.md](LOCAL-SETUP.md) § Verificação manual em disco real. O E2E cobre só OPFS no Chromium (`e2e/write-bytes.spec.js`, `e2e/apply-flow.spec.js`, `e2e/write-faults.spec.js`).
 
 ## C. Consistência de interface
 
@@ -108,13 +109,13 @@ Cinco fixtures vendorizados de projetos públicos reais (MIT), lote 2, mesma ext
 
 - [x] FS Access: `pickDir` e `openHist` pedem `mode: 'read'`; `ensureWrite()` escala para `readwrite` no topo de `writeText`, sempre como consequência de um clique — inclui a auto-criação de `layers.json` (que roda `ensureWrite()` antes de qualquer varredura, no mesmo fluxo de clique de `pickDir`/`openHist`) e o botão "Criar layers.json" do painel de erro.
 - [x] `LayersCore.safePath` recusa vazio, `/` inicial, `C:`, esquema de URL e segmento `.`/`..`; aplicado em `writeInto`, `fileHandle`, `dirOf`, em `readBytes` e em cada entrada de `.zip` — o vetor real de travessia.
-- [x] Gravação atômica: `.tmp` + `handle.move()` (presente no Chrome 152), com escrita direta como fallback; `.bak` da primeira versão da sessão.
+- [x] Gravação atômica: `<arquivo>.layers.tmp` + `handle.move()` (presente no Chrome 152), com escrita direta como fallback; `.bak` ou `.bak-N` do que vai ser substituído, sem sobrescrever um que já exista; arquivo fora de UTF-8 é recusado e o BOM se mantém; Exportar recusa a pasta do projeto (`e2e/write-bytes.spec.js`).
 - [x] `lastModified` é registrado na leitura e conferido antes de gravar; divergência recusa a escrita nomeando o arquivo.
 - [x] Sanitizar o mock do projeto: `script`/`link`/`iframe`/`object`/`embed`/`base`/`meta`/`noscript`/`template`, atributos `on*`, URLs `javascript:` e todo atributo com URL remota (`src`/`srcset`/`poster`/`data`/`href`/`xlink:href`; `data:` e `blob:` passam); `url(http…)` no CSS vira `url(about:blank)` com aviso. `<use href>` só aceita fragmento. O endereço é testado sem caracteres de controle (`LayersCore.unsafeAddress`), e a animação SVG que escreve em `href` sai (S12.14, `e2e/import-filter.spec.js`).
 - [x] Não aplicável desde a v2.24: não há iframe. O mock vive num shadow root do próprio documento e nenhum script do projeto é executado — o isolamento vem da sanitização (item acima), não de `sandbox=`.
 - [x] Sem chamadas de rede em runtime, incluindo as fontes que o projeto carregado pede: `fonts/projects.css` versiona Newsreader e Geist, `@font-face` do projeto sobe para o documento com `blob:`, e a meta CSP (`default-src 'self'`, `connect-src` só com a allowlist do GitHub) é a guarda. Medido com os 4 projetos: 18/18 requisições em `localhost:5180`, zero externas.
 - [x] `localStorage` só com preferências de UI, histórico de projetos e ponteiros de sessão; o handle da pasta fica no IndexedDB `layers-hist` e conteúdo de arquivo não sai do disco.
-- [x] Log de gravações: `layers-export.log` sai na exportação com cabeçalho de versão (`v2`), caminho, timestamp, tamanho antes/depois em bytes UTF-8, SHA-256 do conteúdo antes e depois e se houve `.bak` (`LayersCore.contentHash`/`writeLogText`; `e2e/write-log-hash.spec.js`).
+- [x] Log de gravações: `layers-export.log` sai na exportação com cabeçalho de versão (`v2`), caminho, timestamp, tamanho antes/depois em bytes, SHA-256 do conteúdo antes e depois e se houve `.bak` (`LayersCore.contentHash`/`writeLogText`; `e2e/write-log-hash.spec.js`).
 - [x] Dependências de dev fixadas (`package-lock.json`, lockfileVersion 3) e auditadas: `npm audit` reporta 0 vulnerabilidades. Requer npm 11+.
 
 ## G. Documentação de release

@@ -1218,7 +1218,21 @@ test('Export_OnlyATsLink_StillWritesTheManifest', async ({ page }) => {
   await project(page, { body: TWO + link('ui.ts|btn|1', 'c'), css: NO_EFFECT });
   await edit(page, '#c', 'color', 'blue', 'one');
   await runExport(page);
-  expect(Object.keys(await exported(page))).toEqual(['layers-changes.json']);
+  const out = await exported(page);
+  expect(Object.keys(out)).toEqual(['layers-changes.json']);
+  expect(JSON.parse(out['layers-changes.json'])).toEqual([{ file: 'ui.ts', selector: 'btn', line: '1', property: 'color', from: expect.any(String), to: 'blue', elements: 1, scope: 'one' }]);
+});
+
+test('Export_FailedSheetAndATsLink_ManifestHasOnlyTheLink', async ({ page }) => {
+  await project(page, { body: TWO + link('ui.ts|btn|1', 'c'), css: '.a{color:red}' });
+  await edit(page, '#a', 'color', 'blue', 'one');
+  await edit(page, '#c', 'color', 'blue', 'one');
+  await writeDisk(page, 'style.css', '.a{color:red;margin:0}'); // changed outside: not exported
+  const res = await runExport(page), out = await exported(page);
+  expect(Object.keys(out)).toEqual(['layers-changes.json']);
+  expect(JSON.parse(out['layers-changes.json']).map((c) => c.file)).toEqual(['ui.ts']);
+  expect(res).toMatchObject({ stage: 'export', props: ['color', 'color'] });
+  expect(res.log).toContain('✗ style.css: ');
 });
 
 const toastOf = (page) => page.evaluate(() => window.__logic.state.toast && window.__logic.state.toast.msg);
@@ -1293,6 +1307,19 @@ test('Export_RefusedInOtherLayout_StaysOut', async ({ page }) => {
   expect(res.log).toContain('✗ style.css:2 padding-top [Two] — NO_EFFECT');
   expect(await storedOf(page, 'two')).toHaveLength(1);
   expect(await tmpHosts(page)).toBe(0);
+});
+
+test('Export_ReloadWhilePlanningTheLayouts_StopsBeforeTheProof', async ({ page }) => {
+  await twoLayouts(page, { two: '<p id="z" class="z">z</p>', css: '.a{color:red}\n.z{color:red}', edits: [['main', '#a', 'color', 'blue'], ['two', '#z', 'color', 'blue']] });
+  await page.evaluate(() => {
+    const l = window.__logic, plan = l.buildSaveSet.bind(l), probe = l.refreshProbe.bind(l), prove = l.proveSet.bind(l); window.__proofs = 0;
+    l.buildSaveSet = async (ids) => { l.refreshProbe = async () => { l.refreshProbe = probe; await l.loadProject(); }; return window.__plan = await plan(ids); };
+    l.proveSet = (...args) => { window.__proofs++; return prove(...args); };
+  });
+  const res = await runExport(page);
+  expect(await page.evaluate(() => [window.__plan, window.__proofs])).toEqual([null, 0]);
+  expect(await exported(page)).toEqual({});
+  expect(res.toast).toBe('O projeto foi recarregado durante a prova — nada foi gravado. Exporte de novo.');
 });
 
 test('Export_ProofThrows_WritesNothing', async ({ page }) => {

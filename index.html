@@ -40,7 +40,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </helmet>
 
 <sc-if value="{{ uiAtual }}" hint-placeholder-val="{{ true }}">
-<div style="position:relative;display:grid;grid-template-rows:36px 1fr;grid-template-columns:minmax(0,1fr) auto;width:100vw;height:100vh;background:var(--bg0);color:var(--fg0)">
+<div inert="{{ backInert }}" style="position:relative;display:grid;grid-template-rows:36px 1fr;grid-template-columns:minmax(0,1fr) auto;width:100vw;height:100vh;background:var(--bg0);color:var(--fg0)">
 
   <div style="grid-column:1 / -1;position:relative;z-index:{{ hdrZ }};display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;height:36px;padding:0 12px;background:var(--bg1);border-bottom:1px solid var(--line1);white-space:nowrap">
     <div style="display:flex;align-items:center;gap:10px;min-width:0">
@@ -803,7 +803,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </div>
 
 <sc-if value="{{ promptOpen }}" hint-placeholder-val="{{ false }}">
-  <div style="position:fixed;left:0;right:{{ rightW }};bottom:70px;display:flex;justify-content:center;pointer-events:none;z-index:90">
+  <div inert="{{ backInert }}" style="position:fixed;left:0;right:{{ rightW }};bottom:70px;display:flex;justify-content:center;pointer-events:none;z-index:90">
     <div style="pointer-events:auto;width:440px;display:flex;flex-direction:column;gap:10px;padding:12px 14px;background:var(--bg2);border:1px solid var(--acc);border-radius:6px;box-shadow:0 16px 44px var(--shadow2)">
       <div style="font:700 calc(12px*var(--fs))/1.3 'JetBrains Mono',monospace;color:var(--fg0)">{{ promptTitle }}</div>
       <div style="font:500 calc(11px*var(--fs))/1.4 'Inter',sans-serif;color:var(--fg2)">{{ promptBody }}</div>
@@ -817,7 +817,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </sc-if>
 
 <sc-if value="{{ shortcutsOpen }}" hint-placeholder-val="{{ false }}">
-  <div onClick="{{ closeShortcuts }}" style="position:fixed;inset:0;background:var(--shadow);display:flex;align-items:center;justify-content:center;z-index:100">
+  <div inert="{{ backInert }}" onClick="{{ closeShortcuts }}" style="position:fixed;inset:0;background:var(--shadow);display:flex;align-items:center;justify-content:center;z-index:100">
     <div onClick="{{ stop }}" style="width:760px;max-width:94vw;max-height:84vh;display:flex;flex-direction:column;background:var(--bg2);border:1px solid var(--line1);border-radius:4px;box-shadow:0 16px 44px var(--shadow2)">
       <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line1);font:700 calc(14px*var(--fs))/1 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--fg0)">
         <span>Atalhos <span style="font:500 calc(10px*var(--fs))/1 'JetBrains Mono',monospace;color:var(--fg2);text-transform:none;letter-spacing:0">teclado · mouse · painéis &nbsp;·&nbsp; tecla ? abre e fecha</span></span>
@@ -841,7 +841,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </sc-if>
 
 <sc-if value="{{ covOpen }}" hint-placeholder-val="{{ false }}">
-  <div onClick="{{ closeCoverage }}" style="position:fixed;inset:0;background:var(--shadow);display:flex;align-items:center;justify-content:center;z-index:100">
+  <div inert="{{ backInert }}" onClick="{{ closeCoverage }}" style="position:fixed;inset:0;background:var(--shadow);display:flex;align-items:center;justify-content:center;z-index:100">
     <div onClick="{{ stop }}" style="width:760px;max-width:94vw;max-height:84vh;display:flex;flex-direction:column;background:var(--bg2);border:1px solid var(--line1);border-radius:4px;box-shadow:0 16px 44px var(--shadow2)">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line1);font:700 calc(14px*var(--fs))/1 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--fg0)">
         <span>Cobertura <span style="font:500 calc(10px*var(--fs))/1 'JetBrains Mono',monospace;color:var(--fg2);text-transform:none;letter-spacing:0">{{ covSub }}</span></span>
@@ -935,7 +935,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </sc-if>
 
 <sc-if value="{{ diffOpen }}" hint-placeholder-val="{{ false }}">
-  <div onClick="{{ closeDiff }}" style="position:fixed;inset:0;background:var(--shadow);display:flex;align-items:center;justify-content:center;z-index:100">
+  <div inert="{{ backInert }}" onClick="{{ closeDiff }}" style="position:fixed;inset:0;background:var(--shadow);display:flex;align-items:center;justify-content:center;z-index:100">
     <div onClick="{{ stop }}" style="width:780px;max-height:84vh;display:flex;flex-direction:column;background:var(--bg2);border:1px solid var(--line1);border-radius:4px;box-shadow:0 16px 44px var(--shadow2)">
       <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line1);font:700 calc(14px*var(--fs))/1 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--fg0)">
         <span>Diff <span style="font:500 calc(10px*var(--fs))/1 'JetBrains Mono',monospace;color:var(--fg2);text-transform:none;letter-spacing:0">{{ diffSummary }}</span></span>
@@ -954,7 +954,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </sc-if>
 
 <sc-if value="{{ ctxOpen }}" hint-placeholder-val="{{ false }}">
-  <div ref="{{ ctxRef }}" role="menu" aria-label="Camadas do componente" onContextMenu="{{ ctxPrevent }}" style="position:fixed;left:{{ ctxX }};top:{{ ctxY }};z-index:85;width:222px;box-sizing:border-box;display:flex;flex-direction:column;padding:6px;background:var(--bg2);border:1px solid var(--line1);border-radius:6px;box-shadow:0 14px 34px var(--shadow2)">
+  <div inert="{{ backInert }}" ref="{{ ctxRef }}" role="menu" aria-label="Camadas do componente" onContextMenu="{{ ctxPrevent }}" style="position:fixed;left:{{ ctxX }};top:{{ ctxY }};z-index:85;width:222px;box-sizing:border-box;display:flex;flex-direction:column;padding:6px;background:var(--bg2);border:1px solid var(--line1);border-radius:6px;box-shadow:0 14px 34px var(--shadow2)">
     <div style="display:flex;flex-direction:column;gap:3px;padding:4px 6px 7px;border-bottom:1px solid var(--line1)">
       <span style="font:600 calc(12px*var(--fs))/1.2 'Inter',sans-serif;color:var(--fg0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ ctxTitle }}</span>
       <span style="font:500 calc(9px*var(--fs))/1.2 'JetBrains Mono',monospace;color:var(--fg3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ ctxMeta }}</span>
@@ -986,7 +986,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
   </div>
 </sc-if>
 <sc-if value="{{ staleOpen }}" hint-placeholder-val="{{ false }}">
-  <div role="status" style="position:fixed;left:{{ staleLeft }};top:{{ staleTop }};transform:translateX(-50%);z-index:109;display:flex;align-items:center;gap:10px;box-sizing:border-box;max-width:{{ staleWidth }};padding:8px 10px 8px 12px;background:var(--bg2);border:1px solid var(--line1);border-left:2px solid var(--warn);border-radius:4px;box-shadow:0 10px 30px var(--shadow2);color:var(--fg1);font:500 calc(11px*var(--fs))/1.4 'Inter',sans-serif">
+  <div inert="{{ backInert }}" role="status" style="position:fixed;left:{{ staleLeft }};top:{{ staleTop }};transform:translateX(-50%);z-index:109;display:flex;align-items:center;gap:10px;box-sizing:border-box;max-width:{{ staleWidth }};padding:8px 10px 8px 12px;background:var(--bg2);border:1px solid var(--line1);border-left:2px solid var(--warn);border-radius:4px;box-shadow:0 10px 30px var(--shadow2);color:var(--fg1);font:500 calc(11px*var(--fs))/1.4 'Inter',sans-serif">
     <span style="flex:1;min-width:0">{{ staleMsg }}</span>
     <sc-if value="{{ staleReload }}" hint-placeholder-val="{{ true }}"><button onClick="{{ reloadItem }}" title="{{ tipReload }}" style="all:unset;cursor:pointer;padding:3px 8px;border-radius:3px;border:1px solid var(--line1);color:var(--fg1);font:600 calc(10.5px*var(--fs))/1 'Inter',sans-serif" style-hover="background:var(--faint);color:var(--fg0)">Recarregar</button></sc-if>
     <sc-if value="{{ staleLayout }}" hint-placeholder-val="{{ false }}"><button onClick="{{ restructureItem }}" style="all:unset;cursor:pointer;padding:3px 8px;border-radius:3px;border:1px solid var(--warn);color:var(--fg0);font:600 calc(10.5px*var(--fs))/1 'Inter',sans-serif" style-hover="background:var(--faint);color:var(--fg0)">Reanalisar do 0</button></sc-if>
@@ -1001,7 +1001,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </sc-if>
 
 <sc-if value="{{ modalOpen }}" hint-placeholder-val="{{ false }}">
-  <div style="position:fixed;inset:0;background:var(--shadow);display:flex;align-items:center;justify-content:center;z-index:100">
+  <div onKeyDown="{{ layerKey }}" style="position:fixed;inset:0;background:var(--shadow);display:flex;align-items:center;justify-content:center;z-index:100">
     <div style="width:560px;max-height:80vh;display:flex;flex-direction:column;gap:12px;background:var(--bg2);border:1px solid var(--line1);border-radius:4px;box-shadow:0 16px 44px var(--shadow2);padding:16px">
       <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:6px;border-bottom:1px solid var(--line1);font:700 calc(14px*var(--fs))/1 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--fg0)">
         <span>{{ modalTitle }}</span><span style="font:500 calc(10px*var(--fs))/1 'JetBrains Mono',monospace;color:var(--fg2);text-transform:none;letter-spacing:0">{{ stageLabel }}</span>
@@ -1045,7 +1045,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 
 <sc-if value="{{ uiMesa }}" hint-placeholder-val="{{ false }}">
 <div data-ui="mesa" style="position:relative;width:100vw;height:100vh;background:var(--bg0);color:var(--fg0);font:400 calc(14px*var(--fs))/1.4 'Mesa Archivo','Helvetica Neue',Arial,sans-serif">
-<div data-mesa="shell" inert="{{ mesaInert }}" style="display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:{{ mesaGrid }};height:100%">
+<div data-mesa="shell" inert="{{ backInert }}" style="display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:{{ mesaGrid }};height:100%">
   <header style="grid-column:1 / -1;position:relative;z-index:20;box-sizing:content-box;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-width:0;min-height:36px;padding:8px 16px;background:var(--bg1);border-bottom:1px solid var(--line1);white-space:nowrap">
     <span style="font-size:calc(19px*var(--fs));font-weight:700;letter-spacing:-.01em">Layers</span>
     <div ref="{{ mesaProjRef }}" onKeyDown="{{ menuKey }}" onBlur="{{ menuBlur }}" style="min-width:0">
@@ -1236,7 +1236,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </sc-if>
 
 <!-- Host do mock do projeto: o loader (layers.json) injeta HTML + CSS num shadow root aqui; fica fora da tela e o motor lê o DOM + data-src. -->
-<div ref="{{ pageRef }}" inert="{{ mesaInert }}" style="position:fixed;left:-20000px;top:0;width:{{ pageWpx }};height:{{ pageHpx }};transform:translate(0,0);contain:layout;pointer-events:none"></div>
+<div ref="{{ pageRef }}" inert="{{ backInert }}" style="position:fixed;left:-20000px;top:0;width:{{ pageWpx }};height:{{ pageHpx }};transform:translate(0,0);contain:layout;pointer-events:none"></div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props="{&quot;fixture&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Dev&quot;},&quot;histMax&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:10,&quot;min&quot;:3,&quot;max&quot;:20,&quot;tsType&quot;:&quot;number&quot;,&quot;section&quot;:&quot;Projetos&quot;}}">
 const ENUMS = {
@@ -1336,7 +1336,28 @@ const compound = sel => (sel || '').trim().split(/\s*>\s*|\s+/).pop();
 const sliderBounds = (unit, x) => unit === 'px' ? [x.min, x.max, x.step] : unit === '%' ? [0, 200, 1] : unit === '' ? [0, 4, .05] : [+(x.min / 16).toFixed(3), +(x.max / 16).toFixed(3), .05];
 const DIFF_PAINT = { '-': ['var(--err)', 'rgba(var(--errRgb),.08)'], '+': ['var(--ok)', 'rgba(var(--okRgb),.08)'], ' ': ['var(--fg2)', 'transparent'] };
 const lineDiff = (a, b) => LayersCore.lineDiff(a, b).map(l => ({ no: l.no, text: l.text, color: DIFF_PAINT[l.kind][0], bg: DIFF_PAINT[l.kind][1] }));
-async function writeInto(dir, path, text) { const ok = LayersCore.safePath(path); if (!ok) throw new Error('caminho recusado: ' + path); let d = dir; const parts = ok.split('/'); for (let i = 0; i < parts.length - 1; i++) d = await d.getDirectoryHandle(parts[i], { create: true }); const h = await d.getFileHandle(parts[parts.length - 1], { create: true }); const w = await h.createWritable(); await w.write(text); await w.close(); }
+const notUtf8 = path => new Error(path + ' não está em UTF-8 — nada foi gravado; converta-o para UTF-8 e recarregue o projeto (R)');
+// The text of a file that will be written back, without its BOM. A lenient decode would replace the bytes it cannot read, and the write would keep the replacements.
+const utf8Text = (bytes, path) => { try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) { throw notUtf8(path); } };
+const hasBom = bytes => bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF;
+// The bytes of text as the new content of a file that holds `old`: the BOM comes back, unless text brings it; a file with two reads as a text that starts with U+FEFF, and its draft needs both.
+const withBom = (text, old, path) => { const BOM = '\uFEFF', was = utf8Text(old, path); return new TextEncoder().encode((hasBom(old) !== text.startsWith(BOM) || was.startsWith(BOM) ? BOM : '') + text); };
+const sameBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+const fileBytes = async file => new Uint8Array(await file.arrayBuffer());
+// Replaces the content of a file. A failure aborts the stream: an open one locks the file, which could not be removed.
+async function fillFile(h, data) { const w = await h.createWritable(); try { await w.write(data); await w.close(); } catch (e) { try { await w.abort(); } catch (e2) { /* already closed or errored */ } throw e; } }
+// Right after an aborted write Chromium may still hold the file for an instant. onlyEmpty: asked before each try, as another program may save its text there meanwhile; false if it did.
+async function removeFile(dir, name, onlyEmpty) { for (let n = 0; ; n++) try { if (onlyEmpty && (await (await dir.getFileHandle(name)).getFile()).size !== 0) return false; await dir.removeEntry(name); return true; } catch (e) { if (n === 5 || e.name !== 'NoModificationAllowedError') throw e; await new Promise(r => setTimeout(r, 20)); } }
+// For the file that a failed write had just created: one that got content meanwhile is not that one. at: its folder, or a promise of it.
+async function dropEmpty(at, name) { try { await removeFile(await at, name, true); } catch (e) { /* the write error is the one to report */ } }
+// A write that fails keeps the file that was there, and leaves none where there was none.
+async function writeInto(dir, path, data) {
+  const ok = LayersCore.safePath(path); if (!ok) throw new Error('caminho recusado: ' + path);
+  let d = dir, created = false; const parts = ok.split('/'), name = parts.pop(); for (const part of parts) d = await d.getDirectoryHandle(part, { create: true });
+  try { await d.getFileHandle(name); } catch (e) { if (e.name !== 'NotFoundError') throw e; created = true; }
+  const h = await d.getFileHandle(name, { create: true });
+  try { await fillFile(h, data); } catch (e) { if (created) await dropEmpty(d, name); throw e; }
+}
 
 // S4.5: durante o arrasto, plano cuja projeção cai inteira fora do palco (+ CULL_MARGIN) fica display:none (LayersCore.viewCuller).
 // Opacidade não corta (v2.7-b): esmaecidos ficam em 0.30/0.35, visíveis; o solo (0.08) é inalcançável: as pastilhas chamam isolate().
@@ -1880,6 +1901,7 @@ class Component extends DCLogic {
     const sv0 = this.state.spread.on ? this.spreadView() : null, fw = sv0 && this.state.focus ? { x: this.state.focus.x + sv0.offs[sv0.ai], y: this.state.focus.y, zd: this.state.focus.zd } : null; // overview focus in WORLD x (it lives in active-page coordinates): re-based on the new active page after the load
     this.loadSeq = (this.loadSeq || 0) + 1; const seq = this.loadSeq; if (this.state.coverage) this.setState({ coverage: null }); // S9.1b: a result never outlives the project it read
     const bak = this.bakNote ? ' · ' + this.bakNote : ''; this.bakNote = null; // so a carga que o Reanalisar disparou mostra a nota; carga falha ou superada a descarta
+    this.lastRead = {}; // {path: bytes} of the last readText of each file of the connected folder
     this.mtimes = {}; // mtimes sao por projeto: sem isto o watch herda os da pasta anterior e o 1o foco acusa um aviso falso
     // F:66 — capturado JA AQUI, antes do primeiro await: se lido de novo depois de
     // this.readText() (que pode ficar pendente por um bom tempo numa pasta grande), um clique
@@ -1887,9 +1909,9 @@ class Component extends DCLogic {
     // passaria a tentar auto-criar sobre a pasta errada.
     const viaClick = this.dirViaClick;
     const semLayersJson = { title: 'Pasta sem layers.json legível na raiz.', body: 'O loader precisa de um layers.json na raiz da pasta conectada. O contrato está em docs/layers-json.md; se a interface mora numa subpasta, use o campo "base".' };
-    let raw, autoNote = null;
+    let raw, rawBytes = null, autoNote = null;
     try {
-      raw = await this.readText('layers.json');
+      raw = await this.readText('layers.json'); rawBytes = this.lastRead['layers.json'];
     } catch (e) {
       // outra conexao ja terminou e comprometeu this.state.dir enquanto este readText() estava
       // pendente — qualquer decisao daqui pra frente seria sobre a pasta errada
@@ -1914,7 +1936,7 @@ class Component extends DCLogic {
     if (mb.stale) return; // outra conexao comecou durante a leitura de mock/css ou o hoist das fontes
     if (seq !== this.loadSeq) return; // o await acima devolve o controle: ultima checagem, seguida SINCRONAMENTE do mount e das escritas de singleton
     this.varIdx = mb.built.varIdx; const host = this.pageRef.current; if (!host) { this.loadedSeq = seq; return; }
-    const { built, html, css, mockPath, dcFile, dcText, warn, dc } = mb; const { utility, snapMock, hostAttrs } = built; this.dropForce(); const { sh, rootEl } = this.mountMockDom(host, mb, true);
+    const { built, css, mockPath, dcFile, dcText, warn, dc } = mb; const { utility, snapMock, hostAttrs } = built; this.dropForce(); const { sh, rootEl } = this.mountMockDom(host, mb, true);
     this.applyHostAttrs(host, hostAttrs); this.mockRoot = rootEl; // host attributes first: ':host(...)' selectors depend on them
     this.sheets = built.sheets; this.origin = built.origin; this.soloRoot = built.soloRoot; this.styleFor = mb.styleFor; this.refreshHits();
     // the author's style="" as longhands, read before any preview is written; the wrapper's style is the loader's own
@@ -1968,7 +1990,7 @@ class Component extends DCLogic {
     this.watch = LayersCore.pickWatched(this.mtimes || {}, ['layers.json', mockPath, ...css.map(c => c.file), ...(dcText !== null ? [dcFile] : [])]); this.loadedSeq = seq;
     this.watchLayouts = {}; this.layoutProbe.delete(curLayout.id); // S9.1d: the layout that becomes active leaves the probe cache; the other layouts' watch is rebuilt by probeLayout
     if (!newProject && this.loaded && this.loaded.manifest !== raw) this.clearProbe(); // S9.1d: the manifest moved on disk, every cached probe hash was made against the old one
-    this.loaded = { manifest: raw, mock: html, mockPath, mt: { 'layers.json': (this.mtimes || {})['layers.json'], [mockPath]: (this.mtimes || {})[mockPath] } }; this.maskedCss = built.maskedCss; this.structural = ['layers.json', mockPath, ...this.maskedCss]; // S2.21: texto lido, base do backup do layout
+    this.loaded = { manifest: raw, manifestBytes: rawBytes || raw, mockBytes: mb.mockBytes, mockPath, mt: { 'layers.json': (this.mtimes || {})['layers.json'], [mockPath]: (this.mtimes || {})[mockPath] } }; this.maskedCss = built.maskedCss; this.structural = ['layers.json', mockPath, ...this.maskedCss]; // S2.21: o que foi lido, base do backup do layout
     if (!keepUndo || newProject) this.resetUndo(); else this.lastEdit = null;
     // S9.1d: a layout's steps survive only while its source is the one they were made against (the pending entry cannot tell: undone edits leave none)
     if (keepUndo && !newProject && (incomplete || (this.undoHash[curLayout.id] !== undefined && this.undoHash[curLayout.id] !== hash))) this.dropUndoFor(curLayout.id);
@@ -2002,7 +2024,7 @@ class Component extends DCLogic {
     const rd = p => this.readText(p, !opts.active);
     const base = man.base ? String(man.base).replace(/^\/+|\/+$/g, '') + '/' : ''; const P = p => joinPath(base, p);
     const mockPath = this.mockPathOf(man, layout, opts.state); const mockDir = mockPath.replace(/[^/]*$/, '');
-    let html; try { html = await rd(mockPath); } catch (e) { return { missing: true, mockPath }; }
+    let html; try { html = await rd(mockPath); } catch (e) { return { missing: true, mockPath }; } const mockBytes = this.lastRead[mockPath];
     const doc = new DOMParser().parseFromString(html, 'text/html'); const cssFiles = []; const warn = [];
     // <link rel=stylesheet> relativos → lidos da pasta; externos são descartados (só fontes do Google passam, no documento)
     // an alternate or disabled sheet is not applied by the browser; one of those only counts if listed in styles
@@ -2028,7 +2050,7 @@ class Component extends DCLogic {
     };
     // The mock's css with the given texts ({path: text}) in place of the ones read at load.
     const styleFor = texts => [':host{display:block}', ...sheets.map((x, i) => x.whole && Object.hasOwn(texts, x.file) && texts[x.file] !== x.text ? '/* ' + x.file + ' */\n' + inMedia(x.media, redo(x.file, texts[x.file])) : pasted[i]), ...vars].join('\n');
-    return { rootEl, styleText: styleFor({}), styleFor, dc: built.dc, built, html, css, mockPath, dcFile, dcText, warn };
+    return { rootEl, styleText: styleFor({}), styleFor, dc: built.dc, built, html, mockBytes, css, mockPath, dcFile, dcText, warn };
   }
   // Synchronous mount of a buildMockDom result into host's shadow root. active:true (loadProject, right after its seq check) may target the live stage host; otherwise that host is refused, never cleared.
   mountMockDom(host, mb, active = false) {
@@ -2406,8 +2428,9 @@ class Component extends DCLogic {
     const s = this.state;
     [['dlg', s.mesaDlg, this.dlgAt], ['confirm', s.modal, '[data-first]']].forEach(([k, open, at]) => {
       const back = this.layerBack[k]; if (!open === !back) return;
-      this.layerBack[k] = open ? document.activeElement : null;
-      const to = open ? document.querySelector('[data-mesa="' + k + '"] ' + at) : back.isConnected && back !== document.body ? back : this.mesaProjRef.current.querySelector('[data-menu]');
+      const menu = UI !== 'mesa' && open && open.stage !== 'confirm' && document.activeElement === document.body && this.menuRoots('acoes')[0].current; // its item went away with the menu
+      this.layerBack[k] = open ? (menu && menu.querySelector('[data-menu]')) || document.activeElement : null;
+      const to = open ? document.querySelector('[data-mesa="' + k + '"] ' + at) : back.isConnected && back !== document.body ? back : UI === 'mesa' && this.mesaProjRef.current.querySelector('[data-menu]');
       if (to) to.focus();
     });
   }
@@ -2517,7 +2540,7 @@ class Component extends DCLogic {
   componentDidUpdate(pp) {
     this.observeTopBar(); this.observeTree();
     this.releaseForce(this.state.selId);
-    if (UI === 'mesa') this.focusLayers();
+    this.focusLayers();
     if (pp.fixture !== this.props.fixture && this.fixtureBase && !this.state.dir) this.setState({ dirName: this.fixtureBase.replace(/\/$/, '').split('/').pop() + ' (fixture)' }, () => this.loadProject());
     // Um ponto de gravação em vez de um por editor: a assinatura do que é persistido decide.
     const sig = JSON.stringify([this.uiSnapshot(), this.state.hist, this.sessionSnapshot()]);
@@ -2819,14 +2842,14 @@ class Component extends DCLogic {
       if (l.id === P.layoutId) continue;
       const st = LayersCore.pickState(l.states, this.stateMap[LayersCore.stateMapKey(this.baseKey, l.id)]), src = joinPath(base, st ? st.mock : l.mock || 'layers/mock.html');
       if (src === L.mockPath) continue;
-      try { extra.push({ dest: LayersCore.layoutBackupPaths(at, src, l.id).mock, text: await (await (await this.fileHandle(src, false)).getFile()).text() }); } catch (e) { warns.push(l.name); }
+      try { extra.push({ dest: LayersCore.layoutBackupPaths(at, src, l.id).mock, bytes: await this.readBytes(src) }); } catch (e) { warns.push(l.name); }
     }
     if (this.state.dir !== dir) throw new Error('a pasta conectada mudou durante o backup');
     try {
-      await this.writeText(p.manifest, L.manifest);
+      await this.writeText(p.manifest, L.manifestBytes);
       if (this.state.dir !== dir) throw new Error('a pasta conectada mudou durante o backup');
-      await this.writeText(p.mock, L.mock);
-      for (const x of extra) { if (this.state.dir !== dir) throw new Error('a pasta conectada mudou durante o backup'); await this.writeText(x.dest, x.text); }
+      await this.writeText(p.mock, L.mockBytes);
+      for (const x of extra) { if (this.state.dir !== dir) throw new Error('a pasta conectada mudou durante o backup'); await this.writeText(x.dest, x.bytes); }
       return { dir: p.dir, files: extra.map(x => x.dest.slice(p.dir.length + 1)), warns };
     } catch (e) {
       // backup parcial nao conta: remove o carimbo meio escrito (melhor esforco)
@@ -3292,9 +3315,11 @@ class Component extends DCLogic {
     const md = this.requestsMd(); if (!md) return; const n = this.allRequests().length; const ok = await this.copyText(md);
     if (ok) this.toast(n + (n === 1 ? ' requisição copiada' : ' requisições copiadas') + ' como Markdown.', 'ok'); else this.toast('Não foi possível copiar: o navegador recusou o acesso à área de transferência.', 'warn');
   }
-  async exportRequests() {
-    const md = this.requestsMd(); if (!md || !this.state.dir) return; const n = this.allRequests().length;
-    try { await this.writeText('layers-requests.md', md); this.toast(n + (n === 1 ? ' requisição gravada' : ' requisições gravadas') + ' em layers-requests.md.', 'ok'); } catch (e) { this.toast('Não foi possível gravar layers-requests.md: ' + e.message, 'warn'); }
+  // One write at a time: two at once would refuse each other as an outside change. The list is read on its turn, so the last one writes the newest.
+  exportRequests() { const dir = this.state.dir, go = () => this.writeRequests(dir); if (!dir || !this.allRequests().length) return; return this.reqWrite = (this.reqWrite || Promise.resolve()).then(go, go); }
+  async writeRequests(dir) {
+    const md = this.requestsMd(), n = this.allRequests().length, moved = this.state.dir !== dir; if (!md && !moved) return;
+    try { if (moved) throw new Error('a pasta conectada mudou — nada foi gravado'); await this.writeText('layers-requests.md', md); this.toast(n + (n === 1 ? ' requisição gravada' : ' requisições gravadas') + ' em layers-requests.md.', 'ok'); } catch (e) { this.toast('Não foi possível gravar layers-requests.md: ' + e.message, 'warn'); }
   }
   // template data of the Ajustes request block (list, footer, header badge, Ações items)
   reqVals() {
@@ -3485,7 +3510,7 @@ class Component extends DCLogic {
   escape() {
     const s = this.state;
     if (UI === 'mesa' && (s.modal || s.mesaDlg || this.menuCur.menu)) { if (s.modal) this.setState({ modal: null }); else if (s.mesaDlg) this.closeDlg(); else this.menuEscape(); return; }
-    if (s.ctx) this.closeCtx(); else if (s.shortcuts) this.setState({ shortcuts: false }); else if (s.pending) this.decide(false); else if (s.diff) this.setState({ diff: null }); else if (s.coverage && s.coverage.open) this.closeCoverage(); else if (s.modal) this.setState({ modal: null }); else if (s.cbOpen) this.setState({ cbOpen: null }); else if (this.menuCur.menu) this.menuEscape(); else if (s.spreadMenu) this.setState({ spreadMenu: false });
+    if (s.modal) this.setState({ modal: null }); else if (s.ctx) this.closeCtx(); else if (s.shortcuts) this.setState({ shortcuts: false }); else if (s.pending) this.decide(false); else if (s.diff) this.setState({ diff: null }); else if (s.coverage && s.coverage.open) this.closeCoverage(); else if (s.cbOpen) this.setState({ cbOpen: null }); else if (this.menuCur.menu) this.menuEscape(); else if (s.spreadMenu) this.setState({ spreadMenu: false });
     else if (s.isoId) this.setState({ isoId: null }, () => this.resetView()); else if (s.solo) this.setState({ solo: false }); else this.setState({ selId: '0', active: 0 });
   }
   interactWith(id) { const el = this.els[id]; const n = this.state.byId[id]; if (!el || !n) return; this.setState({ selId: id, active: n.depth, buf: {}, units: {} }); try { el.click(); } catch (e) {} this.hitsStale = true; this.scanSoon(); }
@@ -3673,13 +3698,13 @@ class Component extends DCLogic {
   // with its own list (set.byLayout) on its own elements; one refused part takes the merged change out for all. What has no proof passes.
   // kept, refused: {change, diffs, winner, fresh, layoutId}[] (fresh: the diffs are of the final plan plus this change; no diffs: a layout of it was skipped),
   // skipped: {layoutId, count, why}[], the layouts that could not be mounted as they were, notes: {code, change, layoutId, els | why | count}[] (count: what the other layouts' changes move in this one),
-  // texts: {path: proved text} and failed: {path: reason} of the plan's .css files. after: texts of the disk in place of the patched ones.
+  // texts: {path: proved text}, bytes: {path: what the disk had} and failed: {path: reason} of the plan's .css files. after: texts of the disk in place of the patched ones.
   // read: {path: text} the caller already read; reading them again would move the date writeText checks.
   async proveSet(changes, { set, live, after = null, read = null }) {
-    const disk = {}, failed = {}, files = this.filesOf(changes).filter(f => CSS_FILE.test(f.path)), active = this.curLayoutId();
+    const disk = {}, bytes = {}, failed = {}, files = this.filesOf(changes).filter(f => CSS_FILE.test(f.path)), active = this.curLayoutId();
     const partsOf = c => c.parts || [{ layoutId: active, key: c.key }], lists = (set && set.byLayout) || { [active]: changes }, partKey = (id, key) => id + '\n' + key;
     for (const f of files) {
-      try { disk[f.path] = read && Object.hasOwn(read, f.path) ? read[f.path] : await this.readText(f.path); } catch (e) { failed[f.path] = e.message; }
+      try { if (read && Object.hasOwn(read, f.path)) disk[f.path] = read[f.path]; else ({ text: disk[f.path], bytes: bytes[f.path] } = await this.readSource(f.path)); } catch (e) { failed[f.path] = e.message; }
       if (!live()) return null;
       if (!failed[f.path] && this.drifted(f, disk[f.path], (set || {}).probed)) failed[f.path] = DRIFTED;
     }
@@ -3738,7 +3763,7 @@ class Component extends DCLogic {
         const foreign = changes.filter(c => goes(c) && provable(c) && !partsOf(c).some(p => p.layoutId === x.layoutId)); if (!foreign.length) return;
         const count = this.movedIn(x, foreign, { ...disk, ...patch(c => goes(c) && !foreign.includes(c)) }, { ...disk, ...texts }); if (count) notes.push({ code: 'SIDE_EFFECT', layoutId: x.layoutId, count });
       });
-      return { kept: changes.filter(goes), notes, failed, skipped, texts,
+      return { kept: changes.filter(goes), notes, failed, skipped, texts, bytes,
         refused: [...[...lost].map(change => ({ change, diffs: [], winner: '', fresh: true })), ...[...out].map(c => {
           const diffs = refused[keyOf.get(c)], { on, texts } = rounds.get(diffs), ctx = ctxOf(diffs[0].el);
           const part = [...ctx.own.keys()].find(p => ctx.own.get(p) === c && p.ids.some(id => (ctx.els[id] || this.elAtPath(id, ctx.root)) === diffs[0].el)); // a merged change may be of a state in one layout only
@@ -3862,23 +3887,29 @@ class Component extends DCLogic {
 
   // modo fixture (dev/teste): pasta servida por HTTP em vez de handle local — prop `fixture` ou ?layers=<base>
   get fixtureBase() { if (!this.props.fixture) { const pb = typeof location !== 'undefined' ? LayersCore.projectBase(location.search) : null; if (pb) return pb; } const p = this.props.fixture || (typeof location !== 'undefined' ? (new URLSearchParams(location.search).get('layers') || (location.hash.match(/layers=([^&]+)/) || [])[1]) : ''); if (!p) return ''; const u = decodeURIComponent(p); return u.endsWith('/') ? u : u + '/'; }
-  async fileHandle(path, create) { const ok = LayersCore.safePath(path); if (!ok) throw new Error('caminho recusado: ' + path); let d = this.state.dir; const parts = ok.split('/'); for (let i = 0; i < parts.length - 1; i++) d = await d.getDirectoryHandle(parts[i], { create }); return d.getFileHandle(parts[parts.length - 1], { create }); }
+  async fileHandle(path, create, dir = this.state.dir) { const ok = LayersCore.safePath(path); if (!ok) throw new Error('caminho recusado: ' + path); let d = dir; const parts = ok.split('/'); for (let i = 0; i < parts.length - 1; i++) d = await d.getDirectoryHandle(parts[i], { create }); return d.getFileHandle(parts[parts.length - 1], { create }); }
   // Ordem das origens: pasta conectada > .zip em memoria > repositorio publico > fixture HTTP.
   // Esta e a unica porta de leitura do loader — foi por isso que .zip e GitHub couberam aqui
   // sem tocar em loadProject.
   async readBytes(path) {
     const p = LayersCore.safePath(path);
     if (!p) throw new Error('caminho recusado: ' + path);
-    if (this.state.dir) { const h = await this.fileHandle(p, false); return new Uint8Array(await (await h.getFile()).arrayBuffer()); }
+    if (this.state.dir) { const h = await this.fileHandle(p, false); return fileBytes(await h.getFile()); }
     if (this.zip) { const hit = this.zip.files.get(this.zip.root + p); if (!hit) throw new Error('404 ' + p); return hit; }
     if (this.repo) return new Uint8Array(await this.repoFetch(p, 'arrayBuffer'));
     if (this.fixtureBase) { const r = await fetch(this.fixtureBase + p.split('/').map(encodeURIComponent).join('/')); if (!r.ok) throw new Error(r.status + ' ' + p); return new Uint8Array(await r.arrayBuffer()); }
     throw new Error('nenhum projeto conectado');
   }
   async readText(path, quiet) { // quiet: do not record the mtime (reads that must not feed the watch/external-edit guard)
-    if (this.state.dir) { const mt = this.mtimes = this.mtimes || {}; const h = await this.fileHandle(path, false); const f = await h.getFile(); if (!quiet) mt[path] = f.lastModified; return f.text(); }
+    if (this.state.dir) { const mt = this.mtimes = this.mtimes || {}; const h = await this.fileHandle(path, false); const f = await h.getFile(); if (!quiet) mt[path] = f.lastModified;
+      return new TextDecoder().decode(this.lastRead[path] = await fileBytes(f)); }
     if (this.fixtureBase && !this.zip && !this.repo) { const r = await fetch(this.fixtureBase + path.split('/').map(encodeURIComponent).join('/')); if (!r.ok) throw new Error(r.status + ' ' + path); return r.text(); }
     return new TextDecoder().decode(await this.readBytes(path));
+  }
+  // A file of the connected folder whose text or bytes go back to the disk: {text, bytes} of one read. Refuses one that is not UTF-8, which readText only shows.
+  async readSource(path, quiet) {
+    await this.readText(path, quiet); const bytes = this.lastRead[path]; if (!bytes) throw new Error('o projeto foi recarregado durante a leitura de ' + path);
+    return { text: utf8Text(bytes, path), bytes };
   }
   // GitHub publico: a arvore vem da API, os blobs de raw. Dois hosts, ambos com ACAO '*'
   // (medido). Nenhum token e pedido nem guardado — repositorio privado simplesmente 404.
@@ -3922,31 +3953,58 @@ class Component extends DCLogic {
     if (await d.requestPermission({ mode: 'readwrite' }) === 'granted') return true;
     throw new Error('permissão de escrita não concedida para a pasta ' + d.name);
   }
-  // F:63/64/70 — grava em .tmp e renomeia, guarda .bak da primeira versao da sessao, recusa
+  // F:63/64/70 — grava em .layers.tmp e renomeia, guarda .bak do que nao foi esta pagina que gravou, recusa
   // se o arquivo mudou fora do LAYERS desde a leitura, e registra o que foi feito.
-  async writeText(path, text) {
-    await this.ensureWrite();
-    this.mtimes = this.mtimes || {}; this.baks = this.baks || {};
+  // data: text (the file must be UTF-8 and keeps its BOM) or bytes, written as they are.
+  // Every handle comes from the folder of the call: another one connected meanwhile is never touched, and the write stops.
+  // this.baks: {path: {bytes, bak}}, the last bytes this page wrote there, once what they replaced had a copy; bak: that was a .bak, not only the history. this.histCopied: {path: bytes} just copied to the history.
+  async writeText(path, data) {
+    const dir = this.state.dir, sameDir = () => { if (this.state.dir !== dir) throw new Error('a pasta conectada mudou — nada foi gravado'); };
+    await this.ensureWrite(); sameDir();
+    this.mtimes = this.mtimes || {}; if (this.baksDir !== dir) { this.baksDir = dir; this.baks = {}; this.histCopied = {}; }
     const seen = this.mtimes[path], changed = () => new Error('o arquivo ' + path + ' mudou fora do LAYERS desde a leitura — recarregue o projeto (R) ou reconecte a pasta e refaça o ajuste para não sobrescrever a alteração');
-    let h = null, before = ''; // only NotFoundError means a new file: any other failure to read aborts before anything is created
-    try { h = await this.fileHandle(path, false); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
-    if (h) { const f = await h.getFile(); before = await f.text(); if (seen !== undefined && f.lastModified !== seen) throw changed(); }
+    let h = null, date, before = new Uint8Array(); // only NotFoundError means a new file: any other failure to read aborts before anything is created
+    try { h = await this.fileHandle(path, false, dir); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+    if (h) { const f = await h.getFile(); date = f.lastModified; before = await fileBytes(f); if (seen !== undefined && f.lastModified !== seen) throw changed(); }
     else if (seen !== undefined) throw changed(); // read and then deleted outside: refuse, do not recreate it
-    if (before && !this.baks[path]) { try { await this.rawWrite(path + '.bak', before); this.baks[path] = true; } catch (e) {} }
-    const tmp = path + '.tmp';
-    let moved = false;
+    const bytes = typeof data === 'string' ? withBom(data, before, path) : data;
+    sameDir();
+    const own = this.baks[path], hist = this.histCopied[path], inHist = !!hist && sameBytes(hist, before); let bak = !!own && own.bak;
+    if (before.length && !(own && sameBytes(own.bytes, before))) {
+      try { bak = await this.keepBak(path, before, inHist, dir) || bak; }
+      catch (e) { sameDir(); if (!inHist) throw new Error('não foi possível guardar a cópia .bak de ' + path + ' (' + e.message + ') — nada foi gravado'); }
+    }
+    const tmp = path + '.layers.tmp', unchanged = async () => { // asked again right before the file is replaced: the copies above took time
+      let now; try { now = (await (await this.fileHandle(path, false, dir)).getFile()).lastModified; } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+      sameDir(); if (now !== date) throw changed();
+    };
+    sameDir(); let th = null, moved = false;
+    try { th = await this.rawWrite(tmp, bytes, dir); } catch (e) { /* written directly below */ }
     try {
-      const th = await this.fileHandle(tmp, true);
-      const w = await th.createWritable(); await w.write(text); await w.close();
-      if (typeof th.move === 'function') { await th.move(path.split('/').pop()); moved = true; }
-      else { await this.rawWrite(path, text); const dir = await this.dirOf(tmp); await dir.removeEntry(tmp.split('/').pop()); moved = true; }
-    } catch (e) { if (!moved) await this.rawWrite(path, text); }
-    try { this.mtimes[path] = (await (await this.fileHandle(path, false)).getFile()).lastModified; if (this.watch && path in this.watch) this.watch[path] = this.mtimes[path]; } catch (e) { delete this.mtimes[path]; if (this.watch && path in this.watch) this.watch[path] = null; } // the old date would read as an outside change; null: checkStale takes the next date as the baseline
-    const [a, b] = await Promise.all([LayersCore.contentHash(before), LayersCore.contentHash(text)]);
-    this.writeLog = (this.writeLog || []).concat({ path, at: new Date().toISOString(), from: a.bytes, to: b.bytes, fromHash: a.sha256, toHash: b.sha256, bak: !!this.baks[path] });
+      await unchanged();
+      if (th && typeof th.move === 'function') { try { await th.move(path.split('/').pop()); moved = true; } catch (e) { await unchanged(); } }
+      if (!moved) try { await this.rawWrite(path, bytes, dir); } catch (e) { if (!h) await dropEmpty(this.dirOf(path, dir), path.split('/').pop()); throw e; }
+    } finally { if (!moved) { try { await removeFile(await this.dirOf(tmp, dir), tmp.split('/').pop()); } catch (e) { /* never created */ } } }
+    const here = this.state.dir === dir; if (here && (bak || inHist)) this.baks[path] = { bytes, bak }; // the registers belong to the folder connected now
+    if (here) try { this.mtimes[path] = (await (await this.fileHandle(path, false, dir)).getFile()).lastModified; if (this.watch && path in this.watch) this.watch[path] = this.mtimes[path]; } catch (e) { delete this.mtimes[path]; if (this.watch && path in this.watch) this.watch[path] = null; } // the old date would read as an outside change; null: checkStale takes the next date as the baseline
+    const [a, b] = await Promise.all([LayersCore.contentHash(before), LayersCore.contentHash(bytes)]);
+    this.writeLog = (this.writeLog || []).concat({ path, at: new Date().toISOString(), from: a.bytes, to: b.bytes, fromHash: a.sha256, toHash: b.sha256, bak });
   }
-  async rawWrite(path, text) { const h = await this.fileHandle(path, true); const w = await h.createWritable(); await w.write(text); await w.close(); }
-  async dirOf(path) { const ok = LayersCore.safePath(path); if (!ok) throw new Error('caminho recusado: ' + path); let d = this.state.dir; const parts = ok.split('/'); for (let i = 0; i < parts.length - 1; i++) d = await d.getDirectoryHandle(parts[i], { create: true }); return d; }
+  // Copies what is about to be replaced to <path>.bak, never over another file: one with the same bytes serves, else the first free of .bak-2, .bak-3…
+  // inHist: the history already has them, so any .bak there dispenses the copy. Returns whether a .bak holds them.
+  async keepBak(path, bytes, inHist, dir) {
+    for (let n = 1; ; n++) {
+      const bak = path + '.bak' + (n > 1 ? '-' + n : ''); let h = null;
+      try { h = await this.fileHandle(bak, false, dir); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+      if (!h) { try { await this.rawWrite(bak, bytes, dir); return true; } catch (e) { await dropEmpty(this.dirOf(bak, dir), bak.split('/').pop()); throw e; } }
+      if (inHist) return false;
+      if (sameBytes(await fileBytes(await h.getFile()), bytes)) return true;
+    }
+  }
+  async rawWrite(path, data, dir) {
+    const h = await this.fileHandle(path, true, dir); await fillFile(h, data); return h;
+  }
+  async dirOf(path, dir = this.state.dir) { const ok = LayersCore.safePath(path); if (!ok) throw new Error('caminho recusado: ' + path); let d = dir; const parts = ok.split('/'); for (let i = 0; i < parts.length - 1; i++) d = await d.getDirectoryHandle(parts[i], { create: true }); return d; }
   log(line) { this.setState(s => ({ modal: s.modal ? { ...s.modal, log: [...s.modal.log, line] } : null })); }
   filesOf(changes) {
     const map = {}; changes.forEach(c => { const file = ruleOf(c)[0]; (map[file] = map[file] || []).push(c); });
@@ -4002,7 +4060,7 @@ class Component extends DCLogic {
       if (why) { warnings.push(skippedNote(n, name(id), why)); return; } // a skipped layout keeps its stored adjustments
       byLayout[id] = LayersCore.restorePlan(e, e.hash).keep; others.push(id); probed[id] = pr.css; // the changes as opening the layout restores them, with unique keys
     });
-    if (!others.length) return { changes: s.changes, others, warnings, seq };
+    if (!others.length) return { changes: s.changes, mine: s.changes, others, warnings, seq };
     const selOf = (c, id) => id === activeId ? this.patchSel(c) : c.scope === 'all' ? ruleOf(c)[1] : (c.scopedSel || ruleOf(c)[1]); // the mounted layout's patchSel reads ITS nodes: other layouts use what the change recorded
     const res = LayersCore.mergeLayoutChanges(byLayout, activeId, P.layouts.map(l => l.id), selOf);
     res.conflicts.forEach(x => warnings.push('⚠ conflito em ' + x.file + ' ' + x.sel + ' { ' + kebab(x.prop) + ' }: vale ' + name(x.winner.layoutId) + ' (' + x.winner.to + '); ignorado ' + x.losers.map(l => name(l.layoutId) + ' (' + l.to + ')').join(', ')));
@@ -4012,15 +4070,15 @@ class Component extends DCLogic {
       const last = new Map(), of = c => merged.get(id + '\n' + c.key); byLayout[id].forEach(c => last.set(of(c), c.to));
       own[id] = byLayout[id].map(c => ({ ...c, layoutId: id, sel: selOf(c, id), to: last.get(of(c)) === of(c).to ? c.to : of(c).to }));
     });
-    return { changes: res.changes.map(c => ({ ...c, sel: selOf(c, c.layoutId) })), others, warnings, seq, probed, byLayout: own };
+    return { changes: res.changes.map(c => ({ ...c, sel: selOf(c, c.layoutId) })), mine: s.changes, others, warnings, seq, probed, byLayout: own };
   }
   openSave() {
-    const m = this.state.modal; if (m && (m.drafting || m.stage === 'export')) return; // the button behind the dialog takes the keyboard focus
+    const m = this.state.modal; if (m && (m.drafting || m.stage === 'export')) return; // a run or an answer on the screen is not replaced
     if ((this.approveBusy || this.rollbackBusy) && this.writeBusy('o plano não foi aberto. Abra Salvar de novo')) return; // a closed Gerar still writing only stops the next Gerar
     const s = this.state, others = this.pendingLayouts(); if (!s.changes.length && !others.length || this.loadBusy()) return;
     this.histNames = {};
     const msg = n => 'design: ' + n + ' ajuste(s) de layout via editor de camadas', where = s.dir ? 'Pasta conectada: ' + s.dirName : 'Sem pasta conectada — modo simulado.';
-    if (!others.length) { this.nameHist(s.changes); this.setState({ modal: { stage: 'plan', branch: 'design/' + stamp(), msg: msg(s.changes.length), set: { changes: s.changes, others, warnings: [], seq: this.loadSeq }, log: ['Plano: ' + this.filesOf(s.changes).length + ' arquivo(s) afetado(s). ' + where] } }); return; }
+    if (!others.length) { this.nameHist(s.changes); this.setState({ modal: { stage: 'plan', branch: 'design/' + stamp(), msg: msg(s.changes.length), set: { changes: s.changes, mine: s.changes, others, warnings: [], seq: this.loadSeq }, log: ['Plano: ' + this.filesOf(s.changes).length + ' arquivo(s) afetado(s). ' + where] } }); return; }
     const tok = {}; this.setState({ modal: { stage: 'plan', branch: 'design/' + stamp(), msg: msg(s.changes.length), loading: true, tok, log: ['contando outros layouts…'] } });
     this.buildSaveSet(others).then(set => {
       const cur = this.state.modal; if (!cur || cur.tok !== tok) return; // closed meanwhile
@@ -4029,9 +4087,9 @@ class Component extends DCLogic {
       this.setState(st => ({ modal: { ...st.modal, loading: false, msg: msg(set.changes.length), set, log: ['Plano: ' + this.filesOf(set.changes).length + ' arquivo(s) afetado(s). ' + where, ...set.warnings] } }));
     }).catch(e => { console.warn('buildSaveSet', e); if (this.state.modal && this.state.modal.tok === tok) this.setState({ modal: null }); });
   }
-  // Gerar, Aprovar or Reverter is running: what replaces the project or the layout, or writes the same files, is refused with a toast. tail: what was not done and what to do then.
+  // Gerar, Aprovar, Reverter or the writes of Exportar are running: what replaces the project or the layout, or writes the same files, is refused with a toast. tail: what was not done and what to do then.
   writeBusy(tail) {
-    const who = this.rollbackBusy ? 'Reverter' : this.draftBusy || this.approveBusy ? 'Salvar' : ''; if (!who) return false;
+    const who = this.rollbackBusy ? 'Reverter' : this.draftBusy || this.approveBusy ? 'Salvar' : this.exportBusy ? 'Exportar' : ''; if (!who) return false;
     this.toast('O ' + who + ' ainda está gravando — ' + tail + ' quando ele terminar.', 'warn'); return true;
   }
   // A load in flight is about to replace what a plan or Reverter would work on.
@@ -4092,13 +4150,18 @@ class Component extends DCLogic {
   patched(text, list, file) { return LayersCore.patchCssAll(text, list.map(c => LayersCore.editOf(c, this.patchSel(c), kebab(c.prop))), file); }
   // Template dc: o texto do load (this.dc.text) e a referencia do que o projeto viu; o atual e o que se grava.
   patchedDc(text, list) { return LayersCore.patchDc(this.dc.text, text, list.filter(isTplChange).map(c => ({ tplId: +ruleOf(c)[1].slice(4), prop: kebab(c.prop), to: c.to, c }))); }
+  // What patchedDc left out of the file f: [{c, line}], line being the one of the log.
+  dcRefused(f, r) {
+    const line = (c, code, why) => '✗ ' + f.path + ':' + (ruleOf(c)[2] || '?') + ' ' + kebab(c.prop) + ' — ' + code + ': ' + why, code = 'SOURCE_NOT_CSS';
+    return [...f.list.filter(c => !isTplChange(c)).map(c => ({ c, line: line(c, code, dcWhy({ code })) })),
+      ...r.refused.map(x => ({ c: x.item.c, line: line(x.item.c, x.code, dcWhy(x)) + '\n    snippet: ' + x.item.prop + ': ' + x.item.to }))];
+  }
   notCssCode(path) { const p = this.state.project; return p && p.snapMock && path === p.mockPath ? 'SNAPSHOT_STYLE' : 'SOURCE_NOT_CSS'; }
   async draftDc(f, say = l => this.log(l), dir = this.state.dir) { // say: the calling run's logger (silent once that run was superseded)
     try {
-      const r = this.patchedDc(await this.readText(f.path), f.list);
+      const r = this.patchedDc((await this.readSource(f.path)).text, f.list);
       f.list.forEach(c => { if (c.ids.length > 1 || this.changeGroup(c).length > 1) say('⚠ ' + f.path + ':' + (ruleOf(c)[2] || '?') + ' ' + kebab(c.prop) + ' — TPL_FANOUT: ' + dcWhy({ code: 'TPL_FANOUT' })); });
-      f.list.filter(c => !isTplChange(c)).forEach(c => say('✗ ' + f.path + ':' + (ruleOf(c)[2] || '?') + ' ' + kebab(c.prop) + ' — SOURCE_NOT_CSS: ' + dcWhy({ code: 'SOURCE_NOT_CSS' })));
-      r.refused.forEach(x => say('✗ ' + f.path + ':' + (ruleOf(x.item.c)[2] || '?') + ' ' + x.item.prop + ' — ' + x.code + ': ' + dcWhy(x) + '\n    snippet: ' + x.item.prop + ': ' + x.item.to));
+      this.dcRefused(f, r).forEach(x => say(x.line));
       if (!r.applied) { say('· ' + f.path + ': nenhuma edição gravável — sem rascunho'); return; }
       if (this.state.dir !== dir) throw new Error('a pasta conectada mudou — rascunho não gravado');
       await this.forgetGoneDraft(f.draft); await this.writeText(f.draft, r.text); this.draftedPaths.set(f.path, r.text);
@@ -4148,7 +4211,12 @@ class Component extends DCLogic {
         if (proof.failed[f.path]) { say('✗ ' + f.path + ': ' + proof.failed[f.path]); continue; }
         try { const text = proof.texts[f.path]; if (this.state.dir !== dir0) throw new Error('a pasta conectada mudou — rascunho não gravado'); await this.forgetGoneDraft(f.draft); await this.writeText(f.draft, text); this.draftedPaths.set(f.path, text); wrote.push(f.draft); if (gone()) break; say('✓ rascunho gravado: ' + f.draft); } catch (e) { say('✗ ' + f.path + ': ' + e.message); await this.dropDraft(f.draft, true, dir0); } // only an EMPTY leftover goes: a write that failed after creating the file; a non-empty draft may be a hand edit the guard protected
       }
-      if (gone()) { for (const d of wrote) await this.dropDraft(d, false, dir0); return; } // a superseded run leaves no draft behind
+      if (gone()) { // a superseded run leaves no draft behind, but for one saved by hand since
+        const kept = [];
+        for (const f of files.filter(x => wrote.includes(x.draft))) try { if (await this.draftSaved(f.draft, this.draftedPaths.get(f.path), dir0)) kept.push(f.draft); else await this.dropDraft(f.draft, false, dir0); } catch (e) { /* deleted, or it cannot be read: left as it is */ }
+        if (kept.length && this.state.dir === dir0) this.toast(kept.join(', ') + (kept.length > 1 ? ' mantidos: mudaram' : ' mantido: mudou') + ' depois do Gerar.', 'warn');
+        return;
+      }
       const missing = dir0 ? files.filter(f => (f.dc || /\.css$/.test(f.path)) && !this.draftedPaths.has(f.path)) : []; // exactly the files approve will refuse
       if (missing.length) this.log('Rascunho incompleto: ' + missing.map(f => f.path).join(', ') + ' sem rascunho gravado por este run. Aprovar substitui só os arquivos com rascunho; os demais ficam pendentes.');
       else this.log('Rascunho paralelo pronto. Revise e aprove para substituir o arquivo original (o atual vai para .design-history/).');
@@ -4156,13 +4224,21 @@ class Component extends DCLogic {
   }
   // A draft deleted outside the app has nothing to overwrite: forget its mtime so writeText creates it again. Other errors are writeText's to report.
   async forgetGoneDraft(path) { try { await this.fileHandle(path, false); } catch (e) { if (e.name === 'NotFoundError' && this.mtimes) delete this.mtimes[path]; } }
+  // Was the draft saved again since it held `text`? Such a save is in no other file, so the draft must stay. Its date is forgotten: the next Gerar copies it to a .bak and replaces it.
+  async draftSaved(path, text, dir) {
+    const bytes = await fileBytes(await (await this.fileHandle(path, false, dir)).getFile());
+    let now = null; try { now = utf8Text(bytes, path); } catch (e) { /* not UTF-8, so not the text */ }
+    if (now === text) return false;
+    if (this.state.dir === dir) delete this.mtimes[path];
+    return true;
+  }
   // Removes a draft file and forgets its mtime (writeText's external-change guard would refuse the next draft under the same name). onlyEmpty: failure cleanup, a non-empty file may be a hand edit the guard protected. Never creates folders; does nothing once the connected folder changed.
   async dropDraft(path, onlyEmpty = false, dir = this.state.dir) {
     try {
       const ok = LayersCore.safePath(path); if (!ok || !dir || dir !== this.state.dir) return false;
       const parts = ok.split('/'), name = parts.pop(); let d = dir; for (const part of parts) d = await d.getDirectoryHandle(part);
       if (onlyEmpty && (await (await d.getFileHandle(name)).getFile()).size !== 0) return false;
-      delete this.mtimes[path]; await d.removeEntry(name); return true;
+      delete this.mtimes[path]; return await removeFile(d, name, onlyEmpty);
     } catch (e) { return false; }
   }
   async discardDraft() {
@@ -4202,9 +4278,8 @@ class Component extends DCLogic {
   }
   // Every file is read and checked before the first one is written. Closing the modal cancels until then; from the first write on it runs to
   // the end. A reload or another folder stops the writes and keeps the old lists away from what is loaded now.
-  async promoteDrafts() {
-    const listed = this.state.changes; // read before the first await: what is being approved, whatever is edited while it is written
-    const changes = this.planChanges(), set = this.state.modal.set, { others = [], proof = null } = set || {}; const files = this.filesOf(changes); const { branch, msg } = this.state.modal; const entry = { ts: stamp(), branch, changes, layoutId: this.curLayoutId(), seq: this.loadSeq, files: [], written: {}, text: {}, hand: [] };
+  async promoteDrafts() { // listed: the active layout's list when the plan was made; what was edited since is not approved
+    const changes = this.planChanges(), set = this.state.modal.set, { others = [], proof = null, mine: listed } = set; const files = this.filesOf(changes); const { branch, msg } = this.state.modal; const entry = { ts: stamp(), branch, changes, layoutId: this.curLayoutId(), seq: this.loadSeq, files: [], written: {}, text: {}, hand: [] };
     const seq = this.loadSeq, dir0 = this.state.dir, stale = () => seq !== this.loadSeq || this.state.dir !== dir0, gone = () => !this.state.modal || this.state.modal.set !== set;
     const RELOADED = 'o projeto foi recarregado durante o Aprovar', bad = [], say = l => { if (/^[✗⚠]/.test(l)) bad.push(l); if (!gone()) this.log(l); }; // bad: for the toast when the modal is no longer there
     const why = {}, refuse = (f, mark, text) => { why[f.path] = text; say(mark + ' ' + f.path + ': ' + text); };
@@ -4213,19 +4288,19 @@ class Component extends DCLogic {
       if (!f.dc && !/\.css$/.test(f.path)) { if (HTML_FILE.test(f.path)) why[f.path] = dcWhy({ code: this.notCssCode(f.path) }); continue; }
       if (!this.state.dir) { this.log('· ' + f.path + ' → ' + f.hist + ' (histórico) · rascunho promovido (simulado)'); entry.files.push(f); continue; }
       if (!(this.draftedPaths && this.draftedPaths.has(f.path))) { refuse(f, '⚠', 'sem rascunho gravado por este run — nada foi gravado neste arquivo'); continue; } // a draft this run did not write may be a stale or hand-edited file
-      try { const orig = await this.readText(f.path); if (!f.dc && this.drifted(f, orig, (set || {}).probed)) { refuse(f, '✗', DRIFTED); continue; } const draft = await this.readText(f.draft, true); if (f.dc && this.patchedDc(orig, f.list).text !== draft) { refuse(f, '✗', 'o arquivo mudou depois do rascunho — refaça o rascunho (nada foi gravado)'); continue; } if (!f.dc && draft === '' && orig !== '') { refuse(f, '✗', 'rascunho vazio — refaça o rascunho (nada foi gravado)'); continue; } ready.push({ f, orig, draft }); }
+      try { const { text: orig, bytes } = await this.readSource(f.path); if (!f.dc && this.drifted(f, orig, (set || {}).probed)) { refuse(f, '✗', DRIFTED); continue; } const draft = (await this.readSource(f.draft, true)).text; if (f.dc && this.patchedDc(orig, f.list).text !== draft) { refuse(f, '✗', 'o arquivo mudou depois do rascunho — refaça o rascunho (nada foi gravado)'); continue; } if (!f.dc && draft === '' && orig !== '') { refuse(f, '✗', 'rascunho vazio — refaça o rascunho (nada foi gravado)'); continue; } ready.push({ f, orig, bytes, draft }); }
       catch (e) { refuse(f, '✗', e.message); }
     }
     const write = await this.proveDrafts(ready, { set, seq, refuse, say, gone }); if (!write || gone() && !stale()) return; // closed before the first write: nothing is written
     const unproved = new Set(ready.filter(r => !write.includes(r)).map(r => r.f.path)); entry.changes = changes.filter(c => !unproved.has(ruleOf(c)[0])); // what the proof refused stays out of the history
-    for (const { f, orig, draft } of write) {
+    for (const { f, bytes, draft } of write) {
       try {
         f.hist = await this.freeHist(f.hist); (this.histNames = this.histNames || {})[f.path] = f.hist;
         if (stale()) throw new Error(RELOADED + ' — nada foi gravado neste arquivo');
-        await this.writeText(f.hist, orig);
+        await this.writeText(f.hist, bytes); this.histCopied = { [f.path]: bytes };
         if (stale()) throw new Error(RELOADED + ' — nada foi gravado neste arquivo'); // writeText writes into the folder connected NOW
-        await this.writeText(f.path, draft); if (!stale()) this.savedTexts[f.path] = draft; entry.written[f.path] = this.mtimes[f.path]; if (entry.written[f.path] === undefined) entry.text[f.path] = draft; if (!f.dc && draft !== this.draftedPaths.get(f.path)) entry.hand.push(f.path); entry.files.push(f); if (f.dc && !stale()) this.dc.text = draft; say('✓ ' + f.path + ' substituído · histórico em ' + f.hist); /* the file is replaced: rollback must see it even when the draft cleanup fails */
-        if (this.state.dir === dir0) { try { const dir = await this.dirOf(f.draft); delete this.mtimes[f.draft]; await dir.removeEntry(f.draft.split('/').pop()); } catch (e) { say('⚠ ' + f.draft + ': rascunho não removido (' + e.message + ')'); } }
+        await this.writeText(f.path, draft); if (!stale()) this.savedTexts[f.path] = draft; entry.written[f.path] = this.mtimes[f.path]; if (entry.written[f.path] === undefined) entry.text[f.path] = draft; if (!f.dc && draft !== this.draftedPaths.get(f.path)) { entry.hand.push(f.path); delete this.baks[f.path]; /* text of the user's own: Reverter copies it */ } entry.files.push(f); if (f.dc && !stale()) this.dc.text = draft; say('✓ ' + f.path + ' substituído · histórico em ' + f.hist); /* the file is replaced: rollback must see it even when the draft cleanup fails */
+        if (this.state.dir === dir0) { try { if (await this.draftSaved(f.draft, draft, dir0)) say('⚠ ' + f.draft + ' mantido: mudou durante o Aprovar'); else { const dir = await this.dirOf(f.draft, dir0); delete this.mtimes[f.draft]; await dir.removeEntry(f.draft.split('/').pop()); } } catch (e) { say('⚠ ' + f.draft + ': rascunho não removido (' + e.message + ')'); } }
       } catch (e) { refuse(f, '✗', e.message); }
     }
     const wrote = files.filter(f => Object.hasOwn(entry.written, f.path)), refused = Object.keys(why); // only links to a .ts and the like: nothing to write, the edit is a record
@@ -4254,10 +4329,16 @@ class Component extends DCLogic {
     const stays = c => refusedKeys.has(c.key) || unwritten.has(ruleOf(c)[0]) || (HTML_FILE.test(ruleOf(c)[0]) && !isTplChange(c));
     entry.dom = listed.filter(c => !stays(c)); // the active layout's own list (merging may collapse it): rollback restores THESE inline styles
     // edits, reverts and undos made meanwhile (modal closed). Every edit clones the list, so a change is told apart by what it holds, not by identity
-    const now = this.state.changes, approved = new Map(entry.dom.map(c => [c.key, c])), isApproved = c => { const a = approved.get(c.key); return !!a && a.src === c.src && a.ord === c.ord && a.scopedSel === c.scopedSel && a.to === c.to && a.ids.join() === c.ids.join(); };
-    let left = now.filter(c => !isApproved(c));
-    if (entry.dom.length && left.length) { const order = this.fileOrder(entry.dom), known = [...left, ...listed], base = (i, prop) => this.els[i] ? this.inlineBefore(known, i, prop, order(i, entry.dom.filter(d => !d.states && d.ids.includes(i)))) : ''; left = left.map(c => ({ ...c, ...(approved.has(c.key) ? { from: approved.get(c.key).to } : {}), fromInline: Object.fromEntries(c.ids.map(i => [i, base(i, c.prop)])) })); } // what is left now starts from the approved values
-    const kept = new Set(now.filter(isApproved).map(c => c.key)); if (entry.dom.some(c => !kept.has(c.key))) this.repaint([], [...entry.dom, ...left]); // reverted, undone or made again meanwhile, but written: the preview shows the file
+    const now = this.state.changes, approved = new Map(entry.dom.map(c => [c.key, c])), planned = new Map(listed.map(c => [c.key, c])), sameIn = (map, c) => { const a = map.get(c.key); return !!a && a.src === c.src && a.ord === c.ord && a.scopedSel === c.scopedSel && a.to === c.to && a.ids.join() === c.ids.join(); };
+    // the file has the listed order: a written change now after an overlapping one that it preceded there, or after a late edit, wins on the stage and loses in the file, so it stays too
+    const at = new Map(listed.map((c, i) => [c.key, i])), order = this.fileOrder(now), turned = this.fileOrder([...now].reverse()), held = new Set();
+    const inline = list => { scratchStyle.cssText = ''; list.forEach(c => writeInline(scratchStyle, c.prop, c.to)); return scratchStyle.cssText; };
+    const clash = (x, c) => sameLonghand(x.prop, c.prop) && x.ids.some(i => c.ids.includes(i) && inline(order(i, [x, c])) !== inline(turned(i, [c, x]))); // only their order in the list decides, and it shows
+    now.forEach((c, i) => { if (sameIn(approved, c) && now.slice(0, i).some(x => (!sameIn(planned, x) || held.has(x) || at.get(x.key) > at.get(c.key)) && clash(x, c))) held.add(c); });
+    let left = now.filter(c => !sameIn(approved, c) || held.has(c));
+    const kept = new Set(now.filter(c => !left.includes(c)).map(c => c.key));
+    if (entry.dom.length && left.length) { const order = this.fileOrder(entry.dom), known = [...left, ...listed], base = (i, prop) => this.els[i] ? this.inlineBefore(known, i, prop, order(i, entry.dom.filter(d => !d.states && d.ids.includes(i)))) : ''; left = left.map(c => ({ ...c, ...(approved.has(c.key) ? { from: (!c.states && base(c.id, c.prop)) || approved.get(c.key).to } : {}), fromInline: Object.fromEntries(c.ids.map(i => [i, base(i, c.prop)])) })); } // what is left now starts from the approved values
+    if (entry.dom.some(c => !kept.has(c.key))) this.repaint([], [...entry.dom, ...left]); // reverted, undone, moved or made again meanwhile, but written: the preview shows the file
     if (entry.dom.length) this.dropUndoFor(this.curLayoutId()); [...cleared, ...rewritten].forEach(id => this.dropUndoFor(id)); // S9.1d: the steps of every layout whose changes went (written) go
     others.filter(id => !cleared.includes(id) && !keep.has(id)).forEach(id => say('⚠ pendências de ' + this.layoutName(id) + ' não aplicadas (arquivo não gravado); podem ser descartadas ao abrir o layout se a fonte compartilhada mudou'));
     const badges = cleared.length || keep.size ? this.clearOtherPending(cleared) : null, pend = badges ? Object.assign(Object.create(null), this.state.layoutPend) : null; if (pend) cleared.forEach(id => { delete pend[id]; }); // the stored changes of a cleared layout are gone (its requests stay in the badge)
@@ -4297,13 +4378,13 @@ class Component extends DCLogic {
       if (moved.length) { this.toast('Reverter recusado: ' + moved.join(', ') + ' mudou fora do LAYERS depois da aprovação. Recarregue (R) e revise.'); return; }
     }
     const failed = {}, back = []; // the files first: the preview and the history follow what was really restored
-    if (this.state.dir) for (const f of h.files) { try { const text = await this.readText(f.hist); await this.writeText(f.path, text); if (seq === this.loadSeq) this.savedTexts[f.path] = text; back.push(f); } catch (e) { failed[f.path] = e.message; } }
+    if (this.state.dir) for (const f of h.files) { try { const { text, bytes } = await this.readSource(f.hist); await this.writeText(f.path, bytes); if (seq === this.loadSeq) this.savedTexts[f.path] = text; back.push(f); } catch (e) { failed[f.path] = e.message; } }
     const lost = Object.keys(failed), stays = c => Object.hasOwn(failed, ruleOf(c)[0]);
     if (lost.length) this.toast('Reverter não gravou ' + lost.map(p => p + ' (' + failed[p] + ')').join(', ') + ': o valor aprovado continua lá e a entrada fica no histórico.' + (back.length ? ' Restaurado: ' + back.map(f => f.path).join(', ') + '.' : ''), 'warn');
     if (lost.length && !back.length) return;
     const all = h.dom || h.changes, dom = !h.layoutId || h.layoutId === this.curLayoutId() ? all.filter(c => !stays(c)) : [], layoutId = this.curLayoutId();
     // an edit made after the approval started from its value: it now starts from what was there before
-    const rebase = list => list.map(c => { const fromInline = { ...c.fromInline }; dom.forEach(d => { if (d.prop === c.prop) d.ids.forEach(i => { if (i in fromInline) fromInline[i] = d.fromInline[i]; }); }); return { ...c, fromInline }; });
+    const rebase = list => list.map(c => { const fromInline = { ...c.fromInline }; dom.forEach(d => { if (d.prop === c.prop) d.ids.forEach(i => { if (i in fromInline) fromInline[i] = d.fromInline[i]; }); }); const same = dom.find(d => d.key === c.key && sameStates(d.states, c.states)); return { ...c, fromInline, ...(same ? { from: same.from } : {}) }; });
     const later = rebase(this.state.changes); if (dom.length) { [this.undoS, this.redoS] = [this.undoS, this.redoS].map(st => (st || []).map(x => x.layoutId === layoutId ? { ...x, changes: rebase(x.changes) } : x)); this.setState({ changes: later }); }
     this.repaint([...dom, ...later], later); // S9.1d: the entry belongs to the layout it was approved in: another mounted layout's ids are not this DOM's
     this.clearProbe(); if (this.state.dir) this.refreshSpread(); // the files changed on disk
@@ -4319,9 +4400,10 @@ class Component extends DCLogic {
     if (set && set.warnings.length) this.toast(set.warnings.join(' · '), 'warn');
     const changes = set ? set.changes : this.state.changes, files = this.filesOf(changes); const out = [];
     for (const f of files) {
-      const isCss = /\.css$/.test(f.path); let orig = null;
-      if (this.state.dir && (isCss || f.dc)) { try { orig = await this.readText(f.path); } catch (e) {} }
-      if (orig !== null && f.dc) { const r = this.patchedDc(orig, f.list); out.push({ path: f.path, note: r.refused.length ? '(' + r.refused.length + ' de ' + f.list.length + ' edição(ões) recusada(s) — ver Rascunho)' : '', lines: lineDiff(orig, r.text) }); }
+      const isCss = /\.css$/.test(f.path); let orig = null, why = '';
+      if (this.state.dir && (isCss || f.dc)) { try { orig = (await this.readSource(f.path)).text; } catch (e) { if (e.message === notUtf8(f.path).message) why = e.message; } }
+      if (why) { out.push({ path: f.path, note: '(' + why + ')', lines: [] }); this.toast(why, 'warn'); }
+      else if (orig !== null && f.dc) { const r = this.patchedDc(orig, f.list); out.push({ path: f.path, note: r.refused.length ? '(' + r.refused.length + ' de ' + f.list.length + ' edição(ões) recusada(s) — ver Rascunho)' : '', lines: lineDiff(orig, r.text) }); }
       else if (orig !== null && this.drifted(f, orig, set && set.probed)) { out.push({ path: f.path, note: '(' + DRIFTED + ')', lines: [] }); this.toast(f.path + ': ' + DRIFTED, 'warn'); }
       else if (orig !== null) out.push({ path: f.path, note: '', lines: lineDiff(orig, this.patched(orig, f.list, f.path)) });
       else { const lines = []; f.list.forEach(c => { const ln = ruleOf(c)[2]; const g = { color: 'var(--fg2)', bg: 'transparent' };
@@ -4334,30 +4416,60 @@ class Component extends DCLogic {
     if (this.readOnlyBlock() || this.utilityBlock()) return;
     if (this.writeBusy('nada foi exportado. Exporte de novo')) return;
     const others = this.pendingLayouts(); // S9.1e: stored adjustments of the other layouts are exported too
-    if (!this.state.changes.length && !others.length) return;
+    if (!this.state.changes.length && !others.length || this.loadBusy()) return;
     if (!window.showDirectoryPicker) { this.toast('A exportação usa a File System Access API — abra no Chrome ou Edge.'); return; }
     if (!this.state.dir) { this.toast('Conecte primeiro a pasta do projeto para ler os arquivos originais.'); return; }
+    const dir = this.state.dir, seq = this.loadSeq, live = () => seq === this.loadSeq && dir === this.state.dir; // the project of the click: another one, or a reload, stops the export before the first write
+    const stopped = when => { if (live()) return false; this.toast('O projeto foi recarregado ' + when + ' — nada foi gravado. Exporte de novo.'); return true; };
+    const inProject = () => this.toast('Escolha uma pasta fora do projeto: exportar nela sobrescreveria os originais sem cópia.', 'warn');
     let target; try { target = await window.showDirectoryPicker({ mode: 'readwrite', id: 'layers-export' }); } catch (e) { return; }
+    let inside, below; // below: where the project is in a folder above it
+    try { inside = await dir.isSameEntry(target) || await dir.resolve(target) !== null; below = await target.resolve(dir); }
+    catch (e) { this.toast('Não foi possível conferir se a pasta escolhida fica fora do projeto (' + e.message + ') — nada foi gravado. Exporte de novo.', 'warn'); return; }
+    if (stopped('enquanto a pasta era escolhida')) return;
+    if (inside) { inProject(); return; }
     const set = others.length ? await this.buildSaveSet(others) : null; // after the picker: its user gesture must not wait for the probe
-    if (others.length && !set) return; // the project changed meanwhile
+    if (stopped('durante a prova')) return; // the only case with no set
     if (set && !set.changes.length) { this.toast(set.warnings.join(' · '), 'warn'); return; } // nothing to export: same answer as Salvar
     // S12.2: the export is proved like a draft: a refused change stays out of the files and of the manifest. There is no modal yet: a reload is what cancels.
-    const planned = set ? set.changes : this.state.changes, log = set ? [...set.warnings] : [], seq = this.loadSeq, show = (kept, note = '') => { // kept: what went out, [] = nothing. A dialog opened meanwhile stays: the toast tells
+    const planned = set ? set.changes : this.state.changes, log = set ? [...set.warnings] : [], show = (kept, note = '') => { // kept: what went out, [] = nothing. A dialog opened meanwhile stays: the toast tells
       const bad = log.filter(l => /^[✗⚠]/.test(l)); if (this.state.modal) { this.toast([...(kept.length ? [log[0]] : []), ...(note ? [note] : []), ...bad].join(' · '), kept.length && !bad.length ? 'ok' : 'warn'); return; }
       if (note) this.toast(note, 'warn');
       this.setState({ modal: { stage: 'export', branch: '', msg: '', log, set: { changes: planned, others: [], proof: { kept } } } });
     };
-    let proof = null, failure = null; try { proof = await this.proveSet(planned, { set: set || {}, live: () => seq === this.loadSeq }); } catch (e) { console.warn('proveSet', e); failure = e; }
-    if (seq !== this.loadSeq) { this.toast('O projeto foi recarregado durante a prova — nada foi gravado. Exporte de novo.'); return; }
+    let proof = null, failure = null; try { proof = await this.proveSet(planned, { set: set || {}, live }); } catch (e) { console.warn('proveSet', e); failure = e; }
+    if (stopped('durante a prova')) return;
     if (failure) { log.push('✗ a prova falhou: ' + failure.message + ' — nada foi gravado'); show([]); return; }
     const changes = proof.kept, files = this.filesOf(changes); log.push(...this.proofLines(proof));
     if (this.nothingLeft(proof)) { files.filter(f => proof.failed[f.path]).forEach(f => log.push('✗ ' + f.path + ': ' + proof.failed[f.path])); show([], this.nothingWritten(proof)); return; }
-    for (const f of files) { if (f.dc) { try { const r = this.patchedDc(await this.readText(f.path), f.list); if (!r.applied) { log.push('⚠ ' + f.path + ': nenhuma edição gravável'); continue; } await writeInto(target, f.path, r.text); log.push('✓ ' + f.path + ' (' + r.applied + '/' + f.list.length + ')'); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } continue; } if (!/\.css$/.test(f.path)) { log.push('⚠ ' + f.path + ': fonte TS — não exportado'); continue; } try { if (proof.failed[f.path]) throw new Error(proof.failed[f.path]); await writeInto(target, f.path, proof.texts[f.path]); log.push('✓ ' + f.path); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } }
-    const manifest = changes.map(c => ({ file: ruleOf(c)[0], selector: this.patchSel(c), line: ruleOf(c)[2], property: kebab(c.prop), from: c.from, to: c.to, elements: c.ids.length, scope: c.scope }));
-    try { await writeInto(target, 'layers-changes.json', JSON.stringify(manifest, null, 2)); log.push('✓ layers-changes.json (manifesto)'); } catch (e) { log.push('✗ manifesto: ' + e.message); }
-    // F:70 — what this session wrote: path, when, size before/after, SHA-256 before/after (format v2)
-    if ((this.writeLog || []).length) { try { await writeInto(target, 'layers-export.log', LayersCore.writeLogText(this.writeLog)); log.push('✓ layers-export.log (' + this.writeLog.length + ' gravação(ões))'); } catch (e) { log.push('✗ layers-export.log: ' + e.message); } }
-    log.unshift('Exportado para a pasta: ' + target.name); show(changes);
+    const out = [], unsent = new Set(files.filter(f => f.dc || CSS_FILE.test(f.path)).map(f => f.path)), refused = new Set(); // out: every file is read before the first write; unsent: the .css and template not written; refused: the changes a template left out
+    for (const f of files) {
+      if (!unsent.has(f.path)) { log.push('⚠ ' + f.path + ': fonte TS — não exportado'); continue; }
+      try {
+        if (proof.failed[f.path]) throw new Error(proof.failed[f.path]);
+        if (!f.dc) { out.push({ path: f.path, bytes: withBom(proof.texts[f.path], proof.bytes[f.path], f.path), note: '' }); continue; }
+        const { text, bytes } = await this.readSource(f.path), r = this.patchedDc(text, f.list);
+        this.dcRefused(f, r).forEach(x => { refused.add(x.c); log.push(x.line); });
+        if (!r.applied) { log.push('⚠ ' + f.path + ': nenhuma edição gravável'); continue; }
+        out.push({ path: f.path, bytes: withBom(r.text, bytes, f.path), note: ' (' + r.applied + '/' + f.list.length + ')' });
+      } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); }
+    }
+    if (stopped('durante a prova')) return;
+    const fold = name => name.normalize('NFC').toLowerCase(), parts = path => fold(LayersCore.safePath(path) || '').split('/'); // as a disk that ignores case and Unicode form
+    if (below && [...out.map(f => f.path), 'layers-changes.json', 'layers-export.log'].map(parts).some(p => below.every((name, i) => fold(name) === p[i]))) { inProject(); return; }
+    const entries = new Map(changes.map(c => [c, { file: ruleOf(c)[0], selector: this.patchSel(c), line: ruleOf(c)[2], property: kebab(c.prop), from: c.from, to: c.to, elements: c.ids.length, scope: c.scope }]));
+    if (this.exportBusy && this.writeBusy('nada foi exportado. Exporte de novo')) return; // another export started before this one wrote; a running Gerar does not stop it
+    this.exportBusy = true;
+    try {
+      let wrote = false; const put = async (path, data, line, fail) => { try { await writeInto(target, path, data); log.push('✓ ' + line); return true; } catch (e) { log.push('✗ ' + fail + ': ' + e.message); return false; } };
+      for (const f of out) if (await put(f.path, f.bytes, f.path + f.note, f.path)) { unsent.delete(f.path); wrote = true; }
+      const sent = changes.filter(c => !unsent.has(ruleOf(c)[0]) && !refused.has(c)); // a link to a .ts stays, as a record
+      if (sent.length && await put('layers-changes.json', JSON.stringify(sent.map(c => entries.get(c)), null, 2), 'layers-changes.json (manifesto)', 'manifesto')) wrote = true;
+      if (!wrote) { show([], 'Nada foi gravado: nenhum arquivo pôde ser exportado. Os ajustes continuam na lista.'); return; }
+      // F:70 — what this session wrote: path, when, size before/after, SHA-256 before/after (format v2)
+      if ((this.writeLog || []).length) await put('layers-export.log', LayersCore.writeLogText(this.writeLog), 'layers-export.log (' + this.writeLog.length + ' gravação(ões))', 'layers-export.log');
+      log.unshift('Exportado para a pasta: ' + target.name); show(sent);
+    } finally { this.exportBusy = false; }
   }
 
   scene() {
@@ -4497,6 +4609,7 @@ class Component extends DCLogic {
       isConfirm: !!m && m.stage === 'confirm', confirmText: m && m.stage === 'confirm' ? m.text : '',
       confirmLabel: (m && m.label) || 'Carregar', confirmYes: () => { if (this.writeBusy('nada foi feito. Confirme de novo')) return; const go = m && m.onYes; this.setState({ modal: null }, () => { if (go) go(); }); },
       closeModal: () => this.setState({ modal: null }),
+      layerKey: this.layerKey, backInert: m ? '' : null, // '' or no attribute: what stands behind an open dialog, and the toast alone stays out of it
     };
   }
 
@@ -4566,7 +4679,7 @@ class Component extends DCLogic {
     const mesaHist = pv.histItems.map(h => ({ ...h, desc: (KIND[h.kind] || 'Pasta') + ', ' + (/^\d+ /.test(h.last) ? 'há ' : '') + h.last, fw: h.id === openId ? 700 : 600, pressed: h.pinned ? 'true' : 'false', pinBg: h.pinned ? 'var(--bg2)' : 'transparent', pinName: 'Fixar ' + h.name, rmName: 'Remover ' + h.name + ' da lista' }));
     return { ...pv, ...this.camVals(), mesaProject: has ? s.project.name : s.dirName || 'Projetos', mesaGrid: has ? cols.left + 'px minmax(0,1fr) ' + cols.right + 'px' : '0 minmax(0,1fr) 0',
       mesaProjRef: this.mesaProjRef, menuOpen, menuItems, menuClick: this.mesaMenuClick, menuKey: this.mesaMenuKey, menuBlur: this.menuH.mesaProj.blur,
-      mesaInert: s.mesaDlg || pv.isConfirm ? '' : null, dlgInert: pv.isConfirm ? '' : null, dlgOpen: !!s.mesaDlg, dlgProjs, dlgApar: s.mesaDlg === 'aparencia', ...(s.mesaDlg === 'aparencia' ? this.aparVals() : {}), closeDlg: this.closeDlg, layerKey: this.layerKey,
+      backInert: s.mesaDlg || pv.isConfirm ? '' : null, dlgInert: pv.isConfirm ? '' : null, dlgOpen: !!s.mesaDlg, dlgProjs, dlgApar: s.mesaDlg === 'aparencia', ...(s.mesaDlg === 'aparencia' ? this.aparVals() : {}), closeDlg: this.closeDlg,
       dlgBackdrop: e => { if (e.target === e.currentTarget) { e.preventDefault(); this.closeDlg(); } }, openProjs: () => this.openDlg('projetos'), openGh: () => this.openDlg('projetos', 'input'),
       mesaHist, ghErr: s.ghErr, ghErrId: s.ghErr ? 'mesa-gh-err' : null, ghInput: e => this.setState({ histRepoQ: e.target.value, ghErr: false }), ghOpen: e => { e.preventDefault(); if (parseRepo(pv.histRepoQ)) this.useRepo({ path: pv.histRepoQ }); else this.setState({ ghErr: true }); },
       staleReloadGo: toStage(pv.reloadItem), staleLayoutGo: toStage(pv.restructureItem), staleIgnore: toStage(pv.dismissStale),

@@ -3461,7 +3461,7 @@
       "bug",
       "scaffold"
     ],
-    "progress": 34,
+    "progress": 37,
     "docs": [
       {
         "name": "docs-261225-0-s12-light-table-redesign.md",
@@ -3537,6 +3537,51 @@
           }
         ],
         "reason": "A prévia é estilo direto no elemento e pode mostrar o que o arquivo não vai produzir; depende da S12.1",
+        "is_branch": false,
+        "start_synthetic": false,
+        "end_synthetic": false,
+        "version": "Unreleased"
+      },
+      {
+        "id": "S12.2a",
+        "type": "spec",
+        "name": "Gravação que não perde nem danifica arquivos",
+        "start": "2026-12-27",
+        "end": "2026-12-30",
+        "status": "done",
+        "statusLabel": "Completed",
+        "tags": [
+          "bug",
+          "scaffold"
+        ],
+        "progress": 100,
+        "docs": [
+          {
+            "name": "2026-12-27-s12-2-effect-proof-design.md)",
+            "type": "spec",
+            "path": "/[](superpowers/specs/2026-12-27-s12-2-effect-proof-design.md)",
+            "title": "2026-12-27-s12-2-effect-proof-design.md)"
+          },
+          {
+            "name": "2026-12-30-s12-2a-file-write-safety.md)",
+            "type": "spec",
+            "path": "/[](superpowers/plans/2026-12-30-s12-2a-file-write-safety.md)",
+            "title": "2026-12-30-s12-2a-file-write-safety.md)"
+          },
+          {
+            "name": "fix-261230-0-s12-2a-file-write-safety.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/fix-261230-0-s12-2a-file-write-safety.md)",
+            "title": "fix-261230-0-s12-2a-file-write-safety.md)"
+          },
+          {
+            "name": "2026-12-30-s12-2a-file-write-safety.md",
+            "type": "report",
+            "path": "/docs/superpowers/reports/2026-12-30-s12-2a-file-write-safety.md",
+            "title": "Implementation Report — s12-2a-file-write-safety"
+          }
+        ],
+        "reason": "Rerrevisão da S12.2: CSS fora de UTF-8 corrompido, edição atrás do Salvar perdida, Exportar sobre o projeto e `.bak` alheio sobrescrito",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
@@ -3988,7 +4033,7 @@
             "title": "2026-12-25-s12-1-origin-rule-design.md)"
           }
         ],
-        "reason": "Dezesseis itens na seção Pendências da spec; primeiro a ordem de gravação com vários layouts e a edição recusada num dc gravado",
+        "reason": "Primeiro a tabela \"Rerrevisão de 2026-12-30\" da seção Pendências da spec: 12 graves (antes da S12.4d; três deles na S12.16) e 21 menores das S12.1 a S12.4b. Depois, os dezesseis itens da mesma seção, a começar pela ordem de gravação com vários layouts e pela edição recusada num dc gravado",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
