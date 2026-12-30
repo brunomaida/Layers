@@ -298,6 +298,56 @@ Nenhuma danifica o arquivo original. As duas primeiras vêm antes, porque o arqu
 | 15 | S12.2: depois de reverter a aprovação mais nova de um arquivo, a mais antiga não pode ser revertida, porque a data mudou | Nada é gravado; o texto original fica em `.design-history/` |
 | 16 | S12.2: Reverter depois de zerar a interface, sem pasta conectada, tira a entrada do histórico sem gravar | O texto antigo fica em `.design-history/` |
 
+### Rerrevisão de 2026-12-30
+
+Revisão integral de `develop` em `225f4f9` (S12.1, S12.2, S12.4a e S12.4b). Ficam 14 graves e 21 menores; o bloqueante e os três graves da S12.2, e o menor do manifesto do Exportar, foram fechados na S12.2a. Os 14 graves entram antes da S12.4d, assim como os menores de estado forçado. "a definir": o relatório não dá motivo para uma fatia. A origem é o relatório e o número do achado nele.
+
+| # | Origem | Arquivo · onde | Efeito para o usuário | Antes de |
+|---|---|---|---|---|
+| G1 | S12.1 #1 | `index.html` · `buildProjectFromHtml` | Atributos do `<body>` se perdem (`id`, `data-*` e, com um filho só, a classe): `body.dark .card` não casa na prévia, na origem nem na prova, e a edição vai para a regra que perde no navegador, sem aviso | S12.4d |
+| G2 | S12.1 #2 | `index.html` · `buildMockDom`, `buildProjectFromHtml` | `media` de `<link>` e `<style>` é ignorado e `alternate stylesheet` entra ativa: o palco mostra a cor de impressão, e a edição vai para `print.css`, sem efeito na tela e sem aviso | S12.4d |
+| G3 | S12.1 #3 | `index.html` · `buildProjectFromHtml` | `<style>` fica sempre depois das folhas ligadas: o palco mostra o valor errado, e o Aprovar não grava uma edição válida ("a fonte não é .css") | S12.4d |
+| G4 | S12.1 #4 | `lib/layers-core.js` · `writeEdit`, `declarationIn`, `wouldWin` | Propriedade longa trocada no lugar quando um atalho posterior do mesmo bloco a cobre: valor perdido sem aviso, ou recusada para sempre com `NO_EFFECT` depois de uma gravação do próprio Layers | S12.4d |
+| G5 | S12.1 #5 | `index.html` · `soloSelector`, `proveSet`, `alsoAffects` | "Só este" muda em silêncio outros layouts que usam a mesma folha | S12.4d |
+| G6 | S12.1 #6 | `index.html` · `groupOf`, `hasSibs` | Elemento sem tamanho (aba escondida, modal, menu) não conta: a pergunta de escopo não aparece e "Só este" edita a regra compartilhada | S12.4d |
+| G7 | S12.1 #7 | `index.html` · `applyCodeText` | Na caixa de código, declaração de regra aninhada é gravada na regra pai | S12.4d |
+| G8 | S12.1 #8 | `index.html` · `paint`, `repaint` | A prévia não mostra a edição de propriedade cuja vencedora tem `!important`, nem depois do Aprovar; é o R5 acima, agora mais grave | S12.4d |
+| G9 | S12.4a #1 | `index.html` · `setForce`, `scanRoot` | Com transição CSS, o palco não mostra o estado forçado e, ao soltar, o mostra como se fosse o normal; o `from` pode ficar no meio da transição | S12.4d |
+| G10 | S12.4a #2 | `lib/layers-core.js` · `scopeSelector`; `index.html` · `targetOf`, `proveLayout` | `body` e `html` ganham força de classe na prévia e na prova: mudança de estado sem efeito no navegador é aprovada e gravada, e outra que funciona é recusada | S12.4d |
+| G11 | S12.4a #3 | `index.html` · `shown` | Mudança pendente de um estado esconde a regra do autor de outro estado | S12.4d |
+| G12 | S12.4a #4 | `index.html` · `probeOne`, `alsoAffects` | O aviso "também afeta" nunca aparece para regra de estado | S12.4d |
+| G13 | S12.4b #1 | `index.html` · `applyTheme`, `html,body` | Troca de tema não relê a página: os planos ficam com as cores do tema anterior, e o texto pode ficar invisível | S12.4d |
+| G14 | S12.4b #2 | `index.html` · `setPlane` | Arrastar o controle Plano até 0 grava a última distância acima de 0: o ângulo 3/4 passa a mostrar a página quase plana, também depois de recarregar | S12.4d |
+| M1 | S12.1 #9 | `index.html` · `applyCodeText` | Valor com `!important` editado na caixa de código é descartado sem mensagem, e o texto digitado se perde | a definir |
+| M2 | S12.1 #10 | `index.html` · `buildMockDom` (`:host`) | O mock herda cor, fonte e tamanho de texto do Layers | a definir |
+| M3 | S12.1 #11 | `e2e/origin-devtools.spec.js` | A prova "mesma regra do DevTools" não pega G1 a G3: as fixtures amostradas não têm `<style>`, `@layer` nem atributos no `<body>` | a definir |
+| M4 | S12.1 #12 | spec geral da S12, C6 | A resposta ao pedido nomeia a regra por arquivo, seletor, linha e `media`, que se repetem em CSS minificado: pode apontar mais de um bloco | S12.7 |
+| M5 | S12.1 #13 | spec geral da S12, C2 | Não diz quais layouts são provados; é a lacuna de onde vem o G5 | a definir |
+| M6 | S12.1 #14 | spec geral da S12, C4 | Choque entre grupos é só "a mesma propriedade": `padding` contra `padding-top` fica de fora | a definir |
+| M7 | S12.1 #15 | spec geral da S12, C1; `index.html` · `groupOf` | "Contados à parte" não foi entregue: os elementos sem tamanho somem sem contagem | a definir |
+| M8 | S12.1 #16 | spec geral da S12, ordem e C7 | A S12.13 não tem lugar na ordem; a C7 vai ativar `@container` sem nome, que a C1 trata como inativo, e a regra mostrada não será a que vale | a definir |
+| M9 | S12.2 (5º achado) | `index.html` · `CSS_FILE` e os `/\.css$/` | Edição em `STYLE.CSS` é descartada: o arquivo não muda, a lista esvazia e o histórico registra a mudança | a definir |
+| M10 | S12.2 (7º achado) | `index.html` · `proveSet`; `lib/layers-core.js` · `settleProof` | A prova trava a página por um tempo que cresce com o número de recusas | a definir |
+| M11 | S12.4a #5 | `index.html` · `mesaSession` | Ramo explodido (e, pela leitura, o foco do Espalhar) de um layout passa para outro | a definir |
+| M12 | S12.4a #6 | `index.html` · `shown`, `beatenByState` | Com estado forçado, mudança normal pendente aparece errada (atalho com um lado vencido; descendente do elemento forçado) | S12.4d |
+| M13 | S12.4a #7 | `index.html` · `reqStyles`, `addRequest` | A requisição não diz que o valor pertence a um estado | S12.4d |
+| M14 | S12.4a #8 | `index.html` · `apartWhenForced` | Uma rodada de prova por elemento com regra como `.s:hover ~ .s`, numa só tarefa: a página trava | S12.4d |
+| M15 | S12.4a #9 | `index.html` · `markNegated`, `matchedMarked` | "Os N iguais" perde elementos com `:nth-child(… of …:hover)` | S12.4d |
+| M16 | S12.4b #3 | `index.html` · `closeProject` | Fechar um projeto de fixture (`?layers=`) apaga da sessão o último projeto de pasta e a câmera | a definir |
+| M17 | S12.4b #4 | `index.html` · `loadRepo` | Resposta lenta do GitHub substitui o que foi aberto depois, ou abre um projeto depois do Fechar; o diálogo não mostra que está carregando | a definir |
+| M18 | S12.4b #5 | `index.html` · `loadProject` | Se a carga lança erro (ex.: `layers.json` com `null`), a Mesa fica vazia, sem cartão e sem como tentar de novo | a definir |
+| M19 | S12.4b #6 | `index.html` · `askClose` | Fechar durante uma troca de layout avisa de uma perda que não acontece | a definir |
+| M20 | S12.4b #7 | `index.html` · painel Câmera da Mesa | Com texto em 125% ou mais, o painel corta os botões de ângulo | a definir |
+| M21 | S12.4b #8 | `index.html` · lista de projetos da Mesa | Fixar um projeto pelo teclado leva o foco ao fixador de outro | a definir |
+
+Achados sem gravidade nos relatórios e um desta fatia, fora da conta acima:
+
+| # | Origem | Arquivo · onde | Efeito para o usuário | Antes de |
+|---|---|---|---|---|
+| X1 | S12.4a, fora da fatia | `index.html` · `scanSoon`, `scan` | Com transição CSS, uma edição comum na tela atual deixa o plano com o valor antigo; mesma causa do G9 | S12.4d |
+| X2 | S12.4a, fora da fatia | `index.html` · `soloSelector` | "Só este" numa regra normal pode usar o seletor curto de outra (`:not(:hover)`), e a mudança deixa de valer com o mouse em cima | a definir |
+| X3 | S12.2a | `index.html` · `regroup`, em `refreshOrigin` | Um valor aprovado pode sair do palco até recarregar: folha `.a { padding: 1px; padding-top: 2px; }`, plano com `paddingLeft: 9px` como "Só este" em `#a`, depois `padding: 4px` em `#b` como "Todos" com o plano aberto. O arquivo fica certo | a definir |
+
 ## Model Routing
 
 | Step | Role | Tier | Model | Rationale |

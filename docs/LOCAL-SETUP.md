@@ -153,6 +153,17 @@ de pasta, que exige gesto. A confirmação em disco real é manual e roda uma ve
 4. Na pasta, `git diff` deve mostrar uma linha só em `index.html`: `font-size:20px` virou `font-size:22px` dentro do `style=""` do `h1`. Devem existir `index.html.bak` e uma entrada em `.design-history/`, e nenhum `index.design-draft.html`.
 5. Recarregue o projeto, selecione o `button`, mude Padding e gere o rascunho: o log recusa com `VALUE_HAS_BINDING` e `git status` fica igual ao do passo 4. Marque o item no checklist.
 
+## Verificação manual em disco real
+
+O E2E grava em OPFS no Chromium; disco real é conferido à mão, no Windows e no macOS, em Chrome e Edge
+([RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) § B). Com `fixtures/plain-css/` copiada para fora do repositório
+(`git init && git add -A && git commit -m base`) e conectada, edite em cada passo uma propriedade cuja origem seja `style.css`:
+
+1. **BOM e `.bak` alheio.** Salve `style.css` como UTF-8 com BOM, crie `style.css.bak` e `style.css.tmp` com um texto seu e reconecte. Depois de Gerar e Aprovar, o BOM continua, os seus dois arquivos não mudam, a versão anterior está em `.design-history/` e não sobra `style.css.layers.tmp`. Reverter: `style.css` volta byte a byte, com o BOM, e `style.css.bak-2` guarda a versão aprovada.
+2. **UTF-8.** Salve `style.css` como Windows-1252 com um `ã` num comentário e recarregue (`R`) antes de editar. Gerar recusa o arquivo com o motivo, e os bytes não mudam.
+3. **Exportar.** Crie uma subpasta `out/` no projeto. Com um ajuste pendente, escolha a pasta do projeto e depois `out/`: as duas são recusadas e nada é gravado no projeto. Uma pasta fora do projeto recebe os arquivos.
+4. **Fundo inerte.** Com o plano de Salvar aberto, Tab não alcança a página atrás do diálogo, e Esc o fecha.
+
 ## Hooks do git
 
 - Branch protection no GitHub está inativa; a guarda é local: `.githooks/pre-push` recusa o push cujo destino é `master` (lê o ref de destino que o git passa no stdin, então `git push origin HEAD:master` também é recusado e apagar uma branch remota estando em `master` é permitido; não impede commits). `develop` aceita push depois do merge local, mas a exclusão da branch remota continua recusada; o hook não barra push forçado em `develop`.

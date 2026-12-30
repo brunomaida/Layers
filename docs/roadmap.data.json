@@ -2494,8 +2494,8 @@
     "id": "S8",
     "type": "phase",
     "name": "Trilha MCP e plugin",
-    "start": "2026-12-30",
-    "end": "2027-01-06",
+    "start": "2026-12-31",
+    "end": "2027-01-07",
     "status": "todo",
     "statusLabel": "Registered",
     "tags": [
@@ -2515,8 +2515,8 @@
         "id": "S8.1",
         "type": "spec",
         "name": "Spike de servidor MCP stdio sobre o core",
-        "start": "2026-12-30",
-        "end": "2027-01-01",
+        "start": "2026-12-31",
+        "end": "2027-01-02",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2534,8 +2534,8 @@
         "id": "S8.2",
         "type": "spec",
         "name": "Spike Playwright: data-vite-dev-id sobrevive",
-        "start": "2026-12-31",
-        "end": "2027-01-02",
+        "start": "2027-01-01",
+        "end": "2027-01-03",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2553,8 +2553,8 @@
         "id": "S8.3",
         "type": "spec",
         "name": "Snapshot headless (slice 3)",
-        "start": "2027-01-01",
-        "end": "2027-01-03",
+        "start": "2027-01-02",
+        "end": "2027-01-04",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2572,8 +2572,8 @@
         "id": "S8.4",
         "type": "spec",
         "name": "apply_patch e porta Node de writeText",
-        "start": "2027-01-02",
-        "end": "2027-01-04",
+        "start": "2027-01-03",
+        "end": "2027-01-05",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2591,8 +2591,8 @@
         "id": "S8.5",
         "type": "spec",
         "name": "Proveniência SPA via data-vite-dev-id",
-        "start": "2027-01-03",
-        "end": "2027-01-05",
+        "start": "2027-01-04",
+        "end": "2027-01-06",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2610,8 +2610,8 @@
         "id": "S8.6",
         "type": "spec",
         "name": "Re-snapshot sem renovar mtimes com changes pendentes",
-        "start": "2027-01-04",
-        "end": "2027-01-06",
+        "start": "2027-01-05",
+        "end": "2027-01-07",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -4020,7 +4020,7 @@
             "title": "2026-12-25-s12-1-origin-rule-design.md)"
           }
         ],
-        "reason": "Dezesseis itens na seção Pendências da spec; primeiro a ordem de gravação com vários layouts e a edição recusada num dc gravado",
+        "reason": "Dezesseis itens na seção Pendências da spec; primeiro a ordem de gravação com vários layouts e a edição recusada num dc gravado. A tabela \"Rerrevisão de 2026-12-30\" da mesma seção traz os 14 graves (antes da S12.4d) e os menores das S12.1 a S12.4b",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
@@ -4033,7 +4033,7 @@
     "type": "phase",
     "name": "Project & Cross-cutting Docs",
     "start": "2026-09-12",
-    "end": "2027-01-06",
+    "end": "2027-01-07",
     "statusLabel": "Reference",
     "tags": [
       "bdn",

@@ -82,13 +82,16 @@ Só com pasta local conectada. No painel **Ajustes**, menu **Ações ▾**:
    rascunho o substitui. Os comandos git aparecem no log para você rodar; o navegador
    não executa git.
 
-- **Exportar versões completas…** grava as versões alteradas numa pasta que você escolhe
-  e, se houve gravações na sessão, o `layers-export.log` (ver
+- **Exportar versões completas…** grava as versões alteradas numa pasta que você escolhe,
+  fora do projeto (o projeto, uma subpasta dele e uma pasta acima que cairia nele são
+  recusados), e, se houve gravações na sessão, o `layers-export.log` (ver
   [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md) § F).
 
-Ao sobrescrever um arquivo do projeto, o LAYERS guarda um `.bak` (uma vez por arquivo por
-sessão), tenta `.tmp` + `move` e recusa se o arquivo mudou fora do LAYERS desde a leitura
-(recarregue com `R`). Só regras em `.css` e o template dc são reescritas; outras origens
+Os arquivos a gravar precisam estar em UTF-8; o BOM se mantém. Ao sobrescrever um arquivo do
+projeto, o LAYERS guarda o que vai substituir em `<arquivo>.bak`, sem sobrescrever um `.bak`
+que já exista (usa `.bak-2`, `.bak-3`…; no Aprovar basta a cópia em `.design-history/`), tenta `<arquivo>.layers.tmp` + `move` e recusa se o
+arquivo mudou fora do LAYERS desde a leitura (recarregue com `R`). Com um diálogo aberto, a
+página atrás dele fica inerte. Só regras em `.css` e o template dc são reescritas; outras origens
 (TS/JS, `<style>` do snapshot) ficam como "manual". Projeto com folha de classes
 utilitárias (ex.: Tailwind) tem rascunho, aprovação e exportação recusados por inteiro.
 Detalhes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) § Camadas de gravação.
