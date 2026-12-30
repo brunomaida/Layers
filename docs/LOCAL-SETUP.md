@@ -159,7 +159,7 @@ O E2E grava em OPFS no Chromium; disco real é conferido à mão, no Windows e n
 ([RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) § B). Com `fixtures/plain-css/` copiada para fora do repositório
 (`git init && git add -A && git commit -m base`) e conectada, edite em cada passo uma propriedade cuja origem seja `style.css`:
 
-1. **BOM e `.bak` alheio.** Salve `style.css` como UTF-8 com BOM, crie `style.css.bak` e `style.css.tmp` com um texto seu e reconecte. Depois de Gerar e Aprovar, o BOM continua, os seus dois arquivos não mudam, a versão anterior está em `.design-history/` e não sobra `style.css.layers.tmp`. Reverter: `style.css` volta byte a byte, com o BOM, e `style.css.bak-2` guarda a versão aprovada.
+1. **BOM e `.bak` alheio.** Salve `style.css` como UTF-8 com BOM, crie `style.css.bak` e `style.css.tmp` com um texto seu e reconecte. Depois de Gerar e Aprovar, o BOM continua, os seus dois arquivos não mudam, a versão anterior está em `.design-history/` e não sobra `style.css.layers.tmp`. Reverter: `style.css` volta byte a byte, com o BOM, e não aparece nenhum `style.css.bak-2`.
 2. **UTF-8.** Salve `style.css` como Windows-1252 com um `ã` num comentário e recarregue (`R`) antes de editar. Gerar recusa o arquivo com o motivo, e os bytes não mudam.
 3. **Exportar.** Crie uma subpasta `out/` no projeto. Com um ajuste pendente, escolha a pasta do projeto e depois `out/`: as duas são recusadas e nada é gravado no projeto. Uma pasta fora do projeto recebe os arquivos.
 4. **Fundo inerte.** Com o plano de Salvar aberto, Tab não alcança a página atrás do diálogo, e Esc o fecha.

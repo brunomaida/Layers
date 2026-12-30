@@ -138,7 +138,7 @@ uma fonte falhou na leitura, preserva a entrada sem restaurar `changes` (as requ
 entrada inteira; `approve`/`rollback` recalculam o hash da sessão (`refreshPendingHash`).
 Recarregar, Trocar de estado e Reanalisar do 0 descartam os `changes` mas mantêm as requisições (`rewritePending`); Zerar interface limpa tudo, inclusive requisições e as entradas dos demais layouts (§ Layouts). Multi-estado: `pendingKey` é por projeto (e por layout, § Layouts) e o `hash` por estado do mock, então cada requisição grava o `srcHash` do estado em que nasceu (`addRequest`) e `restorePlan` deriva `confirm = r.srcHash !== hash` ao restaurar: trocar para outro estado marca, voltar ao original desmarca (`Request_ConfirmedStateSwitch_KeepsRequests`). O `nodeId` permanece no registro e só vale com `confirm` falso. Registros sem `srcHash` (antes desta correção) e cargas incompletas mantêm a marca pegajosa.
 
-Casos de borda: Zerar interface com a carga incompleta (`pendingReady` falso) não toca a entrada salva, então requisições e ajustes guardados voltam na próxima carga completa. Do mesmo modo, depois de uma carga incompleta, Recarregar ou Trocar de estado confirmados não reescrevem os `changes` guardados (`dropPending` só reescreve com `pendingReady` verdadeiro). Exportar de novo as requisições cria `layers-requests.md.bak` na raiz do projeto (o `writeText` guarda o que vai substituir e que esta página não gravou; § Guarda de conflito).
+Casos de borda: Zerar interface com a carga incompleta (`pendingReady` falso) não toca a entrada salva, então requisições e ajustes guardados voltam na próxima carga completa. Do mesmo modo, depois de uma carga incompleta, Recarregar ou Trocar de estado confirmados não reescrevem os `changes` guardados (`dropPending` só reescreve com `pendingReady` verdadeiro). Exportar de novo as requisições cria `layers-requests.md.bak` na raiz do projeto (§ Guarda de conflito).
 Migração (`LayersCore.migrateConfig`) converte `layers-cfg`, `layers-hist` e
 `layers-inter-size` e **não** as apaga; a remoção fica para a v2.26.
 
@@ -238,7 +238,7 @@ plano (planChanges) ─▶ proveSet: lê os .css do disco e, sem await daí em d
 - **Gravação em andamento.** `writeBusy(o que não foi feito)` avisa num toast e recusa enquanto Gerar, Aprovar, Reverter ou a gravação do Exportar roda (`draftBusy`, `approveBusy`, `rollbackBusy`, `exportBusy`), com o modal aberto ou não: Recarregar, trocar de estado ou de layout (também por desfazer), Reanalisar, conectar pasta, `.zip`, repositório, Zerar, a confirmação de um diálogo, Exportar e Reverter. Seletor de arquivo, pedido ao GitHub e backup perguntam de novo depois da espera. `openSave` recusa durante Aprovar e Reverter e, como o Reverter, durante uma carga (`loadBusy`); o Reverter também recusa com um plano ou rascunho aberto.
 - **Diálogos.** Se um diálogo abriu durante o Exportar, ele responde num só toast em vez de substituí-lo. `openSave` não substitui um Gerar em andamento nem o diálogo do Exportar. `nothingLeft` decide, nos dois, que não sobrou nada a gravar.
 - **Recusada.** Fica na lista e na prévia e não entra no histórico. Num layout não ativo, `keepRefused` regrava a pendência com o hash novo e os blocos remapeados.
-- **Aprovar.** Lê e confere todos os arquivos antes da primeira gravação (o nome livre no histórico, só na vez de cada um); `approveBusy` impede um segundo Aprovar. A cópia anterior de cada arquivo vai para `.design-history/<caminho>.<AAAAMMDD-HHMM>` (subpastas espelham o projeto); nome já ocupado ganha `-2`, `-3`… (`freeHist`), o plano mostra o nome que será gravado e nenhuma cópia é sobrescrita. Só a lista do plano (`modal.set.mine`) é aprovada: o que foi editado, revertido ou desfeito depois fica como está na lista. Uma mudança escrita também fica pendente quando, na lista viva, passou para depois de uma que se sobrepõe a ela (mesmo nó e mesma propriedade longa) e que ela precedia no plano, ou para depois de uma edição tardia ou de uma que ficou pendente por isso, e a ordem muda o que se vê: o arquivo tem a ordem do plano. A que fica parte dos valores aprovados. Com rascunho editado à mão, um arquivo é recusado por rodada (os editados primeiro) e o resto é provado de novo. Fechar o modal antes da primeira gravação cancela; depois, grava até o fim. `stale()` é a rede de segurança: se outra carga ou pasta entrar mesmo assim, as gravações param, sem entrada no histórico (a versão anterior fica em `.design-history/`).
+- **Aprovar.** Lê e confere todos os arquivos antes da primeira gravação (o nome livre no histórico, só na vez de cada um); `approveBusy` impede um segundo Aprovar. A cópia anterior de cada arquivo vai para `.design-history/<caminho>.<AAAAMMDD-HHMM>` (subpastas espelham o projeto); nome já ocupado ganha `-2`, `-3`… (`freeHist`), o plano mostra o nome que será gravado e nenhuma cópia é sobrescrita. Só a lista do plano (`modal.set.mine`) é aprovada: o que foi editado, revertido ou desfeito depois fica como está na lista. Uma mudança escrita também fica pendente quando, na lista viva, passou para depois de uma que se sobrepõe a ela (mesmo nó e mesma propriedade longa) e que ela precedia no plano, ou para depois de uma edição tardia ou de uma que ficou pendente por isso, e a ordem muda o que se vê: o arquivo tem a ordem do plano. A que fica pendente passa a partir dos valores aprovados. Com rascunho editado à mão, um arquivo é recusado por rodada (os editados primeiro) e o resto é provado de novo. O rascunho só é removido se ainda tem o texto que foi promovido: um salvo de novo durante a prova ou a gravação fica, com `⚠ … mantido: mudou durante o Aprovar`. Fechar o modal antes da primeira gravação cancela; depois, grava até o fim. `stale()` é a rede de segurança: se outra carga ou pasta entrar mesmo assim, as gravações param, sem entrada no histórico (a versão anterior fica em `.design-history/`).
 
 Contrato, medições e limites: [spec S12.2](superpowers/specs/2026-12-27-s12-2-effect-proof-design.md).
 
@@ -248,15 +248,15 @@ O Exportar grava numa pasta escolhida e nunca no projeto. A pasta conectada e o 
 
 - **Pasta recusada.** O projeto ou uma subpasta dele (`isSameEntry`, `resolve`) é recusado logo depois do seletor. Numa pasta acima, a recusa vem quando algum caminho a gravar (arquivos, `layers-changes.json`, `layers-export.log`) cairia dentro do projeto, comparado sem diferença de caixa nem de forma Unicode (NFC). O aviso é `Escolha uma pasta fora do projeto: exportar nela sobrescreveria os originais sem cópia.` Se a pasta não puder ser conferida, nada é gravado.
 - **Lê tudo, depois grava.** Cada saída fica pronta na memória antes da primeira gravação. `.css` e template saem com o BOM que o original tem.
-- **Manifesto e log.** `layers-changes.json` lista só o que saiu: fica de fora o que é de um `.css` ou template não gravado e a edição que o template recusou (a linha `✗` com o código vai para o registro). Ligação para TS/JS entra, como registro. Se nada foi gravado, não há manifesto nem log.
+- **Manifesto e log.** `layers-changes.json` não lista o que foi recusado: fica de fora o que é de um `.css` ou template não gravado e a edição que o template recusou (a linha `✗` com o código vai para o registro). Ligação para TS/JS entra, como registro, e basta uma para o manifesto sair. Sem arquivo gravado e sem ligação TS/JS, não há manifesto nem log.
 - **Falha na gravação.** `writeInto` aborta o fluxo e remove só o arquivo que a própria chamada criou; o que já existia fica como estava.
-- **Ocupado.** Da primeira gravação até o fim, `exportBusy` faz o `writeBusy` recusar o que troca de projeto ou grava, inclusive um segundo Exportar.
+- **Ocupado.** Da primeira gravação até o fim, `exportBusy` faz o `writeBusy` recusar a lista de "Gravação em andamento" (§ Prova de efeito), que inclui um segundo Exportar e o Reverter. Gerar, Aprovar e "Gravar pedidos" não perguntam ao `writeBusy` e não são recusados.
 
 ### Diálogos (S12.2a)
 
 Com um diálogo aberto (Salvar, Exportar ou confirmação), `backInert` marca como `inert` a raiz da tela atual, os seis painéis de fora dela (pergunta de escopo, Atalhos, Cobertura, Diff, menu de contexto e banner de fonte mudada) e o host da página. Só o diálogo e o toast ficam alcançáveis; sem diálogo, o atributo não existe. O banner é desenhado acima do diálogo, e os botões dele não respondem enquanto o diálogo está aberto.
 
-- **Foco.** Ao fechar, volta a quem o tinha (`focusLayers`, agora também na tela atual); quando o diálogo veio do menu Ações, volta ao botão Ações (não num diálogo de confirmação). Na tela atual, o foco não é levado para dentro do diálogo ao abrir: no plano do Salvar, o primeiro Tab chega ao campo Branch.
+- **Foco.** Ao fechar, volta a quem o tinha (`focusLayers`, agora também na tela atual); quando o diálogo veio do menu Ações, volta ao botão Ações (não num diálogo de confirmação). Na tela atual, o foco não é levado para dentro do diálogo ao abrir: no plano do Salvar, sem aviso na tela, o primeiro Tab chega ao campo Branch; com um, chega ao Fechar do aviso.
 - **Esc.** Fecha primeiro o diálogo, depois o que está atrás dele (menu de contexto, Atalhos, pergunta de escopo, Diff, Cobertura). Vale também nos campos Branch e Mensagem, e o que foi digitado ali se perde, como no Fechar.
 
 ## Tela nova (`?ui=mesa`) e estado forçado (S12.4a, S12.4b)
@@ -754,7 +754,7 @@ makeDraft ─▶ draftBusy = draftRun = n ; draftedPaths = {} ; modal.drafting =
    │ antes do laço: proveSet lê os .css e devolve os textos provados (tudo recusado ─▶ volta ao plano)
    │ css: writeText(draft, texto provado) ─▶ draftedPaths.set(path, texto)     (dc: draftDc, mesmo critério)
    │ falha ─▶ dropDraft(draft, onlyEmpty) : só apaga o que ficou com 0 bytes
-   ▼ gone() no fim ─▶ apaga os rascunhos que esta execução gravou e não loga nada no modal novo
+   ▼ gone() no fim ─▶ apaga os rascunhos que esta execução gravou, menos o que foi salvo à mão depois (toast), e não loga nada no modal novo
    finally: draftBusy = 0 ; modal.drafting = false (só se ainda for o token desta execução)
 
 Aprovar / Descartar ─▶ planStale() é verdadeiro enquanto drafting ─▶ os botões nem renderizam
@@ -765,7 +765,8 @@ Descartar : só os drafts de draftedPaths; os outros ficam e são citados no log
 - Enquanto `modal.drafting` está ligado, Aprovar e Descartar não aparecem (`isDraft = stage === 'draft' && !drafting`) e `approve`/`discardDraft` voltam em `planStale()`. Fechar o modal não interrompe uma gravação em voo (no Gerar e no Aprovar, fechar durante a prova cancela sem gravar): `draftBusy` recusa um 2º Gerar (com uma linha no log) até a primeira terminar, e a execução superada limpa o que gravou.
 - Um rascunho que a execução atual não gravou (editado à mão e protegido pela guarda de conflito, ou de uma execução anterior) nunca é promovido nem apagado. `Rascunho paralelo pronto` só é logado se nenhum arquivo falhou ou foi recusado; senão o log diz `Rascunho incompleto` e quais arquivos ficaram sem rascunho.
 - `dropDraft` resolve a pasta sem criar nada, não age se a pasta conectada mudou e apaga `this.mtimes[draft]` junto, senão o próximo Gerar seria recusado pela guarda. `approve` (arquivo não dc) recusa um rascunho vazio quando o original não é vazio (`✗ … rascunho vazio — refaça o rascunho`).
-- Testes em `e2e/apply-flow.spec.js` (`Apply_*Draft*`, `Apply_AprovarWhileDrafting_IsNotAvailable`, `Apply_HandEditedDraft*`, `Apply_SupersededRun*`).
+- Antes de apagar um rascunho no fim do Aprovar ou de um Gerar fechado, `draftSaved` o lê de novo. Se o texto não é mais o que foi promovido ou gravado, ele fica, com aviso, e a data guardada é esquecida: o Gerar seguinte o copia para `<rascunho>.bak-N` e o substitui. Um rascunho que não pode ser lido também fica. O Descartar não faz essa conferência (limite 3).
+- Testes em `e2e/apply-flow.spec.js` (`Apply_*Draft*`, `Apply_AprovarWhileDrafting_IsNotAvailable`, `Apply_HandEditedDraft*`, `Apply_SupersededRun*`) e `e2e/write-bytes.spec.js` (`Aprovar_RascunhoSalvo*`, `Gerar_FechadoComRascunhoSalvo*`).
 
 #### Limites do ciclo do rascunho
 
@@ -780,6 +781,7 @@ Aceitos na S9.1e; nenhum perde o arquivo original (`.design-history/` guarda a c
 | 5 | `discardDraft` não tem guarda de execução em voo (`approve` ganhou `approveBusy` na S12.2) | Um duplo clique em Descartar pode rodá-lo duas vezes |
 | 6 | Os ramos simulados (`!this.state.dir`) em `makeDraft`/`approve` e o `dir0 ?` do cálculo de `missing` são código morto: `readOnlyBlock` já volta sem pasta | Sem efeito visível; ruído na leitura |
 | 7 | Em `Coverage_OversizedFile_FlagsPartial` (S9.1b, pasta), o caso `Script256KB` afirma `not.toContain(path)` sobre chaves de região, e as de script são `path:dialog` | A asserção nunca falha; o teto de 256 KB é guardado por `capped` e pelo aviso de varredura parcial |
+| 8 | Depois de `R`, a data do rascunho não é conhecida, e o próximo Gerar substitui um rascunho editado à mão | Sobrescrito sem aviso; a edição fica no `.bak-N` do rascunho |
 
 ### Guarda de conflito na gravação
 
@@ -794,8 +796,8 @@ e `checkStale` adota a próxima; o Reverter então compara o conteúdo.
 
 - **UTF-8 obrigatório.** O que volta para o disco é lido por `readSource`: os bytes daquela leitura, decodificados com `fatal: true`. Arquivo que não é UTF-8 é recusado em Gerar, Aprovar, Exportar, Reverter (a cópia do histórico) e na gravação das requisições, com `<arquivo> não está em UTF-8 — nada foi gravado; converta-o para UTF-8 e recarregue o projeto (R)`; o Ver diff mostra o mesmo motivo. A carga e a prévia continuam com a leitura tolerante.
 - **BOM.** `writeText` recebe texto ou bytes. No texto, o BOM do arquivo volta (`withBom`). Histórico, Reverter e a cópia de reserva do Reanalisar passam bytes, gravados como são.
-- **`.bak` e `.bak-N`.** Antes de substituir, o que está no arquivo é copiado, salvo se esta página já fez um `.bak` dele e os bytes atuais são os que ela gravou por último (arquivo vazio não tem cópia). Nenhum `.bak` existente é sobrescrito: serve um com os mesmos bytes; senão, o primeiro nome livre (`.bak`, `.bak-2`, `.bak-3`…). Se o histórico já tem os bytes, qualquer `.bak` existente dispensa a cópia, e a falha dela não impede a gravação; fora disso, sem cópia nada é gravado. Um texto de rascunho editado à mão e aprovado é copiado de novo pelo Reverter. Um `.bak` a mais pode surgir por sessão que aprova e reverte.
-- **Temporário.** A gravação passa por `<arquivo>.layers.tmp` + `move`, com escrita direta como reserva; o `.tmp` que não foi movido é removido. Um `<arquivo>.bak` ou `<arquivo>.tmp` do usuário não muda.
+- **`.bak` e `.bak-N`.** Antes de substituir, o que está no arquivo é copiado, salvo se os bytes atuais são os que esta página gravou por último sobre um texto que já tinha cópia, no `.bak` ou no histórico (arquivo vazio não tem cópia). Nenhum `.bak` existente é sobrescrito: serve um com os mesmos bytes; senão, o primeiro nome livre (`.bak`, `.bak-2`, `.bak-3`…). Se o histórico já tem os bytes, qualquer `.bak` existente dispensa a cópia, e a falha dela não impede a gravação; fora disso, sem cópia nada é gravado. Um texto de rascunho editado à mão e aprovado é copiado de novo pelo Reverter. Aprovar e reverter o que o próprio Layers escreveu não acumula cópias entre sessões.
+- **Temporário.** A gravação passa por `<arquivo>.layers.tmp` + `move`, com escrita direta como reserva; o `.tmp` que não foi movido é removido. Uma gravação que falha num arquivo novo remove o arquivo vazio que criou (`dropEmpty`, com novas tentativas enquanto o navegador ainda o segura); um que já existia fica. Um `<arquivo>.bak` ou `<arquivo>.tmp` do usuário não muda.
 - **Data e pasta.** A data é conferida de novo logo antes do `move` e antes da escrita direta. A pasta é a do momento da chamada: se outra for conectada no meio, a gravação para; se a troca acontece durante o `move`, ela termina na pasta antiga, sem mexer nos registros da nova.
 - **Requisições.** "Gravar pedidos" entra numa fila (`reqWrite`), uma gravação por vez, e a lista é lida na vez de cada uma. Uma chamada cuja pasta deixou de ser a conectada não grava e diz o motivo.
 
@@ -809,7 +811,7 @@ espaços duplos escapados (`\xNN`), então não forja nem quebra linha do log.
 
 #### Limites da gravação (S12.2a)
 
-Aceitos nesta fatia; nenhum danifica um arquivo do projeto (o 7 sobrescreve, sem cópia, um de fora dele).
+Aceitos nesta fatia; nenhum danifica um arquivo do projeto, salvo o 8 e o 12 (o 7 sobrescreve, sem cópia, um de fora dele).
 
 | # | Limite | Consequência |
 |---|---|---|
@@ -818,9 +820,11 @@ Aceitos nesta fatia; nenhum danifica um arquivo do projeto (o 7 sobrescreve, sem
 | 3 | Mudança refeita cuja nova ordem o arquivo não exprime (a declaração já existe e mantém o lugar) | Fica pendente e o próximo Salvar a recusa com `NO_EFFECT`; dá para revertê-la, e as outras são gravadas |
 | 4 | O mesmo caso quando quem ela ultrapassou é outra edição tardia | O valor aprovado sai do palco sem mensagem; as duas continuam na lista |
 | 5 | `borderTop` com `borderColor` sobrepostos, um deles editado de novo com o plano aberto | A mudança fica na lista embora gravada; o próximo Salvar a limpa, com uma entrada repetida no histórico |
-| 6 | `!important` da folha vence a prévia inline, mesmo depois do Aprovar (R5 da [spec S12.1](superpowers/specs/2026-12-25-s12-1-origin-rule-design.md#limites-aceitos)) | O palco mostra o valor antigo até recarregar; o arquivo fica certo |
+| 6 | `!important` da folha vence a prévia inline, mesmo depois do Aprovar (R5 da [spec S12.1](superpowers/specs/2026-12-25-s12-1-origin-rule-design.md#riscos)) | O palco mostra o valor antigo até recarregar; o arquivo fica certo |
 | 7 | Exportar numa pasta acima do projeto, sem colisão com ele | Arquivo de mesmo nome que já está lá, fora do projeto, é sobrescrito, como em qualquer pasta de exportação |
-| 8 | Projeto alcançado por outro caminho (link simbólico, junção, unidade mapeada, UNC) pode não ser reconhecido pelo `resolve` (não verificado) | A recusa do Exportar pode não disparar |
-| 9 | Exportar com gravação que falha | Pode sobrar uma pasta vazia criada no caminho do arquivo |
+| 8 | Projeto alcançado por outro caminho (link simbólico, junção, unidade mapeada, UNC) pode não ser reconhecido pelo `resolve` (não verificado) | Se a recusa do Exportar não disparar, ele sobrescreve os originais do projeto, sem `.bak` nem histórico |
+| 9 | Gravação que falha, no projeto ou no Exportar | Pode sobrar uma pasta vazia criada no caminho do arquivo |
 | 10 | Ligação autoral `rules` para o arquivo do template | Sozinha, entra no manifesto como registro; junto de uma edição do template, é recusada com `SOURCE_NOT_CSS` |
 | 11 | Testado só em OPFS no Chromium | Disco real, Windows, macOS, Chrome e Edge pendem de conferência manual ([RELEASE-CHECKLIST](RELEASE-CHECKLIST.md) § B) |
+| 12 | Um arquivo do usuário com o nome `<arquivo>.layers.tmp` | A gravação de `<arquivo>` o sobrescreve e ele some, sem cópia |
+| 13 | Rascunho salvo à mão no instante entre a releitura e a remoção | A edição se perde com o rascunho; a janela é de uma leitura |

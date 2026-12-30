@@ -1,5 +1,5 @@
 ---
-adr: none
+adr: updated
 ---
 
 ### Fixed
@@ -13,10 +13,15 @@ adr: none
   Root-cause: #NA · Regression-test: e2e/apply-flow.spec.js::Approve_EditMadeAfterThePlan_StaysPending
 - Com um diálogo aberto, a página atrás dele fica inerte; ao fechar, o foco volta, e o Esc fecha primeiro o diálogo.
   Root-cause: #NA · Regression-test: e2e/apply-flow.spec.js::Salvar_DialogoAberto_FundoForaDoTeclado
-- O Exportar recusa o projeto como destino, e o manifesto lista só o que foi gravado.
+- O Exportar recusa o projeto como destino, e o manifesto não lista o que foi recusado.
   Root-cause: #NA · Regression-test: e2e/write-bytes.spec.js::Exportar_NaPastaDoProjeto_Recusa
+- Um rascunho salvo à mão durante o Aprovar, ou depois de fechar o diálogo no meio do Gerar, não é mais apagado; o Gerar seguinte guarda uma cópia antes de substituí-lo.
+  Root-cause: #NA · Regression-test: e2e/write-bytes.spec.js::Aprovar_RascunhoSalvoDuranteAProva_FicaComAviso
+- Uma gravação que falha não deixa mais um arquivo novo vazio, nem no histórico nem em `layers-requests.md`.
+  Root-cause: #NA · Regression-test: e2e/write-bytes.spec.js::Aprovar_DiscoCheio_NaoDeixaHistoricoVazio
 
 ### Perf
+- estimated — o Aprovar lê cada rascunho mais uma vez antes de removê-lo; não medido.
 - estimated — abrir ou fechar um diálogo refaz uma vez o estilo da página atrás dele (`inert`); o tempo não foi medido.
 - estimated — com vários `.bak-N`, cada gravação que precisa de cópia lê os existentes até achar os mesmos bytes ou um nome livre; não medido.
 - estimated — os bytes da última leitura de cada arquivo do projeto ficam em memória até a próxima carga; o consumo não foi medido.

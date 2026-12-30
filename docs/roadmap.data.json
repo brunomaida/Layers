@@ -4027,7 +4027,7 @@
             "title": "2026-12-25-s12-1-origin-rule-design.md)"
           }
         ],
-        "reason": "Dezesseis itens na seção Pendências da spec; primeiro a ordem de gravação com vários layouts e a edição recusada num dc gravado. A tabela \"Rerrevisão de 2026-12-30\" da mesma seção traz os 14 graves (antes da S12.4d) e os menores das S12.1 a S12.4b",
+        "reason": "Primeiro a tabela \"Rerrevisão de 2026-12-30\" da seção Pendências da spec: 12 graves (antes da S12.4d; três deles na S12.16) e 21 menores das S12.1 a S12.4b. Depois, os dezesseis itens da mesma seção, a começar pela ordem de gravação com vários layouts e pela edição recusada num dc gravado",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
