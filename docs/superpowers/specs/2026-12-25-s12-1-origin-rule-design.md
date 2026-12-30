@@ -338,7 +338,7 @@ Revisão integral de `develop` em `225f4f9` (S12.1, S12.2, S12.4a e S12.4b). Fic
 | M20 | S12.4b #7 | `index.html` · painel Câmera da Mesa | Com texto em 125% ou mais, o painel corta os botões de ângulo | a definir |
 | M21 | S12.4b #8 | `index.html` · lista de projetos da Mesa | Fixar um projeto pelo teclado leva o foco ao fixador de outro | a definir |
 
-Achados sem gravidade nos relatórios e dois da S12.2a, fora da conta acima:
+Achados sem gravidade nos relatórios e três da S12.2a, fora da conta acima:
 
 | # | Origem | Arquivo · onde | Efeito para o usuário | Antes de |
 |---|---|---|---|---|
@@ -346,6 +346,7 @@ Achados sem gravidade nos relatórios e dois da S12.2a, fora da conta acima:
 | X2 | S12.4a, fora da fatia | `index.html` · `soloSelector` | "Só este" numa regra normal pode usar o seletor curto de outra (`:not(:hover)`), e a mudança deixa de valer com o mouse em cima | a definir |
 | X3 | S12.2a | `index.html` · `regroup`, em `refreshOrigin` | Um valor aprovado pode sair do palco até recarregar: folha `.a { padding: 1px; padding-top: 2px; }`, plano com `paddingLeft: 9px` como "Só este" em `#a`, depois `padding: 4px` em `#b` como "Todos" com o plano aberto. O arquivo fica certo | a definir |
 | X4 | S12.2a | `index.html` · diálogos da tela atual | Abrir Salvar, Exportar ou uma confirmação não leva o foco ao diálogo: ele fica no `body`, e um leitor de tela não anuncia o que abriu. A página atrás está inerte, e o Tab entra no diálogo | a definir |
+| X5 | S12.2a | `index.html` · `repaint`, em `promoteDrafts` | Uma mudança reordenada com o plano aberto fica pendente, mas o palco mostra o valor do arquivo até o `refreshPendingHash` repintar: sem `padding` na folha, `paddingTop: 8px` e `padding: 4px` no plano, depois `paddingTop: 8px` de novo, e o topo aparece com 4px. Se a releitura depois da gravação falhar, fica assim até recarregar. O arquivo e a lista ficam certos | a definir |
 
 ## Model Routing
 
