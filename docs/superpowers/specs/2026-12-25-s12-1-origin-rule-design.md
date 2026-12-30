@@ -134,7 +134,7 @@ O `style=""` do autor não muda o alvo: gravar na folha não o vence, e quem rec
 
 **Ajustes sobrepostos.** Quando mais de um ajuste pendente define a mesma longa num nó, a prévia mostra o que vence no arquivo: importância, camada, especificidade e ordem, com a regra a criar no fim do arquivo; no mesmo bloco vale o último escrito. O core dá essa ordem (`editPlaces`, `editOrder`) e toda pintura passa por ela: edição, desfazer, refazer, reverter, Reverter do histórico, carga e mudança de `@media`. A lista continua na ordem de escrita e nenhum ajuste é descartado. Num elemento que já tem um "Só este", "Todos iguais" muda a regra comum e o elemento continua com o valor da regra dele.
 
-**Só este.** Quando o grupo tem mais de um nó, a edição vai para uma regra nova no fim do arquivo:
+**Só este.** Quando a regra alvo casa com mais de um elemento, inclusive fora da tela ou onde outra regra vence (S12.15), a edição vai para uma regra nova no fim do arquivo:
 
 1. O seletor de hoje (`pai > x:nth-child(k)`), se casar só com o elemento e tiver especificidade não menor que a da vencedora.
 2. Senão, o caminho completo: `body > div:nth-of-type(1) > p:nth-of-type(2):is(seletor da vencedora)`. Cada passo leva `tag:nth-of-type(k)`, e não `:nth-child`: o loader retira `script`, `link`, `template` e outras tags, que mudariam a contagem por posição mas nunca têm o tipo de um nó mostrado. Ele é sempre único e vence por especificidade. O `:is(…)` usa o seletor sem escopo (`full`) da mais forte entre a vencedora e a regra alvo. O invólucro que o loader cria quando o `body` tem vários filhos é o próprio `body`; quando o filho é um só, o trecho dele vai sem índice: `body > div > p:nth-of-type(2)`.

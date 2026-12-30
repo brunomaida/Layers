@@ -5422,6 +5422,17 @@ describe('EffectProof', () => {
   });
 });
 
+describe('buildOrigin media of the sheet', () => {
+  it('every rule of the sheet carries the condition, before its own', () => {
+    const origin = core.buildOrigin([{ file: 'p.css', text: '.a{color:red}\n@media (min-width:1px){.b{color:red}}', whole: true, media: 'print' }]);
+    expect(origin.block('p.css', 0).conds).toEqual([{ kind: 'media', text: 'print', sheet: true }]);
+    expect(origin.block('p.css', 1).conds.map((c) => c.text)).toEqual(['print', '(min-width:1px)']);
+  });
+  it('no media, no condition', () => {
+    expect(core.buildOrigin([{ file: 'p.css', text: '.a{color:red}', whole: true, media: '' }]).block('p.css', 0).conds).toEqual([]);
+  });
+});
+
 describe('unsafeAddress', () => {
   it('EsquemaDeScript_Recusa', () => {
     for (const v of ['javascript:x()', ' JavaScript:x()', 'java\nscript:x()', 'java\tscript:x()', 'java\r\nscript :x()', '\u0001 javascript:x()', 'vbscript:x']) {
