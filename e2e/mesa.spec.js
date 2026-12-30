@@ -3206,8 +3206,65 @@ test('Mesa_SepararDaqui_GiraEmVoltaDoEnquadrado', async ({ page }) => {
   expect(await pivot()).toBeGreaterThan(0);
   await part(page, 'left').getByRole('button', { name: 'Página toda' }).click();
   expect(await pivot()).toBeUndefined();
-  await choose(page, root, 'Separar a partir daqui');
-  expect(await pivot()).toBeUndefined();
+});
+
+test('Mesa_SepararDaqui_AcaoNoRamo_NaoPula', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openMesa(page, FIXTURE);
+  const [root, subjects, eg, h3, header] = await Promise.all(['main', '.subjects', '.eg', 'main .eg h3', 'header'].map((q) => idOf(page, q)));
+  const center = async (id = h3) => { await page.waitForTimeout(600); return middle(page.locator(`[data-ui="mesa"] [data-plane="${id}"]`)); };
+  const s = await stageBox(page), gap = (a, b) => Math.round(Math.hypot(a.x - b.x, a.y - b.y));
+  const onStage = (c, name) => expect.soft([c.x > s.x, c.x < s.x + s.width, c.y > s.y, c.y < s.y + s.height], `${name}: ${JSON.stringify(c)}`).toEqual([true, true, true, true]);
+  const frame = async (from) => { await act(page, 'resetView'); await act(page, 'branchFrom', from); await act(page, 'select', h3); await stage(page).focus(); await page.keyboard.press('f'); return center(); };
+  // from the menu, which selects the element it acts on, and with the framed one still selected
+  const byMenu = (id, name) => choose(page, id, name);
+  for (const [name, go, back] of [
+    ['collapse at .eg', () => byMenu(eg, 'Recolher até aqui'), () => byMenu(eg, 'Abrir as camadas daqui')],
+    ['collapse at .subjects', () => byMenu(subjects, 'Recolher até aqui'), () => byMenu(h3, 'Abrir as camadas daqui')],
+    ['collapse at .subjects, h3 selected', () => act(page, 'collapseHere', subjects), () => byMenu(h3, 'Abrir as camadas daqui')],
+    ['branch from .eg', () => byMenu(eg, 'Separar a partir daqui'), () => byMenu(root, 'Separar a partir daqui')],
+  ]) {
+    const was = await frame(root);
+    await go();
+    expect.soft(gap(await center(), was), name).toBeLessThan(12);
+    await back();
+    expect.soft(gap(await center(), was), `${name}, and back`).toBeLessThan(12);
+  }
+  // isolated, the element acted on has no plane
+  const iso = await frame(root);
+  await act(page, 'isolate', h3);
+  await act(page, 'collapseHere', subjects);
+  expect.soft(gap(await center(), iso), 'isolated').toBeLessThan(12);
+  await commit(page, { isoId: null });
+  // with every plane separated, before the branch and after it
+  await act(page, 'resetView');
+  await plano(page).fill('62');
+  await camBtn(page, '3/4').or(camButton(page)).first().click();
+  await camBtn(page, '3/4').click();
+  await act(page, 'select', h3);
+  await stage(page).focus();
+  await page.keyboard.press('f');
+  onStage(await center(), 'framed');
+  await byMenu(root, 'Separar a partir daqui');
+  const inBranch = await center();
+  onStage(inBranch, 'branch from the whole page');
+  await part(page, 'left').getByRole('button', { name: 'Página toda' }).click();
+  onStage(await center(), 'Página toda');
+  // with no framed element in play, the selection stays
+  await act(page, 'branchFrom', root);
+  await camBtn(page, '3/4').click();
+  await act(page, 'select', eg);
+  const was = await center(eg);
+  await act(page, 'branchFrom', eg);
+  expect.soft(gap(await center(eg), was), 'selected').toBeLessThan(30);
+  // a branch that went away with the page leaves no pivot to the next one
+  await frame(root);
+  await page.evaluate((q) => { const l = window.__logic; l.mockRoot.querySelector(q).style.display = 'none'; l.scan(); }, 'main');
+  await act(page);
+  expect(await live(page, 'explodeFrom')).toBe(null);
+  await act(page, 'select', header);
+  await act(page, 'branchFrom', header);
+  expect(await page.evaluate(() => window.__logic.state.focus.zb)).toBe(0);
 });
 
 test('Mesa_SepararDaqui_EscERecentrar', async ({ page }) => {

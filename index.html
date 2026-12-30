@@ -2587,12 +2587,18 @@ class Component extends DCLogic {
       const { active } = this.state; this.frame('0'); this.setState({ active }); // the whole page fits; the level in use stays
     });
   }
+  // In px: the z of a plane of the Light Table, and the z the camera turns around on either screen.
+  planeZ(n) { const br = this.branchInfo(); return br && br.set.has(n.id) ? LayersCore.branchZ(n.depth, br.root.depth, br.collapseAt, this.state.spacing) : n.depth * this.cam().spacing; }
+  pivotZ() {
+    const { focus: f, spacing, active } = this.state;
+    return f && f.zb != null && this.branchInfo() ? f.zb * spacing : (f && f.zd != null ? f.zd : active) * this.cam().spacing;
+  }
   // frame() with a separated branch: the page is flat there, so each node counts at its own z. The largest zoom, and the pan, that keep them inside 85% of the stage, in perspective.
-  // `focus.zb` is the depth of the pivot in planes of the branch, so another distance of the planes moves it with them.
+  // `focus.zb` is the depth of the pivot in planes of the branch, so another distance of the planes moves it with them; `focus.id` is what was framed.
   frameBranch(n, nodes, keepZoom) {
-    const s = this.state, { yawT, fit } = this.cam(), br = this.branchInfo(), a = yawT * Math.PI / 180, b = s.tilt * Math.PI / 180, boxes = new Map();
+    const s = this.state, { yawT, fit } = this.cam(), a = yawT * Math.PI / 180, b = s.tilt * Math.PI / 180, boxes = new Map();
     nodes.forEach(m => {
-      const z = br.set.has(m.id) ? LayersCore.branchZ(m.depth, br.root.depth, br.collapseAt, s.spacing) : 0, o = boxes.get(z) || [1e9, 1e9, -1e9, -1e9];
+      const z = this.planeZ(m), o = boxes.get(z) || [1e9, 1e9, -1e9, -1e9];
       boxes.set(z, [Math.min(o[0], m.x), Math.min(o[1], m.y), Math.max(o[2], m.x + m.w), Math.max(o[3], m.y + m.h)]);
     });
     const all = [...boxes.values()], end = (pick, i) => pick(...all.map(o => o[i])), cx = (end(Math.min, 0) + end(Math.max, 2)) / 2, cy = (end(Math.min, 1) + end(Math.max, 3)) / 2;
@@ -2606,15 +2612,25 @@ class Component extends DCLogic {
     const most = (at, half) => Math.min(...pts.flatMap(p => pts.map(q => p[at] > q[at] ? half * (p.k + q.k) / (p[at] - q[at]) : Infinity)));
     const zoom = keepZoom ? s.zoom : clamp(Math.min(most('x', w), most('y', h)) / fit, .2, 12), S = zoom * fit;
     const pan = (at, half) => (Math.max(...pts.map(p => -half * p.k - S * p[at])) + Math.min(...pts.map(p => half * p.k - S * p[at]))) / 2;
-    this.setState({ focus: { x: cx, y: cy, zd: null, zb: cz / s.spacing }, zoom, panX: pan('x', w), panY: pan('y', h), active: n.depth });
+    this.setState({ focus: { x: cx, y: cy, zd: null, zb: cz / s.spacing, id: n.id === '0' ? null : n.id }, zoom, panX: pan('x', w), panY: pan('y', h), active: n.depth });
   }
   // Light Table: depth for one branch of the flat page, and back to every plane. The turn on screen stays; a page seen from the front goes to 3/4.
-  setBranch(patch) { this.branchMoved = this.camMoved = true; this.setState(patch); }
+  // With a focus, one element stays in place while the planes move, and the pivot goes with it: the framed one, else the selection, else the one acted on.
+  setBranch(patch, acted) {
+    const s = this.state, shown = id => !!s.byId[id] && (!s.isoId || LayersCore.inBranchOf(id, s.isoId));
+    const id = s.focus && [this.branchInfo() && s.focus.id, s.selId, acted].find(shown), off = id && this.planeZ(s.byId[id]) - this.pivotZ();
+    this.branchMoved = this.camMoved = true;
+    this.setState(patch, () => {
+      const { focus, byId, spacing } = this.state; if (!id || !focus) return;
+      const at = (this.planeZ(byId[id]) - off) / spacing;
+      this.setState({ focus: this.branchInfo() ? { ...focus, zd: null, zb: at } : { x: focus.x, y: focus.y, zd: at } });
+    });
+  }
   branchFrom(id) {
     const s = this.state, front = s.flat && !s.yaw && !s.tilt;
-    this.setBranch({ flat: true, explodeFrom: id, collapseAt: null, spacing: LayersCore.planeDepth(s.mesa.depth).spacing, ...(front ? { yaw: -32, tilt: 30 } : { yaw: s.flat ? s.yaw : s.yaw - 32 }) });
+    this.setBranch({ flat: true, explodeFrom: id, collapseAt: null, spacing: LayersCore.planeDepth(s.mesa.depth).spacing, ...(front ? { yaw: -32, tilt: 30 } : { yaw: s.flat ? s.yaw : s.yaw - 32 }) }, id);
   }
-  branchClear() { const { yaw, focus } = this.state; this.setBranch({ flat: false, explodeFrom: null, collapseAt: null, yaw: yaw + 32, focus: focus && { x: focus.x, y: focus.y, zd: focus.zd } }); }
+  branchClear() { this.setBranch({ flat: false, explodeFrom: null, collapseAt: null, yaw: this.state.yaw + 32 }); }
   // Camera panel title: like a column separator, a preview during the drag and one write on release.
   camHandlers() {
     const cancel = () => { this.camGrab = null; if (this.state.camDrag) this.setState({ camDrag: null }); };
@@ -3383,7 +3399,7 @@ class Component extends DCLogic {
     if (Math.abs(x - c.fx) > .5 || Math.abs(y - c.fy) > .5 || flip !== c.flip) this.setState({ ctx: { ...c, fx: x, fy: y, flip } });
   }
   explodeHere(id) { if (!this.state.flat || !this.state.byId[id]) return; this.setState({ explodeFrom: id, collapseAt: null }); }
-  collapseHere(id) { const s = this.state; if (!s.explodeFrom || !s.byId[id] || !LayersCore.inBranchOf(id, s.explodeFrom)) return; if (id === s.explodeFrom) this.setState({ explodeFrom: null, collapseAt: null }); else this.setState({ collapseAt: s.byId[id].depth }); }
+  collapseHere(id) { const s = this.state; if (!s.explodeFrom || !s.byId[id] || !LayersCore.inBranchOf(id, s.explodeFrom)) return; if (id === s.explodeFrom) this.setState({ explodeFrom: null, collapseAt: null }); else if (UI === 'mesa') this.setBranch({ collapseAt: s.byId[id].depth }, id); else this.setState({ collapseAt: s.byId[id].depth }); }
   // S3.5: manual requests (Ajustes). The record is the written ask plus anchors an AI can use to find the component again.
   reqTexts(id) {
     const s = this.state, n = s.byId[id]; if (!n) return [];
@@ -4630,7 +4646,7 @@ class Component extends DCLogic {
     if (hL != null) { layerSet = new Set(); const all = []; nodes.forEach(n => { if (n.depth !== hL || (isoId && !(n.id === isoId || n.id.startsWith(isoId + '.')))) return; all.push(n.id); if (!scopeId || n.id === scopeId || n.id.startsWith(scopeId + '.')) layerSet.add(n.id); }); if (!layerSet.size) all.forEach(i => layerSet.add(i)); }
     const sv = this.spreadView(); const offA = sv ? sv.offs[sv.ai] : 0; // S9.1c: world x of the active page (0 with Espalhar off)
     // overview pivot stays on the footprint: overviewFit bounds the eye-plane distance for a pivot there, a drag-panned focus far outside would break that bound
-    const fx = sv ? (focus ? clamp(offA + focus.x - s.pageW / 2, -s.pageW / 2, sv.offs[sv.offs.length - 1] + s.pageW / 2) : sv.offs[sv.offs.length - 1] / 2) : focus ? focus.x - s.pageW / 2 : 0, fy = focus ? (sv ? clamp(focus.y - s.pageH / 2, -s.pageH / 2, s.pageH / 2) : focus.y - s.pageH / 2) : 0, fz = br && focus && focus.zb != null ? focus.zb * s.spacing : focus && focus.zd != null ? focus.zd * spacing : active * spacing;
+    const fx = sv ? (focus ? clamp(offA + focus.x - s.pageW / 2, -s.pageW / 2, sv.offs[sv.offs.length - 1] + s.pageW / 2) : sv.offs[sv.offs.length - 1] / 2) : focus ? focus.x - s.pageW / 2 : 0, fy = focus ? (sv ? clamp(focus.y - s.pageH / 2, -s.pageH / 2, s.pageH / 2) : focus.y - s.pageH / 2) : 0, fz = this.pivotZ();
     const cull = dragging ? LayersCore.viewCuller({ pageW: s.pageW, pageH: s.pageH, stageW: s.stageW, stageH: s.stageH, persp: P, S: fit * zoom, zs: sv ? fit : 1, yaw: yawT, tilt: tilt, tx: shiftX + panX, ty: shiftY + panY, fx: fx - offA, fy: fy, fz: fz, margin: CULL_MARGIN * Math.max(s.stageW, s.stageH) }) : null;
     const onPath = id => selId === id || selId.startsWith(id + '.'); const inBranch = id => id === selId || id.startsWith(selId + '.');
     const activeZ = active * spacing; const tr = dragging ? 'none' : 'transform .35s ease, opacity .3s ease';
@@ -4821,7 +4837,7 @@ class Component extends DCLogic {
         ['Só este ramo', 'Duplo clique', true, () => this.isolate(n.id)],
         ['Só este nível', '', true, () => this.setState({ active: n.depth, solo: true })],
         top ? ['Separar a página toda', '', true, () => this.branchClear()] : ['Separar a partir daqui', '', true, () => this.branchFrom(n.id)],
-        joined ? ['Abrir as camadas daqui', '', !top, () => this.setBranch({ collapseAt: null })] : ['Recolher até aqui', '', !!br && !top && br.set.has(n.id), () => { this.branchMoved = this.camMoved = true; this.collapseHere(n.id); }],
+        joined ? ['Abrir as camadas daqui', '', !top, () => this.setBranch({ collapseAt: null }, n.id)] : ['Recolher até aqui', '', !!br && !top && br.set.has(n.id), () => this.collapseHere(n.id)],
         ['Selecionar o pai', 'Shift Enter', !!n.parent, () => this.selectUp()],
         ['Código da regra', '', n.own && !!ruleOf(n)[0] && !this.colToggle('left', false).blocked, () => this.showCode(n.id)],
         ['Copiar seletor', '', true, () => this.copySelector(n)],
