@@ -369,8 +369,11 @@ Entry só loopback, `http:`, porta ≠ 5180, inerte para `.zip`/GitHub e confirm
 só para o snapshot; qualquer tool que grava precisa de regra própria.
 
 **Política de escrita como contrato.** Qualquer escritor futuro (Node, MCP) tem de reproduzir o
-comportamento de `writeText` (`index.html`): guarda de `lastModified`, `.bak` da primeira versão,
-`.tmp` + `move()` com fallback, `writeLog`, escopo por `safePath` e raiz fixada fora dos
+comportamento de `writeText` (`index.html`), descrito em [ARCHITECTURE](ARCHITECTURE.md)
+§ Guarda de conflito na gravação e atualizado na S12.2a: guarda de `lastModified` na leitura e de novo logo antes
+de substituir, UTF-8 estrito com o BOM mantido, cópia do que vai ser substituído em `.bak` ou no
+primeiro `.bak-N` livre (nunca sobre um que exista), `<arquivo>.layers.tmp` + `move()` com fallback,
+nenhum arquivo vazio depois de uma falha, `writeLog`, escopo por `safePath` e raiz fixada fora dos
 argumentos. Um servidor MCP não consegue forçar confirmação; com a tool auto-aprovada ele fica
 mais fraco que o gate por clique de hoje, e só as defesas mecânicas sobrevivem.
 

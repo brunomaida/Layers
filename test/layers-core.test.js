@@ -2272,6 +2272,11 @@ describe('ContentHash', () => {
   it('NaoAscii_HashEBytesUtf8', async () => {
     expect(await core.contentHash('ç')).toEqual({ sha256: '8bfa829b8119a6f39b91fd8decec63830b556e4d88a9da29334d7b0558829f2d', bytes: 2 });
   });
+
+  it('Bytes_HashDosBytesComoEstao', async () => {
+    expect(await core.contentHash(new Uint8Array([0xc3, 0xa7]))).toEqual(await core.contentHash('ç'));
+    expect(await core.contentHash(new Uint8Array([0xe3]))).toEqual({ sha256: '457e4854863e7efaa03266ad781822ecce69df31a511786118c10771a87e69f2', bytes: 1 });
+  });
 });
 
 describe('WriteLogText', () => {
@@ -5419,5 +5424,47 @@ describe('EffectProof', () => {
   it('mergeLayoutChanges_CarimboDeOutroLayout_ParteApontaParaOBalde', () => {
     const r = core.mergeLayoutChanges({ n: [{ key: 'k2', layoutId: 'orig', src: 'a.css|.a|1', ord: 0, prop: 'top', to: '1px' }] }, 'm', ['m', 'n'], () => '.a');
     expect(r.changes[0].parts).toEqual([{ layoutId: 'n', key: 'k2' }]);
+  });
+});
+
+describe('buildOrigin media of the sheet', () => {
+  it('every rule of the sheet carries the condition, before its own', () => {
+    const origin = core.buildOrigin([{ file: 'p.css', text: '.a{color:red}\n@media (min-width:1px){.b{color:red}}', whole: true, media: 'print' }]);
+    expect(origin.block('p.css', 0).conds).toEqual([{ kind: 'media', text: 'print', sheet: true }]);
+    expect(origin.block('p.css', 1).conds.map((c) => c.text)).toEqual(['print', '(min-width:1px)']);
+  });
+  it('the same file again: a copy with media never outranks one without, and one without drops the condition', () => {
+    const b = { file: 'b.css', text: '.x{color:red}', whole: true }, a = { file: 'a.css', text: '.x{color:red}', whole: true };
+    const late = core.buildOrigin([b, a, { ...b, media: 'print' }]).block('b.css', 0), always = core.buildOrigin([{ ...b, media: 'print' }, a, b]).block('b.css', 0);
+    expect([late.sheet, late.conds]).toEqual([0, []]);
+    expect([always.sheet, always.conds]).toEqual([2, []]);
+    expect(core.buildOrigin([{ ...b, media: 'print' }, { ...b, media: 'screen' }]).block('b.css', 0).conds.map((c) => c.text)).toEqual(['print, screen']);
+  });
+  it('a rule of a sheet with media is the one a new edit shares', () => {
+    const origin = core.buildOrigin([{ file: 'b.css', text: '.x{color:red}', whole: true, media: 'screen' }]);
+    expect(core.editPlaces(origin, [{ file: 'b.css', create: true, selector: '.x', prop: 'margin', conds: [] }])[0].block).toBe(origin.block('b.css', 0));
+  });
+  it('no media, no condition', () => {
+    expect(core.buildOrigin([{ file: 'p.css', text: '.a{color:red}', whole: true, media: '' }]).block('p.css', 0).conds).toEqual([]);
+  });
+});
+
+describe('unsafeAddress', () => {
+  it('EsquemaDeScript_Recusa', () => {
+    for (const v of ['javascript:x()', ' JavaScript:x()', 'java\nscript:x()', 'java\tscript:x()', 'java\r\nscript :x()', '\u0001 javascript:x()', 'vbscript:x']) {
+      expect(core.unsafeAddress(v), JSON.stringify(v)).toBe('script');
+    }
+  });
+
+  it('EnderecoRemoto_Recusa', () => {
+    for (const v of ['http://a.test/x', '//a.test/x', 'ht\ntps://a.test/x', '/\n/a.test/x', '\\\\a.test/x', 'https:\\\\a.test']) {
+      expect(core.unsafeAddress(v), JSON.stringify(v)).toBe('remote');
+    }
+  });
+
+  it('EnderecoLocal_Aceita', () => {
+    for (const v of ['', '#top', 'img/a.png', '/x', 'data:image/png;base64,AA', 'blob:abc', 'mailto:a@b.c', 'notes/javascript: guide.html']) {
+      expect(core.unsafeAddress(v), JSON.stringify(v)).toBeNull();
+    }
   });
 });

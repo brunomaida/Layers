@@ -119,10 +119,10 @@ Com o foco em qualquer controle de formulário (`<input>` de qualquer tipo, `<te
 
 Vale com o foco fora dos controles de formulário; num campo de texto age o Esc do próprio campo (acima). Cada Esc fecha só o primeiro item aberto, nesta ordem:
 
-1. painel de atalhos (`?`);
-2. prompt "Aplicar em" (Esc equivale a "Só este", não a cancelar);
-3. diff;
-4. modal;
+1. modal (nos campos Branch e Mensagem do Salvar, Esc também o fecha);
+2. painel de atalhos (`?`);
+3. prompt "Aplicar em" (Esc equivale a "Só este", não a cancelar);
+4. diff;
 5. dropdown de valor;
 6. menu (o foco volta ao gatilho se estava dentro do menu);
 7. isolamento (sai e recentra);

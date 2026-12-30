@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Implementation Report — s12-2a-file-write-safety</title>
+  <style>
+:root {
+  --bg:              #ffffff;
+  --bg-sidebar:      #fafafa;
+  --bg-header:       #ffffff;
+  --bg-footer:       #fafafa;
+  --bg-code:         #f4f4f5;
+  --bg-decision:     #f9f9f9;
+  --border:          #e8e8e8;
+  --border-decision: #d4d4d8;
+  --border-indent:   #e4e4e7;
+  --text:            #1c1c1e;
+  --text-muted:      #71717a;
+  --text-code:       #3f3f46;
+  --accent-active:   #1c1c1e;
+  --accent-active-bg:#f0f0f0;
+  --decision-icon:   #71717a;
+
+  --btn-approve-bg:     #f0fdf4;
+  --btn-approve-border: #bbf7d0;
+  --btn-approve-text:   #15803d;
+  --btn-decline-bg:     #fff1f2;
+  --btn-decline-border: #fecdd3;
+  --btn-decline-text:   #be123c;
+  --btn-revision-bg:    #f4f4f5;
+  --btn-revision-border:#d4d4d8;
+  --btn-revision-text:  #3f3f46;
+
+  --fs-scale:   1;
+  --fs-body:    calc(var(--fs-scale) * 17.5px);
+  --fs-sm:      calc(var(--fs-scale) * 16px);
+  --fs-xs:      calc(var(--fs-scale) * 14px);
+  --fs-code:    calc(var(--fs-scale) * 15.5px);
+  --fs-h2:      calc(var(--fs-scale) * 21px);
+  --fs-h3:      calc(var(--fs-scale) * 17.5px);
+  --fs-h4:      calc(var(--fs-scale) * 16px);
+  --fs-btn:     calc(var(--fs-scale) * 16px);
+  --fs-chip:    calc(var(--fs-scale) * 13.75px);
+  --fs-sidebar: calc(var(--fs-scale) * 16px);
+  --fs-sub-sidebar: calc(var(--fs-scale) * 15.5px);
+  --fs-label:   calc(var(--fs-scale) * 11px);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: var(--fs-body);
+  color: var(--text);
+  background: var(--bg);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+header {
+  min-height: 52px;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 10px 20px;
+  flex-shrink: 0;
+  box-shadow: 0 1px 0 var(--border);
+}
+.header-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; row-gap: 2px; }
+.header-label {
+  font-weight: 700; font-size: 13px; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap;
+}
+.header-sep { color: #d1d5db; font-size: 18px; }
+.header-filename {
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-size: 14px; font-weight: 600; color: var(--text);
+  overflow-wrap: anywhere; white-space: normal;
+}
+.header-center { display: flex; align-items: center; gap: 8px; justify-content: center; }
+.chip {
+  font-size: var(--fs-chip); padding: 3px 11px; border-radius: 999px;
+  background: var(--bg); border: 1px solid var(--border);
+  color: var(--text-muted); white-space: nowrap;
+}
+.chip-warn { background: #f4f4f5; border-color: #d4d4d8; color: #52525b; }
+
+.body { flex: 1; display: flex; overflow: hidden; }
+
+.sidebar {
+  width: 290px; flex-shrink: 0; background: var(--bg-sidebar);
+  border-right: 1px solid var(--border); display: flex;
+  flex-direction: column; overflow-y: auto;
+}
+.sidebar-title {
+  padding: 16px 18px 8px; font-size: var(--fs-label); font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted);
+}
+.tree { padding: 4px 10px 16px; list-style: none; }
+.tree-row { display: flex; align-items: center; }
+.tree-toggle {
+  background: none; border: none; color: var(--text-muted); cursor: pointer;
+  font-size: 10px; width: 22px; height: 30px; display: flex;
+  align-items: center; justify-content: center; flex-shrink: 0;
+  border-radius: 4px; transition: background 0.1s; padding: 0;
+}
+.tree-toggle:hover { background: rgba(0,0,0,0.06); }
+.tree-toggle.hidden { visibility: hidden; pointer-events: none; }
+
+.tree-item > .tree-row > a {
+  flex: 1; display: flex; align-items: center; gap: 6px;
+  padding: 5px 8px 5px 4px; border-radius: 6px; text-decoration: none;
+  color: var(--text); font-size: var(--fs-sidebar); line-height: 1.3;
+  font-weight: 500; transition: background 0.15s ease, color 0.15s ease;
+}
+.tree-item > .tree-row > a:hover { background: rgba(0,0,0,0.035); }
+.tree-item.active > .tree-row > a {
+  background: var(--accent-active-bg); color: var(--accent-active); font-weight: 600;
+}
+
+.tree-children {
+  list-style: none; padding-left: 0; margin-left: 22px;
+  border-left: 2px solid var(--border-indent); padding-left: 8px;
+  margin-top: 2px; margin-bottom: 4px;
+}
+.tree-children.collapsed { display: none; }
+.tree-children .tree-item > .tree-row > a {
+  font-size: var(--fs-sub-sidebar); color: var(--text-muted); font-weight: 400;
+}
+.tree-children .tree-item.active > .tree-row > a {
+  color: var(--accent-active); background: var(--accent-active-bg); font-weight: 500;
+}
+.tree-num {
+  font-variant-numeric: tabular-nums; color: var(--text-muted);
+  font-size: 0.9em; margin-right: 2px;
+}
+.tree-badge {
+  font-size: 11px; padding: 1px 6px; border-radius: 4px;
+  background: #f4f4f5; color: #71717a;
+  border: 1px solid #d4d4d8; margin-left: auto;
+}
+.sidebar-divider { margin: 8px 18px; border: none; border-top: 1px solid var(--border); }
+.sidebar-legend {
+  padding: 2px 18px 16px; font-size: var(--fs-xs); color: var(--text-muted);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.legend-item { display: flex; align-items: center; gap: 7px; }
+
+.content { flex: 1; overflow-y: auto; min-width: 0; }
+.content-inner { max-width: 1280px; margin: 0 auto; padding: 32px 36px 24px; }
+
+.plan-preamble {
+  font-size: var(--fs-sm); color: var(--text-muted);
+  margin-bottom: 28px; padding-bottom: 20px; border-bottom: 1px solid var(--border);
+}
+.plan-preamble p { margin: 0 0 8px; }
+.plan-preamble p:last-child { margin-bottom: 0; }
+
+section.top-section { margin-bottom: 44px; scroll-margin-top: 16px; }
+
+.section-heading {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 18px;
+  padding: 10px 14px; background: #f4f4f5; border-radius: 8px;
+}
+.section-heading h2 { font-size: var(--fs-h2); font-weight: 700; margin: 0; flex: 1; }
+.section-heading h3 { font-size: var(--fs-h3); font-weight: 600; margin: 0; flex: 1; }
+.section-num-badge {
+  display: inline-flex; align-items: center; justify-content: flex-start;
+  min-width: 28px; color: #1c1c1e; font-size: 19px; font-weight: 800;
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+  flex-shrink: 0; margin-right: 4px;
+}
+
+.section-collapse {
+  background: none; border: none; color: var(--text-muted); cursor: pointer;
+  font-size: 12px; width: 22px; height: 22px; display: flex;
+  align-items: center; justify-content: center; border-radius: 4px;
+  flex-shrink: 0; transition: background 0.1s; padding: 0;
+}
+.section-collapse:hover { background: rgba(0,0,0,0.06); }
+
+.section-body {
+  display: grid; grid-template-columns: 1fr 300px; gap: 28px; align-items: start;
+}
+.section-body.collapsed { display: none; }
+.section-body.no-aside { grid-template-columns: 1fr; }
+.section-main { min-width: 0; }
+
+.section-aside { position: sticky; top: 16px; }
+.aside-label {
+  font-size: var(--fs-label); font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.07em; color: var(--text-muted); margin-bottom: 8px;
+}
+.aside-textarea {
+  width: 100%; min-height: 100px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg-sidebar); font-size: var(--fs-sm); font-family: inherit;
+  resize: vertical; color: var(--text); line-height: 1.55;
+  transition: border-color 0.15s, background 0.15s;
+}
+.aside-textarea:focus { outline: none; border-color: #a1a1aa; background: #fff; box-shadow: 0 0 0 3px rgba(161,161,170,0.1); }
+.aside-textarea::placeholder { color: #9ca3af; }
+
+.subsections {
+  margin-top: 8px; margin-left: 20px; padding-left: 24px;
+  border-left: 2px solid var(--border-indent);
+}
+.subsections.collapsed { display: none; }
+
+section.sub-section { margin-bottom: 36px; scroll-margin-top: 16px; }
+section.sub-section .section-heading {
+  background: #fafafa; border: 1px solid var(--border);
+  margin-bottom: 12px; padding: 7px 12px;
+}
+section.sub-section .section-num-badge { font-size: 15px; color: #52525b; min-width: 36px; }
+
+h4 { font-size: var(--fs-h4); font-weight: 600; margin: 16px 0 8px; color: var(--text-muted); }
+p { margin-bottom: 12px; line-height: 1.7; }
+
+code {
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-size: var(--fs-code); background: var(--bg-code);
+  padding: 2px 6px; border-radius: 4px; color: var(--text-code);
+}
+pre {
+  background: var(--bg-code); border: 1px solid var(--border);
+  border-radius: 8px; padding: 16px 18px; overflow-x: auto;
+  margin: 14px 0; font-size: var(--fs-code);
+}
+pre code { background: none; padding: 0; }
+
+ul, ol { padding-left: 22px; margin-bottom: 12px; }
+li { margin-bottom: 6px; line-height: 1.65; }
+
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: var(--fs-sm); table-layout: fixed; }
+th, td { padding: 10px 14px; border: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: anywhere; word-break: break-word; }
+th { background: var(--bg-sidebar); font-weight: 600; }
+tr:nth-child(even) td { background: #fafafa; }
+
+blockquote {
+  border-left: 3px solid var(--border); padding: 4px 14px;
+  color: var(--text-muted); margin: 12px 0; font-style: italic;
+}
+
+strong { font-weight: 600; }
+
+.decision-callout {
+  background: #3f3f46; border: none; border-left: 3px solid #71717a;
+  border-radius: 10px; padding: 16px 18px; margin: 18px 0;
+}
+.decision-header {
+  display: flex; align-items: center; gap: 7px; font-weight: 600;
+  font-size: var(--fs-sm); color: #f4f4f5; margin-bottom: 10px;
+}
+.decision-body {
+  font-size: var(--fs-sm); color: #d4d4d8;
+  margin-bottom: 12px; line-height: 1.65;
+}
+.decision-body ul { padding-left: 20px; }
+.decision-body strong { color: #ffffff; }
+.decision-body code { background: #52525b; color: #f4f4f5; }
+.decision-callout textarea {
+  width: 100%; min-height: 56px; padding: 9px 12px;
+  border: 1px solid #52525b; border-radius: 8px; background: #52525b;
+  font-size: var(--fs-sm); font-family: inherit; resize: vertical;
+  color: #f4f4f5; line-height: 1.55;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.decision-callout textarea:focus {
+  outline: none; border-color: #a1a1aa;
+  box-shadow: 0 0 0 3px rgba(161,161,170,0.2);
+}
+.decision-callout textarea::placeholder { color: #a1a1aa; }
+
+footer {
+  background: var(--bg-footer); border-top: 1px solid var(--border);
+  padding: 18px 28px 20px; flex-shrink: 0;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.footer-notes-label {
+  font-size: var(--fs-xs); font-weight: 600;
+  color: var(--text-muted); margin-bottom: 8px;
+}
+.footer-notes-textarea {
+  width: 100%; min-height: 80px; padding: 10px 14px;
+  border: 1px solid var(--border); border-radius: 8px;
+  font-size: var(--fs-sm); font-family: inherit; color: var(--text);
+  background: var(--bg); resize: vertical; line-height: 1.6;
+}
+.footer-notes-textarea:focus { outline: none; border-color: #a1a1aa; box-shadow: 0 0 0 3px rgba(161,161,170,0.1); transition: border-color 0.15s, box-shadow 0.15s; }
+.footer-actions { display: flex; justify-content: center; gap: 14px; }
+
+button {
+  padding: 0 24px; height: 44px; border: 1px solid transparent;
+  border-radius: 10px; font-size: var(--fs-btn); font-weight: 500;
+  cursor: pointer; display: flex; align-items: center; gap: 7px;
+  transition: background 0.15s ease, border-color 0.15s ease,
+              box-shadow 0.15s ease, transform 0.1s ease, opacity 0.15s;
+}
+button:active:not(:disabled) { transform: scale(0.98); }
+button:disabled { opacity: 0.4; cursor: default; }
+
+.btn-approve {
+  background: var(--btn-approve-bg); border-color: var(--btn-approve-border);
+  color: var(--btn-approve-text); min-width: 144px; justify-content: center;
+}
+.btn-approve:hover:not(:disabled) { background: #dcfce7; box-shadow: 0 1px 4px rgba(21,128,61,0.12); }
+.btn-decline {
+  background: var(--btn-decline-bg); border-color: var(--btn-decline-border);
+  color: var(--btn-decline-text); min-width: 144px; justify-content: center;
+}
+.btn-decline:hover:not(:disabled) { background: #ffe4e6; box-shadow: 0 1px 4px rgba(190,18,60,0.12); }
+.btn-revision {
+  background: var(--btn-revision-bg); border-color: var(--btn-revision-border);
+  color: var(--btn-revision-text); min-width: 184px; justify-content: center;
+}
+.btn-revision:hover:not(:disabled) { background: #ececec; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+
+.decision-banner {
+  display: none; position: fixed; top: 60px; left: 50%;
+  transform: translateX(-50%); color: white; padding: 12px 28px;
+  border-radius: 9px; font-size: var(--fs-sm); font-weight: 500;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.2); z-index: 200;
+  animation: slideDown 0.2s ease; white-space: nowrap;
+}
+@keyframes slideDown {
+  from { opacity: 0; top: 52px; }
+  to   { opacity: 1; top: 60px; }
+}
+
+.delta-pos { color: #be123c; font-weight: 600; }
+.delta-neg { color: #15803d; font-weight: 600; }
+.delta-zero { color: var(--text-muted); }
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #e4e4e7; border-radius: 3px; transition: background 0.15s; }
+::-webkit-scrollbar-thumb:hover { background: #a1a1aa; }
+
+.header-right {
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0;
+}
+.header-json-name {
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-size: 12px; color: var(--text-muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 230px;
+}
+.btn-copy-json {
+  background: none; border: 1px solid var(--border); border-radius: 6px;
+  padding: 0 9px; height: 26px; font-size: 12px; font-weight: 500;
+  cursor: pointer; color: var(--text-muted); flex-shrink: 0;
+  display: flex; align-items: center; gap: 5px;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.btn-copy-json:hover:not(:disabled) { background: var(--accent-active-bg); color: var(--text); border-color: #a1a1aa; }
+.btn-copy-json.copied { color: #15803d; border-color: #bbf7d0; background: #f0fdf4; }
+
+.mobile-toolbar { display: none; }
+
+@media (max-width: 768px) {
+  /* App-shell (fixed header/toolbar + internal scroll pane) wastes too much
+     of a phone's vertical space when the header wraps to 2-3 rows. Switch to
+     a normal scrolling document so header/toolbar scroll away with content
+     instead of staying pinned. */
+  body { height: auto; overflow: visible; }
+  .body { overflow: visible; }
+  .content { overflow: visible; }
+
+  .sidebar { display: none; }
+  .content-inner { padding: 16px 14px 20px; max-width: 100%; }
+  .section-body, .section-body.no-aside { grid-template-columns: 1fr; gap: 16px; }
+  .section-aside { position: static; }
+  header { grid-template-columns: 1fr; height: auto; row-gap: 6px; padding: 10px 14px; }
+  .header-center { flex-wrap: wrap; justify-content: flex-start; }
+
+  .section-heading {
+    background: none; border-radius: 0; padding: 8px 0; margin-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  section.sub-section .section-heading {
+    background: none; border: none; padding: 6px 0; margin-bottom: 10px;
+  }
+
+  .mobile-toolbar {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 14px; border-bottom: 1px solid var(--border);
+    background: var(--bg-header); flex-shrink: 0;
+  }
+  .mt-group { display: flex; gap: 4px; }
+  .mt-group button {
+    height: 26px; padding: 0 10px; font-size: 12px; min-width: 0;
+    border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text-muted);
+  }
+  .mt-group button.on { background: var(--accent-active-bg); color: var(--accent-active); font-weight: 600; }
+
+  body.density-compact .content-inner { padding: 10px 12px 16px; }
+  body.density-compact section.top-section { margin-bottom: 26px; }
+  body.density-compact section.sub-section { margin-bottom: 20px; }
+  body.density-compact p { margin-bottom: 8px; line-height: 1.5; }
+  body.density-compact li { margin-bottom: 3px; line-height: 1.45; }
+  body.density-compact .section-heading { padding: 4px 0; margin-bottom: 8px; }
+  body.density-compact th, body.density-compact td { padding: 6px 8px; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <span class="header-label">Implementation Report</span>
+    <span class="header-sep">›</span>
+    <span class="header-filename">s12-2a-file-write-safety</span>
+  </div>
+  <div class="header-center">
+    <span class="chip">2026-12-30</span>
+    <span class="chip">6 sections</span>
+    <span class="chip">46 commits</span>
+    <span class="chip chip-warn">final</span>
+  </div>
+  <div></div>
+</header>
+
+<div class="body">
+
+  <nav class="sidebar">
+    <div class="sidebar-title">Structure</div>
+    <ul class="tree">
+<li class="tree-item" data-section="sec-1" id="tree-sec-1">
+  <div class="tree-row">
+    <button class="tree-toggle hidden">▼</button>
+    <a href="#sec-1"><span class="tree-num">1.</span> Resumo</a>
+  </div>
+</li>
+<li class="tree-item" data-section="sec-2" id="tree-sec-2">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-2')">▼</button>
+    <a href="#sec-2"><span class="tree-num">2.</span> Mudanças</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-2-children">
+    <li class="tree-item" data-section="sec-2-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-2-1"><span class="tree-num">2.1</span> Added (14)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-2-2">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-2-2"><span class="tree-num">2.2</span> Changed (19)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-2-3">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-2-3"><span class="tree-num">2.3</span> Changelog fragment</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-3" id="tree-sec-3">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-3')">▼</button>
+    <a href="#sec-3"><span class="tree-num">3.</span> Arquivos tocados</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-3-children">
+    <li class="tree-item" data-section="sec-3-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-3-1"><span class="tree-num">3.1</span> src (7)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-3-2">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-3-2"><span class="tree-num">3.2</span> test (3)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-3-3">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-3-3"><span class="tree-num">3.3</span> doc (22)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-3-4">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-3-4"><span class="tree-num">3.4</span> other (1)</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-4" id="tree-sec-4">
+  <div class="tree-row">
+    <button class="tree-toggle hidden">▼</button>
+    <a href="#sec-4"><span class="tree-num">4.</span> Testes</a>
+  </div>
+</li>
+<li class="tree-item" data-section="sec-5" id="tree-sec-5">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-5')">▼</button>
+    <a href="#sec-5"><span class="tree-num">5.</span> Commits ↔ changelog</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-5-children">
+    <li class="tree-item" data-section="sec-5-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-5-1"><span class="tree-num">5.1</span> Todos os commits</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-6" id="tree-sec-6">
+  <div class="tree-row">
+    <button class="tree-toggle hidden">▼</button>
+    <a href="#sec-6"><span class="tree-num">6.</span> Custo (tokens + tempo)</a>
+  </div>
+</li>
+    </ul>
+  </nav>
+
+  <div class="content" id="content">
+    <div class="content-inner">
+<section class="top-section" id="sec-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-1-body" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">1</span> Resumo</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-1-body">
+    <div class="section-main"><p>Arquivo que não é UTF-8 é recusado antes de qualquer gravação, e o BOM se mantém no arquivo, no histórico, no Reverter e no Exportar. (S12.2a)</p></div>
+  </div>
+  
+</section>
+<section class="top-section" id="sec-2">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-2-body" data-sub="sec-2-subs" data-tree="sec-2" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">2</span> Mudanças</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-2-body">
+    <div class="section-main"></div>
+  </div>
+  <div class="subsections" id="sec-2-subs"><section class="sub-section" id="sec-2-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-2-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">2.1</span> Added (14)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-2-1-body">
+    <div class="section-main"><ul><li><code>changelog.d/docs-261230-0-s12-16-real-body.md</code> (+9/-0, doc)</li><li><code>changelog.d/fix-261230-0-s12-14-import-filter.md</code> (+10/-0, doc)</li><li><code>changelog.d/fix-261230-0-s12-15-wrong-writes.md</code> (+12/-0, doc)</li><li><code>changelog.d/fix-261230-0-s12-2a-file-write-safety.md</code> (+27/-0, doc)</li><li><code>docs/superpowers/plans/2026-12-30-s12-16-real-body.md</code> (+277/-0, doc)</li><li><code>docs/superpowers/plans/2026-12-30-s12-2a-file-write-safety.md</code> (+172/-0, doc)</li><li><code>docs/superpowers/reports/2026-12-30-s12-14-import-filter.html</code> (+701/-0, doc)</li><li><code>docs/superpowers/reports/2026-12-30-s12-14-import-filter.md</code> (+88/-0, doc)</li><li><code>docs/superpowers/reports/2026-12-30-s12-15-wrong-writes.html</code> (+701/-0, doc)</li><li><code>docs/superpowers/reports/2026-12-30-s12-15-wrong-writes.md</code> (+106/-0, doc)</li><li><code>docs/superpowers/specs/2026-12-30-s12-16-real-body-design.md</code> (+178/-0, test)</li><li><code>e2e/import-filter.spec.js</code> (+37/-0, src)</li><li><code>e2e/write-bytes.spec.js</code> (+914/-0, src)</li><li><code>e2e/wrong-target.spec.js</code> (+195/-0, src)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-2-2">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-2-2-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">2.2</span> Changed (19)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-2-2-body">
+    <div class="section-main"><ul><li><code>README.md</code> (+8/-5, doc)</li><li><code>docs/ARCHITECTURE.md</code> (+72/-26, doc)</li><li><code>docs/LOCAL-SETUP.md</code> (+11/-0, doc)</li><li><code>docs/RELEASE-CHECKLIST.md</code> (+5/-4, doc)</li><li><code>docs/_index.md</code> (+11/-11, doc)</li><li><code>docs/architecture-decisions.md</code> (+5/-2, doc)</li><li><code>docs/layers-json.md</code> (+2/-2, doc)</li><li><code>docs/layers-requisitos.md</code> (+2/-1, doc)</li><li><code>docs/roadmap.config.json</code> (+5/-1, doc)</li><li><code>docs/roadmap.data.json</code> (+155/-18, doc)</li><li><code>docs/roadmap.md</code> (+5/-1, doc)</li><li><code>docs/shortcuts.md</code> (+4/-4, doc)</li><li><code>docs/superpowers/specs/2026-12-25-s12-1-origin-rule-design.md</code> (+53/-3, test)</li><li><code>e2e/apply-flow.spec.js</code> (+258/-1, src)</li><li><code>e2e/effect-proof.spec.js</code> (+28/-1, src)</li><li><code>e2e/write-faults.spec.js</code> (+7/-7, src)</li><li><code>index.html</code> (+270/-128, other)</li><li><code>lib/layers-core.js</code> (+27/-10, src)</li><li><code>test/layers-core.test.js</code> (+47/-0, test)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-2-3">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-2-3-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">2.3</span> Changelog fragment</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-2-3-body">
+    <div class="section-main"><p><strong>Fixed:</strong></p>
+<ul><li>Arquivo que não é UTF-8 é recusado antes de qualquer gravação, e o BOM se mantém no arquivo, no histórico, no Reverter e no Exportar. (S12.2a)</li><li>Um <code>.bak</code> ou <code>.tmp</code> do usuário não é mais sobrescrito: uma cópia nova vai para o primeiro <code>.bak-N</code> livre e o temporário é <code>&lt;arquivo&gt;.layers.tmp</code>. Aprovar e reverter em várias sessões não acumula cópias (<code>Reverter_EmVariasSessoes_NaoAcumulaBak</code>).</li><li>A gravação fica na pasta em que começou e recusa o arquivo mudado por fora durante ela; &quot;Gravar pedidos&quot; grava um de cada vez.</li><li>O Aprovar aprova só o que o plano listou; o que foi editado depois fica pendente.</li><li>Com um diálogo aberto, a página atrás dele fica inerte; ao fechar, o foco volta, e o Esc fecha primeiro o diálogo.</li><li>O Exportar recusa o projeto como destino, e o manifesto não lista o que foi recusado.</li><li>Um rascunho salvo à mão durante o Aprovar, ou depois de fechar o diálogo no meio do Gerar, não é mais apagado; o Gerar seguinte guarda uma cópia antes de substituí-lo.</li><li>Uma gravação que falha não deixa mais um arquivo novo vazio, nem no histórico nem em <code>layers-requests.md</code>.</li></ul>
+<p><strong>Perf:</strong></p>
+<ul><li>estimated — o Aprovar lê cada rascunho mais uma vez antes de removê-lo; não medido.</li><li>estimated — abrir ou fechar um diálogo refaz uma vez o estilo da página atrás dele (<code>inert</code>); o tempo não foi medido.</li><li>estimated — com vários <code>.bak-N</code>, cada gravação que precisa de cópia lê os existentes até achar os mesmos bytes ou um nome livre; não medido.</li><li>estimated — os bytes da última leitura de cada arquivo do projeto ficam em memória até a próxima carga; o consumo não foi medido.</li></ul></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-3">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-body" data-sub="sec-3-subs" data-tree="sec-3" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">3</span> Arquivos tocados</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-3-body">
+    <div class="section-main"></div>
+  </div>
+  <div class="subsections" id="sec-3-subs"><section class="sub-section" id="sec-3-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">3.1</span> src (7)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-3-1-body">
+    <div class="section-main"><ul><li><a href="../../../e2e/apply-flow.spec.js"><code>e2e/apply-flow.spec.js</code></a> — M (+258/-1)</li><li><a href="../../../e2e/effect-proof.spec.js"><code>e2e/effect-proof.spec.js</code></a> — M (+28/-1)</li><li><a href="../../../e2e/import-filter.spec.js"><code>e2e/import-filter.spec.js</code></a> — A (+37/-0)</li><li><a href="../../../e2e/write-bytes.spec.js"><code>e2e/write-bytes.spec.js</code></a> — A (+914/-0)</li><li><a href="../../../e2e/write-faults.spec.js"><code>e2e/write-faults.spec.js</code></a> — M (+7/-7)</li><li><a href="../../../e2e/wrong-target.spec.js"><code>e2e/wrong-target.spec.js</code></a> — A (+195/-0)</li><li><a href="../../../lib/layers-core.js"><code>lib/layers-core.js</code></a> — M (+27/-10)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-3-2">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-2-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">3.2</span> test (3)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-3-2-body">
+    <div class="section-main"><ul><li><a href="../specs/2026-12-25-s12-1-origin-rule-design.md"><code>docs/superpowers/specs/2026-12-25-s12-1-origin-rule-design.md</code></a> — M (+53/-3)</li><li><a href="../specs/2026-12-30-s12-16-real-body-design.md"><code>docs/superpowers/specs/2026-12-30-s12-16-real-body-design.md</code></a> — A (+178/-0)</li><li><a href="../../../test/layers-core.test.js"><code>test/layers-core.test.js</code></a> — M (+47/-0)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-3-3">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-3-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">3.3</span> doc (22)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-3-3-body">
+    <div class="section-main"><ul><li><a href="../../../README.md"><code>README.md</code></a> — M (+8/-5)</li><li><a href="../../../changelog.d/docs-261230-0-s12-16-real-body.md"><code>changelog.d/docs-261230-0-s12-16-real-body.md</code></a> — A (+9/-0)</li><li><a href="../../../changelog.d/fix-261230-0-s12-14-import-filter.md"><code>changelog.d/fix-261230-0-s12-14-import-filter.md</code></a> — A (+10/-0)</li><li><a href="../../../changelog.d/fix-261230-0-s12-15-wrong-writes.md"><code>changelog.d/fix-261230-0-s12-15-wrong-writes.md</code></a> — A (+12/-0)</li><li><a href="../../../changelog.d/fix-261230-0-s12-2a-file-write-safety.md"><code>changelog.d/fix-261230-0-s12-2a-file-write-safety.md</code></a> — A (+27/-0)</li><li><a href="../../ARCHITECTURE.md"><code>docs/ARCHITECTURE.md</code></a> — M (+72/-26)</li><li><a href="../../LOCAL-SETUP.md"><code>docs/LOCAL-SETUP.md</code></a> — M (+11/-0)</li><li><a href="../../RELEASE-CHECKLIST.md"><code>docs/RELEASE-CHECKLIST.md</code></a> — M (+5/-4)</li><li><a href="../../_index.md"><code>docs/_index.md</code></a> — M (+11/-11)</li><li><a href="../../architecture-decisions.md"><code>docs/architecture-decisions.md</code></a> — M (+5/-2)</li><li><a href="../../layers-json.md"><code>docs/layers-json.md</code></a> — M (+2/-2)</li><li><a href="../../layers-requisitos.md"><code>docs/layers-requisitos.md</code></a> — M (+2/-1)</li><li><a href="../../roadmap.config.json"><code>docs/roadmap.config.json</code></a> — M (+5/-1)</li><li><a href="../../roadmap.data.json"><code>docs/roadmap.data.json</code></a> — M (+155/-18)</li><li><a href="../../roadmap.md"><code>docs/roadmap.md</code></a> — M (+5/-1)</li><li><a href="../../shortcuts.md"><code>docs/shortcuts.md</code></a> — M (+4/-4)</li><li><a href="../plans/2026-12-30-s12-16-real-body.md"><code>docs/superpowers/plans/2026-12-30-s12-16-real-body.md</code></a> — A (+277/-0)</li><li><a href="../plans/2026-12-30-s12-2a-file-write-safety.md"><code>docs/superpowers/plans/2026-12-30-s12-2a-file-write-safety.md</code></a> — A (+172/-0)</li><li><a href="2026-12-30-s12-14-import-filter.html"><code>docs/superpowers/reports/2026-12-30-s12-14-import-filter.html</code></a> — A (+701/-0)</li><li><a href="2026-12-30-s12-14-import-filter.md"><code>docs/superpowers/reports/2026-12-30-s12-14-import-filter.md</code></a> — A (+88/-0)</li><li><a href="2026-12-30-s12-15-wrong-writes.html"><code>docs/superpowers/reports/2026-12-30-s12-15-wrong-writes.html</code></a> — A (+701/-0)</li><li><a href="2026-12-30-s12-15-wrong-writes.md"><code>docs/superpowers/reports/2026-12-30-s12-15-wrong-writes.md</code></a> — A (+106/-0)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-3-4">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-4-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">3.4</span> other (1)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-3-4-body">
+    <div class="section-main"><ul><li><a href="../../../index.html"><code>index.html</code></a> — M (+270/-128)</li></ul></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-4">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-4-body" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">4</span> Testes</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-4-body">
+    <div class="section-main"><ul><li><strong>Atributos <code>[Fact]</code>/<code>[Theory]</code> em arquivos de teste tocados:</strong> 0</li></ul>
+<p><strong>Arquivos:</strong></p>
+<ul><li><a href="../../../test/layers-core.test.js"><code>test/layers-core.test.js</code></a></li></ul></div>
+  </div>
+  
+</section>
+<section class="top-section" id="sec-5">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-5-body" data-sub="sec-5-subs" data-tree="sec-5" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">5</span> Commits ↔ changelog</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-5-body">
+    <div class="section-main"><ul><li><strong>Fixed:</strong> Arquivo que não é UTF-8 é recusado antes de qualquer gravação, e o BOM se mantém no arquivo, no histórico, no Reverter e no Exportar. (S12.2a)</li><li><a href="https://github.com/brunomaida/Layers/commit/9d48d1a15c4b50d2be64f4ba91f9ef65da9ad799"><code>9d48d1a</code></a> docs(S12.2a): reserve the leaf and plan the file write fixes</li><li><a href="https://github.com/brunomaida/Layers/commit/8d411f6b5b81a4ef59f15a63434bf2cd048cf192"><code>8d411f6</code></a> docs(S12.2a): fix the plan after its review</li><li><a href="https://github.com/brunomaida/Layers/commit/198db6ce180781eac855698ace2c950a9af38a0a"><code>198db6c</code></a> fix(S12.2a): keep every byte of the project files on write (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/fc26a17b94451deeaf60bb61e1deaecff8d74c7b"><code>fc26a17</code></a> docs(S12.14): register the project HTML filter leaf</li><li><a href="https://github.com/brunomaida/Layers/commit/9f862ab2c3230b263f8c285ba596e8b2163c55b5"><code>9f862ab</code></a> fix(S12.14): test project addresses the way the browser reads them</li><li><a href="https://github.com/brunomaida/Layers/commit/adf13f2d3950f04db78da140325f59e07a44a377"><code>adf13f2</code></a> docs(S12.14): close leaf S12.14</li><li><a href="https://github.com/brunomaida/Layers/commit/385fb3a765f58c05753462f75926f6628045bcc3"><code>385fb3a</code></a> fix(S12.2a): skip a .bak only after this page made one (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/12612a0e175932236a5ab0ba17d61fb4736f6e56"><code>12612a0</code></a> docs(S12.2a): exported copies keep the byte order mark</li><li><a href="https://github.com/brunomaida/Layers/commit/3b08484529ccad4728f9917688e4eeac41624ff1"><code>3b08484</code></a> fix(S12.14): tighten the import filter test and align docs</li><li><a href="https://github.com/brunomaida/Layers/commit/dcd00cabddbbb19c465d5d58f7cd7bb6ae007867"><code>dcd00ca</code></a> Merge branch &#x27;fix/261230-0-s12-14-import-filter&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/f57dbadadf6d3dab071f302965aedfe4244a00d1"><code>f57dbad</code></a> docs(S12.15): register the wrong-target fixes leaf</li><li><a href="https://github.com/brunomaida/Layers/commit/ce6889a8f0664281af840dbac23583b12b133a2a"><code>ce6889a</code></a> fix(S12.2a): keep a write in its folder and refuse a late outside change (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/d5387f9d13d2ca8f0ec7a3f37741b98c25601832"><code>d5387f9</code></a> fix(S12.15): write to the rule the browser applies and only to it</li><li><a href="https://github.com/brunomaida/Layers/commit/fcda9beb8a6f504a918b7e13ca1fbfa8333529ad"><code>fcda9be</code></a> fix(S12.2a): one requests write at a time (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/79259814768c11e05a1a39c7a287e1fc556cf35e"><code>7925981</code></a> fix(S12.2a): approve only what the plan listed (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/20d17b66d5eb3465228b8582ceffaa0242077e33"><code>20d17b6</code></a> fix(S12.15): keep new rules out of inactive sheets and the saved session whole</li><li><a href="https://github.com/brunomaida/Layers/commit/ad63b0986237ba0d748c92ab25847ae8f580e9e1"><code>ad63b09</code></a> docs(S12.15): close leaf S12.15</li><li><a href="https://github.com/brunomaida/Layers/commit/d95458bd0d2b83a08aa8dab1039f811e1eeeab3b"><code>d95458b</code></a> Merge branch &#x27;fix/261230-0-s12-15-wrong-writes&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/e79eff496ab2bdccc88309cc7d0227cb821ad919"><code>e79eff4</code></a> fix(S12.2a): keep a moved edit pending and answer every refused request write (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/6401dd713320517299c0695a99c5cbb3614987f9"><code>6401dd7</code></a> fix(S12.2a): hold a written edit only when a late order shows (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/e39e7d2543b37f14b367b7d1f2dfabc4d1087b3f"><code>e39e7d2</code></a> docs(S12.16): register the real body leaf and draft its spec</li><li><a href="https://github.com/brunomaida/Layers/commit/25f3ec4961066c1ec987cbfe9b9dbee50997a2d1"><code>25f3ec4</code></a> docs(S12.16): correct the fixture counts of the spike</li><li><a href="https://github.com/brunomaida/Layers/commit/c53d93dae1fac83641b8df6a1e25eb0b46606043"><code>c53d93d</code></a> docs(S12.16): rewrite the design after the review and record the owner&#x27;s answers</li><li><a href="https://github.com/brunomaida/Layers/commit/88e29109bcb46e708bc34ffe85f42303006842c9"><code>88e2910</code></a> fix(S12.2a): refuse to export over the project (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/f57157efb7860d7a2f7fb7e466e9d21c6e0fea83"><code>f57157e</code></a> docs(S12.16): close the second review of the design</li><li><a href="https://github.com/brunomaida/Layers/commit/73aeb3d952fdfbded5a02ae156fedeb179c1628d"><code>73aeb3d</code></a> fix(S12.2a): export only what was written and keep the project still while it writes (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/232f1c63c9fdcfe43f798b2ed4aa76c37f52b1e3"><code>232f1c6</code></a> fix(S12.2a): never let two exports write together (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/53f5b0e463c5556864c53de16e14ebd000221e76"><code>53f5b0e</code></a> docs(S12.16): plan the real body on the stage</li><li><a href="https://github.com/brunomaida/Layers/commit/50c91b9acf8699d2920ee709f08eb82e8b1fc3ea"><code>50c91b9</code></a> docs(S12.16): close the review of the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/38f65bd0cb0fa09825c880c7f37d228f68663d62"><code>38f65bd</code></a> docs(S12.2a): file write safety and the re-review backlog (S12.2a Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/dd9aa5f6e6f2c2b336c53db6c50dac0aac8855d5"><code>dd9aa5f</code></a> docs(S12.16): approve the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/baac04bddf105c6cd35e5c7419cf85553f5628cf"><code>baac04b</code></a> Merge branch &#x27;docs/261230-0-s12-16-real-body&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/d17929b5413e4f6b4b514d9ef0e3a3a52c2a5d34"><code>d17929b</code></a> Merge remote-tracking branch &#x27;origin/develop&#x27; into fix/261230-0-s12-2a-file-write-safety</li><li><a href="https://github.com/brunomaida/Layers/commit/9590d9e39dd7f8e42f000243a3361349f0d398ce"><code>9590d9e</code></a> test(S12.2a): wait for the end of Aprovar before reading the stage</li><li><a href="https://github.com/brunomaida/Layers/commit/923a11c822a574778b6eebc1e623296f6ee954c5"><code>923a11c</code></a> fix(S12.2a): keep a draft saved again during Aprovar</li><li><a href="https://github.com/brunomaida/Layers/commit/a4edb213329ca9044cd4dafe444d39f949bf532d"><code>a4edb21</code></a> fix(S12.2a): keep a draft saved by hand when its Gerar was closed</li><li><a href="https://github.com/brunomaida/Layers/commit/974371292c13e38f07ba6728d869413e902cdc20"><code>9743712</code></a> fix(S12.2a): no .bak of a text that this page wrote over a copied one</li><li><a href="https://github.com/brunomaida/Layers/commit/1ef91919c958fc412e072d7710328855b7c96258"><code>1ef9191</code></a> fix(S12.2a): leave no empty file after a failed write</li><li><a href="https://github.com/brunomaida/Layers/commit/2ede87c15d09d50c5988c61054c4d75c77b6c778"><code>2ede87c</code></a> docs(S12.2a): close the review findings and recount the backlog</li><li><a href="https://github.com/brunomaida/Layers/commit/54a74f01e9a64d8a82e85ab67eb0a6148a75677b"><code>54a74f0</code></a> docs(S12.2a): list the draft window among the writes that can lose text</li><li><a href="https://github.com/brunomaida/Layers/commit/9408e0e9397b3b30384fbc49fcda610a2b3f95fc"><code>9408e0e</code></a> fix(S12.2a): check a file is still empty before each removal</li><li><a href="https://github.com/brunomaida/Layers/commit/5630bee6b14bc35bcbacf9f87e2076188ba65546"><code>5630bee</code></a> docs(S12.2a): record the late repaint after a reorder as X5</li><li><strong>Fixed:</strong> Um <code>.bak</code> ou <code>.tmp</code> do usuário não é mais sobrescrito: uma cópia nova vai para o primeiro <code>.bak-N</code> livre e o temporário é <code>&lt;arquivo&gt;.layers.tmp</code>. Aprovar e reverter em várias sessões não acumula cópias (<code>Reverter_EmVariasSessoes_NaoAcumulaBak</code>).</li><li><a href="https://github.com/brunomaida/Layers/commit/385fb3a765f58c05753462f75926f6628045bcc3"><code>385fb3a</code></a> fix(S12.2a): skip a .bak only after this page made one (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/9590d9e39dd7f8e42f000243a3361349f0d398ce"><code>9590d9e</code></a> test(S12.2a): wait for the end of Aprovar before reading the stage</li><li><a href="https://github.com/brunomaida/Layers/commit/923a11c822a574778b6eebc1e623296f6ee954c5"><code>923a11c</code></a> fix(S12.2a): keep a draft saved again during Aprovar</li><li><a href="https://github.com/brunomaida/Layers/commit/974371292c13e38f07ba6728d869413e902cdc20"><code>9743712</code></a> fix(S12.2a): no .bak of a text that this page wrote over a copied one</li><li><strong>Fixed:</strong> A gravação fica na pasta em que começou e recusa o arquivo mudado por fora durante ela; &quot;Gravar pedidos&quot; grava um de cada vez.</li><li><a href="https://github.com/brunomaida/Layers/commit/9d48d1a15c4b50d2be64f4ba91f9ef65da9ad799"><code>9d48d1a</code></a> docs(S12.2a): reserve the leaf and plan the file write fixes</li><li><a href="https://github.com/brunomaida/Layers/commit/8d411f6b5b81a4ef59f15a63434bf2cd048cf192"><code>8d411f6</code></a> docs(S12.2a): fix the plan after its review</li><li><a href="https://github.com/brunomaida/Layers/commit/198db6ce180781eac855698ace2c950a9af38a0a"><code>198db6c</code></a> fix(S12.2a): keep every byte of the project files on write (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/fc26a17b94451deeaf60bb61e1deaecff8d74c7b"><code>fc26a17</code></a> docs(S12.14): register the project HTML filter leaf</li><li><a href="https://github.com/brunomaida/Layers/commit/9f862ab2c3230b263f8c285ba596e8b2163c55b5"><code>9f862ab</code></a> fix(S12.14): test project addresses the way the browser reads them</li><li><a href="https://github.com/brunomaida/Layers/commit/adf13f2d3950f04db78da140325f59e07a44a377"><code>adf13f2</code></a> docs(S12.14): close leaf S12.14</li><li><a href="https://github.com/brunomaida/Layers/commit/b380373eaa76d836457de0626eecdf3a29a08cf5"><code>b380373</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/385fb3a765f58c05753462f75926f6628045bcc3"><code>385fb3a</code></a> fix(S12.2a): skip a .bak only after this page made one (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/12612a0e175932236a5ab0ba17d61fb4736f6e56"><code>12612a0</code></a> docs(S12.2a): exported copies keep the byte order mark</li><li><a href="https://github.com/brunomaida/Layers/commit/3b08484529ccad4728f9917688e4eeac41624ff1"><code>3b08484</code></a> fix(S12.14): tighten the import filter test and align docs</li><li><a href="https://github.com/brunomaida/Layers/commit/54e80cb1298cc13efe9d50a11dea25e9fd882901"><code>54e80cb</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/dcd00cabddbbb19c465d5d58f7cd7bb6ae007867"><code>dcd00ca</code></a> Merge branch &#x27;fix/261230-0-s12-14-import-filter&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/f57dbadadf6d3dab071f302965aedfe4244a00d1"><code>f57dbad</code></a> docs(S12.15): register the wrong-target fixes leaf</li><li><a href="https://github.com/brunomaida/Layers/commit/ce6889a8f0664281af840dbac23583b12b133a2a"><code>ce6889a</code></a> fix(S12.2a): keep a write in its folder and refuse a late outside change (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/d5387f9d13d2ca8f0ec7a3f37741b98c25601832"><code>d5387f9</code></a> fix(S12.15): write to the rule the browser applies and only to it</li><li><a href="https://github.com/brunomaida/Layers/commit/fcda9beb8a6f504a918b7e13ca1fbfa8333529ad"><code>fcda9be</code></a> fix(S12.2a): one requests write at a time (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/79259814768c11e05a1a39c7a287e1fc556cf35e"><code>7925981</code></a> fix(S12.2a): approve only what the plan listed (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/20d17b66d5eb3465228b8582ceffaa0242077e33"><code>20d17b6</code></a> fix(S12.15): keep new rules out of inactive sheets and the saved session whole</li><li><a href="https://github.com/brunomaida/Layers/commit/ad63b0986237ba0d748c92ab25847ae8f580e9e1"><code>ad63b09</code></a> docs(S12.15): close leaf S12.15</li><li><a href="https://github.com/brunomaida/Layers/commit/ebbefcefa010de14604a83cb07772dd20b127e22"><code>ebbefce</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/d95458bd0d2b83a08aa8dab1039f811e1eeeab3b"><code>d95458b</code></a> Merge branch &#x27;fix/261230-0-s12-15-wrong-writes&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/e79eff496ab2bdccc88309cc7d0227cb821ad919"><code>e79eff4</code></a> fix(S12.2a): keep a moved edit pending and answer every refused request write (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/6401dd713320517299c0695a99c5cbb3614987f9"><code>6401dd7</code></a> fix(S12.2a): hold a written edit only when a late order shows (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/e39e7d2543b37f14b367b7d1f2dfabc4d1087b3f"><code>e39e7d2</code></a> docs(S12.16): register the real body leaf and draft its spec</li><li><a href="https://github.com/brunomaida/Layers/commit/25f3ec4961066c1ec987cbfe9b9dbee50997a2d1"><code>25f3ec4</code></a> docs(S12.16): correct the fixture counts of the spike</li><li><a href="https://github.com/brunomaida/Layers/commit/c53d93dae1fac83641b8df6a1e25eb0b46606043"><code>c53d93d</code></a> docs(S12.16): rewrite the design after the review and record the owner&#x27;s answers</li><li><a href="https://github.com/brunomaida/Layers/commit/88e29109bcb46e708bc34ffe85f42303006842c9"><code>88e2910</code></a> fix(S12.2a): refuse to export over the project (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/f57157efb7860d7a2f7fb7e466e9d21c6e0fea83"><code>f57157e</code></a> docs(S12.16): close the second review of the design</li><li><a href="https://github.com/brunomaida/Layers/commit/73aeb3d952fdfbded5a02ae156fedeb179c1628d"><code>73aeb3d</code></a> fix(S12.2a): export only what was written and keep the project still while it writes (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/232f1c63c9fdcfe43f798b2ed4aa76c37f52b1e3"><code>232f1c6</code></a> fix(S12.2a): never let two exports write together (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/53f5b0e463c5556864c53de16e14ebd000221e76"><code>53f5b0e</code></a> docs(S12.16): plan the real body on the stage</li><li><a href="https://github.com/brunomaida/Layers/commit/f6948ecde0b558028407d44ade8c6d8d04c0e305"><code>f6948ec</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/50c91b9acf8699d2920ee709f08eb82e8b1fc3ea"><code>50c91b9</code></a> docs(S12.16): close the review of the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/38f65bd0cb0fa09825c880c7f37d228f68663d62"><code>38f65bd</code></a> docs(S12.2a): file write safety and the re-review backlog (S12.2a Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/dd9aa5f6e6f2c2b336c53db6c50dac0aac8855d5"><code>dd9aa5f</code></a> docs(S12.16): approve the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/baac04bddf105c6cd35e5c7419cf85553f5628cf"><code>baac04b</code></a> Merge branch &#x27;docs/261230-0-s12-16-real-body&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/d17929b5413e4f6b4b514d9ef0e3a3a52c2a5d34"><code>d17929b</code></a> Merge remote-tracking branch &#x27;origin/develop&#x27; into fix/261230-0-s12-2a-file-write-safety</li><li><a href="https://github.com/brunomaida/Layers/commit/9590d9e39dd7f8e42f000243a3361349f0d398ce"><code>9590d9e</code></a> test(S12.2a): wait for the end of Aprovar before reading the stage</li><li><a href="https://github.com/brunomaida/Layers/commit/923a11c822a574778b6eebc1e623296f6ee954c5"><code>923a11c</code></a> fix(S12.2a): keep a draft saved again during Aprovar</li><li><a href="https://github.com/brunomaida/Layers/commit/a4edb213329ca9044cd4dafe444d39f949bf532d"><code>a4edb21</code></a> fix(S12.2a): keep a draft saved by hand when its Gerar was closed</li><li><a href="https://github.com/brunomaida/Layers/commit/974371292c13e38f07ba6728d869413e902cdc20"><code>9743712</code></a> fix(S12.2a): no .bak of a text that this page wrote over a copied one</li><li><a href="https://github.com/brunomaida/Layers/commit/1ef91919c958fc412e072d7710328855b7c96258"><code>1ef9191</code></a> fix(S12.2a): leave no empty file after a failed write</li><li><a href="https://github.com/brunomaida/Layers/commit/2ede87c15d09d50c5988c61054c4d75c77b6c778"><code>2ede87c</code></a> docs(S12.2a): close the review findings and recount the backlog</li><li><a href="https://github.com/brunomaida/Layers/commit/54a74f01e9a64d8a82e85ab67eb0a6148a75677b"><code>54a74f0</code></a> docs(S12.2a): list the draft window among the writes that can lose text</li><li><a href="https://github.com/brunomaida/Layers/commit/9408e0e9397b3b30384fbc49fcda610a2b3f95fc"><code>9408e0e</code></a> fix(S12.2a): check a file is still empty before each removal</li><li><a href="https://github.com/brunomaida/Layers/commit/5630bee6b14bc35bcbacf9f87e2076188ba65546"><code>5630bee</code></a> docs(S12.2a): record the late repaint after a reorder as X5</li><li><strong>Fixed:</strong> O Aprovar aprova só o que o plano listou; o que foi editado depois fica pendente.</li><li><a href="https://github.com/brunomaida/Layers/commit/9590d9e39dd7f8e42f000243a3361349f0d398ce"><code>9590d9e</code></a> test(S12.2a): wait for the end of Aprovar before reading the stage</li><li><a href="https://github.com/brunomaida/Layers/commit/923a11c822a574778b6eebc1e623296f6ee954c5"><code>923a11c</code></a> fix(S12.2a): keep a draft saved again during Aprovar</li><li><strong>Fixed:</strong> Com um diálogo aberto, a página atrás dele fica inerte; ao fechar, o foco volta, e o Esc fecha primeiro o diálogo.</li><li><a href="https://github.com/brunomaida/Layers/commit/9d48d1a15c4b50d2be64f4ba91f9ef65da9ad799"><code>9d48d1a</code></a> docs(S12.2a): reserve the leaf and plan the file write fixes</li><li><a href="https://github.com/brunomaida/Layers/commit/8d411f6b5b81a4ef59f15a63434bf2cd048cf192"><code>8d411f6</code></a> docs(S12.2a): fix the plan after its review</li><li><a href="https://github.com/brunomaida/Layers/commit/198db6ce180781eac855698ace2c950a9af38a0a"><code>198db6c</code></a> fix(S12.2a): keep every byte of the project files on write (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/fc26a17b94451deeaf60bb61e1deaecff8d74c7b"><code>fc26a17</code></a> docs(S12.14): register the project HTML filter leaf</li><li><a href="https://github.com/brunomaida/Layers/commit/9f862ab2c3230b263f8c285ba596e8b2163c55b5"><code>9f862ab</code></a> fix(S12.14): test project addresses the way the browser reads them</li><li><a href="https://github.com/brunomaida/Layers/commit/adf13f2d3950f04db78da140325f59e07a44a377"><code>adf13f2</code></a> docs(S12.14): close leaf S12.14</li><li><a href="https://github.com/brunomaida/Layers/commit/b380373eaa76d836457de0626eecdf3a29a08cf5"><code>b380373</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/385fb3a765f58c05753462f75926f6628045bcc3"><code>385fb3a</code></a> fix(S12.2a): skip a .bak only after this page made one (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/12612a0e175932236a5ab0ba17d61fb4736f6e56"><code>12612a0</code></a> docs(S12.2a): exported copies keep the byte order mark</li><li><a href="https://github.com/brunomaida/Layers/commit/3b08484529ccad4728f9917688e4eeac41624ff1"><code>3b08484</code></a> fix(S12.14): tighten the import filter test and align docs</li><li><a href="https://github.com/brunomaida/Layers/commit/54e80cb1298cc13efe9d50a11dea25e9fd882901"><code>54e80cb</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/dcd00cabddbbb19c465d5d58f7cd7bb6ae007867"><code>dcd00ca</code></a> Merge branch &#x27;fix/261230-0-s12-14-import-filter&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/f57dbadadf6d3dab071f302965aedfe4244a00d1"><code>f57dbad</code></a> docs(S12.15): register the wrong-target fixes leaf</li><li><a href="https://github.com/brunomaida/Layers/commit/ce6889a8f0664281af840dbac23583b12b133a2a"><code>ce6889a</code></a> fix(S12.2a): keep a write in its folder and refuse a late outside change (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/d5387f9d13d2ca8f0ec7a3f37741b98c25601832"><code>d5387f9</code></a> fix(S12.15): write to the rule the browser applies and only to it</li><li><a href="https://github.com/brunomaida/Layers/commit/fcda9beb8a6f504a918b7e13ca1fbfa8333529ad"><code>fcda9be</code></a> fix(S12.2a): one requests write at a time (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/79259814768c11e05a1a39c7a287e1fc556cf35e"><code>7925981</code></a> fix(S12.2a): approve only what the plan listed (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/20d17b66d5eb3465228b8582ceffaa0242077e33"><code>20d17b6</code></a> fix(S12.15): keep new rules out of inactive sheets and the saved session whole</li><li><a href="https://github.com/brunomaida/Layers/commit/ad63b0986237ba0d748c92ab25847ae8f580e9e1"><code>ad63b09</code></a> docs(S12.15): close leaf S12.15</li><li><a href="https://github.com/brunomaida/Layers/commit/ebbefcefa010de14604a83cb07772dd20b127e22"><code>ebbefce</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/d95458bd0d2b83a08aa8dab1039f811e1eeeab3b"><code>d95458b</code></a> Merge branch &#x27;fix/261230-0-s12-15-wrong-writes&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/e79eff496ab2bdccc88309cc7d0227cb821ad919"><code>e79eff4</code></a> fix(S12.2a): keep a moved edit pending and answer every refused request write (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/6401dd713320517299c0695a99c5cbb3614987f9"><code>6401dd7</code></a> fix(S12.2a): hold a written edit only when a late order shows (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/e39e7d2543b37f14b367b7d1f2dfabc4d1087b3f"><code>e39e7d2</code></a> docs(S12.16): register the real body leaf and draft its spec</li><li><a href="https://github.com/brunomaida/Layers/commit/25f3ec4961066c1ec987cbfe9b9dbee50997a2d1"><code>25f3ec4</code></a> docs(S12.16): correct the fixture counts of the spike</li><li><a href="https://github.com/brunomaida/Layers/commit/c53d93dae1fac83641b8df6a1e25eb0b46606043"><code>c53d93d</code></a> docs(S12.16): rewrite the design after the review and record the owner&#x27;s answers</li><li><a href="https://github.com/brunomaida/Layers/commit/88e29109bcb46e708bc34ffe85f42303006842c9"><code>88e2910</code></a> fix(S12.2a): refuse to export over the project (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/f57157efb7860d7a2f7fb7e466e9d21c6e0fea83"><code>f57157e</code></a> docs(S12.16): close the second review of the design</li><li><a href="https://github.com/brunomaida/Layers/commit/73aeb3d952fdfbded5a02ae156fedeb179c1628d"><code>73aeb3d</code></a> fix(S12.2a): export only what was written and keep the project still while it writes (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/232f1c63c9fdcfe43f798b2ed4aa76c37f52b1e3"><code>232f1c6</code></a> fix(S12.2a): never let two exports write together (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/53f5b0e463c5556864c53de16e14ebd000221e76"><code>53f5b0e</code></a> docs(S12.16): plan the real body on the stage</li><li><a href="https://github.com/brunomaida/Layers/commit/f6948ecde0b558028407d44ade8c6d8d04c0e305"><code>f6948ec</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/50c91b9acf8699d2920ee709f08eb82e8b1fc3ea"><code>50c91b9</code></a> docs(S12.16): close the review of the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/38f65bd0cb0fa09825c880c7f37d228f68663d62"><code>38f65bd</code></a> docs(S12.2a): file write safety and the re-review backlog (S12.2a Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/dd9aa5f6e6f2c2b336c53db6c50dac0aac8855d5"><code>dd9aa5f</code></a> docs(S12.16): approve the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/baac04bddf105c6cd35e5c7419cf85553f5628cf"><code>baac04b</code></a> Merge branch &#x27;docs/261230-0-s12-16-real-body&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/d17929b5413e4f6b4b514d9ef0e3a3a52c2a5d34"><code>d17929b</code></a> Merge remote-tracking branch &#x27;origin/develop&#x27; into fix/261230-0-s12-2a-file-write-safety</li><li><a href="https://github.com/brunomaida/Layers/commit/9590d9e39dd7f8e42f000243a3361349f0d398ce"><code>9590d9e</code></a> test(S12.2a): wait for the end of Aprovar before reading the stage</li><li><a href="https://github.com/brunomaida/Layers/commit/923a11c822a574778b6eebc1e623296f6ee954c5"><code>923a11c</code></a> fix(S12.2a): keep a draft saved again during Aprovar</li><li><a href="https://github.com/brunomaida/Layers/commit/a4edb213329ca9044cd4dafe444d39f949bf532d"><code>a4edb21</code></a> fix(S12.2a): keep a draft saved by hand when its Gerar was closed</li><li><a href="https://github.com/brunomaida/Layers/commit/974371292c13e38f07ba6728d869413e902cdc20"><code>9743712</code></a> fix(S12.2a): no .bak of a text that this page wrote over a copied one</li><li><a href="https://github.com/brunomaida/Layers/commit/1ef91919c958fc412e072d7710328855b7c96258"><code>1ef9191</code></a> fix(S12.2a): leave no empty file after a failed write</li><li><a href="https://github.com/brunomaida/Layers/commit/2ede87c15d09d50c5988c61054c4d75c77b6c778"><code>2ede87c</code></a> docs(S12.2a): close the review findings and recount the backlog</li><li><a href="https://github.com/brunomaida/Layers/commit/54a74f01e9a64d8a82e85ab67eb0a6148a75677b"><code>54a74f0</code></a> docs(S12.2a): list the draft window among the writes that can lose text</li><li><a href="https://github.com/brunomaida/Layers/commit/9408e0e9397b3b30384fbc49fcda610a2b3f95fc"><code>9408e0e</code></a> fix(S12.2a): check a file is still empty before each removal</li><li><a href="https://github.com/brunomaida/Layers/commit/5630bee6b14bc35bcbacf9f87e2076188ba65546"><code>5630bee</code></a> docs(S12.2a): record the late repaint after a reorder as X5</li><li><strong>Fixed:</strong> O Exportar recusa o projeto como destino, e o manifesto não lista o que foi recusado.</li><li><a href="https://github.com/brunomaida/Layers/commit/9d48d1a15c4b50d2be64f4ba91f9ef65da9ad799"><code>9d48d1a</code></a> docs(S12.2a): reserve the leaf and plan the file write fixes</li><li><a href="https://github.com/brunomaida/Layers/commit/8d411f6b5b81a4ef59f15a63434bf2cd048cf192"><code>8d411f6</code></a> docs(S12.2a): fix the plan after its review</li><li><a href="https://github.com/brunomaida/Layers/commit/198db6ce180781eac855698ace2c950a9af38a0a"><code>198db6c</code></a> fix(S12.2a): keep every byte of the project files on write (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/fc26a17b94451deeaf60bb61e1deaecff8d74c7b"><code>fc26a17</code></a> docs(S12.14): register the project HTML filter leaf</li><li><a href="https://github.com/brunomaida/Layers/commit/9f862ab2c3230b263f8c285ba596e8b2163c55b5"><code>9f862ab</code></a> fix(S12.14): test project addresses the way the browser reads them</li><li><a href="https://github.com/brunomaida/Layers/commit/adf13f2d3950f04db78da140325f59e07a44a377"><code>adf13f2</code></a> docs(S12.14): close leaf S12.14</li><li><a href="https://github.com/brunomaida/Layers/commit/b380373eaa76d836457de0626eecdf3a29a08cf5"><code>b380373</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/385fb3a765f58c05753462f75926f6628045bcc3"><code>385fb3a</code></a> fix(S12.2a): skip a .bak only after this page made one (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/12612a0e175932236a5ab0ba17d61fb4736f6e56"><code>12612a0</code></a> docs(S12.2a): exported copies keep the byte order mark</li><li><a href="https://github.com/brunomaida/Layers/commit/3b08484529ccad4728f9917688e4eeac41624ff1"><code>3b08484</code></a> fix(S12.14): tighten the import filter test and align docs</li><li><a href="https://github.com/brunomaida/Layers/commit/54e80cb1298cc13efe9d50a11dea25e9fd882901"><code>54e80cb</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/dcd00cabddbbb19c465d5d58f7cd7bb6ae007867"><code>dcd00ca</code></a> Merge branch &#x27;fix/261230-0-s12-14-import-filter&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/f57dbadadf6d3dab071f302965aedfe4244a00d1"><code>f57dbad</code></a> docs(S12.15): register the wrong-target fixes leaf</li><li><a href="https://github.com/brunomaida/Layers/commit/ce6889a8f0664281af840dbac23583b12b133a2a"><code>ce6889a</code></a> fix(S12.2a): keep a write in its folder and refuse a late outside change (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/d5387f9d13d2ca8f0ec7a3f37741b98c25601832"><code>d5387f9</code></a> fix(S12.15): write to the rule the browser applies and only to it</li><li><a href="https://github.com/brunomaida/Layers/commit/fcda9beb8a6f504a918b7e13ca1fbfa8333529ad"><code>fcda9be</code></a> fix(S12.2a): one requests write at a time (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/79259814768c11e05a1a39c7a287e1fc556cf35e"><code>7925981</code></a> fix(S12.2a): approve only what the plan listed (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/20d17b66d5eb3465228b8582ceffaa0242077e33"><code>20d17b6</code></a> fix(S12.15): keep new rules out of inactive sheets and the saved session whole</li><li><a href="https://github.com/brunomaida/Layers/commit/ad63b0986237ba0d748c92ab25847ae8f580e9e1"><code>ad63b09</code></a> docs(S12.15): close leaf S12.15</li><li><a href="https://github.com/brunomaida/Layers/commit/ebbefcefa010de14604a83cb07772dd20b127e22"><code>ebbefce</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/d95458bd0d2b83a08aa8dab1039f811e1eeeab3b"><code>d95458b</code></a> Merge branch &#x27;fix/261230-0-s12-15-wrong-writes&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/e79eff496ab2bdccc88309cc7d0227cb821ad919"><code>e79eff4</code></a> fix(S12.2a): keep a moved edit pending and answer every refused request write (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/6401dd713320517299c0695a99c5cbb3614987f9"><code>6401dd7</code></a> fix(S12.2a): hold a written edit only when a late order shows (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/e39e7d2543b37f14b367b7d1f2dfabc4d1087b3f"><code>e39e7d2</code></a> docs(S12.16): register the real body leaf and draft its spec</li><li><a href="https://github.com/brunomaida/Layers/commit/25f3ec4961066c1ec987cbfe9b9dbee50997a2d1"><code>25f3ec4</code></a> docs(S12.16): correct the fixture counts of the spike</li><li><a href="https://github.com/brunomaida/Layers/commit/c53d93dae1fac83641b8df6a1e25eb0b46606043"><code>c53d93d</code></a> docs(S12.16): rewrite the design after the review and record the owner&#x27;s answers</li><li><a href="https://github.com/brunomaida/Layers/commit/88e29109bcb46e708bc34ffe85f42303006842c9"><code>88e2910</code></a> fix(S12.2a): refuse to export over the project (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/f57157efb7860d7a2f7fb7e466e9d21c6e0fea83"><code>f57157e</code></a> docs(S12.16): close the second review of the design</li><li><a href="https://github.com/brunomaida/Layers/commit/73aeb3d952fdfbded5a02ae156fedeb179c1628d"><code>73aeb3d</code></a> fix(S12.2a): export only what was written and keep the project still while it writes (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/232f1c63c9fdcfe43f798b2ed4aa76c37f52b1e3"><code>232f1c6</code></a> fix(S12.2a): never let two exports write together (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/53f5b0e463c5556864c53de16e14ebd000221e76"><code>53f5b0e</code></a> docs(S12.16): plan the real body on the stage</li><li><a href="https://github.com/brunomaida/Layers/commit/f6948ecde0b558028407d44ade8c6d8d04c0e305"><code>f6948ec</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/50c91b9acf8699d2920ee709f08eb82e8b1fc3ea"><code>50c91b9</code></a> docs(S12.16): close the review of the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/38f65bd0cb0fa09825c880c7f37d228f68663d62"><code>38f65bd</code></a> docs(S12.2a): file write safety and the re-review backlog (S12.2a Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/dd9aa5f6e6f2c2b336c53db6c50dac0aac8855d5"><code>dd9aa5f</code></a> docs(S12.16): approve the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/baac04bddf105c6cd35e5c7419cf85553f5628cf"><code>baac04b</code></a> Merge branch &#x27;docs/261230-0-s12-16-real-body&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/d17929b5413e4f6b4b514d9ef0e3a3a52c2a5d34"><code>d17929b</code></a> Merge remote-tracking branch &#x27;origin/develop&#x27; into fix/261230-0-s12-2a-file-write-safety</li><li><a href="https://github.com/brunomaida/Layers/commit/9590d9e39dd7f8e42f000243a3361349f0d398ce"><code>9590d9e</code></a> test(S12.2a): wait for the end of Aprovar before reading the stage</li><li><a href="https://github.com/brunomaida/Layers/commit/923a11c822a574778b6eebc1e623296f6ee954c5"><code>923a11c</code></a> fix(S12.2a): keep a draft saved again during Aprovar</li><li><a href="https://github.com/brunomaida/Layers/commit/a4edb213329ca9044cd4dafe444d39f949bf532d"><code>a4edb21</code></a> fix(S12.2a): keep a draft saved by hand when its Gerar was closed</li><li><a href="https://github.com/brunomaida/Layers/commit/974371292c13e38f07ba6728d869413e902cdc20"><code>9743712</code></a> fix(S12.2a): no .bak of a text that this page wrote over a copied one</li><li><a href="https://github.com/brunomaida/Layers/commit/1ef91919c958fc412e072d7710328855b7c96258"><code>1ef9191</code></a> fix(S12.2a): leave no empty file after a failed write</li><li><a href="https://github.com/brunomaida/Layers/commit/2ede87c15d09d50c5988c61054c4d75c77b6c778"><code>2ede87c</code></a> docs(S12.2a): close the review findings and recount the backlog</li><li><a href="https://github.com/brunomaida/Layers/commit/54a74f01e9a64d8a82e85ab67eb0a6148a75677b"><code>54a74f0</code></a> docs(S12.2a): list the draft window among the writes that can lose text</li><li><a href="https://github.com/brunomaida/Layers/commit/9408e0e9397b3b30384fbc49fcda610a2b3f95fc"><code>9408e0e</code></a> fix(S12.2a): check a file is still empty before each removal</li><li><a href="https://github.com/brunomaida/Layers/commit/5630bee6b14bc35bcbacf9f87e2076188ba65546"><code>5630bee</code></a> docs(S12.2a): record the late repaint after a reorder as X5</li><li><strong>Fixed:</strong> Um rascunho salvo à mão durante o Aprovar, ou depois de fechar o diálogo no meio do Gerar, não é mais apagado; o Gerar seguinte guarda uma cópia antes de substituí-lo.</li><li><a href="https://github.com/brunomaida/Layers/commit/9590d9e39dd7f8e42f000243a3361349f0d398ce"><code>9590d9e</code></a> test(S12.2a): wait for the end of Aprovar before reading the stage</li><li><a href="https://github.com/brunomaida/Layers/commit/923a11c822a574778b6eebc1e623296f6ee954c5"><code>923a11c</code></a> fix(S12.2a): keep a draft saved again during Aprovar</li><li><a href="https://github.com/brunomaida/Layers/commit/a4edb213329ca9044cd4dafe444d39f949bf532d"><code>a4edb21</code></a> fix(S12.2a): keep a draft saved by hand when its Gerar was closed</li><li><strong>Fixed:</strong> Uma gravação que falha não deixa mais um arquivo novo vazio, nem no histórico nem em <code>layers-requests.md</code>.</li><li><a href="https://github.com/brunomaida/Layers/commit/fcda9beb8a6f504a918b7e13ca1fbfa8333529ad"><code>fcda9be</code></a> fix(S12.2a): one requests write at a time (S12.2a Task 1)</li><li><strong>Perf:</strong> estimated — o Aprovar lê cada rascunho mais uma vez antes de removê-lo; não medido.</li><li><a href="https://github.com/brunomaida/Layers/commit/9590d9e39dd7f8e42f000243a3361349f0d398ce"><code>9590d9e</code></a> test(S12.2a): wait for the end of Aprovar before reading the stage</li><li><a href="https://github.com/brunomaida/Layers/commit/923a11c822a574778b6eebc1e623296f6ee954c5"><code>923a11c</code></a> fix(S12.2a): keep a draft saved again during Aprovar</li><li><strong>Perf:</strong> estimated — abrir ou fechar um diálogo refaz uma vez o estilo da página atrás dele (<code>inert</code>); o tempo não foi medido.</li><li><a href="https://github.com/brunomaida/Layers/commit/9d48d1a15c4b50d2be64f4ba91f9ef65da9ad799"><code>9d48d1a</code></a> docs(S12.2a): reserve the leaf and plan the file write fixes</li><li><a href="https://github.com/brunomaida/Layers/commit/8d411f6b5b81a4ef59f15a63434bf2cd048cf192"><code>8d411f6</code></a> docs(S12.2a): fix the plan after its review</li><li><a href="https://github.com/brunomaida/Layers/commit/198db6ce180781eac855698ace2c950a9af38a0a"><code>198db6c</code></a> fix(S12.2a): keep every byte of the project files on write (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/fc26a17b94451deeaf60bb61e1deaecff8d74c7b"><code>fc26a17</code></a> docs(S12.14): register the project HTML filter leaf</li><li><a href="https://github.com/brunomaida/Layers/commit/9f862ab2c3230b263f8c285ba596e8b2163c55b5"><code>9f862ab</code></a> fix(S12.14): test project addresses the way the browser reads them</li><li><a href="https://github.com/brunomaida/Layers/commit/adf13f2d3950f04db78da140325f59e07a44a377"><code>adf13f2</code></a> docs(S12.14): close leaf S12.14</li><li><a href="https://github.com/brunomaida/Layers/commit/b380373eaa76d836457de0626eecdf3a29a08cf5"><code>b380373</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/385fb3a765f58c05753462f75926f6628045bcc3"><code>385fb3a</code></a> fix(S12.2a): skip a .bak only after this page made one (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/12612a0e175932236a5ab0ba17d61fb4736f6e56"><code>12612a0</code></a> docs(S12.2a): exported copies keep the byte order mark</li><li><a href="https://github.com/brunomaida/Layers/commit/3b08484529ccad4728f9917688e4eeac41624ff1"><code>3b08484</code></a> fix(S12.14): tighten the import filter test and align docs</li><li><a href="https://github.com/brunomaida/Layers/commit/54e80cb1298cc13efe9d50a11dea25e9fd882901"><code>54e80cb</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/dcd00cabddbbb19c465d5d58f7cd7bb6ae007867"><code>dcd00ca</code></a> Merge branch &#x27;fix/261230-0-s12-14-import-filter&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/f57dbadadf6d3dab071f302965aedfe4244a00d1"><code>f57dbad</code></a> docs(S12.15): register the wrong-target fixes leaf</li><li><a href="https://github.com/brunomaida/Layers/commit/ce6889a8f0664281af840dbac23583b12b133a2a"><code>ce6889a</code></a> fix(S12.2a): keep a write in its folder and refuse a late outside change (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/d5387f9d13d2ca8f0ec7a3f37741b98c25601832"><code>d5387f9</code></a> fix(S12.15): write to the rule the browser applies and only to it</li><li><a href="https://github.com/brunomaida/Layers/commit/fcda9beb8a6f504a918b7e13ca1fbfa8333529ad"><code>fcda9be</code></a> fix(S12.2a): one requests write at a time (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/79259814768c11e05a1a39c7a287e1fc556cf35e"><code>7925981</code></a> fix(S12.2a): approve only what the plan listed (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/20d17b66d5eb3465228b8582ceffaa0242077e33"><code>20d17b6</code></a> fix(S12.15): keep new rules out of inactive sheets and the saved session whole</li><li><a href="https://github.com/brunomaida/Layers/commit/ad63b0986237ba0d748c92ab25847ae8f580e9e1"><code>ad63b09</code></a> docs(S12.15): close leaf S12.15</li><li><a href="https://github.com/brunomaida/Layers/commit/ebbefcefa010de14604a83cb07772dd20b127e22"><code>ebbefce</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/d95458bd0d2b83a08aa8dab1039f811e1eeeab3b"><code>d95458b</code></a> Merge branch &#x27;fix/261230-0-s12-15-wrong-writes&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/e79eff496ab2bdccc88309cc7d0227cb821ad919"><code>e79eff4</code></a> fix(S12.2a): keep a moved edit pending and answer every refused request write (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/6401dd713320517299c0695a99c5cbb3614987f9"><code>6401dd7</code></a> fix(S12.2a): hold a written edit only when a late order shows (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/e39e7d2543b37f14b367b7d1f2dfabc4d1087b3f"><code>e39e7d2</code></a> docs(S12.16): register the real body leaf and draft its spec</li><li><a href="https://github.com/brunomaida/Layers/commit/25f3ec4961066c1ec987cbfe9b9dbee50997a2d1"><code>25f3ec4</code></a> docs(S12.16): correct the fixture counts of the spike</li><li><a href="https://github.com/brunomaida/Layers/commit/c53d93dae1fac83641b8df6a1e25eb0b46606043"><code>c53d93d</code></a> docs(S12.16): rewrite the design after the review and record the owner&#x27;s answers</li><li><a href="https://github.com/brunomaida/Layers/commit/88e29109bcb46e708bc34ffe85f42303006842c9"><code>88e2910</code></a> fix(S12.2a): refuse to export over the project (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/f57157efb7860d7a2f7fb7e466e9d21c6e0fea83"><code>f57157e</code></a> docs(S12.16): close the second review of the design</li><li><a href="https://github.com/brunomaida/Layers/commit/73aeb3d952fdfbded5a02ae156fedeb179c1628d"><code>73aeb3d</code></a> fix(S12.2a): export only what was written and keep the project still while it writes (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/232f1c63c9fdcfe43f798b2ed4aa76c37f52b1e3"><code>232f1c6</code></a> fix(S12.2a): never let two exports write together (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/53f5b0e463c5556864c53de16e14ebd000221e76"><code>53f5b0e</code></a> docs(S12.16): plan the real body on the stage</li><li><a href="https://github.com/brunomaida/Layers/commit/f6948ecde0b558028407d44ade8c6d8d04c0e305"><code>f6948ec</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/50c91b9acf8699d2920ee709f08eb82e8b1fc3ea"><code>50c91b9</code></a> docs(S12.16): close the review of the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/38f65bd0cb0fa09825c880c7f37d228f68663d62"><code>38f65bd</code></a> docs(S12.2a): file write safety and the re-review backlog (S12.2a Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/dd9aa5f6e6f2c2b336c53db6c50dac0aac8855d5"><code>dd9aa5f</code></a> docs(S12.16): approve the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/baac04bddf105c6cd35e5c7419cf85553f5628cf"><code>baac04b</code></a> Merge branch &#x27;docs/261230-0-s12-16-real-body&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/d17929b5413e4f6b4b514d9ef0e3a3a52c2a5d34"><code>d17929b</code></a> Merge remote-tracking branch &#x27;origin/develop&#x27; into fix/261230-0-s12-2a-file-write-safety</li><li><a href="https://github.com/brunomaida/Layers/commit/9590d9e39dd7f8e42f000243a3361349f0d398ce"><code>9590d9e</code></a> test(S12.2a): wait for the end of Aprovar before reading the stage</li><li><a href="https://github.com/brunomaida/Layers/commit/923a11c822a574778b6eebc1e623296f6ee954c5"><code>923a11c</code></a> fix(S12.2a): keep a draft saved again during Aprovar</li><li><a href="https://github.com/brunomaida/Layers/commit/a4edb213329ca9044cd4dafe444d39f949bf532d"><code>a4edb21</code></a> fix(S12.2a): keep a draft saved by hand when its Gerar was closed</li><li><a href="https://github.com/brunomaida/Layers/commit/974371292c13e38f07ba6728d869413e902cdc20"><code>9743712</code></a> fix(S12.2a): no .bak of a text that this page wrote over a copied one</li><li><a href="https://github.com/brunomaida/Layers/commit/1ef91919c958fc412e072d7710328855b7c96258"><code>1ef9191</code></a> fix(S12.2a): leave no empty file after a failed write</li><li><a href="https://github.com/brunomaida/Layers/commit/2ede87c15d09d50c5988c61054c4d75c77b6c778"><code>2ede87c</code></a> docs(S12.2a): close the review findings and recount the backlog</li><li><a href="https://github.com/brunomaida/Layers/commit/54a74f01e9a64d8a82e85ab67eb0a6148a75677b"><code>54a74f0</code></a> docs(S12.2a): list the draft window among the writes that can lose text</li><li><a href="https://github.com/brunomaida/Layers/commit/9408e0e9397b3b30384fbc49fcda610a2b3f95fc"><code>9408e0e</code></a> fix(S12.2a): check a file is still empty before each removal</li><li><a href="https://github.com/brunomaida/Layers/commit/5630bee6b14bc35bcbacf9f87e2076188ba65546"><code>5630bee</code></a> docs(S12.2a): record the late repaint after a reorder as X5</li><li><strong>Perf:</strong> estimated — com vários <code>.bak-N</code>, cada gravação que precisa de cópia lê os existentes até achar os mesmos bytes ou um nome livre; não medido.</li><li><a href="https://github.com/brunomaida/Layers/commit/385fb3a765f58c05753462f75926f6628045bcc3"><code>385fb3a</code></a> fix(S12.2a): skip a .bak only after this page made one (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/974371292c13e38f07ba6728d869413e902cdc20"><code>9743712</code></a> fix(S12.2a): no .bak of a text that this page wrote over a copied one</li><li><strong>Perf:</strong> estimated — os bytes da última leitura de cada arquivo do projeto ficam em memória até a próxima carga; o consumo não foi medido.</li><li><a href="https://github.com/brunomaida/Layers/commit/9d48d1a15c4b50d2be64f4ba91f9ef65da9ad799"><code>9d48d1a</code></a> docs(S12.2a): reserve the leaf and plan the file write fixes</li><li><a href="https://github.com/brunomaida/Layers/commit/8d411f6b5b81a4ef59f15a63434bf2cd048cf192"><code>8d411f6</code></a> docs(S12.2a): fix the plan after its review</li><li><a href="https://github.com/brunomaida/Layers/commit/198db6ce180781eac855698ace2c950a9af38a0a"><code>198db6c</code></a> fix(S12.2a): keep every byte of the project files on write (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/fc26a17b94451deeaf60bb61e1deaecff8d74c7b"><code>fc26a17</code></a> docs(S12.14): register the project HTML filter leaf</li><li><a href="https://github.com/brunomaida/Layers/commit/9f862ab2c3230b263f8c285ba596e8b2163c55b5"><code>9f862ab</code></a> fix(S12.14): test project addresses the way the browser reads them</li><li><a href="https://github.com/brunomaida/Layers/commit/adf13f2d3950f04db78da140325f59e07a44a377"><code>adf13f2</code></a> docs(S12.14): close leaf S12.14</li><li><a href="https://github.com/brunomaida/Layers/commit/b380373eaa76d836457de0626eecdf3a29a08cf5"><code>b380373</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/385fb3a765f58c05753462f75926f6628045bcc3"><code>385fb3a</code></a> fix(S12.2a): skip a .bak only after this page made one (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/12612a0e175932236a5ab0ba17d61fb4736f6e56"><code>12612a0</code></a> docs(S12.2a): exported copies keep the byte order mark</li><li><a href="https://github.com/brunomaida/Layers/commit/3b08484529ccad4728f9917688e4eeac41624ff1"><code>3b08484</code></a> fix(S12.14): tighten the import filter test and align docs</li><li><a href="https://github.com/brunomaida/Layers/commit/54e80cb1298cc13efe9d50a11dea25e9fd882901"><code>54e80cb</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/dcd00cabddbbb19c465d5d58f7cd7bb6ae007867"><code>dcd00ca</code></a> Merge branch &#x27;fix/261230-0-s12-14-import-filter&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/f57dbadadf6d3dab071f302965aedfe4244a00d1"><code>f57dbad</code></a> docs(S12.15): register the wrong-target fixes leaf</li><li><a href="https://github.com/brunomaida/Layers/commit/ce6889a8f0664281af840dbac23583b12b133a2a"><code>ce6889a</code></a> fix(S12.2a): keep a write in its folder and refuse a late outside change (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/d5387f9d13d2ca8f0ec7a3f37741b98c25601832"><code>d5387f9</code></a> fix(S12.15): write to the rule the browser applies and only to it</li><li><a href="https://github.com/brunomaida/Layers/commit/fcda9beb8a6f504a918b7e13ca1fbfa8333529ad"><code>fcda9be</code></a> fix(S12.2a): one requests write at a time (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/79259814768c11e05a1a39c7a287e1fc556cf35e"><code>7925981</code></a> fix(S12.2a): approve only what the plan listed (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/20d17b66d5eb3465228b8582ceffaa0242077e33"><code>20d17b6</code></a> fix(S12.15): keep new rules out of inactive sheets and the saved session whole</li><li><a href="https://github.com/brunomaida/Layers/commit/ad63b0986237ba0d748c92ab25847ae8f580e9e1"><code>ad63b09</code></a> docs(S12.15): close leaf S12.15</li><li><a href="https://github.com/brunomaida/Layers/commit/ebbefcefa010de14604a83cb07772dd20b127e22"><code>ebbefce</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/d95458bd0d2b83a08aa8dab1039f811e1eeeab3b"><code>d95458b</code></a> Merge branch &#x27;fix/261230-0-s12-15-wrong-writes&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/e79eff496ab2bdccc88309cc7d0227cb821ad919"><code>e79eff4</code></a> fix(S12.2a): keep a moved edit pending and answer every refused request write (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/6401dd713320517299c0695a99c5cbb3614987f9"><code>6401dd7</code></a> fix(S12.2a): hold a written edit only when a late order shows (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/e39e7d2543b37f14b367b7d1f2dfabc4d1087b3f"><code>e39e7d2</code></a> docs(S12.16): register the real body leaf and draft its spec</li><li><a href="https://github.com/brunomaida/Layers/commit/25f3ec4961066c1ec987cbfe9b9dbee50997a2d1"><code>25f3ec4</code></a> docs(S12.16): correct the fixture counts of the spike</li><li><a href="https://github.com/brunomaida/Layers/commit/c53d93dae1fac83641b8df6a1e25eb0b46606043"><code>c53d93d</code></a> docs(S12.16): rewrite the design after the review and record the owner&#x27;s answers</li><li><a href="https://github.com/brunomaida/Layers/commit/88e29109bcb46e708bc34ffe85f42303006842c9"><code>88e2910</code></a> fix(S12.2a): refuse to export over the project (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/f57157efb7860d7a2f7fb7e466e9d21c6e0fea83"><code>f57157e</code></a> docs(S12.16): close the second review of the design</li><li><a href="https://github.com/brunomaida/Layers/commit/73aeb3d952fdfbded5a02ae156fedeb179c1628d"><code>73aeb3d</code></a> fix(S12.2a): export only what was written and keep the project still while it writes (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/232f1c63c9fdcfe43f798b2ed4aa76c37f52b1e3"><code>232f1c6</code></a> fix(S12.2a): never let two exports write together (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/53f5b0e463c5556864c53de16e14ebd000221e76"><code>53f5b0e</code></a> docs(S12.16): plan the real body on the stage</li><li><a href="https://github.com/brunomaida/Layers/commit/f6948ecde0b558028407d44ade8c6d8d04c0e305"><code>f6948ec</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/50c91b9acf8699d2920ee709f08eb82e8b1fc3ea"><code>50c91b9</code></a> docs(S12.16): close the review of the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/38f65bd0cb0fa09825c880c7f37d228f68663d62"><code>38f65bd</code></a> docs(S12.2a): file write safety and the re-review backlog (S12.2a Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/dd9aa5f6e6f2c2b336c53db6c50dac0aac8855d5"><code>dd9aa5f</code></a> docs(S12.16): approve the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/baac04bddf105c6cd35e5c7419cf85553f5628cf"><code>baac04b</code></a> Merge branch &#x27;docs/261230-0-s12-16-real-body&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/d17929b5413e4f6b4b514d9ef0e3a3a52c2a5d34"><code>d17929b</code></a> Merge remote-tracking branch &#x27;origin/develop&#x27; into fix/261230-0-s12-2a-file-write-safety</li><li><a href="https://github.com/brunomaida/Layers/commit/9590d9e39dd7f8e42f000243a3361349f0d398ce"><code>9590d9e</code></a> test(S12.2a): wait for the end of Aprovar before reading the stage</li><li><a href="https://github.com/brunomaida/Layers/commit/923a11c822a574778b6eebc1e623296f6ee954c5"><code>923a11c</code></a> fix(S12.2a): keep a draft saved again during Aprovar</li><li><a href="https://github.com/brunomaida/Layers/commit/a4edb213329ca9044cd4dafe444d39f949bf532d"><code>a4edb21</code></a> fix(S12.2a): keep a draft saved by hand when its Gerar was closed</li><li><a href="https://github.com/brunomaida/Layers/commit/974371292c13e38f07ba6728d869413e902cdc20"><code>9743712</code></a> fix(S12.2a): no .bak of a text that this page wrote over a copied one</li><li><a href="https://github.com/brunomaida/Layers/commit/1ef91919c958fc412e072d7710328855b7c96258"><code>1ef9191</code></a> fix(S12.2a): leave no empty file after a failed write</li><li><a href="https://github.com/brunomaida/Layers/commit/2ede87c15d09d50c5988c61054c4d75c77b6c778"><code>2ede87c</code></a> docs(S12.2a): close the review findings and recount the backlog</li><li><a href="https://github.com/brunomaida/Layers/commit/54a74f01e9a64d8a82e85ab67eb0a6148a75677b"><code>54a74f0</code></a> docs(S12.2a): list the draft window among the writes that can lose text</li><li><a href="https://github.com/brunomaida/Layers/commit/9408e0e9397b3b30384fbc49fcda610a2b3f95fc"><code>9408e0e</code></a> fix(S12.2a): check a file is still empty before each removal</li><li><a href="https://github.com/brunomaida/Layers/commit/5630bee6b14bc35bcbacf9f87e2076188ba65546"><code>5630bee</code></a> docs(S12.2a): record the late repaint after a reorder as X5</li></ul></div>
+  </div>
+  <div class="subsections" id="sec-5-subs"><section class="sub-section" id="sec-5-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-5-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">5.1</span> Todos os commits</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-5-1-body">
+    <div class="section-main"><ul><li><a href="https://github.com/brunomaida/Layers/commit/9d48d1a15c4b50d2be64f4ba91f9ef65da9ad799"><code>9d48d1a</code></a> docs(S12.2a): reserve the leaf and plan the file write fixes</li><li><a href="https://github.com/brunomaida/Layers/commit/8d411f6b5b81a4ef59f15a63434bf2cd048cf192"><code>8d411f6</code></a> docs(S12.2a): fix the plan after its review</li><li><a href="https://github.com/brunomaida/Layers/commit/198db6ce180781eac855698ace2c950a9af38a0a"><code>198db6c</code></a> fix(S12.2a): keep every byte of the project files on write (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/fc26a17b94451deeaf60bb61e1deaecff8d74c7b"><code>fc26a17</code></a> docs(S12.14): register the project HTML filter leaf</li><li><a href="https://github.com/brunomaida/Layers/commit/9f862ab2c3230b263f8c285ba596e8b2163c55b5"><code>9f862ab</code></a> fix(S12.14): test project addresses the way the browser reads them</li><li><a href="https://github.com/brunomaida/Layers/commit/adf13f2d3950f04db78da140325f59e07a44a377"><code>adf13f2</code></a> docs(S12.14): close leaf S12.14</li><li><a href="https://github.com/brunomaida/Layers/commit/b380373eaa76d836457de0626eecdf3a29a08cf5"><code>b380373</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/385fb3a765f58c05753462f75926f6628045bcc3"><code>385fb3a</code></a> fix(S12.2a): skip a .bak only after this page made one (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/12612a0e175932236a5ab0ba17d61fb4736f6e56"><code>12612a0</code></a> docs(S12.2a): exported copies keep the byte order mark</li><li><a href="https://github.com/brunomaida/Layers/commit/3b08484529ccad4728f9917688e4eeac41624ff1"><code>3b08484</code></a> fix(S12.14): tighten the import filter test and align docs</li><li><a href="https://github.com/brunomaida/Layers/commit/54e80cb1298cc13efe9d50a11dea25e9fd882901"><code>54e80cb</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/dcd00cabddbbb19c465d5d58f7cd7bb6ae007867"><code>dcd00ca</code></a> Merge branch &#x27;fix/261230-0-s12-14-import-filter&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/f57dbadadf6d3dab071f302965aedfe4244a00d1"><code>f57dbad</code></a> docs(S12.15): register the wrong-target fixes leaf</li><li><a href="https://github.com/brunomaida/Layers/commit/ce6889a8f0664281af840dbac23583b12b133a2a"><code>ce6889a</code></a> fix(S12.2a): keep a write in its folder and refuse a late outside change (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/d5387f9d13d2ca8f0ec7a3f37741b98c25601832"><code>d5387f9</code></a> fix(S12.15): write to the rule the browser applies and only to it</li><li><a href="https://github.com/brunomaida/Layers/commit/fcda9beb8a6f504a918b7e13ca1fbfa8333529ad"><code>fcda9be</code></a> fix(S12.2a): one requests write at a time (S12.2a Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/79259814768c11e05a1a39c7a287e1fc556cf35e"><code>7925981</code></a> fix(S12.2a): approve only what the plan listed (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/20d17b66d5eb3465228b8582ceffaa0242077e33"><code>20d17b6</code></a> fix(S12.15): keep new rules out of inactive sheets and the saved session whole</li><li><a href="https://github.com/brunomaida/Layers/commit/ad63b0986237ba0d748c92ab25847ae8f580e9e1"><code>ad63b09</code></a> docs(S12.15): close leaf S12.15</li><li><a href="https://github.com/brunomaida/Layers/commit/ebbefcefa010de14604a83cb07772dd20b127e22"><code>ebbefce</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/d95458bd0d2b83a08aa8dab1039f811e1eeeab3b"><code>d95458b</code></a> Merge branch &#x27;fix/261230-0-s12-15-wrong-writes&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/e79eff496ab2bdccc88309cc7d0227cb821ad919"><code>e79eff4</code></a> fix(S12.2a): keep a moved edit pending and answer every refused request write (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/6401dd713320517299c0695a99c5cbb3614987f9"><code>6401dd7</code></a> fix(S12.2a): hold a written edit only when a late order shows (S12.2a Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/e39e7d2543b37f14b367b7d1f2dfabc4d1087b3f"><code>e39e7d2</code></a> docs(S12.16): register the real body leaf and draft its spec</li><li><a href="https://github.com/brunomaida/Layers/commit/25f3ec4961066c1ec987cbfe9b9dbee50997a2d1"><code>25f3ec4</code></a> docs(S12.16): correct the fixture counts of the spike</li><li><a href="https://github.com/brunomaida/Layers/commit/c53d93dae1fac83641b8df6a1e25eb0b46606043"><code>c53d93d</code></a> docs(S12.16): rewrite the design after the review and record the owner&#x27;s answers</li><li><a href="https://github.com/brunomaida/Layers/commit/88e29109bcb46e708bc34ffe85f42303006842c9"><code>88e2910</code></a> fix(S12.2a): refuse to export over the project (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/f57157efb7860d7a2f7fb7e466e9d21c6e0fea83"><code>f57157e</code></a> docs(S12.16): close the second review of the design</li><li><a href="https://github.com/brunomaida/Layers/commit/73aeb3d952fdfbded5a02ae156fedeb179c1628d"><code>73aeb3d</code></a> fix(S12.2a): export only what was written and keep the project still while it writes (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/232f1c63c9fdcfe43f798b2ed4aa76c37f52b1e3"><code>232f1c6</code></a> fix(S12.2a): never let two exports write together (S12.2a Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/53f5b0e463c5556864c53de16e14ebd000221e76"><code>53f5b0e</code></a> docs(S12.16): plan the real body on the stage</li><li><a href="https://github.com/brunomaida/Layers/commit/f6948ecde0b558028407d44ade8c6d8d04c0e305"><code>f6948ec</code></a> chore: regenerate docs index and roadmap data</li><li><a href="https://github.com/brunomaida/Layers/commit/50c91b9acf8699d2920ee709f08eb82e8b1fc3ea"><code>50c91b9</code></a> docs(S12.16): close the review of the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/38f65bd0cb0fa09825c880c7f37d228f68663d62"><code>38f65bd</code></a> docs(S12.2a): file write safety and the re-review backlog (S12.2a Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/dd9aa5f6e6f2c2b336c53db6c50dac0aac8855d5"><code>dd9aa5f</code></a> docs(S12.16): approve the plan</li><li><a href="https://github.com/brunomaida/Layers/commit/baac04bddf105c6cd35e5c7419cf85553f5628cf"><code>baac04b</code></a> Merge branch &#x27;docs/261230-0-s12-16-real-body&#x27; into develop</li><li><a href="https://github.com/brunomaida/Layers/commit/d17929b5413e4f6b4b514d9ef0e3a3a52c2a5d34"><code>d17929b</code></a> Merge remote-tracking branch &#x27;origin/develop&#x27; into fix/261230-0-s12-2a-file-write-safety</li><li><a href="https://github.com/brunomaida/Layers/commit/9590d9e39dd7f8e42f000243a3361349f0d398ce"><code>9590d9e</code></a> test(S12.2a): wait for the end of Aprovar before reading the stage</li><li><a href="https://github.com/brunomaida/Layers/commit/923a11c822a574778b6eebc1e623296f6ee954c5"><code>923a11c</code></a> fix(S12.2a): keep a draft saved again during Aprovar</li><li><a href="https://github.com/brunomaida/Layers/commit/a4edb213329ca9044cd4dafe444d39f949bf532d"><code>a4edb21</code></a> fix(S12.2a): keep a draft saved by hand when its Gerar was closed</li><li><a href="https://github.com/brunomaida/Layers/commit/974371292c13e38f07ba6728d869413e902cdc20"><code>9743712</code></a> fix(S12.2a): no .bak of a text that this page wrote over a copied one</li><li><a href="https://github.com/brunomaida/Layers/commit/1ef91919c958fc412e072d7710328855b7c96258"><code>1ef9191</code></a> fix(S12.2a): leave no empty file after a failed write</li><li><a href="https://github.com/brunomaida/Layers/commit/2ede87c15d09d50c5988c61054c4d75c77b6c778"><code>2ede87c</code></a> docs(S12.2a): close the review findings and recount the backlog</li><li><a href="https://github.com/brunomaida/Layers/commit/54a74f01e9a64d8a82e85ab67eb0a6148a75677b"><code>54a74f0</code></a> docs(S12.2a): list the draft window among the writes that can lose text</li><li><a href="https://github.com/brunomaida/Layers/commit/9408e0e9397b3b30384fbc49fcda610a2b3f95fc"><code>9408e0e</code></a> fix(S12.2a): check a file is still empty before each removal</li><li><a href="https://github.com/brunomaida/Layers/commit/5630bee6b14bc35bcbacf9f87e2076188ba65546"><code>5630bee</code></a> docs(S12.2a): record the late repaint after a reorder as X5</li></ul></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-6">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-6-body" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">6</span> Custo (tokens + tempo)</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-6-body">
+    <div class="section-main"><p>_Sem sessões Claude detectadas no range._</p></div>
+  </div>
+  
+</section>
+    </div>
+  </div>
+</div>
+
+<script>
+function toggleSection(btn) {
+  const body = document.getElementById(btn.dataset.body);
+  const collapsed = body.classList.toggle('collapsed');
+  btn.textContent = collapsed ? '▶' : '▼';
+
+  if (btn.dataset.sub) {
+    const sub = document.getElementById(btn.dataset.sub);
+    if (sub) sub.classList.toggle('collapsed', collapsed);
+  }
+
+  if (btn.dataset.tree) {
+    const treeChildren = document.getElementById('tree-' + btn.dataset.tree + '-children');
+    const treeToggle   = document.querySelector('#tree-' + btn.dataset.tree + ' .tree-row .tree-toggle:not(.hidden)');
+    if (treeChildren) treeChildren.classList.toggle('collapsed', collapsed);
+    if (treeToggle)   treeToggle.textContent = collapsed ? '▶' : '▼';
+  }
+}
+
+function syncTree(sectionId) {
+  const treeChildren = document.getElementById('tree-' + sectionId + '-children');
+  const treeToggle   = document.querySelector('#tree-' + sectionId + ' .tree-row .tree-toggle:not(.hidden)');
+  if (!treeChildren || !treeToggle) return;
+  const collapsed = treeChildren.classList.toggle('collapsed');
+  treeToggle.textContent = collapsed ? '▶' : '▼';
+  const subEl   = document.getElementById(sectionId + '-subs');
+  const bodyBtn = document.querySelector('[data-tree="' + sectionId + '"]');
+  if (subEl)   subEl.classList.toggle('collapsed', collapsed);
+  if (bodyBtn) bodyBtn.textContent = collapsed ? '▶' : '▼';
+}
+
+const __activeObserver = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      const id = entry.target.id;
+      document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('active'));
+      const match = document.querySelector('.tree-item[data-section="' + id + '"]');
+      if (match) {
+        match.classList.add('active');
+        match.scrollIntoView({ block: 'nearest' });
+      }
+    }
+  });
+}, { rootMargin: '-15% 0px -65% 0px', threshold: 0 });
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('section[id]').forEach(s => __activeObserver.observe(s));
+});
+</script>
+</body>
+</html>
