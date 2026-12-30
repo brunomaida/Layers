@@ -2588,6 +2588,7 @@ class Component extends DCLogic {
     });
   }
   // frame() with a separated branch: the page is flat there, so each node counts at its own z. The largest zoom, and the pan, that keep them inside 85% of the stage, in perspective.
+  // `focus.zb` is the depth of the pivot in planes of the branch, so another distance of the planes moves it with them.
   frameBranch(n, nodes, keepZoom) {
     const s = this.state, { yawT, fit } = this.cam(), br = this.branchInfo(), a = yawT * Math.PI / 180, b = s.tilt * Math.PI / 180, boxes = new Map();
     nodes.forEach(m => {
@@ -2595,16 +2596,17 @@ class Component extends DCLogic {
       boxes.set(z, [Math.min(o[0], m.x), Math.min(o[1], m.y), Math.max(o[2], m.x + m.w), Math.max(o[3], m.y + m.h)]);
     });
     const all = [...boxes.values()], end = (pick, i) => pick(...all.map(o => o[i])), cx = (end(Math.min, 0) + end(Math.max, 2)) / 2, cy = (end(Math.min, 1) + end(Math.max, 3)) / 2;
+    const zs = [...boxes.keys()], cz = (Math.min(...zs) + Math.max(...zs)) / 2; // the depth the camera turns around
     // each corner, 30 px out as in frame(), turned as in scene(), with `k`: how much nearer to the center the stage edge is at that depth
     const pts = [...boxes].flatMap(([z, o]) => [[o[0] - 30, o[1] - 30], [o[2] + 30, o[1] - 30], [o[0] - 30, o[3] + 30], [o[2] + 30, o[3] + 30]].map(([px, py]) => {
-      const x = px - cx, y = py - cy, back = z * Math.cos(a) - x * Math.sin(a);
-      return { x: x * Math.cos(a) + z * Math.sin(a), y: y * Math.cos(b) - back * Math.sin(b), k: Math.max(1 - (y * Math.sin(b) + back * Math.cos(b)) / s.persp, .05) };
+      const x = px - cx, y = py - cy, dz = z - cz, back = dz * Math.cos(a) - x * Math.sin(a);
+      return { x: x * Math.cos(a) + dz * Math.sin(a), y: y * Math.cos(b) - back * Math.sin(b), k: Math.max(1 - (y * Math.sin(b) + back * Math.cos(b)) / s.persp, .05) };
     }));
     const w = s.stageW * .425, h = s.stageH * .425;
     const most = (at, half) => Math.min(...pts.flatMap(p => pts.map(q => p[at] > q[at] ? half * (p.k + q.k) / (p[at] - q[at]) : Infinity)));
     const zoom = keepZoom ? s.zoom : clamp(Math.min(most('x', w), most('y', h)) / fit, .2, 12), S = zoom * fit;
     const pan = (at, half) => (Math.max(...pts.map(p => -half * p.k - S * p[at])) + Math.min(...pts.map(p => half * p.k - S * p[at]))) / 2;
-    this.setState({ focus: { x: cx, y: cy, zd: null }, zoom, panX: pan('x', w), panY: pan('y', h), active: n.depth });
+    this.setState({ focus: { x: cx, y: cy, zd: null, zb: cz / s.spacing }, zoom, panX: pan('x', w), panY: pan('y', h), active: n.depth });
   }
   // Light Table: depth for one branch of the flat page, and back to every plane. The turn on screen stays; a page seen from the front goes to 3/4.
   setBranch(patch) { this.branchMoved = this.camMoved = true; this.setState(patch); }
@@ -2612,7 +2614,7 @@ class Component extends DCLogic {
     const s = this.state, front = s.flat && !s.yaw && !s.tilt;
     this.setBranch({ flat: true, explodeFrom: id, collapseAt: null, spacing: LayersCore.planeDepth(s.mesa.depth).spacing, ...(front ? { yaw: -32, tilt: 30 } : { yaw: s.flat ? s.yaw : s.yaw - 32 }) });
   }
-  branchClear() { this.setBranch({ flat: false, explodeFrom: null, collapseAt: null, yaw: this.state.yaw + 32 }); }
+  branchClear() { const { yaw, focus } = this.state; this.setBranch({ flat: false, explodeFrom: null, collapseAt: null, yaw: yaw + 32, focus: focus && { x: focus.x, y: focus.y, zd: focus.zd } }); }
   // Camera panel title: like a column separator, a preview during the drag and one write on release.
   camHandlers() {
     const cancel = () => { this.camGrab = null; if (this.state.camDrag) this.setState({ camDrag: null }); };
@@ -3490,7 +3492,7 @@ class Component extends DCLogic {
   // camera focus when none is set: the page center, or the center of the whole spread (in active-page coordinates) in the overview
   defFocus() { const s = this.state, sv = this.spreadView(); return { x: s.pageW / 2 + (sv ? sv.offs[sv.offs.length - 1] / 2 - sv.offs[sv.ai] : 0), y: s.pageH / 2, zd: null }; }
   // in-plane pan result: the overview framing shift (cam().shiftX/shiftY) is 0 once focus is set, so it moves into panX/panY the moment focus goes from null to set (no jump)
-  panFocus(f, x, y) { const s = this.state, sv = this.spreadView(); if (sv) { const offA = sv.offs[sv.ai]; x = clamp(x, -offA, sv.offs[sv.offs.length - 1] + s.pageW - offA); y = clamp(y, 0, s.pageH); } /* same footprint bounds as the render clamp: no dead zone when dragging back */ const o = { focus: { x, y, zd: f.zd } }; if (!s.focus && this.spreadView()) { const c = this.cam(); o.panX = s.panX + c.shiftX; o.panY = s.panY + c.shiftY; } return o; }
+  panFocus(f, x, y) { const s = this.state, sv = this.spreadView(); if (sv) { const offA = sv.offs[sv.ai]; x = clamp(x, -offA, sv.offs[sv.offs.length - 1] + s.pageW - offA); y = clamp(y, 0, s.pageH); } /* same footprint bounds as the render clamp: no dead zone when dragging back */ const o = { focus: { ...f, x, y } }; if (!s.focus && this.spreadView()) { const c = this.cam(); o.panX = s.panX + c.shiftX; o.panY = s.panY + c.shiftY; } return o; }
   cam() {
     const s = this.state; const ba = -32;
     const sv = this.spreadView(); // S9.1c: overview camera frames every page of the spread; null (Espalhar off) keeps the single-page math
@@ -4628,7 +4630,7 @@ class Component extends DCLogic {
     if (hL != null) { layerSet = new Set(); const all = []; nodes.forEach(n => { if (n.depth !== hL || (isoId && !(n.id === isoId || n.id.startsWith(isoId + '.')))) return; all.push(n.id); if (!scopeId || n.id === scopeId || n.id.startsWith(scopeId + '.')) layerSet.add(n.id); }); if (!layerSet.size) all.forEach(i => layerSet.add(i)); }
     const sv = this.spreadView(); const offA = sv ? sv.offs[sv.ai] : 0; // S9.1c: world x of the active page (0 with Espalhar off)
     // overview pivot stays on the footprint: overviewFit bounds the eye-plane distance for a pivot there, a drag-panned focus far outside would break that bound
-    const fx = sv ? (focus ? clamp(offA + focus.x - s.pageW / 2, -s.pageW / 2, sv.offs[sv.offs.length - 1] + s.pageW / 2) : sv.offs[sv.offs.length - 1] / 2) : focus ? focus.x - s.pageW / 2 : 0, fy = focus ? (sv ? clamp(focus.y - s.pageH / 2, -s.pageH / 2, s.pageH / 2) : focus.y - s.pageH / 2) : 0, fz = focus && focus.zd != null ? focus.zd * spacing : active * spacing;
+    const fx = sv ? (focus ? clamp(offA + focus.x - s.pageW / 2, -s.pageW / 2, sv.offs[sv.offs.length - 1] + s.pageW / 2) : sv.offs[sv.offs.length - 1] / 2) : focus ? focus.x - s.pageW / 2 : 0, fy = focus ? (sv ? clamp(focus.y - s.pageH / 2, -s.pageH / 2, s.pageH / 2) : focus.y - s.pageH / 2) : 0, fz = br && focus && focus.zb != null ? focus.zb * s.spacing : focus && focus.zd != null ? focus.zd * spacing : active * spacing;
     const cull = dragging ? LayersCore.viewCuller({ pageW: s.pageW, pageH: s.pageH, stageW: s.stageW, stageH: s.stageH, persp: P, S: fit * zoom, zs: sv ? fit : 1, yaw: yawT, tilt: tilt, tx: shiftX + panX, ty: shiftY + panY, fx: fx - offA, fy: fy, fz: fz, margin: CULL_MARGIN * Math.max(s.stageW, s.stageH) }) : null;
     const onPath = id => selId === id || selId.startsWith(id + '.'); const inBranch = id => id === selId || id.startsWith(selId + '.');
     const activeZ = active * spacing; const tr = dragging ? 'none' : 'transform .35s ease, opacity .3s ease';

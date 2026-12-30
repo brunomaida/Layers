@@ -3162,6 +3162,54 @@ test('Mesa_SepararDaqui_EnquadraOElemento', async ({ page }) => {
   await onStage(h3, 'Centrar');
 });
 
+test('Mesa_SepararDaqui_GiraEmVoltaDoEnquadrado', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openMesa(page, FIXTURE);
+  const h3 = await idOf(page, 'main .eg h3'), root = await idOf(page, 'main'), pivot = async () => (await live(page, 'focus'))?.zb;
+  await choose(page, root, 'Separar a partir daqui');
+  await choose(page, h3, 'Só este ramo');
+  const center = async () => { await page.waitForTimeout(600); return middle(page.locator(`[data-ui="mesa"] [data-plane="${h3}"]`)); };
+  const s = await stageBox(page), framed = await view(page), c0 = await center();
+  const near = (a, b, px, name) => expect.soft(Math.hypot(a.x - b.x, a.y - b.y), `${name}: ${JSON.stringify([a, b])}`).toBeLessThan(px);
+  const onStage = (c, name) => expect.soft([c.x > s.x, c.x < s.x + s.width, c.y > s.y, c.y < s.y + s.height], `${name}: ${JSON.stringify(c)}`).toEqual([true, true, true, true]);
+  near(c0, { x: s.x + s.width / 2, y: s.y + s.height / 2 }, 20, 'framed');
+  // 20 degrees by the keys, then by the drag
+  await stage(page).focus();
+  await page.keyboard.press('e');
+  await page.keyboard.press('e');
+  expect((await view(page)).yaw).toBe(framed.yaw + 20);
+  onStage(await center(), 'e, e');
+  await commit(page, framed);
+  await dragBy(page, { x: s.x + 40, y: s.y + 40 }, 20 / 0.35, 0);
+  expect((await view(page)).yaw).toBeCloseTo(framed.yaw + 20, 0);
+  onStage(await center(), 'drag');
+  // no jump: the wheel over the element, the three pans and another distance of the planes
+  await commit(page, framed);
+  await page.mouse.move(c0.x, c0.y);
+  await page.mouse.wheel(0, 100);
+  near(await center(), c0, 10, 'wheel');
+  await commit(page, framed);
+  await page.keyboard.press('ArrowRight');
+  near(await center(), { x: c0.x + 40, y: c0.y }, 10, 'arrow');
+  await commit(page, framed);
+  await dragBy(page, { x: s.x + 40, y: s.y + 40 }, 30, 0, 'Shift');
+  near(await center(), { x: c0.x + 30, y: c0.y }, 10, 'shift + drag');
+  await commit(page, framed);
+  await dragBy(page, { x: s.x + 40, y: s.y + 40 }, 30, 0, 'Control');
+  const moved = await center();
+  near(moved, { x: c0.x + 30, y: c0.y }, 20, 'ctrl + drag');
+  expect(moved.x).toBeGreaterThan(c0.x + 15);
+  await commit(page, framed);
+  await plano(page).fill('40');
+  near(await center(), c0, 20, 'Plano 40');
+  // undone, the branch leaves no depth behind
+  expect(await pivot()).toBeGreaterThan(0);
+  await part(page, 'left').getByRole('button', { name: 'Página toda' }).click();
+  expect(await pivot()).toBeUndefined();
+  await choose(page, root, 'Separar a partir daqui');
+  expect(await pivot()).toBeUndefined();
+});
+
 test('Mesa_SepararDaqui_EscERecentrar', async ({ page }) => {
   await open(page, { mesa: { camOpen: true } }, MESA);
   const root = await idOf(page, 'main'), eg = await idOf(page, '.eg'), branch = () => live(page, 'explodeFrom');
