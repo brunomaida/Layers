@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { connectFixture, selectLayer, readDisk, listDisk, mtimeDisk } from './folder-helpers.js';
-import { act, open } from './ctx-helpers.js';
+import { act, edit, open, project } from './ctx-helpers.js';
 
 // S5.6: checklist E end to end on a real connected folder (OPFS copy of plain-css): connect, select,
 // edit, view the diff, draft, approve, and read the file back. `.card` has one use and no
@@ -772,3 +772,142 @@ test('Rollback_LegacyChangeWithoutLayoutId_LeavesTheOtherLayoutAlone', async ({ 
   await expect.poll(() => readDisk(page, 'layers/shared.css')).toBe(sharedBefore);
   expect(await page.evaluate(() => { const h = [...document.querySelectorAll('*')].find((e) => e.shadowRoot && e.shadowRoot.childElementCount); return h.shadowRoot.getElementById('cfg-title').style.boxShadow; })).toContain('red');
 });
+
+// S12.2a: Aprovar takes what the plan listed, and the dialog keeps the keyboard. Files are compared byte by byte, as binary strings.
+const bytesDisk = (page, rel) => page.evaluate(async (rel) => {
+  let h = window.__proj; const parts = rel.split('/'), name = parts.pop(); for (const p of parts) h = await h.getDirectoryHandle(p);
+  return Array.from(new Uint8Array(await (await (await h.getFileHandle(name)).getFile()).arrayBuffer()), (b) => String.fromCharCode(b)).join('');
+}, rel);
+const TWINS = { body: '<a href="#x">link</a><p id="a" class="a">a</p><p class="a">b</p>', css: '.a { padding-top: 1px; }\n' };
+const ONE = { body: '<p id="a" class="a">a</p><p class="b">b</p>', css: '.a { padding-top: 1px; }\n' };
+const save = (page) => page.getByRole('button', { name: /^Salvar/ });
+const gerar = (page) => page.getByRole('button', { name: /Gerar rascunho paralelo/ });
+const changesOf = (page) => page.evaluate(() => window.__logic.state.changes.map((c) => [c.prop, c.from, c.to]));
+const modalStage = (page) => page.evaluate(() => { const m = window.__logic.state.modal; return m && m.stage; });
+// where the keyboard is: 'body', 'dialog', or the text of the control outside the dialog (the host, for one of the project's page)
+const focusAt = (page) => page.evaluate(() => {
+  const el = document.activeElement, button = [...document.querySelectorAll('button')].find((b) => /Gerar rascunho/.test(b.textContent));
+  if (el === document.body) return 'body';
+  const top = window.__logic.pageRef.current.parentElement, layer = button && [...top.children].find((c) => c.contains(button));
+  return layer && layer.contains(el) ? 'dialog' : `${el.tagName} ${el.textContent.trim().slice(0, 40)}`;
+});
+async function approvePlan(page) {
+  await gerar(page).click();
+  await page.getByRole('button', { name: /Aprovar, substituir e commitar/ }).click();
+  await expect(page.getByText('3 · aprovado e substituído')).toBeVisible();
+}
+
+test('Salvar_DialogoAberto_FundoForaDoTeclado', async ({ page }) => {
+  await project(page, TWINS);
+  await edit(page, '#a', 'paddingTop', '8px', 'ask');
+  await expect(page.getByRole('button', { name: 'Só este elemento' }), 'the scope question is open').toBeVisible();
+  const before = await page.evaluate(() => JSON.stringify(window.__logic.state.changes));
+  await save(page).click();
+  await expect(gerar(page)).toBeVisible();
+  await page.evaluate(() => window.__logic.setState({ toast: null })); // the toast of the load stays reachable
+  const seen = new Set();
+  for (let i = 0; i < 100; i++) { await page.keyboard.press('Tab'); seen.add(await focusAt(page)); }
+  expect([...seen].filter((x) => x !== 'body')).toEqual(['dialog']);
+  await page.keyboard.press('Escape');
+  expect(await modalStage(page), 'Esc closes the dialog, not the question behind it').toBe(null);
+  expect(await page.evaluate(() => JSON.stringify(window.__logic.state.changes))).toBe(before);
+  expect(await page.evaluate(() => !!window.__logic.state.pending)).toBe(true);
+  await expect(save(page)).toBeFocused();
+  await page.keyboard.press('Tab');
+  expect(await focusAt(page), 'the page is back in the tab order').not.toBe('body');
+});
+
+test('Salvar_DialogoAberto_TecladoNaoEdita', async ({ page }) => {
+  await project(page, ONE);
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  const before = await changesOf(page);
+  await save(page).click();
+  await expect(gerar(page)).toBeVisible();
+  const width = page.locator('xpath=//*[normalize-space(text())="Largura"]/ancestor::*[.//input[@type="number"]][1]//input[@type="number"]').first();
+  const atWidth = () => width.evaluate((el) => el === document.activeElement);
+  for (let i = 0; i < 100 && !(await atWidth()); i++) await page.keyboard.press('Tab');
+  if (!(await atWidth())) await page.getByText('Branch', { exact: true }).locator('xpath=..').locator('input').focus();
+  await page.keyboard.type('123');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  expect(await changesOf(page)).toEqual(before);
+  await page.keyboard.press('Escape');
+  expect(await modalStage(page)).toBe(null);
+});
+
+// Every panel the current screen can have open: with a dialog, only the dialog and the toast are reachable.
+test('Salvar_DialogoAberto_SoDialogoEAvisoAlcancaveis', async ({ page }) => {
+  await project(page, TWINS);
+  await edit(page, '#a', 'paddingTop', '8px', 'ask');
+  const show = (extra) => page.evaluate((extra) => new Promise((r) => {
+    const l = window.__logic, id = l.state.selId;
+    l.setState({ shortcuts: true, diff: [], ctx: { id, fx: 0, fy: 0 }, coverage: { open: true, status: 'error', error: 'x' }, stale: ['style.css'], toast: { msg: 'aviso', kind: 'ok' }, ...extra }, r);
+  }), extra);
+  const reach = () => page.evaluate(() => [...window.__logic.pageRef.current.parentElement.children].map((el) => [el.inert, el.hasAttribute('inert'), el.textContent.trim()]));
+  await show({});
+  const open = await reach();
+  expect(open.length, 'the root, the page host, six panels and the toast').toBe(9);
+  expect(open.every(([inert, attr]) => !inert && !attr), 'no dialog, no attribute').toBe(true);
+  await show({ modal: { stage: 'confirm', log: [], title: 'x', label: 'x', text: 'x' } });
+  expect((await reach()).filter(([inert]) => !inert).map(([, , text]) => text.match(/^aviso|confirmação/)?.[0])).toEqual(['aviso', 'confirmação']);
+});
+
+test('Approve_EditMadeAfterThePlan_StaysPending', async ({ page }) => {
+  await project(page, ONE);
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await save(page).click();
+  await edit(page, '#a', 'width', '123px', 'one');
+  await approvePlan(page);
+  expect(await bytesDisk(page, 'style.css')).toBe('.a { padding-top: 8px; }\n');
+  expect((await changesOf(page)).map(([prop, , to]) => [prop, to])).toEqual([['width', '123px']]);
+  expect(await page.evaluate(() => { const [h] = window.__logic.state.history; return [h.dom, h.changes].map((list) => list.map((c) => c.prop)); })).toEqual([['paddingTop'], ['paddingTop']]);
+  await expect.poll(async () => Object.values(await storedPending(page)).flatMap((e) => e.changes.map((c) => c.prop))).toEqual(['width']);
+  await page.evaluate(() => window.__logic.loadProject());
+  await act(page);
+  expect((await changesOf(page)).map(([prop, , to]) => [prop, to]), 'R brings it back').toEqual([['width', '123px']]);
+});
+
+test('Approve_ValueChangedAfterThePlan_StaysPending', async ({ page }) => {
+  await project(page, ONE);
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await save(page).click();
+  await edit(page, '#a', 'paddingTop', '20px', 'one');
+  await approvePlan(page);
+  expect(await bytesDisk(page, 'style.css')).toBe('.a { padding-top: 8px; }\n');
+  expect(await changesOf(page)).toEqual([['paddingTop', '8px', '20px']]);
+});
+
+test('Approve_RevertedAfterThePlan_ShowsTheFile', async ({ page }) => {
+  await project(page, ONE);
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await save(page).click();
+  await page.evaluate(() => window.__logic.revert(window.__logic.state.changes[0]));
+  await approvePlan(page);
+  expect(await bytesDisk(page, 'style.css')).toBe('.a { padding-top: 8px; }\n');
+  expect(await changesOf(page)).toEqual([]);
+  expect(await page.evaluate(() => getComputedStyle(window.__logic.mockRoot.querySelector('#a')).paddingTop)).toBe('8px');
+});
+
+// The plan of several layouts is counted for a while: an edit made meanwhile is not in it either.
+for (const when of ['DuranteAContagem', 'ComOPlanoAberto']) {
+  test('Approve_EditAfterThePlan_OtherLayouts ' + when, async ({ page }) => {
+    await pendingInTwoLayouts(page, SHADOW_A, SHADOW_A);
+    await page.evaluate(() => {
+      const l = window.__logic, orig = l.refreshProbe.bind(l);
+      l.refreshProbe = async () => { l.refreshProbe = orig; await new Promise((r) => { window.__count = r; }); return orig(); };
+    });
+    const late = () => edit(page, '.title', 'letterSpacing', '3px', 'one');
+    await save(page).click();
+    if (when === 'DuranteAContagem') await late();
+    await page.evaluate(() => window.__count());
+    await expect(gerar(page)).toBeVisible();
+    if (when === 'ComOPlanoAberto') await late();
+    await approvePlan(page);
+    const shared = await bytesDisk(page, 'layers/shared.css');
+    expect(count(shared, DECL)).toBe(1);
+    expect(shared).not.toContain('letter-spacing: 3px');
+    expect(await changesOf(page)).toEqual([['letterSpacing', expect.any(String), '3px']]);
+    expect(await page.evaluate(() => window.__logic.state.history[0].dom.map((c) => c.prop))).toEqual(['boxShadow']);
+    await expect.poll(async () => Object.values(await storedPending(page)).flatMap((e) => e.changes.map((c) => c.prop)), 'nothing left of the other layout').toEqual(['letterSpacing']);
+  });
+}

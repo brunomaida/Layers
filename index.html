@@ -40,7 +40,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </helmet>
 
 <sc-if value="{{ uiAtual }}" hint-placeholder-val="{{ true }}">
-<div style="position:relative;display:grid;grid-template-rows:36px 1fr;grid-template-columns:minmax(0,1fr) auto;width:100vw;height:100vh;background:var(--bg0);color:var(--fg0)">
+<div inert="{{ backInert }}" style="position:relative;display:grid;grid-template-rows:36px 1fr;grid-template-columns:minmax(0,1fr) auto;width:100vw;height:100vh;background:var(--bg0);color:var(--fg0)">
 
   <div style="grid-column:1 / -1;position:relative;z-index:{{ hdrZ }};display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;height:36px;padding:0 12px;background:var(--bg1);border-bottom:1px solid var(--line1);white-space:nowrap">
     <div style="display:flex;align-items:center;gap:10px;min-width:0">
@@ -803,7 +803,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </div>
 
 <sc-if value="{{ promptOpen }}" hint-placeholder-val="{{ false }}">
-  <div style="position:fixed;left:0;right:{{ rightW }};bottom:70px;display:flex;justify-content:center;pointer-events:none;z-index:90">
+  <div inert="{{ backInert }}" style="position:fixed;left:0;right:{{ rightW }};bottom:70px;display:flex;justify-content:center;pointer-events:none;z-index:90">
     <div style="pointer-events:auto;width:440px;display:flex;flex-direction:column;gap:10px;padding:12px 14px;background:var(--bg2);border:1px solid var(--acc);border-radius:6px;box-shadow:0 16px 44px var(--shadow2)">
       <div style="font:700 calc(12px*var(--fs))/1.3 'JetBrains Mono',monospace;color:var(--fg0)">{{ promptTitle }}</div>
       <div style="font:500 calc(11px*var(--fs))/1.4 'Inter',sans-serif;color:var(--fg2)">{{ promptBody }}</div>
@@ -817,7 +817,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </sc-if>
 
 <sc-if value="{{ shortcutsOpen }}" hint-placeholder-val="{{ false }}">
-  <div onClick="{{ closeShortcuts }}" style="position:fixed;inset:0;background:var(--shadow);display:flex;align-items:center;justify-content:center;z-index:100">
+  <div inert="{{ backInert }}" onClick="{{ closeShortcuts }}" style="position:fixed;inset:0;background:var(--shadow);display:flex;align-items:center;justify-content:center;z-index:100">
     <div onClick="{{ stop }}" style="width:760px;max-width:94vw;max-height:84vh;display:flex;flex-direction:column;background:var(--bg2);border:1px solid var(--line1);border-radius:4px;box-shadow:0 16px 44px var(--shadow2)">
       <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line1);font:700 calc(14px*var(--fs))/1 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--fg0)">
         <span>Atalhos <span style="font:500 calc(10px*var(--fs))/1 'JetBrains Mono',monospace;color:var(--fg2);text-transform:none;letter-spacing:0">teclado · mouse · painéis &nbsp;·&nbsp; tecla ? abre e fecha</span></span>
@@ -841,7 +841,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </sc-if>
 
 <sc-if value="{{ covOpen }}" hint-placeholder-val="{{ false }}">
-  <div onClick="{{ closeCoverage }}" style="position:fixed;inset:0;background:var(--shadow);display:flex;align-items:center;justify-content:center;z-index:100">
+  <div inert="{{ backInert }}" onClick="{{ closeCoverage }}" style="position:fixed;inset:0;background:var(--shadow);display:flex;align-items:center;justify-content:center;z-index:100">
     <div onClick="{{ stop }}" style="width:760px;max-width:94vw;max-height:84vh;display:flex;flex-direction:column;background:var(--bg2);border:1px solid var(--line1);border-radius:4px;box-shadow:0 16px 44px var(--shadow2)">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line1);font:700 calc(14px*var(--fs))/1 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--fg0)">
         <span>Cobertura <span style="font:500 calc(10px*var(--fs))/1 'JetBrains Mono',monospace;color:var(--fg2);text-transform:none;letter-spacing:0">{{ covSub }}</span></span>
@@ -935,7 +935,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </sc-if>
 
 <sc-if value="{{ diffOpen }}" hint-placeholder-val="{{ false }}">
-  <div onClick="{{ closeDiff }}" style="position:fixed;inset:0;background:var(--shadow);display:flex;align-items:center;justify-content:center;z-index:100">
+  <div inert="{{ backInert }}" onClick="{{ closeDiff }}" style="position:fixed;inset:0;background:var(--shadow);display:flex;align-items:center;justify-content:center;z-index:100">
     <div onClick="{{ stop }}" style="width:780px;max-height:84vh;display:flex;flex-direction:column;background:var(--bg2);border:1px solid var(--line1);border-radius:4px;box-shadow:0 16px 44px var(--shadow2)">
       <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line1);font:700 calc(14px*var(--fs))/1 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--fg0)">
         <span>Diff <span style="font:500 calc(10px*var(--fs))/1 'JetBrains Mono',monospace;color:var(--fg2);text-transform:none;letter-spacing:0">{{ diffSummary }}</span></span>
@@ -954,7 +954,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </sc-if>
 
 <sc-if value="{{ ctxOpen }}" hint-placeholder-val="{{ false }}">
-  <div ref="{{ ctxRef }}" role="menu" aria-label="Camadas do componente" onContextMenu="{{ ctxPrevent }}" style="position:fixed;left:{{ ctxX }};top:{{ ctxY }};z-index:85;width:222px;box-sizing:border-box;display:flex;flex-direction:column;padding:6px;background:var(--bg2);border:1px solid var(--line1);border-radius:6px;box-shadow:0 14px 34px var(--shadow2)">
+  <div inert="{{ backInert }}" ref="{{ ctxRef }}" role="menu" aria-label="Camadas do componente" onContextMenu="{{ ctxPrevent }}" style="position:fixed;left:{{ ctxX }};top:{{ ctxY }};z-index:85;width:222px;box-sizing:border-box;display:flex;flex-direction:column;padding:6px;background:var(--bg2);border:1px solid var(--line1);border-radius:6px;box-shadow:0 14px 34px var(--shadow2)">
     <div style="display:flex;flex-direction:column;gap:3px;padding:4px 6px 7px;border-bottom:1px solid var(--line1)">
       <span style="font:600 calc(12px*var(--fs))/1.2 'Inter',sans-serif;color:var(--fg0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ ctxTitle }}</span>
       <span style="font:500 calc(9px*var(--fs))/1.2 'JetBrains Mono',monospace;color:var(--fg3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ ctxMeta }}</span>
@@ -986,7 +986,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
   </div>
 </sc-if>
 <sc-if value="{{ staleOpen }}" hint-placeholder-val="{{ false }}">
-  <div role="status" style="position:fixed;left:{{ staleLeft }};top:{{ staleTop }};transform:translateX(-50%);z-index:109;display:flex;align-items:center;gap:10px;box-sizing:border-box;max-width:{{ staleWidth }};padding:8px 10px 8px 12px;background:var(--bg2);border:1px solid var(--line1);border-left:2px solid var(--warn);border-radius:4px;box-shadow:0 10px 30px var(--shadow2);color:var(--fg1);font:500 calc(11px*var(--fs))/1.4 'Inter',sans-serif">
+  <div inert="{{ backInert }}" role="status" style="position:fixed;left:{{ staleLeft }};top:{{ staleTop }};transform:translateX(-50%);z-index:109;display:flex;align-items:center;gap:10px;box-sizing:border-box;max-width:{{ staleWidth }};padding:8px 10px 8px 12px;background:var(--bg2);border:1px solid var(--line1);border-left:2px solid var(--warn);border-radius:4px;box-shadow:0 10px 30px var(--shadow2);color:var(--fg1);font:500 calc(11px*var(--fs))/1.4 'Inter',sans-serif">
     <span style="flex:1;min-width:0">{{ staleMsg }}</span>
     <sc-if value="{{ staleReload }}" hint-placeholder-val="{{ true }}"><button onClick="{{ reloadItem }}" title="{{ tipReload }}" style="all:unset;cursor:pointer;padding:3px 8px;border-radius:3px;border:1px solid var(--line1);color:var(--fg1);font:600 calc(10.5px*var(--fs))/1 'Inter',sans-serif" style-hover="background:var(--faint);color:var(--fg0)">Recarregar</button></sc-if>
     <sc-if value="{{ staleLayout }}" hint-placeholder-val="{{ false }}"><button onClick="{{ restructureItem }}" style="all:unset;cursor:pointer;padding:3px 8px;border-radius:3px;border:1px solid var(--warn);color:var(--fg0);font:600 calc(10.5px*var(--fs))/1 'Inter',sans-serif" style-hover="background:var(--faint);color:var(--fg0)">Reanalisar do 0</button></sc-if>
@@ -1001,7 +1001,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </sc-if>
 
 <sc-if value="{{ modalOpen }}" hint-placeholder-val="{{ false }}">
-  <div style="position:fixed;inset:0;background:var(--shadow);display:flex;align-items:center;justify-content:center;z-index:100">
+  <div onKeyDown="{{ layerKey }}" style="position:fixed;inset:0;background:var(--shadow);display:flex;align-items:center;justify-content:center;z-index:100">
     <div style="width:560px;max-height:80vh;display:flex;flex-direction:column;gap:12px;background:var(--bg2);border:1px solid var(--line1);border-radius:4px;box-shadow:0 16px 44px var(--shadow2);padding:16px">
       <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:6px;border-bottom:1px solid var(--line1);font:700 calc(14px*var(--fs))/1 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--fg0)">
         <span>{{ modalTitle }}</span><span style="font:500 calc(10px*var(--fs))/1 'JetBrains Mono',monospace;color:var(--fg2);text-transform:none;letter-spacing:0">{{ stageLabel }}</span>
@@ -1045,7 +1045,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 
 <sc-if value="{{ uiMesa }}" hint-placeholder-val="{{ false }}">
 <div data-ui="mesa" style="position:relative;width:100vw;height:100vh;background:var(--bg0);color:var(--fg0);font:400 calc(14px*var(--fs))/1.4 'Mesa Archivo','Helvetica Neue',Arial,sans-serif">
-<div data-mesa="shell" inert="{{ mesaInert }}" style="display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:{{ mesaGrid }};height:100%">
+<div data-mesa="shell" inert="{{ backInert }}" style="display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:{{ mesaGrid }};height:100%">
   <header style="grid-column:1 / -1;position:relative;z-index:20;box-sizing:content-box;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-width:0;min-height:36px;padding:8px 16px;background:var(--bg1);border-bottom:1px solid var(--line1);white-space:nowrap">
     <span style="font-size:calc(19px*var(--fs));font-weight:700;letter-spacing:-.01em">Layers</span>
     <div ref="{{ mesaProjRef }}" onKeyDown="{{ menuKey }}" onBlur="{{ menuBlur }}" style="min-width:0">
@@ -1236,7 +1236,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
 </sc-if>
 
 <!-- Host do mock do projeto: o loader (layers.json) injeta HTML + CSS num shadow root aqui; fica fora da tela e o motor lê o DOM + data-src. -->
-<div ref="{{ pageRef }}" inert="{{ mesaInert }}" style="position:fixed;left:-20000px;top:0;width:{{ pageWpx }};height:{{ pageHpx }};transform:translate(0,0);contain:layout;pointer-events:none"></div>
+<div ref="{{ pageRef }}" inert="{{ backInert }}" style="position:fixed;left:-20000px;top:0;width:{{ pageWpx }};height:{{ pageHpx }};transform:translate(0,0);contain:layout;pointer-events:none"></div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props="{&quot;fixture&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Dev&quot;},&quot;histMax&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:10,&quot;min&quot;:3,&quot;max&quot;:20,&quot;tsType&quot;:&quot;number&quot;,&quot;section&quot;:&quot;Projetos&quot;}}">
 const ENUMS = {
@@ -2398,7 +2398,7 @@ class Component extends DCLogic {
     [['dlg', s.mesaDlg, this.dlgAt], ['confirm', s.modal, '[data-first]']].forEach(([k, open, at]) => {
       const back = this.layerBack[k]; if (!open === !back) return;
       this.layerBack[k] = open ? document.activeElement : null;
-      const to = open ? document.querySelector('[data-mesa="' + k + '"] ' + at) : back.isConnected && back !== document.body ? back : this.mesaProjRef.current.querySelector('[data-menu]');
+      const to = open ? document.querySelector('[data-mesa="' + k + '"] ' + at) : back.isConnected && back !== document.body ? back : UI === 'mesa' && this.mesaProjRef.current.querySelector('[data-menu]');
       if (to) to.focus();
     });
   }
@@ -2508,7 +2508,7 @@ class Component extends DCLogic {
   componentDidUpdate(pp) {
     this.observeTopBar(); this.observeTree();
     this.releaseForce(this.state.selId);
-    if (UI === 'mesa') this.focusLayers();
+    this.focusLayers();
     if (pp.fixture !== this.props.fixture && this.fixtureBase && !this.state.dir) this.setState({ dirName: this.fixtureBase.replace(/\/$/, '').split('/').pop() + ' (fixture)' }, () => this.loadProject());
     // Um ponto de gravação em vez de um por editor: a assinatura do que é persistido decide.
     const sig = JSON.stringify([this.uiSnapshot(), this.state.hist, this.sessionSnapshot()]);
@@ -3465,7 +3465,7 @@ class Component extends DCLogic {
   escape() {
     const s = this.state;
     if (UI === 'mesa' && (s.modal || s.mesaDlg || this.menuCur.menu)) { if (s.modal) this.setState({ modal: null }); else if (s.mesaDlg) this.closeDlg(); else this.menuEscape(); return; }
-    if (s.ctx) this.closeCtx(); else if (s.shortcuts) this.setState({ shortcuts: false }); else if (s.pending) this.decide(false); else if (s.diff) this.setState({ diff: null }); else if (s.coverage && s.coverage.open) this.closeCoverage(); else if (s.modal) this.setState({ modal: null }); else if (s.cbOpen) this.setState({ cbOpen: null }); else if (this.menuCur.menu) this.menuEscape(); else if (s.spreadMenu) this.setState({ spreadMenu: false });
+    if (s.modal) this.setState({ modal: null }); else if (s.ctx) this.closeCtx(); else if (s.shortcuts) this.setState({ shortcuts: false }); else if (s.pending) this.decide(false); else if (s.diff) this.setState({ diff: null }); else if (s.coverage && s.coverage.open) this.closeCoverage(); else if (s.cbOpen) this.setState({ cbOpen: null }); else if (this.menuCur.menu) this.menuEscape(); else if (s.spreadMenu) this.setState({ spreadMenu: false });
     else if (s.isoId) this.setState({ isoId: null }, () => this.resetView()); else if (s.solo) this.setState({ solo: false }); else this.setState({ selId: '0', active: 0 });
   }
   interactWith(id) { const el = this.els[id]; const n = this.state.byId[id]; if (!el || !n) return; this.setState({ selId: id, active: n.depth, buf: {}, units: {} }); try { el.click(); } catch (e) {} this.hitsStale = true; this.scanSoon(); }
@@ -4020,7 +4020,7 @@ class Component extends DCLogic {
       if (why) { warnings.push(skippedNote(n, name(id), why)); return; } // a skipped layout keeps its stored adjustments
       byLayout[id] = LayersCore.restorePlan(e, e.hash).keep; others.push(id); probed[id] = pr.css; // the changes as opening the layout restores them, with unique keys
     });
-    if (!others.length) return { changes: s.changes, others, warnings, seq };
+    if (!others.length) return { changes: s.changes, mine: s.changes, others, warnings, seq };
     const selOf = (c, id) => id === activeId ? this.patchSel(c) : c.scope === 'all' ? ruleOf(c)[1] : (c.scopedSel || ruleOf(c)[1]); // the mounted layout's patchSel reads ITS nodes: other layouts use what the change recorded
     const res = LayersCore.mergeLayoutChanges(byLayout, activeId, P.layouts.map(l => l.id), selOf);
     res.conflicts.forEach(x => warnings.push('⚠ conflito em ' + x.file + ' ' + x.sel + ' { ' + kebab(x.prop) + ' }: vale ' + name(x.winner.layoutId) + ' (' + x.winner.to + '); ignorado ' + x.losers.map(l => name(l.layoutId) + ' (' + l.to + ')').join(', ')));
@@ -4030,15 +4030,15 @@ class Component extends DCLogic {
       const last = new Map(), of = c => merged.get(id + '\n' + c.key); byLayout[id].forEach(c => last.set(of(c), c.to));
       own[id] = byLayout[id].map(c => ({ ...c, layoutId: id, sel: selOf(c, id), to: last.get(of(c)) === of(c).to ? c.to : of(c).to }));
     });
-    return { changes: res.changes.map(c => ({ ...c, sel: selOf(c, c.layoutId) })), others, warnings, seq, probed, byLayout: own };
+    return { changes: res.changes.map(c => ({ ...c, sel: selOf(c, c.layoutId) })), mine: s.changes, others, warnings, seq, probed, byLayout: own };
   }
   openSave() {
-    const m = this.state.modal; if (m && (m.drafting || m.stage === 'export')) return; // the button behind the dialog takes the keyboard focus
+    const m = this.state.modal; if (m && (m.drafting || m.stage === 'export')) return; // a run or an answer on the screen is not replaced
     if ((this.approveBusy || this.rollbackBusy) && this.writeBusy('o plano não foi aberto. Abra Salvar de novo')) return; // a closed Gerar still writing only stops the next Gerar
     const s = this.state, others = this.pendingLayouts(); if (!s.changes.length && !others.length || this.loadBusy()) return;
     this.histNames = {};
     const msg = n => 'design: ' + n + ' ajuste(s) de layout via editor de camadas', where = s.dir ? 'Pasta conectada: ' + s.dirName : 'Sem pasta conectada — modo simulado.';
-    if (!others.length) { this.nameHist(s.changes); this.setState({ modal: { stage: 'plan', branch: 'design/' + stamp(), msg: msg(s.changes.length), set: { changes: s.changes, others, warnings: [], seq: this.loadSeq }, log: ['Plano: ' + this.filesOf(s.changes).length + ' arquivo(s) afetado(s). ' + where] } }); return; }
+    if (!others.length) { this.nameHist(s.changes); this.setState({ modal: { stage: 'plan', branch: 'design/' + stamp(), msg: msg(s.changes.length), set: { changes: s.changes, mine: s.changes, others, warnings: [], seq: this.loadSeq }, log: ['Plano: ' + this.filesOf(s.changes).length + ' arquivo(s) afetado(s). ' + where] } }); return; }
     const tok = {}; this.setState({ modal: { stage: 'plan', branch: 'design/' + stamp(), msg: msg(s.changes.length), loading: true, tok, log: ['contando outros layouts…'] } });
     this.buildSaveSet(others).then(set => {
       const cur = this.state.modal; if (!cur || cur.tok !== tok) return; // closed meanwhile
@@ -4220,9 +4220,8 @@ class Component extends DCLogic {
   }
   // Every file is read and checked before the first one is written. Closing the modal cancels until then; from the first write on it runs to
   // the end. A reload or another folder stops the writes and keeps the old lists away from what is loaded now.
-  async promoteDrafts() {
-    const listed = this.state.changes; // read before the first await: what is being approved, whatever is edited while it is written
-    const changes = this.planChanges(), set = this.state.modal.set, { others = [], proof = null } = set || {}; const files = this.filesOf(changes); const { branch, msg } = this.state.modal; const entry = { ts: stamp(), branch, changes, layoutId: this.curLayoutId(), seq: this.loadSeq, files: [], written: {}, text: {}, hand: [] };
+  async promoteDrafts() { // listed: the active layout's list when the plan was made; what was edited since is not approved
+    const changes = this.planChanges(), set = this.state.modal.set, { others = [], proof = null, mine: listed } = set; const files = this.filesOf(changes); const { branch, msg } = this.state.modal; const entry = { ts: stamp(), branch, changes, layoutId: this.curLayoutId(), seq: this.loadSeq, files: [], written: {}, text: {}, hand: [] };
     const seq = this.loadSeq, dir0 = this.state.dir, stale = () => seq !== this.loadSeq || this.state.dir !== dir0, gone = () => !this.state.modal || this.state.modal.set !== set;
     const RELOADED = 'o projeto foi recarregado durante o Aprovar', bad = [], say = l => { if (/^[✗⚠]/.test(l)) bad.push(l); if (!gone()) this.log(l); }; // bad: for the toast when the modal is no longer there
     const why = {}, refuse = (f, mark, text) => { why[f.path] = text; say(mark + ' ' + f.path + ': ' + text); };
@@ -4516,6 +4515,7 @@ class Component extends DCLogic {
       isConfirm: !!m && m.stage === 'confirm', confirmText: m && m.stage === 'confirm' ? m.text : '',
       confirmLabel: (m && m.label) || 'Carregar', confirmYes: () => { if (this.writeBusy('nada foi feito. Confirme de novo')) return; const go = m && m.onYes; this.setState({ modal: null }, () => { if (go) go(); }); },
       closeModal: () => this.setState({ modal: null }),
+      layerKey: this.layerKey, backInert: m ? '' : null, // '' or no attribute: what stands behind an open dialog, and the toast alone stays out of it
     };
   }
 
@@ -4585,7 +4585,7 @@ class Component extends DCLogic {
     const mesaHist = pv.histItems.map(h => ({ ...h, desc: (KIND[h.kind] || 'Pasta') + ', ' + (/^\d+ /.test(h.last) ? 'há ' : '') + h.last, fw: h.id === openId ? 700 : 600, pressed: h.pinned ? 'true' : 'false', pinBg: h.pinned ? 'var(--bg2)' : 'transparent', pinName: 'Fixar ' + h.name, rmName: 'Remover ' + h.name + ' da lista' }));
     return { ...pv, ...this.camVals(), mesaProject: has ? s.project.name : s.dirName || 'Projetos', mesaGrid: has ? cols.left + 'px minmax(0,1fr) ' + cols.right + 'px' : '0 minmax(0,1fr) 0',
       mesaProjRef: this.mesaProjRef, menuOpen, menuItems, menuClick: this.mesaMenuClick, menuKey: this.mesaMenuKey, menuBlur: this.menuH.mesaProj.blur,
-      mesaInert: s.mesaDlg || pv.isConfirm ? '' : null, dlgInert: pv.isConfirm ? '' : null, dlgOpen: !!s.mesaDlg, dlgProjs, dlgApar: s.mesaDlg === 'aparencia', ...(s.mesaDlg === 'aparencia' ? this.aparVals() : {}), closeDlg: this.closeDlg, layerKey: this.layerKey,
+      backInert: s.mesaDlg || pv.isConfirm ? '' : null, dlgInert: pv.isConfirm ? '' : null, dlgOpen: !!s.mesaDlg, dlgProjs, dlgApar: s.mesaDlg === 'aparencia', ...(s.mesaDlg === 'aparencia' ? this.aparVals() : {}), closeDlg: this.closeDlg,
       dlgBackdrop: e => { if (e.target === e.currentTarget) { e.preventDefault(); this.closeDlg(); } }, openProjs: () => this.openDlg('projetos'), openGh: () => this.openDlg('projetos', 'input'),
       mesaHist, ghErr: s.ghErr, ghErrId: s.ghErr ? 'mesa-gh-err' : null, ghInput: e => this.setState({ histRepoQ: e.target.value, ghErr: false }), ghOpen: e => { e.preventDefault(); if (parseRepo(pv.histRepoQ)) this.useRepo({ path: pv.histRepoQ }); else this.setState({ ghErr: true }); },
       staleReloadGo: toStage(pv.reloadItem), staleLayoutGo: toStage(pv.restructureItem), staleIgnore: toStage(pv.dismissStale),
