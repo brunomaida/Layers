@@ -1346,13 +1346,17 @@ const sameBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b[i
 const fileBytes = async file => new Uint8Array(await file.arrayBuffer());
 // Replaces the content of a file. A failure aborts the stream: an open one locks the file, which could not be removed.
 async function fillFile(h, data) { const w = await h.createWritable(); try { await w.write(data); await w.close(); } catch (e) { try { await w.abort(); } catch (e2) { /* already closed or errored */ } throw e; } }
+// Right after an aborted write Chromium may still hold the file for an instant.
+async function removeFile(dir, name) { for (let n = 0; ; n++) try { return await dir.removeEntry(name); } catch (e) { if (n === 5 || e.name !== 'NoModificationAllowedError') throw e; await new Promise(r => setTimeout(r, 20)); } }
+// For the file that a failed write had just created: one that got content meanwhile is not that one. at: its folder, or a promise of it.
+async function dropEmpty(at, name) { try { const dir = await at; if ((await (await dir.getFileHandle(name)).getFile()).size === 0) await removeFile(dir, name); } catch (e) { /* the write error is the one to report */ } }
 // A write that fails keeps the file that was there, and leaves none where there was none.
 async function writeInto(dir, path, data) {
   const ok = LayersCore.safePath(path); if (!ok) throw new Error('caminho recusado: ' + path);
   let d = dir, created = false; const parts = ok.split('/'), name = parts.pop(); for (const part of parts) d = await d.getDirectoryHandle(part, { create: true });
   try { await d.getFileHandle(name); } catch (e) { if (e.name !== 'NotFoundError') throw e; created = true; }
   const h = await d.getFileHandle(name, { create: true });
-  try { await fillFile(h, data); } catch (e) { if (created) try { await d.removeEntry(name); } catch (e2) { /* the write error is the one to report */ } throw e; }
+  try { await fillFile(h, data); } catch (e) { if (created) await dropEmpty(d, name); throw e; }
 }
 
 // S4.5: durante o arrasto, plano cuja projeção cai inteira fora do palco (+ CULL_MARGIN) fica display:none (LayersCore.viewCuller).
@@ -3979,8 +3983,8 @@ class Component extends DCLogic {
     try {
       await unchanged();
       if (th && typeof th.move === 'function') { try { await th.move(path.split('/').pop()); moved = true; } catch (e) { await unchanged(); } }
-      if (!moved) await this.rawWrite(path, bytes, dir);
-    } finally { if (!moved) { try { await (await this.dirOf(tmp, dir)).removeEntry(tmp.split('/').pop()); } catch (e) { /* never created */ } } }
+      if (!moved) try { await this.rawWrite(path, bytes, dir); } catch (e) { if (!h) await dropEmpty(this.dirOf(path, dir), path.split('/').pop()); throw e; }
+    } finally { if (!moved) { try { await removeFile(await this.dirOf(tmp, dir), tmp.split('/').pop()); } catch (e) { /* never created */ } } }
     const here = this.state.dir === dir; if (here && (bak || inHist)) this.baks[path] = { bytes, bak }; // the registers belong to the folder connected now
     if (here) try { this.mtimes[path] = (await (await this.fileHandle(path, false, dir)).getFile()).lastModified; if (this.watch && path in this.watch) this.watch[path] = this.mtimes[path]; } catch (e) { delete this.mtimes[path]; if (this.watch && path in this.watch) this.watch[path] = null; } // the old date would read as an outside change; null: checkStale takes the next date as the baseline
     const [a, b] = await Promise.all([LayersCore.contentHash(before), LayersCore.contentHash(bytes)]);
@@ -3992,7 +3996,7 @@ class Component extends DCLogic {
     for (let n = 1; ; n++) {
       const bak = path + '.bak' + (n > 1 ? '-' + n : ''); let h = null;
       try { h = await this.fileHandle(bak, false, dir); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
-      if (!h) { try { await this.rawWrite(bak, bytes, dir); return true; } catch (e) { await this.dropDraft(bak, true, dir); throw e; } }
+      if (!h) { try { await this.rawWrite(bak, bytes, dir); return true; } catch (e) { await dropEmpty(this.dirOf(bak, dir), bak.split('/').pop()); throw e; } }
       if (inHist) return false;
       if (sameBytes(await fileBytes(await h.getFile()), bytes)) return true;
     }
@@ -4234,7 +4238,7 @@ class Component extends DCLogic {
       const ok = LayersCore.safePath(path); if (!ok || !dir || dir !== this.state.dir) return false;
       const parts = ok.split('/'), name = parts.pop(); let d = dir; for (const part of parts) d = await d.getDirectoryHandle(part);
       if (onlyEmpty && (await (await d.getFileHandle(name)).getFile()).size !== 0) return false;
-      delete this.mtimes[path]; await d.removeEntry(name); return true;
+      delete this.mtimes[path]; await removeFile(d, name); return true;
     } catch (e) { return false; }
   }
   async discardDraft() {

@@ -503,6 +503,49 @@ for (const op of ['createWritable', 'write', 'close']) {
   });
 }
 
+// No write lands from here on, as on a full disk. held: like Chromium, which now and then keeps an aborted file locked for an instant, each removal fails once.
+async function diskFull(page, held) {
+  await faults(page, { at: 1, mode: 'throw', only: ['write'], sticky: true });
+  if (held) await page.evaluate(() => {
+    const proto = FileSystemDirectoryHandle.prototype, orig = proto.removeEntry, seen = new Set();
+    proto.removeEntry = function (name) { if (seen.has(name)) return orig.call(this, name); seen.add(name); return Promise.reject(new DOMException('held', 'NoModificationAllowedError')); };
+  });
+}
+for (const held of [false, true]) {
+  const name = held ? ' ArquivoPreso' : '';
+  test('GravarPedidos_DiscoCheio_NaoDeixaArquivoVazio' + name, async ({ page }) => {
+    await startRequests(page, {});
+    const before = await disk(page);
+    await diskFull(page, held);
+    await run(page, 'exportRequests');
+    await faults(page, null);
+    expect(await disk(page)).toEqual(before);
+    expect((await state(page)).toast).toContain('injected');
+  });
+  test('Aprovar_DiscoCheio_NaoDeixaHistoricoVazio' + name, async ({ page }) => {
+    await start(page, {});
+    await editA(page);
+    await run(page, 'makeDraft');
+    const before = await disk(page);
+    await diskFull(page, held);
+    await run(page, 'approve');
+    await run(page, 'approve');
+    await faults(page, null);
+    expect(await disk(page)).toEqual(before);
+    expect(await state(page)).toMatchObject({ changes: ['paddingTop'], history: 0 });
+  });
+}
+
+test('GravarPedidos_DiscoCheioComArquivoVazioDoUsuario_Fica', async ({ page }) => {
+  await startRequests(page, { [REQ]: '' });
+  const before = await disk(page);
+  await diskFull(page);
+  await run(page, 'exportRequests');
+  await faults(page, null);
+  expect(before[REQ]).toBe('');
+  expect(await disk(page)).toEqual(before);
+});
+
 test('GravarPedidos_ForaDeUtf8_Recusa', async ({ page }) => {
   await startRequests(page, { [REQ]: 'Bot\xe3o' });
   const before = await disk(page);
