@@ -2081,6 +2081,39 @@ test('Mesa_Planos_AcimaDoNivelAtivo_SemEsmaecer', async ({ page }) => {
   await expect.poll(() => page.locator(`[data-ui="mesa"] [data-plane="${deep.id}"]`).evaluate((e) => +e.style.opacity)).toBe(deep.op);
 });
 
+// the planes as drawn: inline opacity and z, both without the transition
+const planesDrawn = (page) => page.locator('[data-ui="mesa"] [data-plane]').evaluateAll((els) => Object.fromEntries(els.map((e) => [e.dataset.plane, [+e.style.opacity, new DOMMatrixReadOnly(e.style.transform).m43]])));
+
+test('Mesa_Selecao_CamadasComCorCheia', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const eg = await idOf(page, '.eg'), h1 = await idOf(page, 'header h2');
+  for (const depth of ['0', '62']) {
+    await plano(page).fill(depth);
+    await headerAway(page);
+    await act(page, 'select', '0');
+    const base = await planesDrawn(page);
+    expect(base[h1][1]).toBe(depth === '0' ? 0 : (h1.split('.').length - 1) * 124);
+    await act(page, 'select', eg);
+    expect(await planesDrawn(page), depth).toEqual(base);
+  }
+  // Só este nível and the hover of a level or a rule still dim the rest
+  const base = await planeOps(page);
+  await openBtn(page, 2).hover();
+  await dimmedBy(page, base, 2, 0.13);
+  await soloBtn(page, 3).click();
+  await headerAway(page);
+  await dimmedBy(page, base, 3, 0.13);
+  await page.keyboard.press('Escape');
+  await dimmedBy(page, base, 3, 1);
+  await listMode(page, 'Regras');
+  const use = await rowOf(rules(page), eg).first().getAttribute('data-rule');
+  await nameBtn(rowOf(rules(page), `r:${use}`)).hover();
+  await expect.poll(async () => (await planesDrawn(page))[h1][0]).toBeCloseTo(0.13, 3);
+  // isolating leaves only the branch
+  await act(page, 'isolate', eg);
+  expect(Object.keys(await planesDrawn(page)).every((id) => id === eg || id.startsWith(`${eg}.`))).toBe(true);
+});
+
 test('Mesa_Nivel_RamoIsolado_SemNiveisVazios', async ({ page }) => {
   await openMesa(page, FIXTURE);
   const depth = await page.evaluate(() => {

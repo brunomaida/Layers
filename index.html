@@ -4634,7 +4634,7 @@ class Component extends DCLogic {
       if (isoId && !(n.id === isoId || n.id.startsWith(isoId + '.'))) return;
       let z, dim = false;
       if (hoverIds || hL != null) { z = n.depth * spacing; dim = !(hoverIds || layerSet).has(n.id); }
-      else if (onPath(n.id) || inBranch(n.id) || (solo && n.depth === active)) z = n.depth * spacing;
+      else if (UI === 'mesa' || onPath(n.id) || inBranch(n.id) || (solo && n.depth === active)) z = n.depth * spacing; // on the Light Table every layer stays separated and in full color
       else { const parts = n.id.split('.'); let a = null; for (let i = parts.length - 1; i > 0; i--) { const pid = parts.slice(0, i).join('.'); if (onPath(pid)) { a = byId[pid]; break; } } const ad = a ? a.depth : 0; z = ad * spacing + (n.depth - ad) * 0.5; dim = true; }
       const inBr = !!br && br.set.has(n.id); const sp = inBr ? s.spacing : spacing; if (inBr) z = LayersCore.branchZ(n.depth, br.root.depth, br.collapseAt, s.spacing); // S3.5: so o ramo ganha profundidade na vista plana
       const sel = n.id === selId, hov = n.id === hoverId, soloOff = solo && n.depth !== active;
