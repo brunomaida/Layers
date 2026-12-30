@@ -231,7 +231,7 @@ Encontrados na implementação e nas revisões; nenhum grava fora da pasta conec
 | Prévia | Regra aninhada combinada com `html`, `body` ou `:root` (`.card { html.dark & {} }`) não é pintada |
 | Prévia e origem | `html:not(.a .b)` e `html:not(:has(.m))` viram um `:host(...)` inválido: o bloco cai nas duas |
 | Origem | Sem invólucro (`body` com um filho só), `body { > div {} }` aninhado não alcança a raiz |
-| Origem | Uma camada citada primeiro dentro de um `@media` ou `@supports` inativo já conta para a ordem das camadas |
+| Origem | Uma camada citada primeiro dentro de um `@media` ou `@supports` inativo, ou de uma folha com `media` inativo, já conta para a ordem das camadas |
 | Origem | Propriedades lógicas são tratadas como numa página horizontal da esquerda para a direita; escrita vertical ou RTL pode apontar a regra errada |
 | Origem | `@media` é avaliada na janela do Layers, não no tamanho do palco |
 | Edição sem efeito (a S12.2 recusa) | `.a{padding:1px !important}` editado em `padding-top` |

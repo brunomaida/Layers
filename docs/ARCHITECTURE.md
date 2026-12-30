@@ -211,7 +211,7 @@ grava:  patchCssAll por ord ─▶ refreshOrigin (relê, compara blocos, recalcu
 - Propriedades lógicas viram físicas como numa página horizontal da esquerda para a direita.
 - "Todos iguais" alcança os nós que casam com o bloco e nos quais ele venceria; numa ligação autoral, vale o agrupamento por origem, tag e folha da árvore. Numa edição pelo painel, o nó editado sempre entra.
 - Com ajustes sobrepostos, a prévia de cada nó mostra o que vence no arquivo, não o último da lista; a ordem da lista é a de escrita.
-- "Só este" cria uma regra nova no fim do arquivo quando a regra alvo casa com mais de um elemento, inclusive fora da tela ou onde outra regra vence (`reachOf`), e quando não há regra própria: seletor curto de hoje ou caminho completo com `:nth-of-type`, com as condições da regra alvo e o `!important` da vencedora.
+- "Só este" cria uma regra nova no fim do arquivo quando a regra alvo casa com mais de um elemento, inclusive fora da tela ou onde outra regra vence (`reachOf`), e quando não há regra própria; numa ligação autoral contam só os nós do grupo: seletor curto de hoje ou caminho completo com `:nth-of-type`, com as condições da regra alvo e o `!important` da vencedora.
 
 Regras, casos e limites aceitos: [spec S12.1](superpowers/specs/2026-12-25-s12-1-origin-rule-design.md).
 

@@ -1508,7 +1508,8 @@ const namedHit = (hits, src) => {
   return list.filter(h => h.active).pop() || list[list.length - 1] || null;
 };
 // The media attribute of a link or style, as the browser reads it: '' always applies, an invalid query is 'not all'.
-const sheetMedia = el => { const m = (el.getAttribute('media') || '').trim(); return m && matchMedia(m).media; };
+// <link media="print" onload="this.media='all'"> loads late and then applies: the value it sets counts.
+const sheetMedia = el => { const late = /\bthis\.media\s*=\s*(['"])(.*?)\1/.exec(el.getAttribute('onload') || ''), m = (late ? late[2] : el.getAttribute('media') || '').trim(); return m && matchMedia(m).media; };
 const inMedia = (media, css) => media ? '@media ' + media + '{\n' + css + '\n}' : css;
 // Seam do loader: sanitiza o mock ja parseado, escopa as folhas e monta a raiz com data-src.
 // So devolve dados; o hoist de @font-face e o mount no shadow root ficam com o chamador.
@@ -1672,7 +1673,9 @@ class Component extends DCLogic {
   camMoved = false; // set by every user camera move; the current screen writes the camera either way
   isoMoved = false; // set by isolating in this page
   mesaSession(out) {
-    const was = CONF.session, own = was.lastProjectId === out.lastProjectId, view = own && was.viewLayout === out.viewLayout; // the camera and the positional ids belong to one layout
+    const was = CONF.session, own = was.lastProjectId === out.lastProjectId, waiting = !this.state.project && own; // nothing opened yet
+    if (waiting && was.viewLayout) out.viewLayout = was.viewLayout;
+    const view = own && was.viewLayout === out.viewLayout; // the camera and the positional ids belong to one layout
     if (own && was.spread) out.spread = was.spread;
     if (view) Object.assign(out, { explodeFrom: was.explodeFrom, collapseAt: was.collapseAt });
     if (!this.isoMoved) out.isoId = view && was.isoId || null;
@@ -2000,17 +2003,16 @@ class Component extends DCLogic {
     const base = man.base ? String(man.base).replace(/^\/+|\/+$/g, '') + '/' : ''; const P = p => joinPath(base, p);
     const mockPath = this.mockPathOf(man, layout, opts.state); const mockDir = mockPath.replace(/[^/]*$/, '');
     let html; try { html = await rd(mockPath); } catch (e) { return { missing: true, mockPath }; }
-    const doc = new DOMParser().parseFromString(html, 'text/html'); const cssFiles = []; const linkMedia = new Map(); const warn = [];
+    const doc = new DOMParser().parseFromString(html, 'text/html'); const cssFiles = []; const warn = [];
     // <link rel=stylesheet> relativos → lidos da pasta; externos são descartados (só fontes do Google passam, no documento)
     // an alternate or disabled sheet is not applied by the browser; one of those only counts if listed in styles
     doc.querySelectorAll('link[rel~="stylesheet" i]:not([rel~="alternate" i], [disabled])').forEach(l => {
       const href = l.getAttribute('href') || ''; if (/^https?:/i.test(href)) { useLocalFaces(href, warn); return; } if (!href) return;
-      const file = joinPath(mockDir, href.replace(/^\/+/, '')); cssFiles.push(file); linkMedia.set(file, [...(linkMedia.get(file) || []), sheetMedia(l)]);
+      cssFiles.push({ file: joinPath(mockDir, href.replace(/^\/+/, '')), media: sheetMedia(l) });
     });
-    const mediaOf = f => { const all = linkMedia.get(f) || ['']; return all.includes('') ? '' : all.join(', '); }; // linked twice: applied when any of the links is
-    (Array.isArray(man.styles) ? man.styles : []).forEach(f => { const p = P(f); if (!cssFiles.includes(p)) cssFiles.push(p); });
+    (Array.isArray(man.styles) ? man.styles : []).forEach(f => { const p = P(f); if (!cssFiles.some(x => x.file === p)) cssFiles.push({ file: p, media: '' }); });
     (Array.isArray(man.fonts) ? man.fonts : []).forEach(u => useLocalFaces(u, warn));
-    const css = []; for (const f of cssFiles) { try { css.push({ file: f, text: await rd(f), media: mediaOf(f) }); } catch (e) { warn.push('css não encontrado: ' + f); } }
+    const css = []; for (const { file: f, media } of cssFiles) { try { css.push({ file: f, text: await rd(f), media }); } catch (e) { warn.push('css não encontrado: ' + f); } }
     let dcFile = man.dcSource ? P(man.dcSource) : null; let dcText = null;
     if (dcFile && !/\.html?$/i.test(dcFile)) { warn.push('dcSource deve ser um .html: ' + dcFile); dcFile = null; }
     if (dcFile) { try { dcText = await rd(dcFile); } catch (e) { warn.push('dcSource não lido: ' + dcFile); } }
@@ -2019,13 +2021,13 @@ class Component extends DCLogic {
     if (opts.active) { if (opts.isStale()) return { stale: true }; await this.hoistFaces(built.faces, warn); if (opts.isStale()) return { stale: true }; } // warnings written by the hoist land after the build's (utility sheet, dc map, rules): a write-disabling one outranks a missing project font for warn[0]
     const { rootEl, sheets, pasted, hostAttrs } = built;
     const vars = hostAttrs.vars.length ? [':host{' + hostAttrs.vars.map(v => v.name + ':' + v.value + ' !important').join(';') + '}'] : [], redone = new Map(); // file -> Map(text -> css), the last few texts of each
-    const redo = (file, text, media) => {
+    const redo = (file, text) => {
       const own = redone.get(file) || new Map(); redone.set(file, own); if (own.has(text)) return own.get(text);
-      const out = '/* ' + file + ' */\n' + inMedia(media, built.scopeSheet(text, []).css); own.set(text, out); if (own.size > 8) own.delete(own.keys().next().value);
+      const out = built.scopeSheet(text, []).css; own.set(text, out); if (own.size > 8) own.delete(own.keys().next().value);
       return out;
     };
     // The mock's css with the given texts ({path: text}) in place of the ones read at load.
-    const styleFor = texts => [':host{display:block}', ...sheets.map((x, i) => x.whole && Object.hasOwn(texts, x.file) && texts[x.file] !== x.text ? redo(x.file, texts[x.file], x.media) : pasted[i]), ...vars].join('\n');
+    const styleFor = texts => [':host{display:block}', ...sheets.map((x, i) => x.whole && Object.hasOwn(texts, x.file) && texts[x.file] !== x.text ? '/* ' + x.file + ' */\n' + inMedia(x.media, redo(x.file, texts[x.file])) : pasted[i]), ...vars].join('\n');
     return { rootEl, styleText: styleFor({}), styleFor, dc: built.dc, built, html, css, mockPath, dcFile, dcText, warn };
   }
   // Synchronous mount of a buildMockDom result into host's shadow root. active:true (loadProject, right after its seq check) may target the live stage host; otherwise that host is refused, never cleared.
@@ -3032,7 +3034,7 @@ class Component extends DCLogic {
     Object.assign(target, { hit, winner, important });
     if (hit) return { ...target, src: hit.block.file + '|' + hit.sel.selector + '|' + hit.block.line, ord: hit.block.ord, ...(force.length ? { states: this.statesOf(el, force, hit.block) } : {}) };
     if (force.length) return { ...target, refuse: 'Nenhuma regra de ' + STATE_NAMES.filter(x => force.includes(x)).map(x => STATE_LABELS[x]).join(' + ') + ' neste elemento. Crie a regra no código para editar este estado.' };
-    const file = this.newRuleFile(el); if (!file) return { ...target, refuse: 'Nenhuma regra própria neste elemento e nenhuma folha .css no layout: a edição não foi criada.' };
+    const file = this.newRuleFile(el); if (!file) return { ...target, refuse: 'Nenhuma regra própria neste elemento e nenhuma folha .css ativa no layout: a edição não foi criada.' };
     const solo = this.soloSelector(id, target); return { ...target, ...solo, src: file + '|' + solo.newSel + '|' };
   }
   // The first state that turns the block on by itself, else all the forced ones.
@@ -3040,9 +3042,9 @@ class Component extends DCLogic {
     const { self } = LayersCore.forceMarks(force), alone = STATE_NAMES.find(x => self.includes(x) && this.stateHits(el, [x]).some(h => h.block === block));
     return alone ? [alone] : STATE_NAMES.filter(x => force.includes(x));
   }
-  // .css of the nearest ancestor whose rule is in one, else the last one of the layout
+  // .css of the nearest ancestor whose rule is in one, else the last one of the layout; a sheet whose media is off now takes no new rule
   newRuleFile(el) {
-    const files = this.sheets.map(x => x.file).filter(f => /\.css$/.test(f));
+    const files = this.sheets.filter(x => /\.css$/.test(x.file) && (!x.media || condActive({ kind: 'media', text: x.media }))).map(x => x.file);
     for (let e = el; e && e !== this.mockRoot;) { e = e.parentElement; const file = e && ruleOf({ src: attrOf(e, 'data-src') })[0]; if (files.includes(file)) return file; }
     return files[files.length - 1] || null;
   }
@@ -3104,7 +3106,7 @@ class Component extends DCLogic {
   changeGroup(c) { const ids = this.groupOf(c.id, c, c.prop); return ids.includes(c.id) ? ids : [c.id, ...ids]; }
   // How many elements the rule of a change matches, not on screen or won by another rule included: above 1, writing there is not writing to one.
   reachOf(c) {
-    const ids = this.changeGroup(c), block = typeof c.ord === 'number' && this.origin ? this.origin.block(ruleOf(c)[0], c.ord) : null; if (!block) return ids.length;
+    const ids = this.changeGroup(c), block = typeof c.ord === 'number' && this.origin ? this.origin.block(ruleOf(c)[0], c.ord) : null; if (!block) return ids.length; // an author's link: only its group
     const cache = this.groupCache(), key = [block.file, block.ord, c.states].join('\n'); let n = cache.reach.get(key);
     if (n === undefined) {
       const all = this.pageEls(), marked = c.states && !block.sels.some(s => markNegated(s.match)) ? this.markedSet(block, c.states) : null;

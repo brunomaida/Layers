@@ -40,6 +40,7 @@ Conclusão: o loader cobre HTML estático diretamente; tudo que é renderizado p
 - Um índice por classe continua para os nomes da árvore e para corrigir `data-src` autoral velho. É por AST (`css-tree`) e cobre regra top-level, dentro de `@media` (guarda o `conditionText`), dentro de `@layer` e aninhada (marca `nested`). `<style>` embutido no HTML também entra, com a linha absoluta do arquivo.
 - `@font-face` dentro de shadow root não carrega fontes: declare via `fonts` (Google) ou copie o `@font-face` para o editor (não previsto no baseline).
 - `@import` não é seguido (listar cada arquivo em `styles`).
+- Conjuntos de folhas por `title` não são separados: todas valem, e no navegador só o primeiro conjunto. O snapshot não guarda o `media` nem o `disabled` da folha que copia.
 
 ### `.js` / `.ts`
 - **Nunca executados.** Só referência: um `data-src` apontando para `.ts|símbolo|linha` mostra o trecho do arquivo (±6 linhas) no painel, marca o ajuste como "patch manual" e não entra no diff automático.

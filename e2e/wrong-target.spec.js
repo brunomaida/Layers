@@ -40,6 +40,14 @@ test('SoEste_RuleOfOneElement_WritesInPlace', async ({ page }) => {
   expect(await patched(page, 'style.css')).toBe('.x{color: blue}\n');
 });
 
+test('BotoesEAviso_ContamOElementoEscondido', async ({ page }) => {
+  await project(page, HIDDEN);
+  await edit(page, '#a', 'color', 'blue', 'one');
+  const vals = await page.evaluate(() => { const v = window.__logic.renderVals(); return { hasSibs: v.hasSibs, warn: v.changes[0].warnTitle }; });
+  expect(vals.hasSibs).toBe(true);
+  expect(vals.warn).toContain('compartilhada por 2 elementos');
+});
+
 // ---- the media attribute and alternate sheets
 const HEAD = (links) => `<!doctype html><html><head>${links}</head><body><p id="a" class="x">a</p><p>b</p></body></html>`;
 const withHead = (page, links, files) => project(page, { body: '', css: '', man: { mock: 'page.html', styles: [] }, files: [['page.html', HEAD(links)], ...files] });
@@ -63,6 +71,7 @@ for (const [name, link] of [
 
 for (const [name, link] of [
   ['Screen', '<link rel="stylesheet" media="screen, print" href="b.css">'],
+  ['AppliedOnLoad', '<link rel="stylesheet" media="print" onload="this.onload=null;this.media=\'all\'" href="b.css">'],
   ['Empty', '<link rel="stylesheet" media=" " href="b.css">'],
   ['TwiceOnePrint', '<link rel="stylesheet" href="b.css"><link rel="stylesheet" media="print" href="b.css">'],
 ]) {
@@ -74,6 +83,22 @@ for (const [name, link] of [
     expect(await patched(page, 'b.css')).toBe('.x{color: green}\n');
   });
 }
+
+test('Folha_PrintCopyAfterAnother_DoesNotRaiseTheFirst', async ({ page }) => {
+  await withHead(page, '<link rel="stylesheet" href="b.css">' + LINK_A + '<link rel="stylesheet" media="print" href="b.css">', [A, B]);
+  expect(await style(page, '#a', 'color')).toBe('rgb(255, 0, 0)');
+  expect((await edit(page, '#a', 'color', 'green', 'one'))[0].src.split('|')[0]).toBe('a.css');
+});
+
+test('RegraNova_NeverGoesToASheetThatIsOff', async ({ page }) => {
+  await withHead(page, LINK_A + '<link rel="stylesheet" media="print" href="b.css">', [A, B]);
+  expect((await edit(page, 'p:not(.x)', 'color', 'green', 'one'))[0].src.split('|')[0]).toBe('a.css');
+});
+
+test('RegraNova_OnlySheetsThatAreOff_Refuses', async ({ page }) => {
+  await withHead(page, '<link rel="stylesheet" media="print" href="b.css">', [B]);
+  expect(await edit(page, 'p:not(.x)', 'color', 'green', 'one')).toEqual([]);
+});
 
 test('Folha_PrintListedInStyles_KeepsItsMedia', async ({ page }) => {
   await project(page, { body: '', css: '', man: { mock: 'page.html', styles: ['b.css'] }, files: [['page.html', HEAD(LINK_A + '<link rel="stylesheet" media="print" href="b.css">')], A, B] });
@@ -143,7 +168,7 @@ test('Mesa_IsoladoNela_ReabreInteira', async ({ page }) => {
 test('Mesa_TrocaDeLayout_NaoLevaACameraDoOutro', async ({ page }) => {
   await openFolder(page, 'multi-layout');
   await act(page);
-  await set(page, { yaw: 30, zoom: 1.4, flat: false, explodeFrom: '0.0' });
+  await set(page, { yaw: 30, zoom: 1.4, flat: false, explodeFrom: '0.0', isoId: '0.0' });
   expect((await stored(page)).viewLayout).toBe('main');
   await openMesaHere(page);
   await page.evaluate(() => window.__logic.switchLayout('config'));
@@ -152,4 +177,19 @@ test('Mesa_TrocaDeLayout_NaoLevaACameraDoOutro', async ({ page }) => {
   expect(s.viewLayout).toBe('config');
   expect(s.camera).toBeUndefined();
   expect(s.explodeFrom || null).toBeNull();
+  expect(s.isoId).toBeNull();
+});
+
+test('Mesa_SemPermissaoDaPasta_DevolveASessaoInteira', async ({ page }) => {
+  await openFolder(page, 'multi-layout');
+  await act(page);
+  await set(page, { yaw: 30, zoom: 1.4, flat: false, explodeFrom: '0.0', isoId: '0.0' });
+  const before = await stored(page);
+  await page.evaluate(() => sessionStorage.setItem('__permission', 'prompt'));
+  await page.goto('/?ui=mesa');
+  await page.getByText('Último projeto').first().waitFor();
+  await page.goto('about:blank');
+  await page.goto('/ve/');
+  const after = await page.evaluate(() => JSON.parse(localStorage.getItem('layers/v1/session')));
+  for (const k of ['camera', 'explodeFrom', 'isoId', 'viewLayout']) expect(after[k], k).toEqual(before[k]);
 });
