@@ -1340,6 +1340,8 @@ const notUtf8 = path => new Error(path + ' não está em UTF-8 — nada foi grav
 // The text of a file that will be written back, without its BOM. A lenient decode would replace the bytes it cannot read, and the write would keep the replacements.
 const utf8Text = (bytes, path) => { try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) { throw notUtf8(path); } };
 const hasBom = bytes => bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF;
+// The bytes of text as the new content of a file that holds `old`: the BOM comes back, unless text brings it; a file with two reads as a text that starts with U+FEFF, and its draft needs both.
+const withBom = (text, old, path) => { const BOM = '\uFEFF', was = utf8Text(old, path); return new TextEncoder().encode((hasBom(old) !== text.startsWith(BOM) || was.startsWith(BOM) ? BOM : '') + text); };
 const sameBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 const fileBytes = async file => new Uint8Array(await file.arrayBuffer());
 async function writeInto(dir, path, text) { const ok = LayersCore.safePath(path); if (!ok) throw new Error('caminho recusado: ' + path); let d = dir; const parts = ok.split('/'); for (let i = 0; i < parts.length - 1; i++) d = await d.getDirectoryHandle(parts[i], { create: true }); const h = await d.getFileHandle(parts[parts.length - 1], { create: true }); const w = await h.createWritable(); await w.write(text); await w.close(); }
@@ -3654,13 +3656,13 @@ class Component extends DCLogic {
   // with its own list (set.byLayout) on its own elements; one refused part takes the merged change out for all. What has no proof passes.
   // kept, refused: {change, diffs, winner, fresh, layoutId}[] (fresh: the diffs are of the final plan plus this change; no diffs: a layout of it was skipped),
   // skipped: {layoutId, count, why}[], the layouts that could not be mounted as they were, notes: {code, change, layoutId, els | why | count}[] (count: what the other layouts' changes move in this one),
-  // texts: {path: proved text} and failed: {path: reason} of the plan's .css files. after: texts of the disk in place of the patched ones.
+  // texts: {path: proved text}, bytes: {path: what the disk had} and failed: {path: reason} of the plan's .css files. after: texts of the disk in place of the patched ones.
   // read: {path: text} the caller already read; reading them again would move the date writeText checks.
   async proveSet(changes, { set, live, after = null, read = null }) {
-    const disk = {}, failed = {}, files = this.filesOf(changes).filter(f => CSS_FILE.test(f.path)), active = this.curLayoutId();
+    const disk = {}, bytes = {}, failed = {}, files = this.filesOf(changes).filter(f => CSS_FILE.test(f.path)), active = this.curLayoutId();
     const partsOf = c => c.parts || [{ layoutId: active, key: c.key }], lists = (set && set.byLayout) || { [active]: changes }, partKey = (id, key) => id + '\n' + key;
     for (const f of files) {
-      try { disk[f.path] = read && Object.hasOwn(read, f.path) ? read[f.path] : (await this.readSource(f.path)).text; } catch (e) { failed[f.path] = e.message; }
+      try { if (read && Object.hasOwn(read, f.path)) disk[f.path] = read[f.path]; else ({ text: disk[f.path], bytes: bytes[f.path] } = await this.readSource(f.path)); } catch (e) { failed[f.path] = e.message; }
       if (!live()) return null;
       if (!failed[f.path] && this.drifted(f, disk[f.path], (set || {}).probed)) failed[f.path] = DRIFTED;
     }
@@ -3719,7 +3721,7 @@ class Component extends DCLogic {
         const foreign = changes.filter(c => goes(c) && provable(c) && !partsOf(c).some(p => p.layoutId === x.layoutId)); if (!foreign.length) return;
         const count = this.movedIn(x, foreign, { ...disk, ...patch(c => goes(c) && !foreign.includes(c)) }, { ...disk, ...texts }); if (count) notes.push({ code: 'SIDE_EFFECT', layoutId: x.layoutId, count });
       });
-      return { kept: changes.filter(goes), notes, failed, skipped, texts,
+      return { kept: changes.filter(goes), notes, failed, skipped, texts, bytes,
         refused: [...[...lost].map(change => ({ change, diffs: [], winner: '', fresh: true })), ...[...out].map(c => {
           const diffs = refused[keyOf.get(c)], { on, texts } = rounds.get(diffs), ctx = ctxOf(diffs[0].el);
           const part = [...ctx.own.keys()].find(p => ctx.own.get(p) === c && p.ids.some(id => (ctx.els[id] || this.elAtPath(id, ctx.root)) === diffs[0].el)); // a merged change may be of a state in one layout only
@@ -3923,10 +3925,7 @@ class Component extends DCLogic {
     try { h = await this.fileHandle(path, false, dir); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
     if (h) { const f = await h.getFile(); date = f.lastModified; before = await fileBytes(f); if (seen !== undefined && f.lastModified !== seen) throw changed(); }
     else if (seen !== undefined) throw changed(); // read and then deleted outside: refuse, do not recreate it
-    let bytes = data;
-    if (typeof data === 'string') { // the BOM comes back, unless data brings it; a file with two reads as a text that starts with U+FEFF, and its draft needs both
-      const BOM = '\uFEFF', was = utf8Text(before, path); bytes = new TextEncoder().encode((hasBom(before) !== data.startsWith(BOM) || was.startsWith(BOM) ? BOM : '') + data);
-    }
+    const bytes = typeof data === 'string' ? withBom(data, before, path) : data;
     sameDir();
     const own = this.baks[path], hist = this.histCopied[path], inHist = !!hist && sameBytes(hist, before); let bak = !!own;
     if (before.length && !(own && sameBytes(own, before))) {
@@ -4359,30 +4358,51 @@ class Component extends DCLogic {
     if (this.readOnlyBlock() || this.utilityBlock()) return;
     if (this.writeBusy('nada foi exportado. Exporte de novo')) return;
     const others = this.pendingLayouts(); // S9.1e: stored adjustments of the other layouts are exported too
-    if (!this.state.changes.length && !others.length) return;
+    if (!this.state.changes.length && !others.length || this.loadBusy()) return;
     if (!window.showDirectoryPicker) { this.toast('A exportação usa a File System Access API — abra no Chrome ou Edge.'); return; }
     if (!this.state.dir) { this.toast('Conecte primeiro a pasta do projeto para ler os arquivos originais.'); return; }
+    const dir = this.state.dir, seq = this.loadSeq, live = () => seq === this.loadSeq && dir === this.state.dir; // the project of the click: another one, or a reload, stops the export before the first write
+    const stopped = when => { if (live()) return false; this.toast('O projeto foi recarregado ' + when + ' — nada foi gravado. Exporte de novo.'); return true; };
+    const inProject = () => this.toast('Escolha uma pasta fora do projeto: exportar nela sobrescreveria os originais sem cópia.', 'warn');
     let target; try { target = await window.showDirectoryPicker({ mode: 'readwrite', id: 'layers-export' }); } catch (e) { return; }
+    const inside = await dir.isSameEntry(target) || await dir.resolve(target) !== null, below = await target.resolve(dir); // below: where the project is in a folder above it
+    if (stopped('enquanto a pasta era escolhida')) return;
+    if (inside) { inProject(); return; }
     const set = others.length ? await this.buildSaveSet(others) : null; // after the picker: its user gesture must not wait for the probe
-    if (others.length && !set) return; // the project changed meanwhile
+    if (stopped('durante a prova')) return; // the only case with no set
     if (set && !set.changes.length) { this.toast(set.warnings.join(' · '), 'warn'); return; } // nothing to export: same answer as Salvar
     // S12.2: the export is proved like a draft: a refused change stays out of the files and of the manifest. There is no modal yet: a reload is what cancels.
-    const planned = set ? set.changes : this.state.changes, log = set ? [...set.warnings] : [], seq = this.loadSeq, show = (kept, note = '') => { // kept: what went out, [] = nothing. A dialog opened meanwhile stays: the toast tells
+    const planned = set ? set.changes : this.state.changes, log = set ? [...set.warnings] : [], show = (kept, note = '') => { // kept: what went out, [] = nothing. A dialog opened meanwhile stays: the toast tells
       const bad = log.filter(l => /^[✗⚠]/.test(l)); if (this.state.modal) { this.toast([...(kept.length ? [log[0]] : []), ...(note ? [note] : []), ...bad].join(' · '), kept.length && !bad.length ? 'ok' : 'warn'); return; }
       if (note) this.toast(note, 'warn');
       this.setState({ modal: { stage: 'export', branch: '', msg: '', log, set: { changes: planned, others: [], proof: { kept } } } });
     };
-    let proof = null, failure = null; try { proof = await this.proveSet(planned, { set: set || {}, live: () => seq === this.loadSeq }); } catch (e) { console.warn('proveSet', e); failure = e; }
-    if (seq !== this.loadSeq) { this.toast('O projeto foi recarregado durante a prova — nada foi gravado. Exporte de novo.'); return; }
+    let proof = null, failure = null; try { proof = await this.proveSet(planned, { set: set || {}, live }); } catch (e) { console.warn('proveSet', e); failure = e; }
+    if (stopped('durante a prova')) return;
     if (failure) { log.push('✗ a prova falhou: ' + failure.message + ' — nada foi gravado'); show([]); return; }
     const changes = proof.kept, files = this.filesOf(changes); log.push(...this.proofLines(proof));
     if (this.nothingLeft(proof)) { files.filter(f => proof.failed[f.path]).forEach(f => log.push('✗ ' + f.path + ': ' + proof.failed[f.path])); show([], this.nothingWritten(proof)); return; }
-    for (const f of files) { if (f.dc) { try { const r = this.patchedDc((await this.readSource(f.path)).text, f.list); if (!r.applied) { log.push('⚠ ' + f.path + ': nenhuma edição gravável'); continue; } await writeInto(target, f.path, r.text); log.push('✓ ' + f.path + ' (' + r.applied + '/' + f.list.length + ')'); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } continue; } if (!/\.css$/.test(f.path)) { log.push('⚠ ' + f.path + ': fonte TS — não exportado'); continue; } try { if (proof.failed[f.path]) throw new Error(proof.failed[f.path]); await writeInto(target, f.path, proof.texts[f.path]); log.push('✓ ' + f.path); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } }
-    const manifest = changes.map(c => ({ file: ruleOf(c)[0], selector: this.patchSel(c), line: ruleOf(c)[2], property: kebab(c.prop), from: c.from, to: c.to, elements: c.ids.length, scope: c.scope }));
-    try { await writeInto(target, 'layers-changes.json', JSON.stringify(manifest, null, 2)); log.push('✓ layers-changes.json (manifesto)'); } catch (e) { log.push('✗ manifesto: ' + e.message); }
+    const out = [], unsent = new Set(files.filter(f => f.dc || CSS_FILE.test(f.path)).map(f => f.path)); // out: every file is read before the first write; unsent: the .css and template not written
+    for (const f of files) {
+      if (!unsent.has(f.path)) { log.push('⚠ ' + f.path + ': fonte TS — não exportado'); continue; }
+      try {
+        if (proof.failed[f.path]) throw new Error(proof.failed[f.path]);
+        if (!f.dc) { out.push({ path: f.path, bytes: withBom(proof.texts[f.path], proof.bytes[f.path], f.path), note: '' }); continue; }
+        const { text, bytes } = await this.readSource(f.path), r = this.patchedDc(text, f.list); if (!r.applied) { log.push('⚠ ' + f.path + ': nenhuma edição gravável'); continue; }
+        out.push({ path: f.path, bytes: withBom(r.text, bytes, f.path), note: ' (' + r.applied + '/' + f.list.length + ')' });
+      } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); }
+    }
+    if (stopped('durante a prova')) return;
+    const parts = path => (LayersCore.safePath(path) || '').toLowerCase().split('/');
+    if (below && [...out.map(f => f.path), 'layers-changes.json', 'layers-export.log'].map(parts).some(p => below.every((name, i) => name.toLowerCase() === p[i]))) { inProject(); return; }
+    const entries = new Map(changes.map(c => [c, { file: ruleOf(c)[0], selector: this.patchSel(c), line: ruleOf(c)[2], property: kebab(c.prop), from: c.from, to: c.to, elements: c.ids.length, scope: c.scope }]));
+    for (const f of out) { try { await writeInto(target, f.path, f.bytes); unsent.delete(f.path); log.push('✓ ' + f.path + f.note); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } }
+    const sent = changes.filter(c => !unsent.has(ruleOf(c)[0])); // a link to a .ts stays, as a record
+    if (!sent.length) { show([], 'Nada foi gravado: nenhum arquivo pôde ser exportado. Os ajustes continuam na lista.'); return; }
+    try { await writeInto(target, 'layers-changes.json', JSON.stringify(sent.map(c => entries.get(c)), null, 2)); log.push('✓ layers-changes.json (manifesto)'); } catch (e) { log.push('✗ manifesto: ' + e.message); }
     // F:70 — what this session wrote: path, when, size before/after, SHA-256 before/after (format v2)
     if ((this.writeLog || []).length) { try { await writeInto(target, 'layers-export.log', LayersCore.writeLogText(this.writeLog)); log.push('✓ layers-export.log (' + this.writeLog.length + ' gravação(ões))'); } catch (e) { log.push('✗ layers-export.log: ' + e.message); } }
-    log.unshift('Exportado para a pasta: ' + target.name); show(changes);
+    log.unshift('Exportado para a pasta: ' + target.name); show(sent);
   }
 
   scene() {

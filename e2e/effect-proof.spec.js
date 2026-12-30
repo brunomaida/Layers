@@ -1218,7 +1218,21 @@ test('Export_OnlyATsLink_StillWritesTheManifest', async ({ page }) => {
   await project(page, { body: TWO + link('ui.ts|btn|1', 'c'), css: NO_EFFECT });
   await edit(page, '#c', 'color', 'blue', 'one');
   await runExport(page);
-  expect(Object.keys(await exported(page))).toEqual(['layers-changes.json']);
+  const out = await exported(page);
+  expect(Object.keys(out)).toEqual(['layers-changes.json']);
+  expect(JSON.parse(out['layers-changes.json'])).toEqual([{ file: 'ui.ts', selector: 'btn', line: '1', property: 'color', from: expect.any(String), to: 'blue', elements: 1, scope: 'one' }]);
+});
+
+test('Export_FailedSheetAndATsLink_ManifestHasOnlyTheLink', async ({ page }) => {
+  await project(page, { body: TWO + link('ui.ts|btn|1', 'c'), css: '.a{color:red}' });
+  await edit(page, '#a', 'color', 'blue', 'one');
+  await edit(page, '#c', 'color', 'blue', 'one');
+  await writeDisk(page, 'style.css', '.a{color:red;margin:0}'); // changed outside: not exported
+  const res = await runExport(page), out = await exported(page);
+  expect(Object.keys(out)).toEqual(['layers-changes.json']);
+  expect(JSON.parse(out['layers-changes.json']).map((c) => c.file)).toEqual(['ui.ts']);
+  expect(res).toMatchObject({ stage: 'export', props: ['color', 'color'] });
+  expect(res.log).toContain('✗ style.css: ');
 });
 
 const toastOf = (page) => page.evaluate(() => window.__logic.state.toast && window.__logic.state.toast.msg);
