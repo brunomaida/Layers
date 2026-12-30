@@ -1105,7 +1105,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
             </div>
           </sc-if>
           <sc-if value="{{ n.isFile }}" hint-placeholder-val="{{ false }}">
-            <div role="listitem" data-row="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:26px;border-radius:5px;background:{{ n.bg }}"><button type="button" data-name="1" aria-expanded="{{ n.open }}" onClick="{{ n.pick }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 8px;display:flex;align-items:center;gap:9px;text-align:left;white-space:nowrap;font-size:calc(13px*var(--fs));font-weight:600;color:var(--fg3)"><span style="overflow:hidden;text-overflow:ellipsis">{{ n.name }}</span><span aria-hidden="true" style="flex:none;width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:{{ n.turn }}"></span></button></div>
+            <div role="listitem" data-row="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:26px;border-radius:5px;background:{{ n.bg }}"><button type="button" data-name="1" aria-expanded="{{ n.open }}" aria-disabled="{{ n.held }}" onClick="{{ n.pick }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 8px;display:flex;align-items:center;gap:9px;text-align:left;white-space:nowrap;font-size:calc(13px*var(--fs));font-weight:600;color:var(--fg3)"><span style="overflow:hidden;text-overflow:ellipsis">{{ n.name }}</span><span aria-hidden="true" style="flex:none;width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:{{ n.turn }};visibility:{{ n.fold }}"></span></button></div>
           </sc-if>
           <sc-if value="{{ n.isRule }}" hint-placeholder-val="{{ false }}">
             <div role="listitem" data-row="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:26px;border-radius:5px;background:{{ n.bg }}">
@@ -1115,7 +1115,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
             </div>
           </sc-if>
           <sc-if value="{{ n.isUse }}" hint-placeholder-val="{{ false }}">
-            <div role="listitem" data-row="1" data-node-id="{{ n.id }}" data-rule="{{ n.under }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:26px;border-radius:5px;"><button type="button" data-name="1" aria-current="{{ n.current }}" onClick="{{ n.pick }}" onDoubleClick="{{ n.isolate }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 8px 0 23px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:calc(13.5px*var(--fs));font-weight:{{ n.weight }};color:{{ n.fg }}" style-hover="background:var(--bg2)">{{ n.name }}</button></div>
+            <div role="listitem" data-row="1" data-node-id="{{ n.id }}" data-rule="{{ n.under }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:26px;border-radius:5px;background:{{ n.bg }}"><button type="button" data-name="1" title="{{ n.title }}" aria-current="{{ n.current }}" onClick="{{ n.pick }}" onDoubleClick="{{ n.isolate }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 8px 0 23px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:calc(13.5px*var(--fs));font-weight:{{ n.weight }};color:{{ n.fg }}" style-hover="background:var(--bg2)">{{ n.name }}<span style="margin-left:7px;font-weight:400;color:var(--fg3)">{{ n.found }}</span></button></div>
           </sc-if>
           <sc-if value="{{ n.isCode }}" hint-placeholder-val="{{ false }}">
             <div role="listitem" data-row="1" data-code-key="{{ n.codeKey }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="box-sizing:border-box;padding:4px 4px 10px 8px;display:flex;flex-direction:column;gap:6px">
@@ -4724,7 +4724,7 @@ class Component extends DCLogic {
           fold: l.folds ? 'visible' : 'hidden', foldName: 'Abrir ' + n.name, turn: turn(!l.closed), open: bool(!l.closed), toggle: () => toggle('treeClosed', l.id),
           hasCode: n.own && !!file, codeName: 'Código da regra de ' + n.name, ...code('hierCode', l.id, l.codeOpen, file, l.id) };
       },
-      file: l => ({ isFile: true, id: l.id, ...hover(), name: l.file, bg: l.hit ? tintHit : 'transparent', open: bool(l.open), turn: turn(l.open), pick: () => { if (!l.forced) this.setState(st => ({ elOpen: { ...st.elOpen, [l.file]: !l.open } })); } }),
+      file: l => ({ isFile: true, id: l.id, ...hover(), name: l.file, bg: l.hit ? tintHit : 'transparent', open: bool(l.open), turn: turn(l.open), held: l.forced ? 'true' : null, fold: l.forced ? 'hidden' : 'visible', pick: () => { if (!l.forced) this.setState(st => ({ elOpen: { ...st.elOpen, [l.file]: !l.open } })); } }),
       rule: l => {
         const { rule: r, uses } = l, first = uses.includes(selId) ? selId : uses[0], on = r.key === selRule;
         return { isRule: true, id: l.id, ...hover({ hoverIds: new Set(uses) }), name: r.selector, count: uses.length + (uses.length === 1 ? ' uso' : ' usos'), bg: on ? 'var(--bg2)' : l.hit ? tintHit : 'transparent', fg: on ? 'var(--sel)' : 'var(--fg0)',
@@ -4732,7 +4732,11 @@ class Component extends DCLogic {
           pick: () => { this.setState(st => ({ elOpen: { ...st.elOpen, [r.key]: true } })); this.loadFile(r.file); if (first !== selId) this.select(first, false, true); }, isolate: () => this.isolate(first),
           codeName: 'Código de ' + r.selector, ...code('elCode', r.key, l.codeOpen, r.file, first) };
       },
-      use: l => ({ isUse: true, under: l.under, ...element(l), ...hover({ hoverId: l.id }), isolate: () => this.isolate(l.id) }),
+      use: l => {
+        const { value } = (l.hit && this.mesaHit(l.n)) || {}, on = l.id === selId, row = element(l);
+        return { isUse: true, under: l.under, ...row, ...hover({ hoverId: l.id }), name: value ? l.n.name : row.name, title: value ? l.n.name + ' · ' + value : null, found: value || '',
+          weight: on || l.hit ? 700 : 400, bg: !l.hit ? 'transparent' : on ? 'var(--bg2)' : tintHit, isolate: () => this.isolate(l.id) };
+      },
       code: l => {
         const row = e => e.currentTarget.closest('[data-code-key]'), field = fn => e => { row(e).querySelector('textarea').focus(); fn(); }; // the buttons leave the screen when they work
         return { ...l, ...hover(), fixed, note: fixed ? FIXED_RULE : s.dir ? '' : l.note, dirty: l.dirty && !fixed, apply: field(l.apply), discard: field(l.discard),

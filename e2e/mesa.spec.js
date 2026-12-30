@@ -2656,7 +2656,7 @@ test('Mesa_Regras_Busca', async ({ page }) => {
     // only the hits, under their files
     const shown = await rowIds(rules(page));
     expect(shown.filter((id) => !id.startsWith('f:')).sort()).toEqual(want.filter((id) => !id.startsWith('f:')));
-    await nameBtn(rowOf(rules(page), 'f:style.css')).click(); // held open by the search: the click writes nothing
+    await nameBtn(rowOf(rules(page), 'f:style.css')).click({ force: true }); // held open by the search: the click writes nothing
     await onlyHits(page).uncheck();
     expect(await rowIds(rules(page))).toEqual(all);
     expect(await tinted(rules(page))).toEqual(want);
@@ -2664,6 +2664,28 @@ test('Mesa_Regras_Busca', async ({ page }) => {
     await searchBox(page).fill('');
     await expect.poll(() => rowIds(rules(page))).toEqual(closed);
     await expect(pressedMode(page)).toHaveText('Regras');
+  }
+  // a file held open by the search shows no arrow; its button says it does nothing
+  const file = nameBtn(rowOf(rules(page), 'f:style.css')), arrow = file.locator('span[aria-hidden="true"]');
+  await expect(file).not.toHaveAttribute('aria-disabled');
+  await expect(arrow).toBeVisible();
+  // the uses of an open rule: a found one is marked like a tree row, with the value it was found by
+  const found = await searchValue(page, '#7380ec');
+  const { key, uses: ids } = await page.evaluate((hits) => {
+    const l = window.__logic, { rule, uses } = l._treeAll.filter((x) => x.kind === 'rule').find((x) => x.uses.some((id) => hits.includes(id)) && x.uses.some((id) => !hits.includes(id)));
+    return new Promise((done) => l.setState({ elOpen: { ...l.state.elOpen, [rule.key]: true } }, () => done({ key: rule.key, uses })));
+  }, Object.keys(found));
+  await expect(file).toHaveAttribute('aria-disabled', 'true');
+  await expect(arrow).toBeHidden();
+  const uses = rules(page).locator(`[data-rule="${key}"]`);
+  await expect(uses).toHaveCount(ids.length);
+  for (const id of ids) {
+    const row = uses.and(page.locator(`[data-node-id="${id}"]`)), hit = !!found[id];
+    const name = await page.evaluate((i) => window.__logic.state.byId[i].name, id);
+    expect(await row.evaluate((e) => [getComputedStyle(e).backgroundColor.endsWith(', 0.16)'), getComputedStyle(e.querySelector('button')).fontWeight]), id).toEqual([hit, hit ? '700' : '400']);
+    if (!hit) continue;
+    await expect(nameBtn(row)).toHaveText(name + found[id]);
+    await expect(nameBtn(row)).toHaveAttribute('title', `${name} · ${found[id]}`);
   }
 });
 
