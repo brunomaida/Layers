@@ -28,7 +28,7 @@ Conclusão: o loader cobre HTML estático diretamente; tudo que é renderizado p
 - Leitura via File System Access API (Chromium). `readwrite` só é pedido para gravar rascunho/patch de `.css`.
 
 ### `.html`
-- Lido, parseado com `DOMParser`, sanitizado (scripts, iframes, handlers, `javascript:` removidos) e injetado em shadow root. Nunca executa.
+- Lido, parseado com `DOMParser`, sanitizado (scripts, iframes, handlers, `javascript:` e animação SVG de `href` removidos) e injetado em shadow root. Nunca executa.
 - Serve como mock **se o DOM já está no arquivo**. `<div id="app"></div>` → snapshot.
 - `<link rel="stylesheet" href="relativo">` é resolvido em relação ao HTML e lido da pasta; `href` externo é descartado (só Google Fonts passa, para o documento).
 - Vários filhos em `<body>` → wrapper `body` como L0. `<dialog>`/`[hidden]` entram como camadas só quando exibidos.
