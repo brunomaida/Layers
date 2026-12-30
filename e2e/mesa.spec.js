@@ -2853,6 +2853,25 @@ test('Mesa_MenuDireito_ItensETeclado', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+// a confirmation can open by itself, after a wait, with the menu on screen
+test('Mesa_MenuDireito_AtrasDaConfirmacao', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  await openOn(page, await idOf(page, 'main .eg h3'));
+  const first = elMenu(page).locator('button').first();
+  await expect(first).toBeFocused();
+  await expect(elMenu(page)).not.toHaveAttribute('inert');
+  await act(page, 'setState', { modal: { stage: 'confirm', log: [], title: 'Reanalisar projeto do 0?', label: 'Reanalisar', text: 'x' } });
+  await expect(confirmation(page).getByRole('button', { name: 'Cancelar' })).toBeFocused();
+  await expect(elMenu(page)).toHaveAttribute('inert', '');
+  // Esc closes the confirmation first, and the focus goes back to the menu
+  await page.keyboard.press('Escape');
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(first).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(elMenu(page)).toHaveCount(0);
+  await expect(stage(page)).toBeFocused();
+});
+
 test('Mesa_MenuDireito_FicaParaACamada', async ({ page }) => {
   await openMesa(page, FIXTURE);
   const at = await middle(page.locator(`[data-plane="${await idOf(page, 'main .eg h3')}"]`)), stack = await layersAt(page, at.x, at.y);
@@ -3324,6 +3343,36 @@ test('Mesa_SepararDaqui_FicaNaSessao', async ({ page }) => {
   await choose(page, root, 'Separar a partir daqui');
   await part(page, 'left').getByRole('button', { name: 'Página toda' }).click();
   expect((await stored(page)).explodeFrom).toBe(null);
+});
+
+// what was done in one layout says nothing about the view stored for another
+test('Mesa_TrocaDeLayout_DevolveSoOQueNaoMexeuNele', async ({ page }) => {
+  await openFolder(page, 'multi-layout');
+  await act(page);
+  await set(page, { yaw: 30, zoom: 1.4, flat: true, explodeFrom: '0.0', isoId: '0.0' });
+  const view = async () => { const { viewLayout, camera, explodeFrom, isoId } = await stored(page); return { viewLayout, camera, explodeFrom, isoId }; };
+  const was = await view();
+  expect(was).toMatchObject({ viewLayout: 'main', explodeFrom: '0.0', isoId: '0.0' });
+  await openMesaHere(page);
+  const go = async (id) => {
+    await page.evaluate((l) => window.__logic.switchLayout(l), id);
+    await page.waitForFunction((l) => window.__logic.curLayoutId() === l && window.__logic.loadedSeq === window.__logic.loadSeq, id);
+    await act(page);
+  };
+  await go('config');
+  await act(page, 'branchFrom', '0.0');
+  await act(page, 'isolate', '0.0');
+  expect(await view()).toMatchObject({ viewLayout: 'config', explodeFrom: '0.0', isoId: '0.0', camera: { yaw: -32, flat: true } });
+  await go('main');
+  expect(await view()).toEqual(was);
+  // and what was done in this one stays, there and back
+  await act(page, 'branchFrom', '0');
+  const mine = await view();
+  expect(mine).toMatchObject({ explodeFrom: '0', isoId: '0.0', camera: { yaw: -32, flat: true } });
+  await go('config');
+  expect(await view()).toMatchObject({ viewLayout: 'config', explodeFrom: '0.0' });
+  await go('main');
+  expect(await view()).toEqual(mine);
 });
 
 test('Mesa_Teclas_Proprias', async ({ page }) => {
