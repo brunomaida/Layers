@@ -3121,6 +3121,47 @@ test('Mesa_SepararDaqui_CabeNoPalco', async ({ page }) => {
   }
 });
 
+test('Mesa_SepararDaqui_EnquadraOElemento', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openMesa(page, FIXTURE);
+  const h3 = await idOf(page, 'main .eg h3'), eg = await idOf(page, '.eg'), plane = (id) => page.locator(`[data-ui="mesa"] [data-plane="${id}"]`);
+  await choose(page, await idOf(page, 'main'), 'Separar a partir daqui');
+  const start = await view(page);
+  const onStage = async (id, name, inside = true) => {
+    await page.waitForTimeout(600); // past the transitions
+    const s = await stageBox(page), b = await plane(id).boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+    expect.soft([x > s.x, x < s.x + s.width, y > s.y, y < s.y + s.height], `${name}: center ${Math.round(x)}, ${Math.round(y)}`).toEqual([true, true, true, true]);
+    if (inside) expect.soft([b.x >= s.x, b.y >= s.y, b.x + b.width <= s.x + s.width, b.y + b.height <= s.y + s.height], `${name}: ${JSON.stringify(b)}`).toEqual([true, true, true, true]);
+    expect(await live(page, 'active'), name).toBe(id.split('.').length - 1);
+    await commit(page, { ...start, isoId: null });
+    await page.waitForTimeout(600);
+  };
+  for (const id of [h3, eg]) {
+    await choose(page, id, 'Só este ramo');
+    expect(await live(page, 'isoId')).toBe(id);
+    await onStage(id, `Só este ramo ${id}`);
+  }
+  await listMode(page, 'Árvore');
+  await act(page, 'select', '0');
+  await act(page, 'select', h3); // the list scrolls to it
+  await nameBtn(rowOf(tree(page), h3)).dblclick();
+  expect(await live(page, 'isoId')).toBe(h3);
+  await onStage(h3, 'duplo clique na linha');
+  const at = await middle(plane(h3)), [front] = await layersAt(page, at.x, at.y);
+  await page.mouse.dblclick(at.x, at.y);
+  expect(await live(page, 'isoId')).toBe(front);
+  await onStage(front, 'duplo clique no plano');
+  await act(page, 'select', h3);
+  await stage(page).focus();
+  await page.keyboard.press('f');
+  expect((await view(page)).zoom).toBeGreaterThan(1);
+  await onStage(h3, 'Enquadrar');
+  // the center key keeps the zoom
+  await page.keyboard.press('c');
+  expect((await view(page)).zoom).toBe(start.zoom);
+  await onStage(h3, 'Centrar');
+});
+
 test('Mesa_SepararDaqui_EscERecentrar', async ({ page }) => {
   await open(page, { mesa: { camOpen: true } }, MESA);
   const root = await idOf(page, 'main'), eg = await idOf(page, '.eg'), branch = () => live(page, 'explodeFrom');

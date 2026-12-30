@@ -2584,24 +2584,27 @@ class Component extends DCLogic {
   setAngle(name) {
     const [, yaw, tilt] = MESA_ANGLES.find(a => a[0] === name), br = !!this.branchInfo(); this.camMoved = true;
     this.setState({ flat: br, spacing: LayersCore.planeDepth(this.state.mesa.depth).spacing, yaw: br ? yaw - 32 : yaw, tilt }, () => {
-      if (br) { this.frameBranch(); return; }
       const { active } = this.state; this.frame('0'); this.setState({ active }); // the whole page fits; the level in use stays
     });
   }
-  // With a branch: the largest zoom, and the pan, that keep the page and the box of the branch in its depth inside 85% of the stage. The projection needs both, since the perspective makes the near end larger.
-  frameBranch() {
-    const s = this.state, { yawT, fit } = this.cam(), { set, span } = this.branchInfo(), a = yawT * Math.PI / 180, b = s.tilt * Math.PI / 180;
-    const box = (list, z) => { const x0 = Math.min(...list.map(n => n.x)), y0 = Math.min(...list.map(n => n.y)), x1 = Math.max(...list.map(n => n.x + n.w)), y1 = Math.max(...list.map(n => n.y + n.h)); return [[x0, y0, z], [x1, y0, z], [x0, y1, z], [x1, y1, z]]; };
-    // each corner turned as in scene(), with `k`: how much nearer to the center the stage edge is at that depth
-    const pts = [...box(s.nodes, 0), ...box(s.nodes.filter(n => set.has(n.id)), span * s.spacing)].map(([px, py, z]) => {
-      const x = px - s.pageW / 2, y = py - s.pageH / 2, back = z * Math.cos(a) - x * Math.sin(a);
-      return { x: x * Math.cos(a) + z * Math.sin(a), y: y * Math.cos(b) - back * Math.sin(b), k: Math.max(1 - (y * Math.sin(b) + back * Math.cos(b)) / s.persp, .05) };
+  // frame() with a separated branch: the page is flat there, so each node counts at its own z. The largest zoom, and the pan, that keep them inside 85% of the stage, in perspective.
+  frameBranch(n, nodes, keepZoom) {
+    const s = this.state, { yawT, fit } = this.cam(), br = this.branchInfo(), a = yawT * Math.PI / 180, b = s.tilt * Math.PI / 180, boxes = new Map();
+    nodes.forEach(m => {
+      const z = br.set.has(m.id) ? LayersCore.branchZ(m.depth, br.root.depth, br.collapseAt, s.spacing) : 0, o = boxes.get(z) || [1e9, 1e9, -1e9, -1e9];
+      boxes.set(z, [Math.min(o[0], m.x), Math.min(o[1], m.y), Math.max(o[2], m.x + m.w), Math.max(o[3], m.y + m.h)]);
     });
+    const all = [...boxes.values()], end = (pick, i) => pick(...all.map(o => o[i])), cx = (end(Math.min, 0) + end(Math.max, 2)) / 2, cy = (end(Math.min, 1) + end(Math.max, 3)) / 2;
+    // each corner, 30 px out as in frame(), turned as in scene(), with `k`: how much nearer to the center the stage edge is at that depth
+    const pts = [...boxes].flatMap(([z, o]) => [[o[0] - 30, o[1] - 30], [o[2] + 30, o[1] - 30], [o[0] - 30, o[3] + 30], [o[2] + 30, o[3] + 30]].map(([px, py]) => {
+      const x = px - cx, y = py - cy, back = z * Math.cos(a) - x * Math.sin(a);
+      return { x: x * Math.cos(a) + z * Math.sin(a), y: y * Math.cos(b) - back * Math.sin(b), k: Math.max(1 - (y * Math.sin(b) + back * Math.cos(b)) / s.persp, .05) };
+    }));
     const w = s.stageW * .425, h = s.stageH * .425;
     const most = (at, half) => Math.min(...pts.flatMap(p => pts.map(q => p[at] > q[at] ? half * (p.k + q.k) / (p[at] - q[at]) : Infinity)));
-    const zoom = clamp(Math.min(most('x', w), most('y', h)) / fit, .2, 12), S = zoom * fit;
+    const zoom = keepZoom ? s.zoom : clamp(Math.min(most('x', w), most('y', h)) / fit, .2, 12), S = zoom * fit;
     const pan = (at, half) => (Math.max(...pts.map(p => -half * p.k - S * p[at])) + Math.min(...pts.map(p => half * p.k - S * p[at]))) / 2;
-    this.setState({ focus: this.defFocus(), zoom, panX: pan('x', w), panY: pan('y', h) });
+    this.setState({ focus: { x: cx, y: cy, zd: null }, zoom, panX: pan('x', w), panY: pan('y', h), active: n.depth });
   }
   // Light Table: depth for one branch of the flat page, and back to every plane. The turn on screen stays; a page seen from the front goes to 3/4.
   setBranch(patch) { this.branchMoved = this.camMoved = true; this.setState(patch); }
@@ -3645,6 +3648,7 @@ class Component extends DCLogic {
   isolate(id) { const n = this.state.byId[id]; if (!n) return; this.setState({ isoId: id, selId: id, active: n.depth, solo: false, buf: {}, units: {} }, () => this.frame(id)); }
   frame(id, keepZoom) {
     const s = this.state; const n = s.byId[id]; if (!n) return; this.camMoved = true; const set = s.nodes.filter(m => m.id === id || m.id.startsWith(id + '.'));
+    if (UI === 'mesa' && this.branchInfo()) { this.frameBranch(n, set, keepZoom); return; }
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, d1 = n.depth; set.forEach(m => { x0 = Math.min(x0, m.x); y0 = Math.min(y0, m.y); x1 = Math.max(x1, m.x + m.w); y1 = Math.max(y1, m.y + m.h); d1 = Math.max(d1, m.depth); });
     const { spacing, yr, fit } = this.cam(); const tr = Math.abs(s.tilt) * Math.PI / 180; const zspan = (d1 - n.depth) * spacing;
     const ex = (x1 - x0) * Math.cos(yr) + zspan * Math.sin(yr) + 60, ey = (y1 - y0) * Math.cos(tr) + zspan * Math.sin(tr) + 60;
