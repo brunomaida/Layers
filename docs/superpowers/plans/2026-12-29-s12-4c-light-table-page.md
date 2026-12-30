@@ -28,9 +28,9 @@ created: 2026-12-29
 
 | Tema | Decisão | Por quê |
 |---|---|---|
-| Uma lista só | Níveis, Árvore e Regras usam a mesma caixa rolável, com linhas de 26 px e a janela de linhas de hoje. O nível aberto mostra **todos** os elementos dele, como linhas dessa lista | O quadro usa uma caixa rolável dentro da outra e lista só os irmãos, embora o número ao lado conte todos. O `traval` tem 115 elementos num nível |
+| Uma lista só | Níveis, Árvore e Regras usam a mesma caixa rolável, com linhas de 26 px (as de nível, 33, como no quadro) e a janela de linhas de hoje. O nível aberto mostra **todos** os elementos dele, como linhas dessa lista | O quadro usa uma caixa rolável dentro da outra e lista só os irmãos, embora o número ao lado conte todos. O `traval` tem 115 elementos num nível |
 | Papel da lista | `role="list"` e botões, sem `role="tree"` | `tree` promete navegação por setas, que nem a tela atual tem |
-| Busca no nível | Digitar com Níveis escolhido mostra a Árvore. A preferência não muda; limpar volta a Níveis | Níveis não tem onde mostrar um achado |
+| Busca no nível | Digitar com Níveis escolhido mostra a Árvore; em Regras, a busca fica em Regras. A preferência não muda; limpar volta a Níveis. O botão aceso é o da lista à vista, e clicar em Níveis limpa a busca | Níveis não tem onde mostrar um achado |
 | Escopo do esconder | O elemento **e o que está dentro dele**, só no palco. A raiz não pode ser escondida | Esconder o cartão e deixar o texto flutuando não descobre nada |
 | Duração do esconder | Até trocar de layout, recarregar ou fechar o projeto. Não vai para sessão nem para desfazer | É estado de olhar, não de trabalho; o aviso no palco tem Mostrar tudo |
 | Identidade do escondido | Pelo elemento do DOM, não pelo id | O id é posicional e passa a apontar outro elemento depois de um `scan` |
@@ -366,6 +366,8 @@ Dois testes mudam junto: `Mesa_LinhaDeDados_SoOndeVale` aceita também a lista d
 | `Mesa_MenuDireito_CabeNaJanela` | Nos quatro cantos do palco e em 1024 × 500: o menu inteiro na janela, com rolagem própria quando é mais alto que ela |
 | `Mesa_MenuDireito_Acoes` | Só este ramo isola; Só este nível liga `solo`; Selecionar o pai sobe um; Código da regra abre a Árvore com o código na linha; Copiar seletor põe na área de transferência o seletor da regra mostrada, ou o nome do elemento quando não há regra, e avisa. Na raiz, Selecionar o pai não aparece |
 | `Mesa_SepararDaqui_SoORamo` | Na página plana: só o ramo ganha profundidade, a câmera gira para 3/4 e a faixa `A partir de <nome>` aparece. Plano mostra a distância do ramo e a muda; em 0, desfaz. Recolher até aqui junta os níveis seguintes, e o item vira Abrir as camadas daqui. Os quatro ângulos mantêm o ramo. Página toda separa todos os planos |
+| `Mesa_MenuDireito_NaLinha` | Botão direito e tecla de menu numa linha da Árvore, de elemento em Níveis e de uso em Regras: o menu abre com a cadeia do elemento à raiz |
+| `Mesa_SepararDaqui_CabeNoPalco` | Ramo `0.1` do `student-dashboard`, 1440 × 900: nos quatro ângulos, nenhum `[data-plane]` passa da caixa do palco |
 | `Mesa_SepararDaqui_FicaNaSessao` | Com a pasta conectada, porque o fixture não guarda ramo: depois de separar na Mesa, a tela atual abre com o mesmo ramo. Só abrir a Mesa não muda o ramo guardado (`Mesa_RamoExplodido_NaoAbreNemSePerde` continua verde) |
 | `Mesa_Teclas_Proprias` | `/` foca a busca sem escrever nela; Shift+Enter sobe para o pai, e com o foco num botão aciona só o botão. Com menu, diálogo ou campo em uso, nenhuma age. Na tela atual, nenhuma faz nada |
 
@@ -374,12 +376,13 @@ Dois testes mudam junto: `Mesa_LinhaDeDados_SoOndeVale` aceita também a lista d
 - [ ] **Step 2:** implementar.
   - `onKey` resolve `MESA_OWN_KEYS` antes de `keyAction`, sem Ctrl, Meta ou Alt. `ctx` aberto entra na guarda da camada aberta: só Esc passa.
   - O palco da Mesa ganha `onContextMenu`. Sem `rdown`, o evento veio do teclado: vale a seleção, no centro do plano dela, seja qual for o ponto.
+  - No palco vale só `layersAt`: lista vazia, sem menu, e nunca o `hoverId`. Linha da Árvore, de elemento em Níveis e de uso em Regras também tem `onContextMenu`, e pelo teclado o menu abre ao lado da linha. Seleção sem plano: no centro do palco, com a cadeia até a raiz. Item do menu que age devolve o foco ao palco.
   - Mesmo `ctxRef` e mesmo fechamento de hoje. `fitCtx` ganha o ramo da Mesa, que mede o menu e o prende a 8 px das bordas; a conta da tela atual não muda.
   - Itens, nesta ordem: Só este ramo, Só este nível, Separar a partir daqui ou Separar a página toda, Recolher até aqui ou Abrir as camadas daqui, Selecionar o pai, Código da regra, Copiar seletor. Esconder e Ver no esqueleto entram nas tasks deles.
   - Na raiz do ramo separado, o item é Separar a página toda, que chama `branchClear()`, e Recolher não aparece. Dentro do ramo, abaixo da raiz, Recolher até aqui chama `collapseHere`; no nível recolhido ou abaixo dele, vira Abrir as camadas daqui, que põe `collapseAt: null`. Fora do ramo, só Separar a partir daqui.
   - `/` com a coluna recolhida abre a coluna e foca a busca; se a janela não a comporta, não faz nada.
-  - `branchFrom(id)`: `flat: true`, `explodeFrom: id`, `collapseAt: null`, `spacing` de `mesa.depth`. A guinada visível não muda: vindo de `flat: false`, `yaw - 32`; com yaw e tilt em 0, yaw −32 e tilt 30. `branchClear()` faz o caminho inverso.
-  - `setPlane`, com ramo: `flat` fica ligado, e 0 limpa o ramo e volta à página plana. `setAngle`, com ramo: usa `yaw - 32` e mantém `flat`. Em `camVals`, com ramo, `plane` é `spacing / 2`, e não 0; em `camPanelVals`, com ramo, o ângulo aceso não exige `!s.flat` e compara com `yaw + 32`.
+  - `branchFrom(id)`: `flat: true`, `explodeFrom: id`, `collapseAt: null`, `spacing` de `mesa.depth`. A guinada visível não muda: vindo de `flat: false`, `yaw - 32`; com yaw e tilt em 0, yaw −32 e tilt 30. `branchClear()`: `flat: false`, `explodeFrom: null`, `collapseAt: null` e `yaw + 32`, com o mesmo `spacing`; só `setPlane(0)` volta à página plana.
+  - `setPlane`, com ramo: `flat` fica ligado, e 0 limpa o ramo e volta à página plana. `setAngle`, com ramo: usa `yaw - 32`, mantém `flat` e calcula o zoom e o centro com a profundidade do ramo, `branchInfo().span * spacing`; `frame()` não muda. Em `camVals`, com ramo, `plane` é `spacing / 2`, e não 0; em `camPanelVals`, com ramo, o ângulo aceso não exige `!s.flat` e compara com `yaw + 32`.
   - `mesaSession` só devolve o ramo guardado enquanto `branchMoved` é falso; as ações acima o ligam, junto com `camMoved`.
 - [ ] **Step 3:** `mesa`, `context-menu`, `onkey-keys`, `shortcuts` e `npm test` verdes; captura ao lado de `PaginaEsconder`.
 - [ ] **Step 4:** commit `feat(S12.4c): layers under the cursor, branch depth and keys on the Light Table (S12.4c Task 5)`.
@@ -387,7 +390,7 @@ Dois testes mudam junto: `Mesa_LinhaDeDados_SoOndeVale` aceita também a lista d
 ### Task 6: Esconder o que cobre
 
 **Files:**
-- Modify: `index.html` (`scan`, `scene`, `switchLayout`, `unloadProject`, `reloadProject`, menu, linha da Árvore, palco da Mesa)
+- Modify: `index.html` (`scan`, `scene`, `isolate`, fim da carga em `loadProject`, `unloadProject`, menu, linha da Árvore, palco da Mesa)
 - Test: `e2e/mesa.spec.js`
 
 **Interfaces:**
@@ -398,18 +401,23 @@ Dois testes mudam junto: `Mesa_LinhaDeDados_SoOndeVale` aceita também a lista d
 
 | Teste | Asserção |
 |---|---|
-| `Mesa_Esconder_TiraORamoDoPalco` | Pelo menu e pela tecla H: nenhum `[data-plane]` do ramo no palco; o DOM do projeto e as mudanças não mudam; na sessão, só `selId`; a câmera não se mexe; a seleção passa ao pai. O que estava embaixo recebe o clique no mesmo ponto |
-| `Mesa_Esconder_MarcaEMostra` | O aviso diz `1 elemento escondido` e `2 elementos escondidos`, tem `role="status"` e aparece com a coluna recolhida. A linha tem o botão `Mostrar <nome>`, que devolve só aquele. Mostrar tudo devolve todos |
-| `Mesa_Esconder_SelecaoEIsolamento` | Esconder o pai da seleção sobe a seleção para o primeiro visível; esconder a raiz do isolamento sai dele. A raiz da página não tem o item, e H nela não faz nada. Selecionar pela Árvore um escondido não o mostra, e então H o mostra |
+| `Mesa_Esconder_TiraORamoDoPalco` | Pelo menu e pela tecla H: nenhum `[data-plane]` do ramo no palco; o DOM do projeto e as mudanças não mudam; na sessão, só `selId`; a câmera não se mexe; a seleção passa ao pai. O que estava embaixo recebe o clique no mesmo ponto. Vale também com os planos separados (a caixa de um plano que fica não se move) e com `solo` ligado (o mesmo nível continua à vista). `keydown` com `repeat` não esconde o seguinte |
+| `Mesa_Esconder_MarcaEMostra` | O aviso diz `1 elemento escondido` e `2 elementos escondidos`, tem `role="status"` e aparece com a coluna recolhida. A linha tem o botão `Mostrar <nome>`, que devolve só aquele. Mostrar tudo devolve todos. Esconder `h3` e depois o pai dele conta 1. Duplo clique em Mostrar tudo não mexe na câmera. Depois de cada ação, o foco não cai em `BODY` |
+| `Mesa_Esconder_SelecaoEIsolamento` | Esconder o pai da seleção sobe a seleção para o primeiro visível; esconder a raiz do isolamento sai dele. A raiz da página não tem o item, e H nela não faz nada. Selecionar pela Árvore um escondido não o mostra, e então H o mostra. Duplo clique na linha de um escondido o mostra e isola. Esconder a raiz do ramo separado, ou um ancestral dela, volta à página plana |
 | `Mesa_Esconder_SegueOElemento` | Escondido `.cs`, remover do DOM o irmão anterior e chamar `scan()`: `.cs` continua fora do palco, e o elemento que ficou com o id antigo aparece |
-| `Mesa_Esconder_NaoFica` | Trocar de layout, R, fechar e recarregar a página mostram tudo |
-| `Mesa_Esconder_ForaDasOutrasLeituras` | O escondido não aparece em Camadas sob o cursor nem entra no quadro do nível; continua na busca, com a marca |
+| `Mesa_Esconder_NaoFica` | Trocar de layout, R, fechar e recarregar a página mostram tudo. Cancelar a troca mantém escondido |
+| `Mesa_Esconder_ForaDasOutrasLeituras` | O escondido não aparece nas camadas do palco; o menu aberto pela linha dele tem Mostrar nem entra no quadro do nível; continua na busca, com a marca |
 
 - [ ] **Step 2:** implementar.
   - `scan` tira de `hiddenEls` os que saíram do DOM e refaz `state.hidden` pelos ids novos. `all` são as raízes escondidas e os descendentes delas.
   - Em `scene()`, um id em `hidden.all` é pulado no ponto em que `isoId` já filtra, e também na conta do quadro do nível.
+  - `hideEl` mantém `active`, porque a câmera gira e o `solo` mostra por ele, e zera `hoverId`. Tira de `hiddenEls` os que estão dentro do que acaba de esconder. Se a raiz do ramo separado entra em `hidden.all`, chama `branchClear()` e volta à página plana. Tirar o isolamento por esconder não mexe na câmera.
+  - `isolate` de um elemento em `hidden.all` mostra antes a raiz escondida que o cobre.
+  - Tudo volta no `setState` do fim da carga e em `unloadProject`, e não em `switchLayout`, que ainda pode ser cancelado.
+  - `h` e `k` ignoram `e.repeat`.
+  - A marca aparece nas três listas; o botão `Mostrar`, só na Árvore, com a reserva do recuo em 164 px nessa linha.
   - Menu: `Esconder`, tecla H, depois de Só este nível; sobre um escondido, ou dentro de um, `Mostrar`, que devolve a raiz escondida mais próxima. A linha escondida tem a amostra a 0,6 e o nome em sub.
-  - O aviso fica no canto superior esquerdo do palco, em painel. Esc não mostra os escondidos.
+  - O aviso, e depois o botão Esqueleto, ficam numa caixa só, irmã do palco em `grid-area: 2 / 2`, como `[data-mesa="cam"]`: `flex` com `wrap`, `space-between`, vão de 8 px, 12 px das bordas e `pointer-events: none`, com `auto` nos filhos. Dentro do palco, o duplo clique zeraria a câmera. O aviso fica à esquerda, em painel. Esc não mostra os escondidos.
 - [ ] **Step 3:** tirar `h` de `filtered` em `Mesa_Teclas_SoAsQueMostram`. `mesa`, `layouts`, `virtual-tree` e `npm test` verdes; captura ao lado de `PaginaEsconder` e `PaginaEscondidos`.
 - [ ] **Step 4:** commit `feat(S12.4c): hide what covers an element on the Light Table (S12.4c Task 6)`.
 
@@ -427,18 +435,18 @@ Dois testes mudam junto: `Mesa_LinhaDeDados_SoOndeVale` aceita também a lista d
 
 | Teste | Asserção |
 |---|---|
-| `Mesa_Esqueleto_NenhumaCaixaSemNome` | `student-dashboard`, `traval` e `vcard-portfolio`: nenhum papel é `caixa`, e há um papel por elemento |
+| `Mesa_Esqueleto_NenhumaCaixaSemNome` | `student-dashboard`, `traval` e `vcard-portfolio`: os ids de `[data-bone]` são os de `[data-plane]`, e nenhum papel termina em `caixa` |
 | `Mesa_Esqueleto_Intensidade` | Botão, tecla K e item do menu ligam. Intensidade 0: a página inteira e os contornos a 0,25; 100: a página a 0,04 e os contornos cheios. O valor fica em `mesa.bones` |
-| `Mesa_Esqueleto_NomesEspacoEGrupos` | Nomes no nível da seleção e nos filhos dela, com a cor do nível e o texto de `inkOn`; desligar a opção os tira. Espaço livre hachura a seleção e cobre os filhos. Esconder caixas que só agrupam tira os contornos tracejados, menos o da seleção |
-| `Mesa_Esqueleto_SeguePalco` | Clicar num contorno seleciona o elemento, porque o clique chega ao plano. Isolar, solo e esconder valem para os contornos. Durante o arrasto, cada contorno fica no mesmo grupo de z do plano dele |
-| `Orbit_MesaEsqueleto_NoMaximo1p1DaAtual` (`perf.spec.js`) | O protocolo de `Orbit_Mesa_NoMaximo1p1DaAtual`, com o esqueleto ligado na Mesa |
+| `Mesa_Esqueleto_NomesEspacoEGrupos` | Nomes no nível da seleção e nos filhos dela, com a cor do nível e o texto de `inkOn`; desligar a opção os tira. Com intensidade 0, a opacidade acumulada de cada `[data-bone-name]` é 1 e o contraste dele, 4,5 ou mais. O parágrafo `0.1.0.0.0.1.0` do `student-dashboard`, com texto e filho, tem contorno contínuo. Espaço livre hachura a seleção e cobre os filhos. Esconder caixas que só agrupam tira os contornos tracejados, menos o da seleção |
+| `Mesa_Esqueleto_SeguePalco` | Clicar num contorno seleciona o elemento, porque o clique chega ao plano. Isolar, solo e esconder valem para os contornos. Durante o arrasto, cada contorno fica no mesmo grupo de z do plano dele, e a contagem de `[data-plane]` não muda. Duplo clique em Esqueleto não mexe na câmera |
+| `Orbit_MesaEsqueleto_NoMaximo1p1DaAtual` (`perf.spec.js`) | O protocolo de `Orbit_Mesa_NoMaximo1p1DaAtual`, com o esqueleto ligado na Mesa por um ajuste aplicado depois da carga; `[data-bone]` acima de 0 antes e durante o arrasto |
 
 - [ ] **Step 2:** implementar.
   - A página é apagada na opacidade do plano: `op * (1 - .96 * bones / 100)`. O contorno tem `op * min(1, .25 + bones / 60)`.
-  - `Bone` vem logo depois do plano, no mesmo z, e entra em `leaf` durante o arrasto, com chave própria, para dividir o grupo.
-  - Contorno na cor do nível, dentro da caixa: tracejado quando o elemento só agrupa (sem texto, svg, fundo, imagem ou borda), contínuo nos demais. Texto vira barras na altura da linha; imagem e svg, uma caixa com um X; a seleção usa `--sel`.
-  - Espessuras e nomes dividem por `fit * zoom`, com piso de 0,24, para manter o tamanho na tela. O nome só aparece se couber no elemento.
-  - Botão `Esqueleto` no canto superior direito do palco, com `aria-pressed`. Só com ele ligado, as opções ficam no pé da coluna esquerda, com o texto `Tracejado só agrupa, contínuo tem estilo próprio. Nesta página, N de M só agrupam.`
+  - `Bone` vem logo depois do plano, no mesmo z, e entra em `leaf` durante o arrasto, com `id: 'b:' + n.id`, igual à chave, para dividir o grupo sem tomar o lugar do plano. Recebe o `culled` do plano.
+  - Contorno na cor do nível, dentro da caixa: tracejado quando o elemento só agrupa, contínuo nos demais. Só agrupa quem tem filhos, `ownText(n)` vazio, nenhum svg, fundo, imagem de fundo, borda ou sombra, e não é `img`, `canvas`, `video`, `iframe`, `input`, `select` nem `textarea`. Texto vira barras na altura da linha; imagem e svg, uma caixa com um X; a seleção usa `--sel`.
+  - Espessuras e nomes dividem por `fit * zoom`, com piso de 0,24, para manter o tamanho na tela; o valor vem arredondado em 0,1 px e não muda durante o arrasto, para o `memo` valer. O nome é um nó à parte, `data-bone-name`, com `aria-hidden`, depois de todos os planos e contornos, em z + 1 e sempre com opacidade 1. Só aparece se couber no elemento, e não aparece se ele está apagado por `solo`, por nível ou por regra em realce.
+  - Botão `Esqueleto` à direita na caixa do aviso, da Task 6, com `aria-pressed`. Só com ele ligado, as opções ficam no pé da coluna esquerda, com o texto `Tracejado só agrupa, contínuo tem estilo próprio. Nesta página, N de M só agrupam.`
   - Item `Ver no esqueleto`, tecla K, depois de Selecionar o pai; com ele ligado, `Sair do esqueleto`.
 - [ ] **Step 3:** `mesa`, `viewport-culling` e `npm test` verdes; depois, sozinhos, os dois testes de órbita da Mesa. Se o do esqueleto passar de 1,1, parar e trazer a medida. Captura ao lado de `Esqueleto` e `PaginaEsqueleto`.
 - [ ] **Step 4:** commit `feat(S12.4c): page skeleton with roles on the Light Table (S12.4c Task 7)`.
@@ -458,8 +466,8 @@ Dois testes mudam junto: `Mesa_LinhaDeDados_SoOndeVale` aceita também a lista d
 |---|---|
 | `Mesa_Abertura_Ate50Controles` | Continua até 50. São 10 hoje; o esperado é 15, com as três listas, a busca e Esqueleto. Diferença vai para o relatório, com a lista |
 | `Mesa_LinhaDeDados_SoOndeVale` | Nas três listas, todo botão de elemento, nível ou regra está num `[data-row]`; os itens de ação do menu, não |
-| `Mesa_Contraste_TodoTexto` | Cenas novas: Níveis com um aberto, Árvore com achados e `Só os achados` desligado, Regras com código aberto, menu do botão direito, dois escondidos com a Árvore à vista, esqueleto com as opções, Câmera e foco |
-| `Mesa_Celular_SemRolagemLateral` | Também com o menu do botão direito aberto; as duas colunas ficam em trilho e a busca não aparece |
+| `Mesa_Contraste_TodoTexto` | Cenas novas: Níveis com um aberto, Árvore com achados e `Só os achados` desligado, Regras com código aberto, menu do botão direito, dois escondidos com a Árvore à vista, um deles selecionado e outro achado pela busca, esqueleto com as opções e os nomes, Câmera e foco |
+| `Mesa_Celular_SemRolagemLateral` | Também com o menu do botão direito aberto; as duas colunas ficam em trilho e a busca não aparece. Com dois escondidos, o aviso e o botão Esqueleto não se cruzam, em 390 e em 1024 com `size` 1,3 |
 
 - [ ] **Step 2:** paridade. Só mudam as colunas Teste e Situação, que passa a `na Mesa`:
 
@@ -476,7 +484,7 @@ Dois testes mudam junto: `Mesa_LinhaDeDados_SoOndeVale` aceita também a lista d
 | Menu do botão direito | `Mesa_MenuDireito_ItensETeclado` |
 | Camadas sob o cursor no menu | `Mesa_Coberto_AteDoisCliques` |
 
-- [ ] **Step 3:** docs: `ARCHITECTURE.md` § Tela nova (lista única, `treeLines`/`ruleLines`/`listWindow`, `sceneLook`, busca por valor, esconder, menu, esqueleto, ramo na sessão); `LOCAL-SETUP.md` (padrões novos de `mesa`); `RELEASE-CHECKLIST.md` (linha da S12.4c); fragmento de changelog com `### Perf` e as medidas das Tasks 4 e 7.
+- [ ] **Step 3:** docs: `ARCHITECTURE.md` § Tela nova (lista única, `treeLines`/`ruleLines`/`listWindow`, `sceneLook`, busca por valor, esconder, menu, esqueleto, ramo na sessão); na spec, as linhas da fatia c em "As-built deviations"; `LOCAL-SETUP.md` (padrões novos de `mesa`); `RELEASE-CHECKLIST.md` (linha da S12.4c); fragmento de changelog com `### Perf` e as medidas das Tasks 4 e 7.
 - [ ] **Step 4:** `npm test` e a suíte E2E inteira, em partes paralelas com `perf.spec.js` à parte. Falha só vale como antiga se também falhar no commit-base.
 - [ ] **Step 5:** commit `test(S12.4c): control count, contrast and parity of the page column (S12.4c Task 8)`.
 
