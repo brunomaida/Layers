@@ -5421,3 +5421,23 @@ describe('EffectProof', () => {
     expect(r.changes[0].parts).toEqual([{ layoutId: 'n', key: 'k2' }]);
   });
 });
+
+describe('unsafeAddress', () => {
+  it('EsquemaDeScript_Recusa', () => {
+    for (const v of ['javascript:x()', ' JavaScript:x()', 'java\nscript:x()', 'java\tscript:x()', 'java\r\nscript :x()', '\u0001 javascript:x()', 'vbscript:x']) {
+      expect(core.unsafeAddress(v), JSON.stringify(v)).toBe('script');
+    }
+  });
+
+  it('EnderecoRemoto_Recusa', () => {
+    for (const v of ['http://a.test/x', '//a.test/x', 'ht\ntps://a.test/x', '/\n/a.test/x', '\\\\a.test/x', 'https:\\\\a.test']) {
+      expect(core.unsafeAddress(v), JSON.stringify(v)).toBe('remote');
+    }
+  });
+
+  it('EnderecoLocal_Aceita', () => {
+    for (const v of ['', '#top', 'img/a.png', '/x', 'data:image/png;base64,AA', 'blob:abc', 'mailto:a@b.c', 'notes/javascript: guide.html']) {
+      expect(core.unsafeAddress(v), JSON.stringify(v)).toBeNull();
+    }
+  });
+});
