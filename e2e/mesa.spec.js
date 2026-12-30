@@ -335,9 +335,12 @@ test('Mesa_Teclas_SoAsQueMostram', async ({ page }) => {
   const x = box.x + box.width / 2, y = box.y + box.height / 2;
   expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('[data-plane]'), [x, y])).toBe(true);
   await page.mouse.click(x, y, { button: 'right' });
+  await expect(elMenu(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(elMenu(page)).toHaveCount(0);
   await act(page);
   expect(await overlays()).toEqual(before);
-  expect(await page.evaluate(() => window.__keys)).toEqual(filtered.map((key) => [key, false]));
+  expect(await page.evaluate(() => window.__keys)).toEqual(filtered.map((key) => [key, false])); // the Escape of the menu stays in it
   await page.keyboard.press('q');
   await expect.poll(async () => (await state(page)).yaw).toBe(-10);
   await page.keyboard.press('Control+z');
@@ -1742,7 +1745,7 @@ test('Mesa_LinhaDeDados_SoOndeVale', async ({ page }) => {
   // [rows on screen, those outside the layout tabs and the two project lists]
   const rows = () => page.evaluate(() => {
     const all = [...document.querySelectorAll('[data-row]')];
-    const allowed = 'nav[aria-label="Layouts do projeto"], section[aria-label="Nenhum projeto aberto"], section[aria-label="Abrir projeto"], aside[data-mesa="left"] [role="list"]';
+    const allowed = 'nav[aria-label="Layouts do projeto"], section[aria-label="Nenhum projeto aberto"], section[aria-label="Abrir projeto"], aside[data-mesa="left"] [role="list"], [role="menu"][aria-label="Ações do elemento"]';
     return [all.length, all.filter((el) => !el.closest(allowed)).map((el) => el.textContent.trim())];
   });
   await startMesa(page);
@@ -1754,6 +1757,8 @@ test('Mesa_LinhaDeDados_SoOndeVale', async ({ page }) => {
   const [tabs, outside] = await rows();
   expect(tabs).toBeGreaterThan(1);
   expect(outside).toEqual([]);
+  await openOn(page, '0');
+  expect(await rows()).toEqual([tabs + 1, []]);
 });
 
 // [scene, a text only its own layer shows, how to open it]
@@ -1761,6 +1766,7 @@ const CONTRAST_SCENES = [
   ['Abertura', 'Config', (page) => openMesa(page, 'multi-layout')], // the layout tabs are text too
   ['Menu', 'Volta à tela sem projeto; os pendentes ficam guardados', async (page) => { await openMesa(page, FIXTURE); await projectButton(page).click(); await expect(menu(page)).toBeVisible(); }],
   ['Camera', 'Perspectiva', async (page) => { await openMesa(page, FIXTURE); await camButton(page).click(); await expect(camPanel(page)).toBeVisible(); }],
+  ['MenuDoElemento', 'Camadas sob o cursor', async (page) => { await openMesa(page, FIXTURE); await openOn(page, await idOf(page, '.eg')); }],
   ['Aparencia', 'Seguir o sistema', async (page) => { await openMesa(page, FIXTURE); await openAppearance(page); }],
   ['SemProjeto', 'Abra uma pasta, um .zip ou um repositório do GitHub.', async (page) => { await startMesa(page); await hookLogic(page); }],
   ['Confirmacao', 'Trocar de layout?', askLayoutSwitch],
@@ -2713,4 +2719,408 @@ test('Mesa_Codigo_SemArquivo_FonteNaoCss', async ({ page }) => {
   await codeBtn(rowOf(rules(page), key).first()).click();
   await expect(codeBox(page)).toBeVisible();
   await expect(rules(page).getByText('Regra montada a partir da página. Conecte a pasta para ver a do arquivo.')).toBeVisible();
+});
+
+// S12.4c Task 5: the right-click menu, the depth of one branch and the keys of the Light Table.
+const elMenu = (page) => page.getByRole('menu', { name: 'Ações do elemento' });
+const layerRows = (page) => elMenu(page).getByRole('menuitemradio');
+const layerOf = (page, id) => elMenu(page).locator(`[data-node-id="${id}"]`);
+const elItem = (page, name) => elMenu(page).getByRole('menuitem', { name });
+const elItems = (page) => elMenu(page).getByRole('menuitem').evaluateAll((els) => els.map((e) => e.firstElementChild.textContent));
+const stage = (page) => part(page, 'stage');
+const layersAt = (page, x, y) => page.evaluate(([x, y]) => window.__logic.layersAt(x, y), [x, y]);
+// the menu of an element from the keyboard: selected, with the focus on the stage
+const openOn = async (page, id) => {
+  if (await live(page, 'selId') !== id) await act(page, 'select', id);
+  await stage(page).focus();
+  await page.keyboard.press('ContextMenu');
+  await expect(elMenu(page)).toBeVisible();
+};
+const choose = async (page, id, name) => { await openOn(page, id); await elItem(page, name).click(); await expect(elMenu(page)).toHaveCount(0); };
+const inWindow = async (page) => {
+  const b = await elMenu(page).boundingBox(), v = page.viewportSize();
+  return b.x >= 8 && b.y >= 8 && b.x + b.width <= v.width - 8 && b.y + b.height <= v.height - 8;
+};
+
+test('Mesa_Coberto_AteDoisCliques', async ({ page }) => {
+  test.setTimeout(180_000);
+  for (const fixture of [FIXTURE, 'traval', 'vcard-portfolio']) {
+    await openMesa(page, fixture);
+    // the flat page: every element on screen, with its center, and whether the point reaches it and what is in front
+    const all = await page.evaluate(() => {
+      const l = window.__logic, st = document.querySelector('[data-mesa="stage"]').getBoundingClientRect();
+      return l.state.nodes.map((n) => {
+        const b = document.querySelector(`[data-plane="${n.id}"]`).getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+        return { id: n.id, x, y, seen: b.width >= 1 && b.height >= 1 && x > st.left && x < st.right && y > st.top && y < st.bottom };
+      }).filter((p) => p.seen).map((p) => ({ ...p, at: l.layersAt(p.x, p.y) }));
+    });
+    expect(all.length, fixture).toBeGreaterThan(50);
+    expect(all.filter((p) => !p.at.includes(p.id)).map((p) => p.id), fixture).toEqual([]);
+    expect(all.filter((p) => new Set(p.at).size !== p.at.length), fixture).toEqual([]);
+    const covered = all.filter((p) => p.at[0] !== p.id);
+    expect(covered.length, fixture).toBeGreaterThanOrEqual(10);
+    for (let i = 0; i < 10; i++) {
+      const p = covered[Math.floor(i * covered.length / 10)];
+      await set(page, { selId: '0', active: 0 });
+      await page.mouse.click(p.x, p.y, { button: 'right' });
+      await layerOf(page, p.id).click();
+      expect(await live(page, 'selId'), `${fixture} ${p.id}`).toBe(p.id);
+      await page.keyboard.press('Escape');
+      await expect(elMenu(page)).toHaveCount(0);
+    }
+  }
+});
+
+test('Mesa_MenuDireito_ItensETeclado', async ({ page }) => {
+  const errors = watchErrors(page);
+  await openMesa(page, FIXTURE);
+  const h1 = await idOf(page, 'main .eg h3'), at = await middle(page.locator(`[data-plane="${h1}"]`)), stack = await layersAt(page, at.x, at.y);
+  expect(stack.length).toBeGreaterThan(3);
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await expect(elMenu(page)).toBeVisible();
+  // the front one is selected, and the layers go from the front to the back with the name and the size of each
+  expect(await live(page, 'selId')).toBe(stack[0]);
+  expect(await layerRows(page).evaluateAll((els) => els.map((e) => e.dataset.nodeId))).toEqual(stack);
+  expect(await layerRows(page).allTextContents()).toEqual(await page.evaluate((ids) => ids.map((id) => { const n = window.__logic.state.byId[id]; return `${n.name}${Math.round(n.w)} × ${Math.round(n.h)}`; }), stack));
+  await expect(layerOf(page, stack[0])).toHaveAttribute('aria-checked', 'true');
+  await expect(elMenu(page).locator('[aria-checked="true"]')).toHaveCount(1);
+  expect(await elItems(page)).toEqual(['Só este ramo', 'Só este nível', 'Separar a partir daqui', 'Selecionar o pai', 'Código da regra', 'Copiar seletor']);
+  await expect(elItem(page, 'Só este ramo')).toHaveText('Só este ramoDuplo clique');
+  await expect(elItem(page, 'Selecionar o pai')).toHaveText('Selecionar o paiShift Enter');
+  // the keyboard walks every button and none of its keys moves the camera
+  const items = elMenu(page).locator('button'), n = await items.count(), cam = await view(page);
+  await expect(items.first()).toBeFocused();
+  await expect(elMenu(page).locator('button:not([tabindex="-1"])')).toHaveCount(0);
+  for (const [key, i] of [['ArrowDown', 1], ['ArrowDown', 2], ['ArrowUp', 1], ['End', n - 1], ['ArrowDown', 0], ['ArrowUp', n - 1], ['Home', 0]]) {
+    await page.keyboard.press(key);
+    await expect(items.nth(i)).toBeFocused();
+  }
+  for (const key of ['q', '0', '+']) await page.keyboard.press(key);
+  expect(await view(page)).toEqual(cam);
+  // the hover of a layer goes with the menu, whatever closes it
+  const back = stack[2], byKey = () => page.keyboard.press('Escape');
+  for (const [name, close] of [['Esc', byKey], ['fora', async () => { const s = await stageBox(page); await page.mouse.click(s.x + 5, s.y + 5); }], ['item', () => elItem(page, 'Só este nível').press('Enter')], ['varredura', () => page.evaluate(() => { const l = window.__logic; l.mockRoot.replaceChildren(); l.scan(); })]]) {
+    if (!(await elMenu(page).count())) await page.mouse.click(at.x, at.y, { button: 'right' });
+    await layerOf(page, back).hover();
+    await expect.poll(() => live(page, 'hoverId'), name).toBe(back);
+    await close();
+    await expect(elMenu(page)).toHaveCount(0);
+    await expect.poll(() => live(page, 'hoverId'), name).not.toBe(back);
+    if (name !== 'Esc') { await set(page, { solo: false }); continue; }
+    await expect(stage(page)).toBeFocused();
+    expect(await live(page, 'selId')).toBe(stack[0]);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('Mesa_MenuDireito_FicaParaACamada', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const at = await middle(page.locator(`[data-plane="${await idOf(page, 'main .eg h3')}"]`)), stack = await layersAt(page, at.x, at.y);
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await layerOf(page, stack[1]).click();
+  await expect(elMenu(page)).toBeVisible();
+  expect(await live(page, 'selId')).toBe(stack[1]);
+  await expect(layerOf(page, stack[1])).toHaveAttribute('aria-checked', 'true');
+  await expect(layerOf(page, stack[1])).toBeFocused();
+  expect(await layerRows(page).evaluateAll((els) => els.map((e) => e.dataset.nodeId))).toEqual(stack);
+  // now it acts on that one
+  await elItem(page, 'Selecionar o pai').click();
+  expect(await live(page, 'selId')).toBe(stack[1].slice(0, stack[1].lastIndexOf('.')));
+  await expect(stage(page)).toBeFocused();
+});
+
+test('Mesa_MenuDireito_DeUmaLinha', async ({ page }) => {
+  await openTall(page);
+  await listMode(page, 'Árvore');
+  const id = await idOf(page, 'main .eg h3'), row = rowOf(tree(page), id);
+  await nameBtn(row).click({ button: 'right' });
+  await expect(elMenu(page)).toBeVisible();
+  expect(await live(page, 'selId')).toBe(id);
+  // the element up to the root
+  const chain = id.split('.').map((_, i, p) => p.slice(0, p.length - i).join('.'));
+  expect(await layerRows(page).evaluateAll((els) => els.map((e) => e.dataset.nodeId))).toEqual(chain);
+  await page.keyboard.press('Escape');
+  await expect(nameBtn(row)).toBeFocused();
+  // from the keyboard, on the row that has the focus
+  await page.keyboard.press('ContextMenu');
+  await expect(elMenu(page)).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(elMenu(page)).toHaveCount(0);
+  expect(await focusInList(page)).toBe(true);
+  for (const mode of ['Níveis', 'Regras']) {
+    await listMode(page, mode);
+    if (mode === 'Níveis') await openBtn(page, 2).click(); else await foldAll(page, 'Recolher tudo').click().then(() => foldAll(page, 'Abrir tudo').click());
+    const li = part(page, 'left').locator(mode === 'Níveis' ? '[data-node]' : '[data-rule]').first();
+    await li.locator('button').click({ button: 'right' });
+    await expect(elMenu(page), mode).toBeVisible();
+    expect(await live(page, 'selId'), mode).toBe(await li.getAttribute('data-node-id'));
+    await page.keyboard.press('Escape');
+  }
+});
+
+// a right button press and a contextmenu, as Windows sends them at the end of a drag
+const rightDrag = (page, id, { x, y }, dx) => page.evaluate(([id, x, y, dx]) => {
+  const el = document.querySelector(`[data-plane="${id}"]`), ev = (type, at) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 2, clientX: at, clientY: y }));
+  ev('mousedown', x);
+  return ev('contextmenu', x + dx);
+}, [id, x, y, dx]);
+
+test('Mesa_MenuDireito_NaoAbre', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const s = await stageBox(page), point = { x: s.x + s.width / 2, y: s.y + s.height / 2 }, [id] = await layersAt(page, point.x, point.y);
+  // over the page first: the hover it leaves behind is not a target
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.click(s.x + 5, s.y + 5, { button: 'right' });
+  await act(page);
+  await expect(elMenu(page)).toHaveCount(0);
+  expect(await rightDrag(page, id, point, 10)).toBe(false); // nor the menu of the browser
+  await act(page);
+  await expect(elMenu(page)).toHaveCount(0);
+  await rightDrag(page, id, point, 0);
+  await expect(elMenu(page)).toBeVisible();
+});
+
+test('Mesa_MenuDireito_SolturaForaDoPalco', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const s = await stageBox(page), id = await idOf(page, 'main h1');
+  // pressed on the stage and released on the column, where no contextmenu of the stage follows
+  await page.evaluate(() => document.querySelector('[data-mesa="stage"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 2, clientX: 700, clientY: 300 })));
+  await page.mouse.move(s.x - 60, s.y + 200);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.up({ button: 'right' });
+  await openOn(page, id); // the key still opens it
+  expect(await live(page, 'selId')).toBe(id);
+});
+
+test('Mesa_MenuDireito_CabeNaJanela', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  for (const size of [page.viewportSize(), { width: 1024, height: 500 }]) {
+    await page.setViewportSize(size);
+    await act(page);
+    await set(page, { zoom: 8 }); // the page covers the whole stage
+    await page.waitForTimeout(500);
+    const s = await stageBox(page);
+    for (const [x, y] of [[s.x + 3, s.y + 3], [s.x + s.width - 3, s.y + 3], [s.x + 3, s.y + s.height - 3], [s.x + s.width - 3, s.y + s.height - 3]]) {
+      await page.mouse.click(x, y, { button: 'right' });
+      await expect(elMenu(page)).toBeVisible();
+      expect(await inWindow(page), `${size.width} ${x} ${y}`).toBe(true);
+      await page.keyboard.press('Escape');
+    }
+  }
+  // taller than the window: it scrolls, and the last item is reached
+  await page.evaluate(() => new Promise((done) => window.__logic.setMesa({ size: 1.3 }, done)));
+  await openOn(page, await idOf(page, 'main .eg h3'));
+  expect(await inWindow(page)).toBe(true);
+  expect(await elMenu(page).evaluate((e) => [e.scrollHeight > e.clientHeight, e.scrollWidth > e.clientWidth])).toEqual([true, false]);
+  await page.keyboard.press('End');
+  await expect(elItem(page, 'Copiar seletor')).toBeInViewport({ ratio: 0.95 });
+});
+
+test('Mesa_MenuDireito_Acoes', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openTall(page);
+  const eg = await idOf(page, '.eg'), h3 = await idOf(page, 'main .eg h3'), depth = eg.split('.').length - 1;
+  await choose(page, eg, 'Só este ramo');
+  expect(await live(page, 'isoId')).toBe(eg);
+  await page.keyboard.press('Escape');
+  await choose(page, eg, 'Só este nível');
+  expect([await live(page, 'solo'), await live(page, 'active')]).toEqual([true, depth]);
+  await set(page, { solo: false });
+  await choose(page, eg, 'Selecionar o pai');
+  expect(await live(page, 'selId')).toBe(eg.slice(0, eg.lastIndexOf('.')));
+  // the rule's selector, or the name of an element without one
+  const plain = await page.evaluate(() => window.__logic.state.nodes.find((n) => !n.own && n.depth > 1).id);
+  for (const id of [eg, plain]) {
+    const want = await page.evaluate((i) => { const n = window.__logic.state.byId[i]; return n.own ? n.src.split('|')[1] : n.name; }, id);
+    await choose(page, id, 'Copiar seletor');
+    await expect(page.locator('[data-ui="mesa"] [role="status"]')).toHaveText(`Seletor copiado: ${want}`);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(want);
+  }
+  // no rule, no code; the root has no parent
+  await openOn(page, plain);
+  await expect(elItem(page, 'Código da regra')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await openOn(page, '0');
+  expect(await elItems(page)).not.toContain('Selecionar o pai');
+  await page.keyboard.press('Escape');
+  // the code opens on the row of the tree, from any list, with a search on and the column collapsed
+  await listMode(page, 'Regras');
+  await searchBox(page).fill('header');
+  await part(page, 'left').getByRole('button', { name: 'Recolher a coluna da página' }).click();
+  await set(page, { treeClosed: { [eg]: true } });
+  await choose(page, h3, 'Código da regra');
+  await expect(searchBox(page)).toHaveValue('');
+  await expect(pressedMode(page)).toHaveText('Árvore');
+  await expect(rowOf(tree(page), h3)).toBeVisible();
+  await expect(codeBox(page)).toHaveCount(1);
+  await expect(codeBox(page)).toBeFocused();
+  await expect(codeBox(page)).toHaveValue(/\{/);
+  await page.keyboard.press('Escape');
+  await expect(codeBtn(rowOf(tree(page), h3))).toBeFocused();
+});
+
+test('Mesa_MenuDireito_CodigoEmListaLonga', async ({ page }) => {
+  await openMesa(page, 'traval');
+  const id = await page.evaluate(() => window.__logic.state.nodes.filter((n) => n.own && /\.css\|/.test(n.src)).pop().id);
+  await choose(page, id, 'Código da regra');
+  await expect(codeBox(page)).toBeFocused();
+  await expect(rowOf(tree(page), id)).toBeInViewport();
+});
+
+const zOf = (page) => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-plane]')].map((e) => [e.dataset.plane, new DOMMatrixReadOnly(getComputedStyle(e).transform).m43])));
+const branchBand = (page) => part(page, 'left').getByText(/^A partir de /);
+
+test('Mesa_SepararDaqui_SoORamo', async ({ page }) => {
+  await open(page, { spacing: 90, mesa: { depth: 40, camOpen: true } }, MESA);
+  const root = await idOf(page, 'main'), deep = await idOf(page, 'main .eg h3'), at = (id) => id.split('.').length - 1, inside = (id) => id === root || id.startsWith(`${root}.`);
+  // the branch has the depth, cut at a level, and the rest of the page stays together
+  const separated = (step, cut = Infinity) => expect.poll(async () => Object.entries(await zOf(page)).filter(([id, z]) => (inside(id) ? Math.abs(z - (Math.min(at(id), cut) - at(root)) * step) > 0.5 : Math.abs(z) > 8)).map(([id]) => id)).toEqual([]);
+  await expect(branchBand(page)).toHaveCount(0);
+  await choose(page, root, 'Separar a partir daqui');
+  expect(await view(page)).toMatchObject({ flat: true, spacing: 80, yaw: -32, tilt: 30 });
+  await separated(80);
+  await expect(branchBand(page)).toHaveText('A partir de main');
+  await expect(plano(page)).toHaveValue('40');
+  const pressed = () => camPanel(page).getByRole('group', { name: 'Ângulo' }).locator('[aria-pressed="true"]').allTextContents();
+  expect(await pressed()).toEqual(['3/4']);
+  await plano(page).fill('20');
+  await separated(40);
+  expect((await prefs(page)).depth).toBe(20);
+  // the default depth put back by a reset reaches the branch too
+  await page.evaluate(() => window.__logic.resetMesa());
+  await expect(plano(page)).toHaveValue('62');
+  await camButton(page).click();
+  await plano(page).fill('20');
+  // items by where the element is
+  const branchItems = async (id) => { await openOn(page, id); const l = await elItems(page); await page.keyboard.press('Escape'); return l.filter((t) => /Separar|Recolher|Abrir/.test(t)); };
+  expect(await branchItems(root)).toEqual(['Separar a página toda']);
+  expect(await branchItems(await idOf(page, 'header'))).toEqual(['Separar a partir daqui']);
+  const mid = deep.split('.').slice(0, at(root) + 2).join('.');
+  expect(await branchItems(mid)).toEqual(['Separar a partir daqui', 'Recolher até aqui']);
+  await choose(page, mid, 'Recolher até aqui');
+  await separated(40, at(mid));
+  for (const id of [mid, deep]) expect(await branchItems(id)).toEqual(['Separar a partir daqui', 'Abrir as camadas daqui']);
+  await choose(page, deep, 'Abrir as camadas daqui');
+  await separated(40);
+  for (const [name, yaw, tilt] of ANGLES) {
+    await camBtn(page, name).click();
+    expect(await view(page), name).toMatchObject({ flat: true, spacing: 40, yaw: yaw - 32, tilt });
+    expect(await live(page, 'explodeFrom')).toBe(root);
+    expect(await pressed()).toEqual([name]);
+    expect.soft(await overflow(page), `${name}: px outside the stage`).toBeLessThanOrEqual(0);
+  }
+  await separated(40);
+  // every plane, with the same turn on screen; the focus does not fall with the button
+  const turn = () => page.evaluate(() => window.__logic.cam().yawT);
+  const was = await turn();
+  await part(page, 'left').getByRole('button', { name: 'Página toda' }).click();
+  await expect(branchBand(page)).toHaveCount(0);
+  await expect(stage(page)).toBeFocused();
+  expect(await live(page, 'explodeFrom')).toBe(null);
+  expect(await view(page)).toMatchObject({ flat: false, spacing: 40 });
+  expect(await turn()).toBe(was);
+  await act(page, 'select', '0');
+  await expect.poll(async () => Object.entries(await zOf(page)).filter(([id, z]) => Math.abs(z - at(id) * 40) > 0.5)).toEqual([]);
+  // from separated planes the turn stays too, and the root of the branch undoes it from the menu
+  await choose(page, root, 'Separar a partir daqui');
+  expect(await turn()).toBe(was);
+  await choose(page, root, 'Separar a página toda');
+  expect(await live(page, 'explodeFrom')).toBe(null);
+  await choose(page, root, 'Separar a partir daqui');
+  await plano(page).fill('0');
+  expect(await live(page, 'explodeFrom')).toBe(null);
+  expect(await view(page)).toMatchObject(CENTERED);
+  await expect(branchBand(page)).toHaveCount(0);
+});
+
+test('Mesa_SepararDaqui_FicaNaSessao', async ({ page }) => {
+  await openFolder(page, FIXTURE);
+  await openMesaHere(page);
+  const root = await idOf(page, 'main'), mid = (await idOf(page, 'main .eg h3')).split('.').slice(0, root.split('.').length + 1).join('.');
+  await choose(page, root, 'Separar a partir daqui');
+  await choose(page, mid, 'Recolher até aqui');
+  const cut = mid.split('.').length - 1;
+  expect(await stored(page)).toMatchObject({ explodeFrom: root, collapseAt: cut });
+  await openAtualHere(page);
+  expect(await state(page)).toMatchObject({ explodeFrom: root, flat: true, yaw: -32, tilt: 30 });
+  expect(await live(page, 'collapseAt')).toBe(cut);
+  // opening the Light Table keeps it; undone there, it is gone from the session
+  await openMesaHere(page);
+  expect(await stored(page)).toMatchObject({ explodeFrom: root, collapseAt: cut });
+  await plano(page).fill('30');
+  await plano(page).fill('0');
+  expect((await stored(page)).explodeFrom).toBe(root); // the Plano of the whole page is not a branch action
+  await choose(page, root, 'Separar a partir daqui');
+  await part(page, 'left').getByRole('button', { name: 'Página toda' }).click();
+  expect((await stored(page)).explodeFrom).toBe(null);
+});
+
+test('Mesa_Teclas_Proprias', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const id = await idOf(page, 'main .eg h3'), up = id.slice(0, id.lastIndexOf('.')), selId = () => live(page, 'selId');
+  await act(page, 'select', id);
+  await stage(page).focus();
+  await page.keyboard.press('/');
+  await expect(searchBox(page)).toBeFocused();
+  await expect(searchBox(page)).toHaveValue('');
+  // a field in use writes its own keys
+  await page.keyboard.press('/');
+  await expect(searchBox(page)).toHaveValue('/');
+  await page.keyboard.press('Shift+Enter');
+  expect(await selId()).toBe(id);
+  await searchBox(page).fill('');
+  await stage(page).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+Shift+Enter');
+  expect(await selId()).toBe(id);
+  await page.keyboard.press('Shift+Enter');
+  expect(await selId()).toBe(up);
+  // on a button it only presses the button
+  await soloBtn(page, 2).focus();
+  await page.keyboard.press('Shift+Enter');
+  expect([await live(page, 'solo'), await live(page, 'active'), await selId()]).toEqual([true, 2, up]);
+  await set(page, { solo: false });
+  // with a menu or a dialog open, none acts
+  await openOn(page, up);
+  await page.keyboard.press('/');
+  await expect(searchBox(page)).not.toBeFocused();
+  await expect(elMenu(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await projectButton(page).click();
+  await page.keyboard.press('/');
+  await expect(searchBox(page)).not.toBeFocused();
+  await page.keyboard.press('Escape');
+  await openAppearance(page);
+  await page.evaluate(() => document.activeElement.blur());
+  for (const key of ['/', 'Shift+Enter']) await page.keyboard.press(key);
+  expect(await selId()).toBe(up);
+  await expect(searchBox(page)).not.toBeFocused();
+  await page.keyboard.press('Escape');
+  // collapsed, the column opens; with no room for it, nothing happens
+  await part(page, 'left').getByRole('button', { name: 'Recolher a coluna da página' }).click();
+  await stage(page).focus();
+  await page.keyboard.press('/');
+  await expect(searchBox(page)).toBeFocused();
+  await page.setViewportSize({ width: 420, height: 700 });
+  await expect(searchBox(page)).toHaveCount(0);
+  await stage(page).focus();
+  const kept = await prefs(page);
+  await page.keyboard.press('/');
+  await act(page);
+  expect(await prefs(page)).toEqual(kept);
+  await expect(stage(page)).toBeFocused();
+});
+
+test('Atual_TeclasDaMesa_NadaFazem', async ({ page }) => {
+  await open(page);
+  const id = await idOf(page, 'main h1');
+  await act(page, 'select', id);
+  await page.evaluate(() => {
+    document.activeElement.blur();
+    window.__keys = [];
+    window.addEventListener('keydown', (e) => window.__keys.push(e.defaultPrevented));
+  });
+  for (const key of ['/', 'Shift+Enter']) await page.keyboard.press(key);
+  expect(await live(page, 'selId')).toBe(id);
+  expect(await page.evaluate(() => [window.__keys.filter(Boolean).length, document.activeElement === document.body])).toEqual([0, true]);
 });
