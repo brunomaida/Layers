@@ -1514,7 +1514,7 @@ const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, m
   // Nenhuma requisicao sai do editor: alem de on* e javascript:, todo atributo que carrega
   // URL remota e removido. data: e blob: ficam (nao vao a rede); <use href> so aceita fragmento.
   doc.querySelectorAll('*').forEach(e => { [...e.attributes].forEach(a => {
-    // an SVG animation can write an address after this filter ran
+    // an SVG animation can write an address after this filter ran; any element with the attribute goes
     if (/^attributename$/i.test(a.name) && /(?:^|:)\s*href\s*$/i.test(a.value)) { e.remove(); return; }
     if (a.name === FORCE_ATTR) { e.removeAttribute(a.name); return; } // the mark is the editor's alone
     if (/^on/i.test(a.name)) { e.removeAttribute(a.name); return; }

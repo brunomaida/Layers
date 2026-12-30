@@ -43,7 +43,7 @@ O editor não traz projeto embutido. Ao conectar uma pasta (Projetos recentes �
 
 ## O que o loader faz com o mock
 
-1. `DOMParser` → remove `script`, `link`, `iframe`, `object`, `embed`, `base`, `meta`, `noscript`, `template`, atributos `on*`, URLs `javascript:` e **todo atributo com URL remota** (`src`, `srcset`, `poster`, `data`, `href`, `xlink:href`; `data:` e `blob:` passam). O mock é **estático**; interação vem de `interactions`.
+1. `DOMParser` → remove `script`, `link`, `iframe`, `object`, `embed`, `base`, `meta`, `noscript`, `template`, atributos `on*`, URLs `javascript:` e **todo atributo com URL remota** (`src`, `srcset`, `poster`, `data`, `href`, `xlink:href`; `data:` e `blob:` passam), além da animação SVG que escreve em `href`. O mock é **estático**; interação vem de `interactions`.
 2. `<style>` inline e as folhas de `styles` entram escopadas no shadow root com reescrita: `:root` → `:host`, `html`/`body` → raiz sintética, `* {` → descendentes da raiz.
    - `@font-face` é **retirado** da folha escopada e reinjetado no documento (dentro de shadow root ele não carrega), com cada `url()` relativa lida da pasta e trocada por `blob:`. `url()` remota é descartada.
    - Qualquer `url(http…)` no restante do CSS vira `url(about:blank)` com aviso.

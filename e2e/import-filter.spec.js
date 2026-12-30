@@ -27,10 +27,11 @@ test('Import_ScriptAddresses_NeverReachTheStage', async ({ page }) => {
     const all = (q) => roots.flatMap((r) => [...r.querySelectorAll(q)]);
     const hits = all('.hit');
     for (const a of hits) { a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true })); await new Promise((r) => setTimeout(r, 50)); }
-    return { hits: hits.length, ran: [...new Set(window.__ran || [])].sort(), spin: all('.spin animate').length, keep: all('a.keep').every((a) => a.getAttribute('href') === '#top') };
+    return { hits: hits.length, ran: [...new Set(window.__ran || [])].sort(), anim: all('.hit animate, .hit set').length, spin: all('.spin animate').length, keep: [...new Set(all('a.keep').map((a) => a.getAttribute('href')))] };
   });
   expect(seen.hits).toBeGreaterThan(0);
   expect(seen.ran).toEqual([]);
+  expect(seen.anim, 'an animation of the address is removed').toBe(0);
   expect(seen.spin, 'an animation of another attribute stays').toBeGreaterThan(0);
-  expect(seen.keep).toBe(true);
+  expect(seen.keep).toEqual(['#top']);
 });
