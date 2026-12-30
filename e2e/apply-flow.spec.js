@@ -877,6 +877,96 @@ test('Approve_ValueChangedAfterThePlan_StaysPending', async ({ page }) => {
   expect(await changesOf(page)).toEqual([['paddingTop', '8px', '20px']]);
 });
 
+test('Rollback_ValueChangedAfterThePlan_StartsFromTheRestoredValue', async ({ page }) => {
+  await project(page, ONE);
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await save(page).click();
+  await edit(page, '#a', 'paddingTop', '20px', 'one');
+  await approvePlan(page);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.__logic.rollback(window.__logic.state.history[0]));
+  expect(await bytesDisk(page, 'style.css')).toBe(ONE.css);
+  expect(await changesOf(page)).toEqual([['paddingTop', '1px', '20px']]);
+});
+
+const paddingOf = (page) => page.evaluate(() => getComputedStyle(window.__logic.mockRoot.querySelector('#a')).padding);
+const reload = async (page) => { await page.evaluate(() => window.__logic.loadProject()); await act(page); };
+const BARE = { ...ONE, css: '.a { margin-top: 1px; }\n' }; // no padding of its own: a declaration already there keeps its place
+// In one block the last written wins: the same value set again goes to the end of the list, and the file does not have that order.
+for (const when of ['ComOPlanoAberto', 'DuranteAGravacao']) {
+  test('Approve_ReorderedAfterThePlan_StaysPending ' + when, async ({ page }) => {
+    await project(page, BARE);
+    await edit(page, '#a', 'paddingTop', '8px', 'one');
+    await edit(page, '#a', 'color', 'rgb(1, 2, 3)', 'one');
+    await edit(page, '#a', 'padding', '4px', 'one');
+    await save(page).click();
+    const again = () => edit(page, '#a', 'paddingTop', '8px', 'one');
+    if (when === 'ComOPlanoAberto') { await again(); await approvePlan(page); } else {
+      await gerar(page).click();
+      await page.evaluate(() => {
+        const l = window.__logic, orig = l.writeText;
+        l.writeText = async function (p, ...rest) { if (p.startsWith('.design-history/')) { l.writeText = orig; await new Promise((r) => { window.__write = r; }); } return orig.call(this, p, ...rest); };
+      });
+      await page.getByRole('button', { name: /Aprovar, substituir e commitar/ }).click();
+      await expect.poll(() => page.evaluate(() => !!window.__write)).toBe(true);
+      await page.keyboard.press('Escape');
+      await again();
+      await page.evaluate(() => window.__write());
+      await expect.poll(() => page.evaluate(() => !window.__logic.approveBusy)).toBe(true);
+    }
+    expect(await changesOf(page), 'color moved too, but nothing it overlaps with did').toEqual([['paddingTop', '4px', '8px']]);
+    expect(await paddingOf(page)).toBe('8px 4px 4px');
+    expect(await page.evaluate(() => window.__logic.state.history[0].dom.map((c) => c.prop))).toEqual(['paddingTop', 'color', 'padding']);
+    await page.keyboard.press('Escape');
+    await reload(page);
+    expect([await changesOf(page), await paddingOf(page)], 'list plus file').toEqual([[['paddingTop', '4px', '8px']], '8px 4px 4px']);
+    // a declaration that the file already has keeps its place, so the next Salvar says why it cannot write this one
+    await save(page).click();
+    await gerar(page).click();
+    await expect.poll(() => page.evaluate(() => window.__logic.state.modal.log.join('\n'))).toContain('padding-top — NO_EFFECT');
+    expect((await changesOf(page)).length).toBe(1);
+  });
+}
+
+// Both are in the file and keep their places: the order of the list says nothing.
+test('Approve_ReorderedWithNoEffectOnTheFile_IsApproved', async ({ page }) => {
+  await project(page, { ...ONE, css: '.a { padding: 1px; padding-top: 2px; }\n' });
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await edit(page, '#a', 'padding', '4px', 'one');
+  await save(page).click();
+  await edit(page, '#a', 'paddingTop', '20px', 'one');
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  expect((await changesOf(page)).map(([prop]) => prop), 'moved to the end').toEqual(['padding', 'paddingTop']);
+  await approvePlan(page);
+  expect(await bytesDisk(page, 'style.css')).toBe('.a { padding: 4px; padding-top: 8px; }\n');
+  expect(await changesOf(page)).toEqual([]);
+  expect(await paddingOf(page)).toBe('8px 4px 4px');
+});
+
+test('Approve_SetAgainOverALateEdit_StaysPending', async ({ page }) => {
+  await project(page, BARE);
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await save(page).click();
+  await edit(page, '#a', 'padding', '4px', 'one');
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await approvePlan(page);
+  expect(await bytesDisk(page, 'style.css')).toBe('.a { margin-top: 1px;\n  padding-top: 8px; }\n');
+  expect((await changesOf(page)).map(([prop, , to]) => [prop, to])).toEqual([['padding', '4px'], ['paddingTop', '8px']]);
+  const shown = await paddingOf(page);
+  await reload(page);
+  expect(await paddingOf(page), 'list plus file').toBe(shown);
+});
+
+test('Salvar_AbertoPeloMenuAcoes_DevolveOFocoAoMenu', async ({ page }) => {
+  await project(page, ONE);
+  await edit(page, '#a', 'paddingTop', '8px', 'one');
+  await openPlan(page);
+  await expect(gerar(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  expect(await modalStage(page)).toBe(null);
+  expect(await page.evaluate(() => document.activeElement.dataset.menu)).toBe('acoes');
+});
+
 test('Approve_RevertedAfterThePlan_ShowsTheFile', async ({ page }) => {
   await project(page, ONE);
   await edit(page, '#a', 'paddingTop', '8px', 'one');

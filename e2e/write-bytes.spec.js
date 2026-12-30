@@ -291,6 +291,7 @@ const beforeOp = (page, op, name, what, arg) => page.evaluate(({ op, name, what,
     saveOutside,
     saveOutsideAndFail: async (arg) => { await saveOutside(arg); throw new DOMException('injected', 'NoModificationAllowedError'); }, // the call itself never happens
     hold: () => new Promise((r) => { window.__release = r; }),
+    holdAndFail: async () => { await acts.hold(); throw new DOMException('injected', 'NoModificationAllowedError'); },
     switchTo: async (dirName) => { l.useDir(await (await navigator.storage.getDirectory()).getDirectoryHandle(dirName)); do await new Promise((r) => setTimeout(r, 50)); while (l.state.dir.name !== dirName || l.loadedSeq !== l.loadSeq || !l.state.project); },
   };
   proto[op] = async function (...args) {
@@ -366,11 +367,20 @@ test('GravarPedidos_DuasVezesAoMesmoTempo_GravaAListaNova', async ({ page }) => 
   expect(written).toContain('R2');
 });
 
+test('GravarPedidos_FalhaComOutroNaFila_OSegundoGrava', async ({ page }) => {
+  await startRequests(page, { [REQ]: 'my notes' });
+  await beforeOp(page, 'createWritable', REQ + '.bak', 'holdAndFail');
+  const toasts = await twice(page, 'add');
+  expect(toasts.map(([kind]) => kind), 'the first one is refused, the second one writes').toEqual(['warn', 'ok']);
+  expect((await disk(page))[REQ]).toContain('R2');
+});
+
 test('GravarPedidos_TrocaDePastaComOutroNaFila_NaoGravaNaNova', async ({ page }) => {
   await startRequests(page, {});
   await beforeOp(page, 'createWritable', REQ + '.layers.tmp', 'hold');
-  await twice(page, 'switch');
+  const toasts = await twice(page, 'switch'), refused = ['warn', 'Não foi possível gravar layers-requests.md: a pasta conectada mudou — nada foi gravado'];
   expect(await disk(page, 'empty')).toEqual({});
+  expect(toasts, 'one for each call').toEqual([refused, refused]);
 });
 
 test('GravarPedidos_FalhaNoTemporario_GravaDiretoSemDeixarSobra', async ({ page }) => {
