@@ -233,6 +233,21 @@ for (const [when, method, at] of [['DuranteAProva', 'proveSet', null], ['DepoisD
   });
 }
 
+// Closing the dialog takes back the drafts of that Gerar, but not one saved by hand since.
+test('Gerar_FechadoComRascunhoSalvoNoMeio_FicaSoORascunhoDaMao', async ({ page }) => {
+  await start(page, {}, TWO);
+  await editA(page);
+  await edit(page, '#b', 'marginTop', '7px', 'one');
+  await afterCall(page, 'writeText', 'b.design-draft.css', { path: DRAFT, text: LATE, close: true });
+  await run(page, 'makeDraft');
+  const files = await disk(page), now = await state(page);
+  expect(files[DRAFT]).toBe(LATE);
+  expect(Object.keys(files), 'the untouched one goes, as before').not.toContain('b.design-draft.css');
+  expect(now).toMatchObject({ changes: ['paddingTop', 'marginTop'], history: 0 });
+  expect(now.toast).toBe(DRAFT + ' mantido: mudou depois do Gerar.');
+  await gerarKeepsACopy(page);
+});
+
 // The template of a dc project (dcSource), written by draftDc and compared again by Aprovar.
 const TPL = fs.readFileSync('fixtures/dc-template/index.html', 'latin1'), BAD_TPL = TPL.replace('dc-template fixture', 'Bot\xe3o');
 async function startTemplate(page, bytes) {

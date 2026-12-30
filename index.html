@@ -4207,7 +4207,12 @@ class Component extends DCLogic {
         if (proof.failed[f.path]) { say('✗ ' + f.path + ': ' + proof.failed[f.path]); continue; }
         try { const text = proof.texts[f.path]; if (this.state.dir !== dir0) throw new Error('a pasta conectada mudou — rascunho não gravado'); await this.forgetGoneDraft(f.draft); await this.writeText(f.draft, text); this.draftedPaths.set(f.path, text); wrote.push(f.draft); if (gone()) break; say('✓ rascunho gravado: ' + f.draft); } catch (e) { say('✗ ' + f.path + ': ' + e.message); await this.dropDraft(f.draft, true, dir0); } // only an EMPTY leftover goes: a write that failed after creating the file; a non-empty draft may be a hand edit the guard protected
       }
-      if (gone()) { for (const d of wrote) await this.dropDraft(d, false, dir0); return; } // a superseded run leaves no draft behind
+      if (gone()) { // a superseded run leaves no draft behind, but for one saved by hand since
+        const kept = [];
+        for (const f of files.filter(x => wrote.includes(x.draft))) try { if (await this.draftSaved(f.draft, this.draftedPaths.get(f.path), dir0)) kept.push(f.draft); else await this.dropDraft(f.draft, false, dir0); } catch (e) { /* deleted, or it cannot be read: left as it is */ }
+        if (kept.length && this.state.dir === dir0) this.toast(kept.join(', ') + (kept.length > 1 ? ' mantidos: mudaram' : ' mantido: mudou') + ' depois do Gerar.', 'warn');
+        return;
+      }
       const missing = dir0 ? files.filter(f => (f.dc || /\.css$/.test(f.path)) && !this.draftedPaths.has(f.path)) : []; // exactly the files approve will refuse
       if (missing.length) this.log('Rascunho incompleto: ' + missing.map(f => f.path).join(', ') + ' sem rascunho gravado por este run. Aprovar substitui só os arquivos com rascunho; os demais ficam pendentes.');
       else this.log('Rascunho paralelo pronto. Revise e aprove para substituir o arquivo original (o atual vai para .design-history/).');
