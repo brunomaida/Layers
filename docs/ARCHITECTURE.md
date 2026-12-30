@@ -211,7 +211,7 @@ grava:  patchCssAll por ord ─▶ refreshOrigin (relê, compara blocos, recalcu
 - Propriedades lógicas viram físicas como numa página horizontal da esquerda para a direita.
 - "Todos iguais" alcança os nós que casam com o bloco e nos quais ele venceria; numa ligação autoral, vale o agrupamento por origem, tag e folha da árvore. Numa edição pelo painel, o nó editado sempre entra.
 - Com ajustes sobrepostos, a prévia de cada nó mostra o que vence no arquivo, não o último da lista; a ordem da lista é a de escrita.
-- "Só este" cria uma regra nova no fim do arquivo quando o grupo tem mais de um nó (e quando não há regra própria): seletor curto de hoje ou caminho completo com `:nth-of-type`, com as condições da regra alvo e o `!important` da vencedora.
+- "Só este" cria uma regra nova no fim do arquivo quando a regra alvo casa com mais de um elemento, inclusive fora da tela ou onde outra regra vence (`reachOf`), e quando não há regra própria; numa ligação autoral contam só os nós do grupo: seletor curto de hoje ou caminho completo com `:nth-of-type`, com as condições da regra alvo e o `!important` da vencedora.
 
 Regras, casos e limites aceitos: [spec S12.1](superpowers/specs/2026-12-25-s12-1-origin-rule-design.md).
 
@@ -260,7 +260,7 @@ Contrato, medições e limites: [spec S12.2](superpowers/specs/2026-12-27-s12-2-
 
 **Câmera.** O painel da câmera é um irmão da célula do palco na grade, com `pointer-events` só nos filhos, então ponteiro e roda sobre ele não chegam ao palco. Já o arraste que começou no palco segue por cima de painel, aviso, cartão e toast e termina em qualquer soltura: enquanto dura, `stageMove` e `stageUp` escutam na janela. Os ângulos enquadram a página inteira (`frame('0')`) e o Plano em 0 volta à página plana e centrada.
 
-**Preferências e câmera.** Na Mesa, `uiSnapshot()` devolve as chaves de `layers/v1/ui` como foram lidas na carga e só troca `mesa`, validada por `LayersCore.mesaPrefs`. A exceção é Importar: tema e painéis da tela atual que vêm no arquivo são gravados como ela os gravaria, sem mexer na Mesa aberta. A Mesa abre plana e centrada; enquanto o usuário não mexe na câmera (`camMoved`), `mesaSession` regrava a que estava guardada.
+**Preferências e câmera.** Na Mesa, `uiSnapshot()` devolve as chaves de `layers/v1/ui` como foram lidas na carga e só troca `mesa`, validada por `LayersCore.mesaPrefs`. A exceção é Importar: tema e painéis da tela atual que vêm no arquivo são gravados como ela os gravaria, sem mexer na Mesa aberta. A Mesa abre plana e centrada; enquanto o usuário não mexe na câmera (`camMoved`) nem isola um elemento (`isoMoved`), `mesaSession` regrava o que estava guardado, e só no layout em que foi guardado (`viewLayout`).
 
 ```
  .eg:hover .t ─ scopeSelector ─▶ .eg:is(:hover, [data-layers-force~="hover"]) .t

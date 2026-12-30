@@ -5422,6 +5422,28 @@ describe('EffectProof', () => {
   });
 });
 
+describe('buildOrigin media of the sheet', () => {
+  it('every rule of the sheet carries the condition, before its own', () => {
+    const origin = core.buildOrigin([{ file: 'p.css', text: '.a{color:red}\n@media (min-width:1px){.b{color:red}}', whole: true, media: 'print' }]);
+    expect(origin.block('p.css', 0).conds).toEqual([{ kind: 'media', text: 'print', sheet: true }]);
+    expect(origin.block('p.css', 1).conds.map((c) => c.text)).toEqual(['print', '(min-width:1px)']);
+  });
+  it('the same file again: a copy with media never outranks one without, and one without drops the condition', () => {
+    const b = { file: 'b.css', text: '.x{color:red}', whole: true }, a = { file: 'a.css', text: '.x{color:red}', whole: true };
+    const late = core.buildOrigin([b, a, { ...b, media: 'print' }]).block('b.css', 0), always = core.buildOrigin([{ ...b, media: 'print' }, a, b]).block('b.css', 0);
+    expect([late.sheet, late.conds]).toEqual([0, []]);
+    expect([always.sheet, always.conds]).toEqual([2, []]);
+    expect(core.buildOrigin([{ ...b, media: 'print' }, { ...b, media: 'screen' }]).block('b.css', 0).conds.map((c) => c.text)).toEqual(['print, screen']);
+  });
+  it('a rule of a sheet with media is the one a new edit shares', () => {
+    const origin = core.buildOrigin([{ file: 'b.css', text: '.x{color:red}', whole: true, media: 'screen' }]);
+    expect(core.editPlaces(origin, [{ file: 'b.css', create: true, selector: '.x', prop: 'margin', conds: [] }])[0].block).toBe(origin.block('b.css', 0));
+  });
+  it('no media, no condition', () => {
+    expect(core.buildOrigin([{ file: 'p.css', text: '.a{color:red}', whole: true, media: '' }]).block('p.css', 0).conds).toEqual([]);
+  });
+});
+
 describe('unsafeAddress', () => {
   it('EsquemaDeScript_Recusa', () => {
     for (const v of ['javascript:x()', ' JavaScript:x()', 'java\nscript:x()', 'java\tscript:x()', 'java\r\nscript :x()', '\u0001 javascript:x()', 'vbscript:x']) {
