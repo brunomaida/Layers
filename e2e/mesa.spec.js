@@ -2597,9 +2597,10 @@ test('Mesa_BuscaPorValor_EsperaEAcompanha', async ({ page }) => {
     l.mockRoot.querySelector('main .subjects .eg span').remove();
     await new Promise((done) => { l.scan(); l.setState({}, done); }); // the observer only sees the size of the root
     const n = l.state.byId['0.1.1.1.0.0']; // the h3 has the id of the removed span, until the next scan of the values
-    return { name: n.name, hit: l.mesaHit(n), listed: l._treeAll.some((r) => r.id === n.id && r.hit === 'hit') };
+    return { name: n.name, hit: l.mesaHit(n), listed: l._treeAll.some((r) => r.id === n.id && r.hit === 'hit'), kept: l._treeAll.filter((r) => r.hit === 'hit').length };
   });
-  expect(stale).toEqual({ name: 'h3', hit: null, listed: false });
+  // the other hits stay listed meanwhile: an emptied list would lose its scroll
+  expect(stale).toEqual({ name: 'h3', hit: null, listed: false, kept: before.length - 1 });
   await expect.poll(async () => (await valueHits(page)).length).toBe(before.length - 1);
   expect((await marked()).filter((c) => c === 'eg')).toEqual([]);
   expect(errors).toEqual([]);

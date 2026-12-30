@@ -4457,7 +4457,7 @@ class Component extends DCLogic {
   // What the search finds in an element: its name or own text, and the property value that matches.
   mesaHit(n) {
     const s = this.state, typed = s.treeQ.trim(), q = flatText(typed); if (!q) return null;
-    const v = s.valHits, value = (v && v.q === typed && v.nodes === s.nodes && v.map.get(n.id)) || ''; // another text or scan: its ids are stale
+    const v = s.valHits, value = (v && v.q === typed && v.els[n.id] === this.els[n.id] && v.map.get(n.id)) || ''; // after a scan, only while the id still names the element
     const text = flatText(n.name).includes(q) || this.ownText(n).includes(q);
     return text || value ? { text, value } : null;
   }
@@ -4487,7 +4487,7 @@ class Component extends DCLogic {
     clearTimeout(this.valT); this._valQ = this.state.treeQ; this._valNodes = this.state.nodes;
     const q = this.state.treeQ.trim(), query = q && LayersCore.valueQuery(q);
     if (!query) { if (this.state.valHits) this.setState({ valHits: null }); return; }
-    this.valT = setTimeout(() => this.setState({ valHits: { q, nodes: this.state.nodes, map: this.valueScan(query, q) } }), 150);
+    this.valT = setTimeout(() => this.setState({ valHits: { q, nodes: this.state.nodes, els: this.els, map: this.valueScan(query, q) } }), 150);
   }
   // One flat row model: the levels from the deepest to 0, the open one followed by all its elements.
   levelLines() {
