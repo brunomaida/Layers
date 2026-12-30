@@ -2521,3 +2521,86 @@ test('Mesa_Lista_Teclado_FocoNaoCaiNoCorpo', async ({ page }) => {
   await page.evaluate(() => window.__logic.setState({ treeClosed: { 0: true } }));
   expect(await focusInList(page)).toBe(true);
 });
+
+// S12.4c Task 4: the search also reads the values of colors and lengths.
+const valueHits = (page) => page.evaluate(() => [...(window.__logic.state.valHits?.map ?? [])]);
+// waits for the scan of the typed text
+const searchValue = async (page, q) => {
+  await searchBox(page).fill(q);
+  await expect.poll(() => page.evaluate(() => window.__logic.state.valHits?.q)).toBe(q);
+  return Object.fromEntries(await valueHits(page));
+};
+const WIDE_2REM = ['0.0.0.0', '0.0.1.0', '0.0.1.1', '0.0.1.2', '0.0.1.3', '0.0.1.4', '0.0.3', '0.1.0.0',
+  '0.1.1.1.0', '0.1.1.1.1', '0.1.1.1.2', '0.1.1.1.3', '0.1.1.1.4', '0.1.1.2', '0.1.1.2.2', '0.1.2.0.1', '0.1.2.1'];
+const openSized = async (page) => { await page.setViewportSize({ width: 1280, height: 760 }); await openMesa(page, FIXTURE); };
+
+test('Mesa_BuscaPorValor_Comprimento', async ({ page }) => {
+  await openSized(page);
+  const found = await searchValue(page, '2rem');
+  expect(Object.keys(found).sort()).toEqual([...WIDE_2REM].sort());
+  await expect(part(page, 'left').getByText('17 achados', { exact: true })).toBeVisible();
+  // the rule says var(--card-border-radius): the computed value answers
+  const eg = await idOf(page, 'main .subjects .eg');
+  expect(found[eg]).toBe('border-radius: 2rem');
+  await expect(rowOf(tree(page), eg)).toContainText('border-radius: 2rem');
+  expect(Object.keys(await searchValue(page, '26px'))).toEqual(expect.arrayContaining(WIDE_2REM));
+});
+
+test('Mesa_BuscaPorValor_Cor', async ({ page }) => {
+  await openSized(page);
+  const dots = ['0.0.3.0', '0.1.1.1.0.0', '0.1.1.1.4.0'];
+  for (const q of ['#7380ec', 'rgb(115, 128, 236)', 'hsl(233.55, 76.1%, 68.82%)']) {
+    const found = await searchValue(page, q);
+    expect(found, q).toEqual(Object.fromEntries(dots.map((id) => [id, `background-color: ${q}`])));
+    await expect(part(page, 'left').getByText('3 achados', { exact: true })).toBeVisible();
+  }
+  for (const q of ['#73', 'red']) {
+    await searchBox(page).fill(q);
+    await expect.poll(() => page.evaluate(() => window.__logic.state.valHits), q).toBeNull();
+  }
+  // shaped as a color, and not one
+  const errors = watchErrors(page);
+  expect(await searchValue(page, 'rgb()')).toEqual({});
+  expect(errors).toEqual([]);
+});
+
+// em and % answer only to what is written: a pending edit writes style="", and that is what is read.
+test('Mesa_BuscaPorValor_AjustePendente', async ({ page }) => {
+  await openSized(page);
+  const h1 = await idOf(page, 'main h1');
+  expect(Object.keys(await searchValue(page, '0.37em'))).toEqual([]);
+  await edit(page, 'main h1', 'letterSpacing', '0.37em', 'one');
+  await expect.poll(async () => (await valueHits(page)).map(([id]) => id)).toEqual([h1]);
+});
+
+test('Mesa_BuscaPorValor_EsperaEAcompanha', async ({ page }) => {
+  const errors = watchErrors(page);
+  await openSized(page);
+  await page.evaluate(() => {
+    const l = window.__logic, real = l.valueScan;
+    window.__valueScans = 0;
+    l.valueScan = function (...args) { window.__valueScans++; return real.apply(this, args); };
+  });
+  await searchBox(page).fill('px');
+  await page.keyboard.press('Home');
+  await page.keyboard.type('1234567890', { delay: 10 });
+  await expect.poll(() => page.evaluate(() => window.__logic.state.valHits?.q)).toBe('1234567890px');
+  expect(await page.evaluate(() => window.__valueScans)).toBe(1);
+  await searchValue(page, '#7380ec');
+  const h1 = await idOf(page, 'main h1');
+  await edit(page, 'main h1', 'backgroundColor', '#7380ec', 'one');
+  await expect.poll(async () => (await valueHits(page)).map(([id]) => id)).toContain(h1);
+  const marked = () => page.evaluate(() => { const l = window.__logic; return [...l.state.valHits.map.keys()].map((id) => l.els[id].parentElement.className); });
+  const before = await marked();
+  const stale = await page.evaluate(async () => {
+    const l = window.__logic;
+    l.mockRoot.querySelector('main .subjects .eg span').remove();
+    await new Promise((done) => { l.scan(); l.setState({}, done); }); // the observer only sees the size of the root
+    const n = l.state.byId['0.1.1.1.0.0']; // the h3 has the id of the removed span, until the next scan of the values
+    return { name: n.name, hit: l.mesaHit(n), listed: l._treeAll.some((r) => r.id === n.id && r.hit === 'hit') };
+  });
+  expect(stale).toEqual({ name: 'h3', hit: null, listed: false });
+  await expect.poll(async () => (await valueHits(page)).length).toBe(before.length - 1);
+  expect((await marked()).filter((c) => c === 'eg')).toEqual([]);
+  expect(errors).toEqual([]);
+});

@@ -1514,6 +1514,32 @@ const expandDecl = (name, value) => {
   }
   return longs;
 };
+// S12.4c: [r, g, b, a] of a CSS color, or null; painting one pixel reads any color space.
+const rgbaCache = new Map(); let rgbaPen = null;
+const rgbaOf = css => {
+  let v = rgbaCache.get(css);
+  if (v === undefined) {
+    v = null;
+    if (CSS.supports('color', css)) {
+      if (!rgbaPen) { const c = document.createElement('canvas'); c.width = c.height = 1; rgbaPen = c.getContext('2d', { willReadFrequently: true }); }
+      rgbaPen.clearRect(0, 0, 1, 1); rgbaPen.fillStyle = 'transparent'; rgbaPen.fillStyle = css; rgbaPen.fillRect(0, 0, 1, 1);
+      v = [...rgbaPen.getImageData(0, 0, 1, 1).data];
+    }
+    rgbaCache.set(css, v);
+  }
+  return v;
+};
+// The longhand a declaration gives prop; '' through var(), which only the browser resolves on an element.
+const longCache = new Map();
+const longValue = (name, value, prop) => {
+  const key = name + ':' + value + ':' + prop; let v = longCache.get(key);
+  if (v === undefined) { scratchStyle.cssText = ''; scratchStyle.setProperty(name, value); longCache.set(key, v = scratchStyle.getPropertyValue(prop)); }
+  return v;
+};
+// Longhands a block declares: a property outside them has no cascade to resolve.
+const blockLongs = new WeakMap();
+const declares = (block, prop) => { let longs = blockLongs.get(block); if (!longs) blockLongs.set(block, longs = new Set(block.props.flatMap(p => expandDecl(p.name, p.value)))); return longs.has(prop); };
+const flatText = t => t.replace(/\s+/g, ' ').toLowerCase();
 const sameLonghand = (a, b) => { const own = expandDecl(kebab(a), 'initial'); return expandDecl(kebab(b), 'initial').some(p => own.includes(p)); };
 let mediaFlipped = () => {}; // the mounted project's reaction to an @media result that changes with the window
 // One inline value as text, '!important' included: el.style[prop] reads without it and refuses it on writing.
@@ -1680,7 +1706,7 @@ class Component extends DCLogic {
     yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null, spacing: 90, flat: UI === 'mesa', explodeFrom: null, collapseAt: null, ctx: null, dragging: false, stageW: 800, stageH: 600, interact: false,
     project: null, coverage: null, spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadRev: 0, spreadMenu: false, lodHover: null, pageW: 1280, pageH: 760, interSel: 'mode', interSize: loadInterSize(), gearAnchor: null, interResizing: false, cbOpen: null, cbHover: null, measure: false, bmOpen: false, bmHover: null,
     buf: {}, units: {}, changes: [], history: [], modal: null, dir: null, dirName: '', booted: false, scope: 'ask', pending: null, remember: true, ajOpen: true, diff: null, requests: [], reqSel: null, mdOpen: false,
-    layoutBadges: Object.create(null), layoutPend: Object.create(null), toast: null, loadError: null, hoverLayer: null, hoverIds: null, levelOpen: null, wire: true, wireAlpha: 35, treeOpen: true, treeClosed: {}, grpClosed: {}, shortcuts: false, layerFocus: true, focusStr: 55, othersOp: 40, cssRules: {}, treeQ: '', treeMode: 'hl', splitPct: 65, splitDrag: false, pcOpen: false, elCode: {}, propQ: '', propMode: 'hl', originSel: {}, treeTab: 'hier', treeWin: { top: 0, h: 0, v: 0 }, elOpen: {}, codeBuf: {}, fileText: {}, hierCode: {}, topBarH: 38, colOpen: true, colScale: 1, rightPx: 340, navMin: false, navR: 12, navB: 52, navDrag: false, hovSl: null, mesa: LayersCore.mesaPrefs(CONF.ui.mesa), sysDark: UI === 'mesa' && matchMedia('(prefers-color-scheme: dark)').matches, mesaDrag: null, mesaDlg: null, ghErr: false,
+    layoutBadges: Object.create(null), layoutPend: Object.create(null), toast: null, loadError: null, hoverLayer: null, hoverIds: null, valHits: null, levelOpen: null, wire: true, wireAlpha: 35, treeOpen: true, treeClosed: {}, grpClosed: {}, shortcuts: false, layerFocus: true, focusStr: 55, othersOp: 40, cssRules: {}, treeQ: '', treeMode: 'hl', splitPct: 65, splitDrag: false, pcOpen: false, elCode: {}, propQ: '', propMode: 'hl', originSel: {}, treeTab: 'hier', treeWin: { top: 0, h: 0, v: 0 }, elOpen: {}, codeBuf: {}, fileText: {}, hierCode: {}, topBarH: 38, colOpen: true, colScale: 1, rightPx: 340, navMin: false, navR: 12, navB: 52, navDrag: false, hovSl: null, mesa: LayersCore.mesaPrefs(CONF.ui.mesa), sysDark: UI === 'mesa' && matchMedia('(prefers-color-scheme: dark)').matches, mesaDrag: null, mesaDlg: null, ghErr: false,
     ...loadUi() };
   // Semeado da sessao salva: sem isto, uma carga em que o projeto nao reabre sozinho grava
   // lastProjectId: null em cima do ponteiro e o ultimo projeto se perde de vez.
@@ -2555,6 +2581,7 @@ class Component extends DCLogic {
   }
   componentDidUpdate(pp) {
     if (UI === 'mesa') this.keepList();
+    if (UI === 'mesa' && (this._valQ !== this.state.treeQ || this._valNodes !== this.state.nodes)) this.valueSoon(); // the runtime passes no previous state
     this.observeTopBar(); this.observeTree();
     this.releaseForce(this.state.selId);
     if (UI === 'mesa') this.focusLayers();
@@ -2875,7 +2902,7 @@ class Component extends DCLogic {
     }
   }
   doReload() { const s = this.state; this.clearSpread(); this.clearProbe(); this.pendingSel = { id: this.projectId, selId: s.selId, isoId: s.isoId }; this.setState({ stale: null }); this.loadProject(); }
-  componentWillUnmount() { this.stageUp(); if (this.darkMq) this.darkMq.removeEventListener('change', this.onScheme); this.writeConfig(); window.removeEventListener('pagehide', this.onHide); window.removeEventListener('keydown', this.onKey); document.removeEventListener('pointerdown', this.onDocDown, true); clearTimeout(this.menuT); this.ro && this.ro.disconnect(); this.treeRO && this.treeRO.disconnect(); this.mo && this.mo.disconnect(); clearInterval(this.boot); clearTimeout(this.scanT); clearTimeout(this.staleT); window.removeEventListener('focus', this.onFocus); document.removeEventListener('visibilitychange', this.onFocus); }
+  componentWillUnmount() { this.stageUp(); if (this.darkMq) this.darkMq.removeEventListener('change', this.onScheme); this.writeConfig(); window.removeEventListener('pagehide', this.onHide); window.removeEventListener('keydown', this.onKey); document.removeEventListener('pointerdown', this.onDocDown, true); clearTimeout(this.menuT); this.ro && this.ro.disconnect(); this.treeRO && this.treeRO.disconnect(); this.mo && this.mo.disconnect(); clearInterval(this.boot); clearTimeout(this.scanT); clearTimeout(this.staleT); clearTimeout(this.valT); window.removeEventListener('focus', this.onFocus); document.removeEventListener('visibilitychange', this.onFocus); }
   scanSoon() { clearTimeout(this.scanT); this.scanT = setTimeout(() => this.scan(), 90); }
   startRightResize(e) {
     e.preventDefault(); e.stopPropagation(); const x0 = e.clientX, w0 = this.state.rightPx;
@@ -4420,13 +4447,47 @@ class Component extends DCLogic {
   }
   // The list on screen: a search shows the tree and leaves the stored mode as it is.
   mesaList() { return this.state.treeQ.trim() ? 'arvore' : this.state.mesa.list; }
+  // The element's own text, flattened as the search compares it.
+  ownText(n) {
+    const nodes = this.state.nodes; if (!this._said || this._said.nodes !== nodes) this._said = { nodes, text: new Map() };
+    let text = this._said.text.get(n.id);
+    if (text === undefined) { const el = this.els[n.id]; this._said.text.set(n.id, text = flatText(n.text || (el && el.childElementCount ? [...el.childNodes].filter(c => c.nodeType === 3).map(c => c.data).join(' ') : '')).trim()); }
+    return text;
+  }
   // What the search finds in an element: its name or own text, and the property value that matches.
   mesaHit(n) {
-    const flat = t => t.replace(/\s+/g, ' ').toLowerCase(), q = flat(this.state.treeQ.trim()), nodes = this.state.nodes; if (!q) return null;
-    if (!this._said || this._said.nodes !== nodes) this._said = { nodes, text: new Map() };
-    let text = this._said.text.get(n.id);
-    if (text === undefined) { const el = this.els[n.id]; this._said.text.set(n.id, text = flat(n.text || (el && el.childElementCount ? [...el.childNodes].filter(c => c.nodeType === 3).map(c => c.data).join(' ') : ''))); }
-    return flat(n.name).includes(q) || text.includes(q) ? { text: true, value: '' } : null;
+    const s = this.state, typed = s.treeQ.trim(), q = flatText(typed); if (!q) return null;
+    const v = s.valHits, value = (v && v.q === typed && v.nodes === s.nodes && v.map.get(n.id)) || ''; // another text or scan: its ids are stale
+    const text = flatText(n.name).includes(q) || this.ownText(n).includes(q);
+    return text || value ? { text, value } : null;
+  }
+  // What the values of one element are written with: style="" when it wins (the preview writes there), else the winning declaration.
+  writtenBy(el) {
+    const hits = this.hitsOf(el), env = envOf(el), inline = el === this.mockRoot && !this.soloRoot ? undefined : inlineLongs(el);
+    return prop => {
+      if (!hits.some(h => declares(h.block, prop)) && !el.style.getPropertyValue(prop)) return ''; // most properties of an element: skip the cascade
+      const r = LayersCore.resolveProp(hits, prop, env, inline); if (r.inline) return el.style.getPropertyValue(prop);
+      const covers = r.winner ? r.winner.block.props.filter(p => expandDecl(p.name, p.value).includes(prop)) : [];
+      const d = covers.filter(p => p.important).pop() || covers.pop();
+      return d ? longValue(d.name, d.value, prop) : '';
+    };
+  }
+  // Node id -> label of the properties that hold the value of `query`, typed as `text`.
+  valueScan(query, text) {
+    const map = new Map(), rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    this.state.nodes.forEach(n => {
+      const el = this.els[n.id]; let written;
+      const props = LayersCore.valueProps(query, { computed: getComputedStyle(el), rootPx, rgba: rgbaOf, hasText: !!this.ownText(n), written: prop => (written || (written = this.writtenBy(el)))(prop) });
+      if (props.length) map.set(n.id, LayersCore.valueLabel(props, text));
+    });
+    return map;
+  }
+  // The values are read 150 ms after the last change of the text or of the page.
+  valueSoon() {
+    clearTimeout(this.valT); this._valQ = this.state.treeQ; this._valNodes = this.state.nodes;
+    const q = this.state.treeQ.trim(), query = q && LayersCore.valueQuery(q);
+    if (!query) { if (this.state.valHits) this.setState({ valHits: null }); return; }
+    this.valT = setTimeout(() => this.setState({ valHits: { q, nodes: this.state.nodes, map: this.valueScan(query, q) } }), 150);
   }
   // One flat row model: the levels from the deepest to 0, the open one followed by all its elements.
   levelLines() {
@@ -4652,9 +4713,9 @@ class Component extends DCLogic {
       },
       node: l => {
         const n = l.n; if (levels) return { isNode: true, ...element(l), ...hover({ hoverLayer: n.depth }) };
-        const hit = l.hit === 'hit', on = l.id === selId, file = ruleOf(n)[0];
+        const hit = l.hit === 'hit', found = hit && this.mesaHit(n), on = l.id === selId, file = ruleOf(n)[0];
         // indent: 138px keeps 60px for the name beside the arrow (20), the sample (12), the code button (26) and the gaps (20)
-        return { isTree: true, ...element(l), ...hover({ hoverId: l.id }), name: n.name, text: n.text || '', weight: on || hit ? 700 : 400, bg: on ? 'var(--bg2)' : hit ? 'rgba(var(--selRgb),.16)' : 'transparent',
+        return { isTree: true, ...element(l), ...hover({ hoverId: l.id }), name: n.name, text: (found && found.value) || n.text || '', weight: on || hit ? 700 : 400, bg: on ? 'var(--bg2)' : hit ? 'rgba(var(--selRgb),.16)' : 'transparent',
           indent: 'min(' + n.depth * 11 + 'px, calc(100% - 138px))', color: tint[n.depth], fade: family(l.id) ? 1 : 0.45, isolate: () => this.isolate(l.id),
           fold: l.folds ? 'visible' : 'hidden', foldName: 'Abrir ' + n.name, turn: turn(!l.closed), open: bool(!l.closed), toggle: () => toggle('treeClosed', l.id),
           hasCode: n.own && !!file, codeName: 'Código da regra de ' + n.name, ...code('hierCode', l.id, l.codeOpen, file, l.id) };

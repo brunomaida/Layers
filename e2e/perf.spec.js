@@ -66,6 +66,7 @@ const EXPECTED = [
   'proof/plain-admin/refused-ms',
   'proof/1500-tags/gerar-ms',
   'proof/1500-tags/refused-ms',
+  'search/value/1500-tags-ms',
 ];
 const results = [];
 let runtime = 'chromium';
@@ -85,8 +86,8 @@ test('Load_TravalFixture_ReportsFirstScan', async ({ page }) => {
   expect(scan.nodes).toBeGreaterThan(100);
 });
 
-test('Scan_1500Tags_UnderBudget', async ({ page }) => {
-  await instrument(page);
+// Serves the Traval mock with its body repeated up to ~1,500 tags; tags() tells how many.
+async function traval1500(page) {
   // Replicate the real Traval mock body until it has ~1,500 tags; nothing new is committed.
   // The metric is the scan's getComputedStyle burst (one call per scanned node, plus a few others).
   let totalTags = 0;
@@ -100,13 +101,38 @@ test('Scan_1500Tags_UnderBudget', async ({ page }) => {
     totalTags = perCopy * copies;
     await route.fulfill({ body: html.replace(m[1], m[1].repeat(copies)), contentType: 'text/html' });
   });
+  return () => totalTags;
+}
+
+test('Scan_1500Tags_UnderBudget', async ({ page }) => {
+  await instrument(page);
+  const tags = await traval1500(page);
   await page.goto('/?layers=fixtures/traval/');
   const scan = await waitForScan(page, 1000, 40_000);
-  rec('scan/1500-tags-ms', scan.ms, { gcsCalls: scan.nodes, tags: totalTags });
+  rec('scan/1500-tags-ms', scan.ms, { gcsCalls: scan.nodes, tags: tags() });
   expect(scan.nodes).toBeGreaterThanOrEqual(1000);
   // a merged double scan would show up as roughly twice the tag count
-  expect(scan.nodes, 'getComputedStyle calls vs tags').toBeLessThanOrEqual(totalTags + 20);
+  expect(scan.nodes, 'getComputedStyle calls vs tags').toBeLessThanOrEqual(tags() + 20);
   expect(scan.ms, `scan burst of ${scan.nodes} getComputedStyle calls`).toBeLessThan(300);
+});
+
+test('Mesa_BuscaPorValor_Ate200ms', async ({ page }) => {
+  await instrument(page);
+  await traval1500(page);
+  await page.goto('/?layers=fixtures/traval/&ui=mesa');
+  await waitForScan(page, 1000, 40_000);
+  await act(page);
+  const got = await page.evaluate(() => {
+    const l = window.__logic, query = LayersCore.valueQuery('2rem');
+    l.state.nodes.forEach((n) => l.hitsOf(l.els[n.id]));
+    const runs = []; let found = 0;
+    for (let i = 0; i < 5; i++) { const t0 = performance.now(); found = l.valueScan(query, '2rem').size; runs.push(performance.now() - t0); }
+    return { runs, median: [...runs].sort((a, b) => a - b)[2], nodes: l.state.nodes.length, found };
+  });
+  rec('search/value/1500-tags-ms', got.median, { runs: got.runs, nodes: got.nodes, found: got.found });
+  console.log(`value search: ${got.nodes} nodes, ${got.found} found, median ${got.median.toFixed(1)} ms (${got.runs.map((x) => x.toFixed(1))})`);
+  expect(got.nodes).toBeGreaterThanOrEqual(1000);
+  expect(got.median).toBeLessThan(200);
 });
 
 test('Orbit_Drag_RecordsFrameInterval', async ({ page }) => {
