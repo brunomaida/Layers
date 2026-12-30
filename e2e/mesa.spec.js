@@ -2340,13 +2340,30 @@ test('Mesa_Regras_ElementoEmVariasRegras', async ({ page }) => {
   await expect.poll(() => seen(copy.last())).toBe(true);
 });
 
+// A closed branch that is itself a hit opens during the search when it holds another hit.
+test('Mesa_Arvore_BuscaAbreAchadoDentroDeAchado', async ({ page }) => {
+  await openTall(page);
+  await listMode(page, 'Árvore');
+  await foldAll(page, 'Recolher tudo').click();
+  const closed = await live(page, 'treeClosed');
+  await searchBox(page).fill('a');
+  const hits = () => page.evaluate(() => window.__logic._treeAll.filter((l) => l.hit === 'hit').length);
+  await expect(part(page, 'left').getByText(`${await hits()} achados`, { exact: true })).toBeVisible();
+  const total = await page.evaluate(() => window.__logic.state.nodes.filter((n) => window.__logic.mesaHit(n)).length);
+  expect(await hits()).toBe(total);
+  expect(await live(page, 'treeClosed')).toEqual(closed);
+  // the branch opened for its hits has no arrow, as an ancestor
+  const parent = await page.evaluate(() => window.__logic._treeAll.find((l) => l.hit === 'hit' && l.kids.some((k) => window.__logic.mesaHit(k)) && window.__logic.state.treeClosed[l.id]).id);
+  await expect(rowOf(tree(page), parent).locator('button[aria-expanded]').first()).toBeHidden();
+});
+
 // With no folder the code is rebuilt from the page: the field says so, as on the current screen.
 test('Mesa_Codigo_SemPasta_ExplicaAReconstrucao', async ({ page }) => {
   await openTall(page);
   await listMode(page, 'Regras');
-  const { key, uses } = await ruleOfEl(page, 'main .subjects > div'), why = rules(page).getByText(/^Regra reconstruída dos estilos do mock/);
+  const { key } = await ruleOfEl(page, 'main .subjects > div'), why = rules(page).getByText(/^Regra montada a partir da página/);
   await codeBtn(rowOf(rules(page), key)).click();
-  await expect(why).toContainText(`vale para todos os ${uses.length} uso(s)`);
+  await expect(why).toHaveText('Regra montada a partir da página. Conecte a pasta para ver a do arquivo.');
   const color = await page.evaluate(() => { const d = document.createElement('i'); d.style.color = 'var(--fg3)'; document.querySelector('[data-ui="mesa"]').append(d); const c = getComputedStyle(d).color; d.remove(); return c; });
   expect(await why.evaluate((e) => getComputedStyle(e).color)).toBe(color);
   expect((await why.boundingBox()).y).toBeGreaterThan((await codeBox(page).boundingBox()).y);
@@ -2370,7 +2387,7 @@ test('Mesa_Codigo_NaLinhaAplica', async ({ page }) => {
     // right under its row, with the text of the file
     expect(await rowOf(list(page), row).evaluate((e) => !!e.nextElementSibling.querySelector('textarea'))).toBe(true);
     await expect(codeBox(page)).toHaveValue(/^main \.subjects > div\s*\{[^}]*margin-top: 1rem;[^}]*\}/);
-    await expect(part(page, 'left').getByText(/^Regra reconstruída/)).toHaveCount(0);
+    await expect(part(page, 'left').getByText(/^Regra montada/)).toHaveCount(0);
     const text = await codeBox(page).inputValue();
     await codeBox(page).fill(text.replace('margin-top: 1rem', 'margin-top: 3rem'));
     await button('Descartar').click();

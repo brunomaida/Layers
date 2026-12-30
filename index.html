@@ -3394,7 +3394,7 @@ class Component extends DCLogic {
     const s = this.state; const cf = this.codeFor(rule); const buf = s.codeBuf[rule.key]; const code = buf !== undefined ? buf : cf.text; const dirty = buf !== undefined && buf !== cf.text; const isCss = /\.css$/.test(rule.file);
     return { isNode: false, isCode: true, codeKey: rule.key, indent, code, rows: Math.min(16, Math.max(3, code.split('\n').length + 1)), dirty, codeBdr: dirty ? 'var(--sel)' : cf.real ? 'rgba(var(--selRgb),.45)' : 'var(--line1)',
       codeLabel: (cf.real ? 'arquivo real · ' : 'síntese do mock · ') + rule.file + (rule.line ? ' L' + rule.line : ''),
-      note: !isCss ? 'Fonte TS/JS: o código é referência — declarações "prop: valor;" dentro de { } são aplicadas ao mock e registradas em Ajustes (patch manual no .ts).' : (cf.real ? 'Edite as declarações e Aplicar: ' : 'Regra reconstruída dos estilos do mock (conecte a pasta 📁 para ver o bloco real). Aplicar: ') + (scopeNote || 'vale para todos os ' + (UI === 'mesa' ? this.codeCount(rule.ids[0], rule.ids) : rule.ids.length) + ' uso(s) e entra em Ajustes (De → Para).'),
+      note: !isCss ? 'Fonte TS/JS: o código é referência — declarações "prop: valor;" dentro de { } são aplicadas ao mock e registradas em Ajustes (patch manual no .ts).' : UI === 'mesa' && !cf.real ? 'Regra montada a partir da página. Conecte a pasta para ver a do arquivo.' : (cf.real ? 'Edite as declarações e Aplicar: ' : 'Regra reconstruída dos estilos do mock (conecte a pasta 📁 para ver o bloco real). Aplicar: ') + (scopeNote || 'vale para todos os ' + (UI === 'mesa' ? this.codeCount(rule.ids[0], rule.ids) : rule.ids.length) + ' uso(s) e entra em Ajustes (De → Para).'),
       set: e => { const v = e.target.value; this.setState(st => ({ codeBuf: { ...st.codeBuf, [rule.key]: v } })); }, key: e => { e.stopPropagation(); if (e.key === 'Escape') e.target.blur(); if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') this.applyCode(rule); },
       apply: () => this.applyCode(rule), discard: () => this.setState(st => { const b = { ...st.codeBuf }; delete b[rule.key]; return { codeBuf: b }; }) };
   }
@@ -4732,13 +4732,14 @@ class Component extends DCLogic {
 
   // The element tree as one flat list; the caller says what matches. A line's `hit`: it matches ('hit'), or something inside it does ('anc').
   treeLines({ hit, filter }) {
-    const s = this.state, kidsOf = {}, marks = {}, lines = []; let hits = 0;
+    const s = this.state, kidsOf = {}, marks = {}, nested = {}, lines = []; let hits = 0;
     s.nodes.forEach(n => { if (n.parent) (kidsOf[n.parent] = kidsOf[n.parent] || []).push(n); });
-    s.nodes.forEach(n => { if (!hit(n)) return; marks[n.id] = 'hit'; hits++; let p = n.parent; while (p && !marks[p]) { marks[p] = 'anc'; p = s.byId[p] ? s.byId[p].parent : null; } });
+    s.nodes.forEach(n => { if (!hit(n)) return; marks[n.id] = 'hit'; hits++; let p = n.parent; while (p && !marks[p]) { marks[p] = 'anc'; p = s.byId[p] ? s.byId[p].parent : null; } if (marks[p] === 'hit') nested[p] = true; });
     const push = n => {
       const mark = marks[n.id] || ''; if (filter && !mark) return;
-      const kids = kidsOf[n.id] || [], closed = !!s.treeClosed[n.id] && !((filter || UI === 'mesa') && mark === 'anc'), codeOpen = !!s.hierCode[n.id];
-      lines.push({ kind: 'node', id: n.id, n, kids, closed, hit: mark, codeOpen, folds: mark !== 'anc' && kids.some(k => !filter || marks[k.id]) });
+      const through = mark === 'anc' || (UI === 'mesa' && !!nested[n.id]); // the branch is open for the hits inside
+      const kids = kidsOf[n.id] || [], closed = !!s.treeClosed[n.id] && !((filter || UI === 'mesa') && through), codeOpen = !!s.hierCode[n.id];
+      lines.push({ kind: 'node', id: n.id, n, kids, closed, hit: mark, codeOpen, folds: !through && kids.some(k => !filter || marks[k.id]) });
       if (codeOpen && this.els[n.id]) {
         const [file, selector, line] = ruleOf(n), one = UI !== 'mesa' && s.scope === 'one', ids = one ? [n.id] : [n.id, ...s.nodes.filter(m => m.own && m.src === n.src && m.id !== n.id).map(m => m.id)];
         lines.push({ kind: 'code', id: n.id, one, rule: { key: (one ? 'one:' : 'rule:') + n.id + '|' + file + '|' + selector, file, selector, line, ord: this.ruleOrd(n.id), src: n.src, ids, name: n.name, one } });
