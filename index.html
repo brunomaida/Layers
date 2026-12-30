@@ -3909,7 +3909,7 @@ class Component extends DCLogic {
   // F:63/64/70 — grava em .layers.tmp e renomeia, guarda .bak do que nao foi esta pagina que gravou, recusa
   // se o arquivo mudou fora do LAYERS desde a leitura, e registra o que foi feito.
   // data: text (the file must be UTF-8 and keeps its BOM) or bytes, written as they are.
-  // this.baks: {path: {bytes, bak}}, the last bytes this page wrote over a file it had copied. this.histCopied: {path: bytes} just copied to the history.
+  // this.baks: {path: the last bytes this page wrote there}, once it made a .bak of the file. this.histCopied: {path: bytes} just copied to the history.
   async writeText(path, data) {
     await this.ensureWrite();
     this.mtimes = this.mtimes || {}; if (this.baksDir !== this.state.dir) { this.baksDir = this.state.dir; this.baks = {}; this.histCopied = {}; }
@@ -3922,9 +3922,9 @@ class Component extends DCLogic {
     if (typeof data === 'string') { // the BOM comes back, unless data brings it; a file with two reads as a text that starts with U+FEFF, and its draft needs both
       const BOM = '\uFEFF', was = utf8Text(before, path); bytes = new TextEncoder().encode((hasBom(before) !== data.startsWith(BOM) || was.startsWith(BOM) ? BOM : '') + data);
     }
-    const own = this.baks[path], hist = this.histCopied[path], inHist = !!hist && sameBytes(hist, before); let bak = !!own && own.bak;
-    if (before.length && !(own && sameBytes(own.bytes, before))) {
-      try { bak = await this.keepBak(path, before, inHist); }
+    const own = this.baks[path], hist = this.histCopied[path], inHist = !!hist && sameBytes(hist, before); let bak = !!own;
+    if (before.length && !(own && sameBytes(own, before))) {
+      try { bak = await this.keepBak(path, before, inHist) || bak; }
       catch (e) { if (!inHist) throw new Error('não foi possível guardar a cópia .bak de ' + path + ' (' + e.message + ') — nada foi gravado'); }
     }
     const tmp = path + '.layers.tmp';
@@ -3935,7 +3935,7 @@ class Component extends DCLogic {
       if (typeof th.move === 'function') { await th.move(path.split('/').pop()); moved = true; }
       else { await this.rawWrite(path, bytes); const dir = await this.dirOf(tmp); await dir.removeEntry(tmp.split('/').pop()); moved = true; }
     } catch (e) { if (!moved) await this.rawWrite(path, bytes); }
-    if (own || before.length) this.baks[path] = { bytes, bak };
+    if (bak) this.baks[path] = bytes;
     try { this.mtimes[path] = (await (await this.fileHandle(path, false)).getFile()).lastModified; if (this.watch && path in this.watch) this.watch[path] = this.mtimes[path]; } catch (e) { delete this.mtimes[path]; if (this.watch && path in this.watch) this.watch[path] = null; } // the old date would read as an outside change; null: checkStale takes the next date as the baseline
     const [a, b] = await Promise.all([LayersCore.contentHash(before), LayersCore.contentHash(bytes)]);
     this.writeLog = (this.writeLog || []).concat({ path, at: new Date().toISOString(), from: a.bytes, to: b.bytes, fromHash: a.sha256, toHash: b.sha256, bak });

@@ -156,11 +156,12 @@ test('Aprovar_BakDoUsuario_NaoSobrescreve', async ({ page }) => {
   expect(files['style.css']).toBe('.a { padding-top: 8px; }\n');
   expect(files['style.css.bak']).toBe('MY OWN BACKUP');
   expect(historyOf(files, 'style.css')).toEqual([RULE]);
+  expect(Object.keys(files).filter((p) => p.startsWith('style.')).sort(), 'the history has the original: no other copy').toEqual(['style.css', 'style.css.bak']);
   await run(page, 'rollback');
   files = await disk(page);
   expect(files['style.css']).toBe(RULE);
   expect(files['style.css.bak']).toBe('MY OWN BACKUP');
-  expect(Object.keys(files).filter((p) => p.startsWith('style.')).sort(), 'the history has the original: no other copy').toEqual(['style.css', 'style.css.bak']);
+  expect(files['style.css.bak-2'], 'the approved version, which nothing else keeps').toBe('.a { padding-top: 8px; }\n');
 });
 
 // The history entry of an earlier Aprovar does not stand for what the file holds now.
