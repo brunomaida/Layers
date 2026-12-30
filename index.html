@@ -2584,8 +2584,24 @@ class Component extends DCLogic {
   setAngle(name) {
     const [, yaw, tilt] = MESA_ANGLES.find(a => a[0] === name), br = !!this.branchInfo(); this.camMoved = true;
     this.setState({ flat: br, spacing: LayersCore.planeDepth(this.state.mesa.depth).spacing, yaw: br ? yaw - 32 : yaw, tilt }, () => {
+      if (br) { this.frameBranch(); return; }
       const { active } = this.state; this.frame('0'); this.setState({ active }); // the whole page fits; the level in use stays
     });
+  }
+  // With a branch: the largest zoom, and the pan, that keep the page and the box of the branch in its depth inside 85% of the stage. The projection needs both, since the perspective makes the near end larger.
+  frameBranch() {
+    const s = this.state, { yawT, fit } = this.cam(), { set, span } = this.branchInfo(), a = yawT * Math.PI / 180, b = s.tilt * Math.PI / 180;
+    const box = (list, z) => { const x0 = Math.min(...list.map(n => n.x)), y0 = Math.min(...list.map(n => n.y)), x1 = Math.max(...list.map(n => n.x + n.w)), y1 = Math.max(...list.map(n => n.y + n.h)); return [[x0, y0, z], [x1, y0, z], [x0, y1, z], [x1, y1, z]]; };
+    // each corner turned as in scene(), with `k`: how much nearer to the center the stage edge is at that depth
+    const pts = [...box(s.nodes, 0), ...box(s.nodes.filter(n => set.has(n.id)), span * s.spacing)].map(([px, py, z]) => {
+      const x = px - s.pageW / 2, y = py - s.pageH / 2, back = z * Math.cos(a) - x * Math.sin(a);
+      return { x: x * Math.cos(a) + z * Math.sin(a), y: y * Math.cos(b) - back * Math.sin(b), k: Math.max(1 - (y * Math.sin(b) + back * Math.cos(b)) / s.persp, .05) };
+    });
+    const w = s.stageW * .425, h = s.stageH * .425;
+    const most = (at, half) => Math.min(...pts.flatMap(p => pts.map(q => p[at] > q[at] ? half * (p.k + q.k) / (p[at] - q[at]) : Infinity)));
+    const zoom = clamp(Math.min(most('x', w), most('y', h)) / fit, .2, 12), S = zoom * fit;
+    const pan = (at, half) => (Math.max(...pts.map(p => -half * p.k - S * p[at])) + Math.min(...pts.map(p => half * p.k - S * p[at]))) / 2;
+    this.setState({ focus: this.defFocus(), zoom, panX: pan('x', w), panY: pan('y', h) });
   }
   // Light Table: depth for one branch of the flat page, and back to every plane. The turn on screen stays; a page seen from the front goes to 3/4.
   setBranch(patch) { this.branchMoved = this.camMoved = true; this.setState(patch); }
@@ -3635,7 +3651,16 @@ class Component extends DCLogic {
     const zoom = keepZoom ? s.zoom : clamp(Math.min(s.stageW * .85 / ex, s.stageH * .85 / ey) / fit, .2, 12);
     this.setState({ focus: { x: (x0 + x1) / 2, y: (y0 + y1) / 2, zd: (n.depth + d1) / 2 }, panX: 0, panY: 0, zoom, active: n.depth });
   }
-  resetView() { this.camMoved = true; this.setState({ yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null }); }
+  // On the Light Table it also undoes a separated branch: the whole page, with every plane separated.
+  resetView() {
+    const view = { yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null };
+    if (UI === 'mesa' && this.branchInfo()) this.setBranch({ ...view, flat: false, explodeFrom: null, collapseAt: null }); else { this.camMoved = true; this.setState(view); }
+  }
+  // Esc out of the isolation keeps the branch, in the view branchFrom() gives a page seen from the front.
+  isoOff() {
+    if (UI === 'mesa' && this.branchInfo()) { this.camMoved = true; this.setState({ isoId: null, yaw: -32, tilt: 30, zoom: 1, panX: 0, panY: 0, focus: null }); }
+    else this.setState({ isoId: null }, () => this.resetView());
+  }
   pan(dx, dy, mode) {
     this.camMoved = true;
     if (mode === 'plane') { const { S } = this.cam(); const f = this.state.focus || this.defFocus(); this.setState(this.panFocus(f, f.x - dx / S, f.y - dy / S)); }
@@ -3649,7 +3674,7 @@ class Component extends DCLogic {
     const s = this.state;
     if (UI === 'mesa' && (s.modal || s.mesaDlg || this.menuCur.menu)) { if (s.modal) this.setState({ modal: null }); else if (s.mesaDlg) this.closeDlg(); else this.menuEscape(); return; }
     if (s.ctx) this.closeCtx(true); else if (s.shortcuts) this.setState({ shortcuts: false }); else if (s.pending) this.decide(false); else if (s.diff) this.setState({ diff: null }); else if (s.coverage && s.coverage.open) this.closeCoverage(); else if (s.modal) this.setState({ modal: null }); else if (s.cbOpen) this.setState({ cbOpen: null }); else if (this.menuCur.menu) this.menuEscape(); else if (s.spreadMenu) this.setState({ spreadMenu: false });
-    else if (s.isoId) this.setState({ isoId: null }, () => this.resetView()); else if (s.solo) this.soloOff(); else this.setState({ selId: '0', active: 0 });
+    else if (s.isoId) this.isoOff(); else if (s.solo) this.soloOff(); else this.setState({ selId: '0', active: 0 });
   }
   interactWith(id) { const el = this.els[id]; const n = this.state.byId[id]; if (!el || !n) return; this.setState({ selId: id, active: n.depth, buf: {}, units: {} }); try { el.click(); } catch (e) {} this.hitsStale = true; this.scanSoon(); }
   scopedSelector(id) {

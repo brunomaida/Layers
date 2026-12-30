@@ -3075,6 +3075,56 @@ test('Mesa_SepararDaqui_SoORamo', async ({ page }) => {
   await expect(branchBand(page)).toHaveCount(0);
 });
 
+test('Mesa_SepararDaqui_CabeNoPalco', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, { mesa: { camOpen: true } }, MESA);
+  await act(page, 'branchFrom', '0.1');
+  for (const depth of [62, 100]) {
+    await plano(page).fill(`${depth}`);
+    for (const [name] of ANGLES) {
+      await camBtn(page, name).click();
+      expect(await overflow(page), `${name} at depth ${depth}: px outside the stage`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
+test('Mesa_SepararDaqui_EscERecentrar', async ({ page }) => {
+  await open(page, { mesa: { camOpen: true } }, MESA);
+  const root = await idOf(page, 'main'), eg = await idOf(page, '.eg'), branch = () => live(page, 'explodeFrom');
+  const FIRST = { zoom: 1, panX: 0, panY: 0, focus: null };
+  await act(page, 'branchFrom', root);
+  // Esc leaves the isolation for the first view of the branch
+  await act(page, 'isolate', eg);
+  await page.keyboard.press('q');
+  await page.keyboard.press('Escape');
+  await act(page);
+  expect([await live(page, 'isoId'), await branch()]).toEqual([null, root]);
+  expect(await view(page)).toMatchObject({ ...FIRST, flat: true, yaw: -32, tilt: 30, spacing: 124 });
+  // 0 and Recentrar give back the first view of the whole page, with every plane separated
+  for (const [name, go] of [['0', () => page.keyboard.press('0')], ['Recentrar', () => camBtn(page, 'Recentrar').click()]]) {
+    await act(page, 'branchFrom', root);
+    await go();
+    await act(page);
+    expect(await branch(), name).toBe(null);
+    expect(await view(page), name).toMatchObject({ ...FIRST, flat: false, yaw: 0, tilt: 0, spacing: 124 });
+    expect((await stored(page)).camera, name).toMatchObject({ flat: false });
+  }
+  // with no branch, a flat page stays flat
+  await plano(page).fill('0');
+  await page.keyboard.press('0');
+  expect(await view(page)).toMatchObject(CENTERED);
+});
+
+test('Atual_ComRamo_RecentraSemDesfazer', async ({ page }) => {
+  await open(page);
+  await commit(page, { flat: true });
+  await act(page, 'explodeHere', '0.1');
+  await commit(page, { yaw: 20, tilt: 10 });
+  await page.keyboard.press('0');
+  await act(page);
+  expect([await live(page, 'explodeFrom'), await live(page, 'flat'), await live(page, 'yaw'), await live(page, 'tilt')]).toEqual(['0.1', true, 0, 0]);
+});
+
 test('Mesa_SepararDaqui_FicaNaSessao', async ({ page }) => {
   await openFolder(page, FIXTURE);
   await openMesaHere(page);
