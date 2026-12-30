@@ -2,7 +2,7 @@
 title: "S12.16 — <body> de verdade no palco: design"
 type: spec
 solution: Layers
-status: draft
+status: approved
 created: 2026-12-30
 ---
 
@@ -101,7 +101,7 @@ Saem `hostTail`, `dropRootName`, `dropRootNames`, a opção `soloRoot` do core, 
 - O navegador pinta na janela inteira o fundo do `<html>`, ou o do `<body>` quando o do `<html>` é transparente. Sem nenhum dos dois, `page.bg` é a cor `Canvas` calculada com o `color-scheme` do `<html>`: branco, ou escuro quando ele é `dark`. Numa página de filho único esse fundo não pertence a camada nenhuma.
 - `scanRoot` devolve também `page: { bg, bgImg }`, lido por essa regra. O palco pinta `page` numa folha de `pageW × pageH` atrás do L0, sem seleção, sem hover e fora da Árvore. Ela não se desloca na vista explodida e some ao isolar uma camada.
 - O fundo que foi para a folha não é pintado de novo no L0. Se o `<html>` tem fundo próprio, o do `<body>` fica no L0.
-- `page` entra no estado, no retorno de `lodSnapshot` e em `spreadFrozen`. `LodPlane`, que hoje usa a caixa do L0 como placa, desenha uma placa `pageW × pageH`.
+- `page` entra no estado. No Espalhar, a placa escura que hoje é a caixa do L0 passa a ter `pageW × pageH`, com a mesma cor.
 
 ### Origem e edição
 
@@ -109,7 +109,6 @@ Saem `hostTail`, `dropRootName`, `dropRootNames`, a opção `soloRoot` do core, 
 - Com vários filhos, o L0 casa as regras de `body`. As de `html`, que hoje ele também casa, deixam de ser alvo.
 - `authorInline` inclui o L0 nos dois casos: o `style` dele agora é do autor.
 - Uma regra que também atinge `<html>` ou `<body>` conta esses elementos no alcance (`pageEls`, `hasSibs`, `reachOf`) e no teste de seletor único. Hoje, editar `.card` em `body, .card{…}` não avisa que a página toda muda.
-- `shownRule` para de subir no L0.
 - `man.rules` com a chave `"body"` passa a valer para o L0 `<body>`, como o nome diz.
 - Estado forçado: `forceNodes` e `markedSet` marcam de `pageEl` para baixo. O host deixa de receber marca.
 
@@ -126,7 +125,7 @@ Os ids não mudam. Um ajuste salvo pelo L0 que mirava uma regra de `html{}` não
 | Arquivo | O quê |
 |---|---|
 | `lib/layers-core.js` | `scopeSelector`, `scopeAst`, `parseSheet`, `buildOrigin`, `matchBlocks`, `varIndex`; sai `hostAttrsFromHtml` |
-| `index.html` | `buildProjectFromHtml`, `styleFor`, `mountMockDom`, `applyHostAttrs` (sai), `lodSnapshot`, `mountOther`, `matchOn`, `forceNodes`, `markedSet`, `pageEls`, `shownRule`, `authorInline`, `twinCopies`, `proveSet`, `ctxOf`, `asked`, `scanRoot`, `LodPlane`, `freezeLeaving`, a folha da página |
+| `index.html` | `buildProjectFromHtml`, `styleFor`, `mountMockDom`, `applyHostAttrs` (sai), `lodSnapshot`, `mountOther`, `matchOn`, `forceNodes`, `markedSet`, `pageEls`, `authorInline`, `twinCopies`, `proveSet`, `ctxOf`, `asked`, `scanRoot`, `LodPlane`, a folha da página |
 | `tools/layers-snapshot.js` | Grava todos os atributos do `<body>` menos `on*`, com `esc()` no valor, como já faz com os do `<html>`; hoje só `class`, e `body[data-theme]` se perde na captura |
 | `tools/layers-suggest.js` | Acha o L0 sem supor que é o último filho do shadow root |
 | Testes que supõem o DOM de hoje | `test/layers-core.test.js`, `test/forced-state.test.js`; em `e2e/`: `snap-fidelity`, `context-menu`, `origin-rule`, `origin-default`, `perf`, `spread`, `forced-state` (remonta o palco com `innerHTML`, que apaga `<html>` e `<body>`: passa a clonar), `tree-helpers.js` e `__snapshots__/tree.json` |

@@ -3461,7 +3461,7 @@
       "bug",
       "scaffold"
     ],
-    "progress": 31,
+    "progress": 34,
     "docs": [
       {
         "name": "docs-261225-0-s12-light-table-redesign.md",
@@ -4066,18 +4066,24 @@
         "name": "`<body>` de verdade no palco",
         "start": "2026-12-30",
         "end": "2027-01-01",
-        "status": "todo",
-        "statusLabel": "Registered",
+        "status": "wip",
+        "statusLabel": "In Progress",
         "tags": [
           "scaffold"
         ],
-        "progress": 0,
+        "progress": 60,
         "docs": [
           {
             "name": "2026-12-30-s12-16-real-body-design.md)",
             "type": "spec",
             "path": "/[](superpowers/specs/2026-12-30-s12-16-real-body-design.md)",
             "title": "2026-12-30-s12-16-real-body-design.md)"
+          },
+          {
+            "name": "docs-261230-0-s12-16-real-body.md",
+            "type": "report",
+            "path": "/changelog.d/docs-261230-0-s12-16-real-body.md",
+            "title": "Documentation"
           }
         ],
         "reason": "O loader troca o `<body>` por uma classe: a prévia difere da página e a edição pode ir para uma regra que não vence; achado da revisão de 2026-12-30",
