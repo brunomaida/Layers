@@ -795,6 +795,7 @@ async function approvePlan(page) {
   await gerar(page).click();
   await page.getByRole('button', { name: /Aprovar, substituir e commitar/ }).click();
   await expect(page.getByText('3 · aprovado e substituído')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => !window.__logic.approveBusy)).toBe(true); // the stage is painted again from the written files after that text shows
 }
 
 test('Salvar_DialogoAberto_FundoForaDoTeclado', async ({ page }) => {
