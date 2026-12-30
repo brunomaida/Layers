@@ -130,11 +130,13 @@ created: 2026-12-30
 | `Exportar_NumaSubpastaDoProjeto_Recusa` | Idem |
 | `Exportar_NaPastaAcima_RecusaSeCairNoProjeto` | Projeto `css/` com o arquivo `css/style.css`, destino a pasta acima: a gravação cairia no `style.css` do projeto; recusado |
 | `Exportar_NaPastaAcima_SemColisao_Exporta` | Projeto `proj/` com `style.css`, destino a pasta acima: exporta |
+| `Exportar_CssComBom_MantemOBom` | A cópia exportada difere do original só no valor, byte a byte |
 | `Exportar_ForaDeUtf8_NaoExporta` | O arquivo fora de UTF-8 sai do export com o motivo no log, e do manifesto |
 
 - [ ] **Step 2: implementar**
   - Logo depois do seletor: recusa se `isSameEntry` ou se `dir.resolve(target)` não é `null`. O aviso: `Escolha uma pasta fora do projeto: exportar nela sobrescreveria os originais sem cópia.`
   - Com `target.resolve(dir)` diferente de `null`, recusa se algum caminho a gravar, comparado segmento a segmento e sem diferenciar maiúsculas, fica dentro do caminho achado. Esta checagem roda depois da prova, quando os caminhos são conhecidos, e antes da primeira gravação.
+  - O arquivo exportado mantém o BOM do original.
   - O manifesto deixa de fora só as mudanças de um `.css` ou template que não foi gravado; as de fonte TS/JS continuam, como registro. Sem arquivo gravado e sem registro, não grava manifesto nem log, e o diálogo diz que nada foi gravado.
   - `Export_OnlyATsLink_StillWritesTheManifest` passa a conferir o conteúdo da entrada.
 - [ ] **Step 3:** `write-bytes`, `effect-proof`, `write-log-hash`, `origin-rule` e `npm test` verdes.
