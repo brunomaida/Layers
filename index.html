@@ -1344,7 +1344,16 @@ const hasBom = bytes => bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0
 const withBom = (text, old, path) => { const BOM = '\uFEFF', was = utf8Text(old, path); return new TextEncoder().encode((hasBom(old) !== text.startsWith(BOM) || was.startsWith(BOM) ? BOM : '') + text); };
 const sameBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 const fileBytes = async file => new Uint8Array(await file.arrayBuffer());
-async function writeInto(dir, path, text) { const ok = LayersCore.safePath(path); if (!ok) throw new Error('caminho recusado: ' + path); let d = dir; const parts = ok.split('/'); for (let i = 0; i < parts.length - 1; i++) d = await d.getDirectoryHandle(parts[i], { create: true }); const h = await d.getFileHandle(parts[parts.length - 1], { create: true }); const w = await h.createWritable(); await w.write(text); await w.close(); }
+// Replaces the content of a file. A failure aborts the stream: an open one locks the file, which could not be removed.
+async function fillFile(h, data) { const w = await h.createWritable(); try { await w.write(data); await w.close(); } catch (e) { try { await w.abort(); } catch (e2) { /* already closed or errored */ } throw e; } }
+// A write that fails keeps the file that was there, and leaves none where there was none.
+async function writeInto(dir, path, data) {
+  const ok = LayersCore.safePath(path); if (!ok) throw new Error('caminho recusado: ' + path);
+  let d = dir, created = false; const parts = ok.split('/'), name = parts.pop(); for (const part of parts) d = await d.getDirectoryHandle(part, { create: true });
+  try { await d.getFileHandle(name); } catch (e) { if (e.name !== 'NotFoundError') throw e; created = true; }
+  const h = await d.getFileHandle(name, { create: true });
+  try { await fillFile(h, data); } catch (e) { if (created) try { await d.removeEntry(name); } catch (e2) { /* the write error is the one to report */ } throw e; }
+}
 
 // S4.5: durante o arrasto, plano cuja projeção cai inteira fora do palco (+ CULL_MARGIN) fica display:none (LayersCore.viewCuller).
 // Opacidade não corta (v2.7-b): esmaecidos ficam em 0.30/0.35, visíveis; o solo (0.08) é inalcançável: as pastilhas chamam isolate().
@@ -3960,9 +3969,7 @@ class Component extends DCLogic {
     }
   }
   async rawWrite(path, data, dir) {
-    const h = await this.fileHandle(path, true, dir), w = await h.createWritable();
-    try { await w.write(data); await w.close(); } catch (e) { try { await w.abort(); } catch (e2) { /* already closed or errored */ } throw e; } // an open stream locks the file: it could not be removed
-    return h;
+    const h = await this.fileHandle(path, true, dir); await fillFile(h, data); return h;
   }
   async dirOf(path, dir = this.state.dir) { const ok = LayersCore.safePath(path); if (!ok) throw new Error('caminho recusado: ' + path); let d = dir; const parts = ok.split('/'); for (let i = 0; i < parts.length - 1; i++) d = await d.getDirectoryHandle(parts[i], { create: true }); return d; }
   log(line) { this.setState(s => ({ modal: s.modal ? { ...s.modal, log: [...s.modal.log, line] } : null })); }
@@ -4047,9 +4054,9 @@ class Component extends DCLogic {
       this.setState(st => ({ modal: { ...st.modal, loading: false, msg: msg(set.changes.length), set, log: ['Plano: ' + this.filesOf(set.changes).length + ' arquivo(s) afetado(s). ' + where, ...set.warnings] } }));
     }).catch(e => { console.warn('buildSaveSet', e); if (this.state.modal && this.state.modal.tok === tok) this.setState({ modal: null }); });
   }
-  // Gerar, Aprovar or Reverter is running: what replaces the project or the layout, or writes the same files, is refused with a toast. tail: what was not done and what to do then.
+  // Gerar, Aprovar, Reverter or the writes of Exportar are running: what replaces the project or the layout, or writes the same files, is refused with a toast. tail: what was not done and what to do then.
   writeBusy(tail) {
-    const who = this.rollbackBusy ? 'Reverter' : this.draftBusy || this.approveBusy ? 'Salvar' : ''; if (!who) return false;
+    const who = this.rollbackBusy ? 'Reverter' : this.draftBusy || this.approveBusy ? 'Salvar' : this.exportBusy ? 'Exportar' : ''; if (!who) return false;
     this.toast('O ' + who + ' ainda está gravando — ' + tail + ' quando ele terminar.', 'warn'); return true;
   }
   // A load in flight is about to replace what a plan or Reverter would work on.
@@ -4110,13 +4117,18 @@ class Component extends DCLogic {
   patched(text, list, file) { return LayersCore.patchCssAll(text, list.map(c => LayersCore.editOf(c, this.patchSel(c), kebab(c.prop))), file); }
   // Template dc: o texto do load (this.dc.text) e a referencia do que o projeto viu; o atual e o que se grava.
   patchedDc(text, list) { return LayersCore.patchDc(this.dc.text, text, list.filter(isTplChange).map(c => ({ tplId: +ruleOf(c)[1].slice(4), prop: kebab(c.prop), to: c.to, c }))); }
+  // What patchedDc left out of the file f: [{c, line}], line being the one of the log.
+  dcRefused(f, r) {
+    const line = (c, code, why) => '✗ ' + f.path + ':' + (ruleOf(c)[2] || '?') + ' ' + kebab(c.prop) + ' — ' + code + ': ' + why, code = 'SOURCE_NOT_CSS';
+    return [...f.list.filter(c => !isTplChange(c)).map(c => ({ c, line: line(c, code, dcWhy({ code })) })),
+      ...r.refused.map(x => ({ c: x.item.c, line: line(x.item.c, x.code, dcWhy(x)) + '\n    snippet: ' + x.item.prop + ': ' + x.item.to }))];
+  }
   notCssCode(path) { const p = this.state.project; return p && p.snapMock && path === p.mockPath ? 'SNAPSHOT_STYLE' : 'SOURCE_NOT_CSS'; }
   async draftDc(f, say = l => this.log(l), dir = this.state.dir) { // say: the calling run's logger (silent once that run was superseded)
     try {
       const r = this.patchedDc((await this.readSource(f.path)).text, f.list);
       f.list.forEach(c => { if (c.ids.length > 1 || this.changeGroup(c).length > 1) say('⚠ ' + f.path + ':' + (ruleOf(c)[2] || '?') + ' ' + kebab(c.prop) + ' — TPL_FANOUT: ' + dcWhy({ code: 'TPL_FANOUT' })); });
-      f.list.filter(c => !isTplChange(c)).forEach(c => say('✗ ' + f.path + ':' + (ruleOf(c)[2] || '?') + ' ' + kebab(c.prop) + ' — SOURCE_NOT_CSS: ' + dcWhy({ code: 'SOURCE_NOT_CSS' })));
-      r.refused.forEach(x => say('✗ ' + f.path + ':' + (ruleOf(x.item.c)[2] || '?') + ' ' + x.item.prop + ' — ' + x.code + ': ' + dcWhy(x) + '\n    snippet: ' + x.item.prop + ': ' + x.item.to));
+      this.dcRefused(f, r).forEach(x => say(x.line));
       if (!r.applied) { say('· ' + f.path + ': nenhuma edição gravável — sem rascunho'); return; }
       if (this.state.dir !== dir) throw new Error('a pasta conectada mudou — rascunho não gravado');
       await this.forgetGoneDraft(f.draft); await this.writeText(f.draft, r.text); this.draftedPaths.set(f.path, r.text);
@@ -4365,7 +4377,9 @@ class Component extends DCLogic {
     const stopped = when => { if (live()) return false; this.toast('O projeto foi recarregado ' + when + ' — nada foi gravado. Exporte de novo.'); return true; };
     const inProject = () => this.toast('Escolha uma pasta fora do projeto: exportar nela sobrescreveria os originais sem cópia.', 'warn');
     let target; try { target = await window.showDirectoryPicker({ mode: 'readwrite', id: 'layers-export' }); } catch (e) { return; }
-    const inside = await dir.isSameEntry(target) || await dir.resolve(target) !== null, below = await target.resolve(dir); // below: where the project is in a folder above it
+    let inside, below; // below: where the project is in a folder above it
+    try { inside = await dir.isSameEntry(target) || await dir.resolve(target) !== null; below = await target.resolve(dir); }
+    catch (e) { this.toast('Não foi possível conferir se a pasta escolhida fica fora do projeto (' + e.message + ') — nada foi gravado. Exporte de novo.', 'warn'); return; }
     if (stopped('enquanto a pasta era escolhida')) return;
     if (inside) { inProject(); return; }
     const set = others.length ? await this.buildSaveSet(others) : null; // after the picker: its user gesture must not wait for the probe
@@ -4382,27 +4396,33 @@ class Component extends DCLogic {
     if (failure) { log.push('✗ a prova falhou: ' + failure.message + ' — nada foi gravado'); show([]); return; }
     const changes = proof.kept, files = this.filesOf(changes); log.push(...this.proofLines(proof));
     if (this.nothingLeft(proof)) { files.filter(f => proof.failed[f.path]).forEach(f => log.push('✗ ' + f.path + ': ' + proof.failed[f.path])); show([], this.nothingWritten(proof)); return; }
-    const out = [], unsent = new Set(files.filter(f => f.dc || CSS_FILE.test(f.path)).map(f => f.path)); // out: every file is read before the first write; unsent: the .css and template not written
+    const out = [], unsent = new Set(files.filter(f => f.dc || CSS_FILE.test(f.path)).map(f => f.path)), refused = new Set(); // out: every file is read before the first write; unsent: the .css and template not written; refused: the changes a template left out
     for (const f of files) {
       if (!unsent.has(f.path)) { log.push('⚠ ' + f.path + ': fonte TS — não exportado'); continue; }
       try {
         if (proof.failed[f.path]) throw new Error(proof.failed[f.path]);
         if (!f.dc) { out.push({ path: f.path, bytes: withBom(proof.texts[f.path], proof.bytes[f.path], f.path), note: '' }); continue; }
-        const { text, bytes } = await this.readSource(f.path), r = this.patchedDc(text, f.list); if (!r.applied) { log.push('⚠ ' + f.path + ': nenhuma edição gravável'); continue; }
+        const { text, bytes } = await this.readSource(f.path), r = this.patchedDc(text, f.list);
+        this.dcRefused(f, r).forEach(x => { refused.add(x.c); log.push(x.line); });
+        if (!r.applied) { log.push('⚠ ' + f.path + ': nenhuma edição gravável'); continue; }
         out.push({ path: f.path, bytes: withBom(r.text, bytes, f.path), note: ' (' + r.applied + '/' + f.list.length + ')' });
       } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); }
     }
     if (stopped('durante a prova')) return;
-    const parts = path => (LayersCore.safePath(path) || '').toLowerCase().split('/');
-    if (below && [...out.map(f => f.path), 'layers-changes.json', 'layers-export.log'].map(parts).some(p => below.every((name, i) => name.toLowerCase() === p[i]))) { inProject(); return; }
+    const fold = name => name.normalize('NFC').toLowerCase(), parts = path => fold(LayersCore.safePath(path) || '').split('/'); // as a disk that ignores case and Unicode form
+    if (below && [...out.map(f => f.path), 'layers-changes.json', 'layers-export.log'].map(parts).some(p => below.every((name, i) => fold(name) === p[i]))) { inProject(); return; }
     const entries = new Map(changes.map(c => [c, { file: ruleOf(c)[0], selector: this.patchSel(c), line: ruleOf(c)[2], property: kebab(c.prop), from: c.from, to: c.to, elements: c.ids.length, scope: c.scope }]));
-    for (const f of out) { try { await writeInto(target, f.path, f.bytes); unsent.delete(f.path); log.push('✓ ' + f.path + f.note); } catch (e) { log.push('✗ ' + f.path + ': ' + e.message); } }
-    const sent = changes.filter(c => !unsent.has(ruleOf(c)[0])); // a link to a .ts stays, as a record
-    if (!sent.length) { show([], 'Nada foi gravado: nenhum arquivo pôde ser exportado. Os ajustes continuam na lista.'); return; }
-    try { await writeInto(target, 'layers-changes.json', JSON.stringify(sent.map(c => entries.get(c)), null, 2)); log.push('✓ layers-changes.json (manifesto)'); } catch (e) { log.push('✗ manifesto: ' + e.message); }
-    // F:70 — what this session wrote: path, when, size before/after, SHA-256 before/after (format v2)
-    if ((this.writeLog || []).length) { try { await writeInto(target, 'layers-export.log', LayersCore.writeLogText(this.writeLog)); log.push('✓ layers-export.log (' + this.writeLog.length + ' gravação(ões))'); } catch (e) { log.push('✗ layers-export.log: ' + e.message); } }
-    log.unshift('Exportado para a pasta: ' + target.name); show(sent);
+    this.exportBusy = (this.exportBusy || 0) + 1; // a count: two exports can reach this point
+    try {
+      let wrote = false; const put = async (path, data, line, fail) => { try { await writeInto(target, path, data); log.push('✓ ' + line); return true; } catch (e) { log.push('✗ ' + fail + ': ' + e.message); return false; } };
+      for (const f of out) if (await put(f.path, f.bytes, f.path + f.note, f.path)) { unsent.delete(f.path); wrote = true; }
+      const sent = changes.filter(c => !unsent.has(ruleOf(c)[0]) && !refused.has(c)); // a link to a .ts stays, as a record
+      if (sent.length && await put('layers-changes.json', JSON.stringify(sent.map(c => entries.get(c)), null, 2), 'layers-changes.json (manifesto)', 'manifesto')) wrote = true;
+      if (!wrote) { show([], 'Nada foi gravado: nenhum arquivo pôde ser exportado. Os ajustes continuam na lista.'); return; }
+      // F:70 — what this session wrote: path, when, size before/after, SHA-256 before/after (format v2)
+      if ((this.writeLog || []).length) await put('layers-export.log', LayersCore.writeLogText(this.writeLog), 'layers-export.log (' + this.writeLog.length + ' gravação(ões))', 'layers-export.log');
+      log.unshift('Exportado para a pasta: ' + target.name); show(sent);
+    } finally { this.exportBusy--; }
   }
 
   scene() {

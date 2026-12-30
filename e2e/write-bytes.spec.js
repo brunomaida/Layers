@@ -492,9 +492,9 @@ for (const [where, to] of [['NaPastaDoProjeto', 'proj'], ['NumaSubpastaDoProjeto
 }
 
 // the project folder is css/ and also holds a css/style.css: from the folder above, that path is the project's own style.css
-for (const name of ['css', 'CSS']) {
-  test('Exportar_NaPastaAcima_RecusaSeCairNoProjeto ' + name, async ({ page }) => {
-    await startUp(page, name, { man: { styles: ['style.css', 'css/style.css'] }, files: [['css/style.css', '.b { margin-top: 1px; }\n']] });
+for (const [label, name, sub] of [['css', 'css', 'css'], ['CSS', 'CSS', 'css'], ['NFD', 'e\u0301', '\u00e9'], ['NFC', '\u00e9', 'e\u0301']]) {
+  test('Exportar_NaPastaAcima_RecusaSeCairNoProjeto ' + label, async ({ page }) => {
+    await startUp(page, name, { man: { styles: ['style.css', sub + '/style.css'] }, files: [[sub + '/style.css', '.b { margin-top: 1px; }\n']] });
     await edit(page, '#b', 'marginTop', '9px', 'one');
     const before = await disk(page, 'up');
     await exportTo(page, 'up');
@@ -572,27 +572,39 @@ for (const [name, open, bytes, path] of [
   });
 }
 
-// the project is the one of the click: another folder connected while the picker is open is not exported, nor written
-test('Exportar_TrocaDePastaComOSeletorAberto_NaoGrava', async ({ page }) => {
-  await start(page, {});
-  await editA(page);
-  await dropDir(page, 'export');
+// A copy of the project in the OPFS folder other/, as window.__other.
+const copyProject = async (page) => {
+  await dropDir(page, 'other');
   await page.evaluate(async () => {
-    const root = await navigator.storage.getDirectory(), l = window.__logic, other = await root.getDirectoryHandle('other', { create: true });
+    window.__other = await (await navigator.storage.getDirectory()).getDirectoryHandle('other', { create: true });
     for (const name of ['layers.json', 'index.html', 'style.css']) {
-      const w = await (await other.getFileHandle(name, { create: true })).createWritable(); await w.write(await (await window.__proj.getFileHandle(name)).getFile()); await w.close();
+      const w = await (await window.__other.getFileHandle(name, { create: true })).createWritable(); await w.write(await (await window.__proj.getFileHandle(name)).getFile()); await w.close();
     }
-    const target = await root.getDirectoryHandle('export', { create: true });
-    window.showDirectoryPicker = async () => {
-      l.useDir(other); do await new Promise((r) => setTimeout(r, 50)); while (l.state.dir !== other || l.loadedSeq !== l.loadSeq || !l.state.project);
-      l.setState({ changes: window.__edits }); return target;
-    };
-    window.__edits = l.state.changes;
-    await l.exportFull(); await new Promise((r) => l.setState({}, r));
   });
-  expect(await disk(page, 'export')).toEqual({});
-  expect((await state(page)).toast).toBe('O projeto foi recarregado enquanto a pasta era escolhida — nada foi gravado. Exporte de novo.');
-});
+};
+// the project is the one of the click: another folder connected while the picker is open is not exported, nor written.
+// SoAPasta: the folder is already the other one and its load has not started, so only the folder tells.
+for (const only of ['', ' SoAPasta']) {
+  test('Exportar_TrocaDePastaComOSeletorAberto_NaoGrava' + only, async ({ page }) => {
+    await start(page, {});
+    await editA(page);
+    await dropDir(page, 'export');
+    await copyProject(page);
+    await page.evaluate(async (only) => {
+      const l = window.__logic, target = await (await navigator.storage.getDirectory()).getDirectoryHandle('export', { create: true }), edits = l.state.changes, seq = l.loadSeq;
+      if (only) l.loadProject = () => {};
+      window.showDirectoryPicker = async () => {
+        l.useDir(window.__other); do await new Promise((r) => setTimeout(r, 50)); while (l.state.dir !== window.__other || l.loadedSeq !== l.loadSeq || !l.state.project);
+        l.setState({ changes: edits }); return target;
+      };
+      await l.exportFull(); await new Promise((r) => l.setState({}, r));
+      window.__sameLoad = l.loadSeq === seq;
+    }, only);
+    expect(await page.evaluate(() => window.__sameLoad)).toBe(!!only);
+    expect(await disk(page, 'export')).toEqual({});
+    expect((await state(page)).toast).toBe('O projeto foi recarregado enquanto a pasta era escolhida — nada foi gravado. Exporte de novo.');
+  });
+}
 
 // the template is read after the proof, the last read before the first write
 test('Exportar_RecarregaAoLerOTemplate_NaoGrava', async ({ page }) => {
@@ -603,3 +615,131 @@ test('Exportar_RecarregaAoLerOTemplate_NaoGrava', async ({ page }) => {
   expect(await disk(page, 'export')).toEqual({});
   expect((await state(page)).toast).toBe('O projeto foi recarregado durante a prova — nada foi gravado. Exporte de novo.');
 });
+
+const NOTHING = 'Nada foi gravado: nenhum arquivo pôde ser exportado. Os ajustes continuam na lista.';
+const PADDING = '✗ index.html:9 padding — VALUE_HAS_BINDING: o valor no fonte usa {{ }}';
+test('Exportar_TemplateComEdicaoRecusada_FicaForaDoManifesto', async ({ page }) => {
+  await startTemplate(page, TPL);
+  await edit(page, 'button', 'padding', '9px', 'one');
+  await dropDir(page, 'export');
+  await exportTo(page, 'export');
+  const files = await disk(page, 'export'), { log, changes } = await state(page);
+  expect(files['index.html']).toBe(TPL.replace('font-size:20px', 'font-size:22px'));
+  expect(manifestOf(files)).toEqual([['index.html', 'font-size', '22px']]);
+  expect(log).toContain('✓ index.html (1/2)');
+  expect(log).toContain(PADDING);
+  await expect(page.getByText('1 ajuste(s)', { exact: true })).toBeVisible();
+  expect(changes).toEqual(['fontSize', 'padding']);
+});
+
+test('Exportar_TemplateTodoRecusado_NaoGravaNadaEDizOMotivo', async ({ page }) => {
+  await connectFixture(page, 'dc-template');
+  await act(page);
+  await edit(page, 'button', 'padding', '9px', 'one');
+  await dropDir(page, 'export');
+  await exportTo(page, 'export');
+  expect(await disk(page, 'export')).toEqual({});
+  expect(await state(page)).toMatchObject({ log: expect.stringContaining(PADDING), toast: NOTHING, changes: ['padding'] });
+});
+
+const LINK = '<p id="c" data-src="ui.ts|btn|1">c</p>';
+for (const [name, sels] of [['FolhaELigacaoTs', ['#a', '#c']], ['SoLigacaoTs', ['#c']]]) {
+  test('Exportar_TodaGravacaoFalha_NaoDizQueExportou ' + name, async ({ page }) => {
+    await start(page, {}, { body: BODY + LINK });
+    for (const sel of sels) await edit(page, sel, 'color', 'blue', 'one');
+    await dropDir(page, 'export');
+    await faults(page, { at: 1, sticky: true, mode: 'throw', only: ['createWritable'] });
+    await exportTo(page, 'export');
+    await faults(page, null);
+    expect(await disk(page, 'export')).toEqual({});
+    const { log, toast } = await state(page);
+    expect(log).toContain('✗ manifesto: injected');
+    expect(log).not.toContain('Exportado para a pasta');
+    expect(toast).toBe(NOTHING);
+    await expect(page.getByText('nada foi gravado', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => window.__logic.writeBusy('x')), 'a project can be connected again').toBe(false);
+  });
+}
+
+for (const op of ['createWritable', 'write', 'close']) {
+  for (const old of [null, 'an older export']) {
+    test('Exportar_FalhaNaGravacao_' + (old ? 'MantemOAntigo ' : 'NaoDeixaArquivoVazio ') + op, async ({ page }) => {
+      await start(page, {}, TWO);
+      await editA(page);
+      await edit(page, '#b', 'marginTop', '9px', 'one');
+      await dropDir(page, 'export');
+      if (old) await page.evaluate(async (old) => { const w = await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle('export', { create: true })).getFileHandle('style.css', { create: true })).createWritable(); await w.write(old); await w.close(); }, old);
+      await faults(page, { at: 1, mode: 'throw', only: [op] });
+      await exportTo(page, 'export');
+      await faults(page, null);
+      const { 'layers-changes.json': manifest, ...rest } = await disk(page, 'export');
+      expect(rest).toEqual({ ...(old && { 'style.css': old }), 'b.css': '.b { margin-top: 9px; }\n' });
+      expect(manifestOf({ 'layers-changes.json': manifest })).toEqual([['b.css', 'margin-top', '9px']]);
+      expect((await state(page)).log).toContain('✗ style.css: injected');
+    });
+  }
+}
+
+test('CriarLayersJson_FalhaNaGravacao_NaoDeixaArquivoVazio', async ({ page }) => {
+  await start(page, {});
+  await page.evaluate(() => window.__proj.removeEntry('layers.json'));
+  const before = await disk(page);
+  await faults(page, { at: 1, mode: 'throw', only: ['write'] });
+  expect(await page.evaluate(() => window.__logic.autoCreateLayersJson())).toEqual({ ok: false, reason: 'injected' });
+  await faults(page, null);
+  expect(await disk(page)).toEqual(before);
+});
+
+test('Exportar_OutroProjetoDuranteAGravacao_RecusaATroca', async ({ page }) => {
+  await start(page, {});
+  await editA(page);
+  await dropDir(page, 'export');
+  await copyProject(page);
+  const other = await disk(page, 'other');
+  await beforeOp(page, 'createWritable', 'style.css', 'hold');
+  const done = exportTo(page, 'export');
+  await expect.poll(() => page.evaluate(() => !!window.__release)).toBe(true);
+  expect(await page.evaluate(async () => { const l = window.__logic; l.useDir(window.__other); await new Promise((r) => l.setState({}, r)); return [l.state.dir === window.__proj, l.state.toast && l.state.toast.msg]; }))
+    .toEqual([true, 'O Exportar ainda está gravando — o projeto não foi trocado. Escolha de novo quando ele terminar.']);
+  await page.evaluate(() => window.__release());
+  await done;
+  expect(Object.keys(await disk(page, 'export')).sort()).toEqual(['layers-changes.json', 'style.css']);
+  expect((await state(page)).log).toContain('Exportado para a pasta: export');
+  expect(await disk(page, 'other')).toEqual(other);
+  await page.evaluate(() => window.__logic.useDir(window.__other));
+  await expect.poll(() => page.evaluate(() => window.__logic.state.dir === window.__other)).toBe(true);
+});
+
+for (const [name, method] of [['OMesmo', 'isSameEntry'], ['Dentro', 'resolve']]) {
+  test('Exportar_PastaNaoConferida_NaoGrava ' + name, async ({ page }) => {
+    await start(page, {});
+    await editA(page);
+    await dropDir(page, 'export');
+    await page.evaluate((method) => { window.__logic.state.dir[method] = async () => { throw new DOMException('injected', 'NotReadableError'); }; }, method);
+    await exportTo(page, 'export');
+    expect(await disk(page, 'export')).toEqual({});
+    expect(await state(page)).toMatchObject({ changes: ['paddingTop'], toast: 'Não foi possível conferir se a pasta escolhida fica fora do projeto (injected) — nada foi gravado. Exporte de novo.' });
+  });
+}
+
+test('Exportar_ComCargaEmAndamento_NaoAbreOSeletor', async ({ page }) => {
+  await start(page, {});
+  await editA(page);
+  expect(await page.evaluate(async () => {
+    const l = window.__logic, toasts = [], real = l.toast.bind(l); let picked = 0;
+    l.toast = (msg, kind) => { toasts.push(msg); real(msg, kind); }; window.showDirectoryPicker = async () => { picked++; throw new DOMException('closed', 'AbortError'); };
+    const load = l.loadProject(); await l.exportFull(); const out = [picked, toasts[0]]; await load; return out;
+  })).toEqual([0, 'O projeto ainda está carregando — tente de novo em instantes.']);
+});
+
+// only the manifest or the log would land in the project
+for (const name of ['layers-changes.json', 'layers-export.log']) {
+  test('Exportar_NaPastaAcima_RecusaPeloNomeDe ' + name, async ({ page }) => {
+    await startUp(page, name);
+    await editA(page);
+    const before = await disk(page, 'up');
+    await exportTo(page, 'up');
+    expect(await disk(page, 'up')).toEqual(before);
+    expect((await state(page)).toast).toBe(PICK_OUTSIDE);
+  });
+}
