@@ -2867,6 +2867,12 @@ test('Mesa_MenuDireito_AtrasDaConfirmacao', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(confirmation(page)).toHaveCount(0);
   await expect(first).toBeFocused();
+  // and so does its Cancelar, with the mouse
+  await act(page, 'setState', { modal: { stage: 'confirm', log: [], title: 'Reanalisar projeto do 0?', label: 'Reanalisar', text: 'x' } });
+  await confirmation(page).getByRole('button', { name: 'Cancelar' }).click();
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(elMenu(page)).toBeVisible();
+  await expect(first).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(elMenu(page)).toHaveCount(0);
   await expect(stage(page)).toBeFocused();
@@ -3373,6 +3379,93 @@ test('Mesa_TrocaDeLayout_DevolveSoOQueNaoMexeuNele', async ({ page }) => {
   expect(await view()).toMatchObject({ viewLayout: 'config', explodeFrom: '0.0' });
   await go('main');
   expect(await view()).toEqual(mine);
+});
+
+// main was never touched on the Light Table: however the other layout or project is left, its stored view comes back
+const LEFT = {
+  LayoutQuebrado: async (page) => {
+    await page.evaluate(() => window.__logic.switchLayout('broken'));
+    await page.waitForFunction(() => window.__logic.state.loadError && !window.__logic.state.project);
+  },
+  LayoutRemovido_Troca: async (page) => { await dropLayouts(page, 'replay'); await page.evaluate(() => window.__logic.switchLayout('replay')); },
+  LayoutRemovido_Recarregar: async (page) => { await dropLayouts(page, 'config'); await page.keyboard.press('r'); },
+};
+const dropLayouts = async (page, id) => {
+  const man = JSON.parse(await page.evaluate(async () => (await (await window.__proj.getFileHandle('layers.json')).getFile()).text()));
+  await writeDisk(page, 'layers.json', JSON.stringify({ ...man, layouts: man.layouts.filter((l) => l.id !== id), interactions: [] }));
+};
+const onLayout = (page, id) => page.waitForFunction((l) => { const g = window.__logic; return !!g.state.project && g.curLayoutId() === l && g.loadedSeq === g.loadSeq && g.state.nodes.length > 1; }, id);
+const VIEW = ({ viewLayout, camera, explodeFrom, isoId }) => ({ viewLayout, camera, explodeFrom, isoId });
+const seedMain = async (page) => {
+  await openFolder(page, 'multi-layout');
+  await act(page);
+  await set(page, { yaw: 30, zoom: 1.4, flat: true, explodeFrom: '0.0', isoId: '0.0' });
+  const was = VIEW(await stored(page));
+  expect(was).toMatchObject({ viewLayout: 'main', camera: { yaw: 30, zoom: 1.4 }, explodeFrom: '0.0', isoId: '0.0' });
+  await openMesaHere(page);
+  return was;
+};
+for (const [name, leave] of Object.entries(LEFT)) {
+  test(`Mesa_VistaGuardada_VoltaDepoisDe${name}`, async ({ page }) => {
+    const was = await seedMain(page);
+    await page.evaluate(() => window.__logic.switchLayout('config'));
+    await onLayout(page, 'config');
+    await act(page);
+    await act(page, 'branchFrom', '0.0');
+    await act(page, 'isolate', '0.0');
+    await act(page, 'orbit', 10, 0);
+    await leave(page);
+    if (name === 'LayoutQuebrado') {
+      expect(VIEW(await stored(page))).toEqual(was);
+      await page.keyboard.press('r');
+    }
+    await onLayout(page, 'main');
+    await act(page);
+    expect(VIEW(await stored(page))).toEqual(was);
+  });
+}
+
+test('Mesa_VistaGuardada_VoltaDepoisDeOutroProjeto', async ({ page }) => {
+  const was = await seedMain(page);
+  const project = (name) => page.waitForFunction((n) => { const g = window.__logic; return g.projectId === 'folder:' + n && !!g.state.project && g.state.project.name === (n === 'proj' ? 'Multi layout' : 'Pagina') && g.loadedSeq === g.loadSeq && g.state.nodes.length > 1; }, name);
+  await page.evaluate(async (files) => {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('outro', { create: true });
+    for (const [rel, text] of files) { const w = await (await dir.getFileHandle(rel, { create: true })).createWritable(); await w.write(text); await w.close(); }
+    window.__logic.useDir(dir, true);
+  }, PAGE);
+  await project('outro');
+  await act(page);
+  await act(page, 'branchFrom', '0.0');
+  await page.evaluate(() => window.__logic.useDir(window.__proj, true));
+  await project('proj');
+  await act(page);
+  expect(VIEW(await stored(page))).toEqual(was);
+});
+
+// R and another state of the mock keep the marks of the layout; closing the project drops them
+test('Mesa_VistaGuardada_RecarregarMantemOQueFoiFeito', async ({ page }) => {
+  const was = await seedMain(page);
+  await page.keyboard.press('r');
+  await act(page);
+  await onLayout(page, 'main');
+  await act(page);
+  expect(VIEW(await stored(page))).toEqual(was);
+  await act(page, 'switchState', 'filled');
+  await onLayout(page, 'main');
+  await act(page);
+  expect(await page.evaluate(() => window.__logic.state.project.stateName)).toBe('filled');
+  expect(VIEW(await stored(page))).toEqual(was);
+  await act(page, 'orbit', 10, 0);
+  await page.keyboard.press('r');
+  await act(page);
+  await onLayout(page, 'main');
+  await act(page);
+  expect(VIEW(await stored(page))).toMatchObject({ camera: { yaw: 10, zoom: 1 }, explodeFrom: '0.0', isoId: '0.0' });
+  await act(page, 'closeProject');
+  await page.evaluate(() => window.__logic.useDir(window.__proj, true));
+  await onLayout(page, 'main');
+  await act(page);
+  expect(VIEW(await stored(page))).toEqual(was);
 });
 
 test('Mesa_Teclas_Proprias', async ({ page }) => {
