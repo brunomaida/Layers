@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Implementation Report — s12-4c-light-table-page</title>
+  <style>
+:root {
+  --bg:              #ffffff;
+  --bg-sidebar:      #fafafa;
+  --bg-header:       #ffffff;
+  --bg-footer:       #fafafa;
+  --bg-code:         #f4f4f5;
+  --bg-decision:     #f9f9f9;
+  --border:          #e8e8e8;
+  --border-decision: #d4d4d8;
+  --border-indent:   #e4e4e7;
+  --text:            #1c1c1e;
+  --text-muted:      #71717a;
+  --text-code:       #3f3f46;
+  --accent-active:   #1c1c1e;
+  --accent-active-bg:#f0f0f0;
+  --decision-icon:   #71717a;
+
+  --btn-approve-bg:     #f0fdf4;
+  --btn-approve-border: #bbf7d0;
+  --btn-approve-text:   #15803d;
+  --btn-decline-bg:     #fff1f2;
+  --btn-decline-border: #fecdd3;
+  --btn-decline-text:   #be123c;
+  --btn-revision-bg:    #f4f4f5;
+  --btn-revision-border:#d4d4d8;
+  --btn-revision-text:  #3f3f46;
+
+  --fs-scale:   1;
+  --fs-body:    calc(var(--fs-scale) * 17.5px);
+  --fs-sm:      calc(var(--fs-scale) * 16px);
+  --fs-xs:      calc(var(--fs-scale) * 14px);
+  --fs-code:    calc(var(--fs-scale) * 15.5px);
+  --fs-h2:      calc(var(--fs-scale) * 21px);
+  --fs-h3:      calc(var(--fs-scale) * 17.5px);
+  --fs-h4:      calc(var(--fs-scale) * 16px);
+  --fs-btn:     calc(var(--fs-scale) * 16px);
+  --fs-chip:    calc(var(--fs-scale) * 13.75px);
+  --fs-sidebar: calc(var(--fs-scale) * 16px);
+  --fs-sub-sidebar: calc(var(--fs-scale) * 15.5px);
+  --fs-label:   calc(var(--fs-scale) * 11px);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: var(--fs-body);
+  color: var(--text);
+  background: var(--bg);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+header {
+  min-height: 52px;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 10px 20px;
+  flex-shrink: 0;
+  box-shadow: 0 1px 0 var(--border);
+}
+.header-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; row-gap: 2px; }
+.header-label {
+  font-weight: 700; font-size: 13px; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap;
+}
+.header-sep { color: #d1d5db; font-size: 18px; }
+.header-filename {
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-size: 14px; font-weight: 600; color: var(--text);
+  overflow-wrap: anywhere; white-space: normal;
+}
+.header-center { display: flex; align-items: center; gap: 8px; justify-content: center; }
+.chip {
+  font-size: var(--fs-chip); padding: 3px 11px; border-radius: 999px;
+  background: var(--bg); border: 1px solid var(--border);
+  color: var(--text-muted); white-space: nowrap;
+}
+.chip-warn { background: #f4f4f5; border-color: #d4d4d8; color: #52525b; }
+
+.body { flex: 1; display: flex; overflow: hidden; }
+
+.sidebar {
+  width: 290px; flex-shrink: 0; background: var(--bg-sidebar);
+  border-right: 1px solid var(--border); display: flex;
+  flex-direction: column; overflow-y: auto;
+}
+.sidebar-title {
+  padding: 16px 18px 8px; font-size: var(--fs-label); font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted);
+}
+.tree { padding: 4px 10px 16px; list-style: none; }
+.tree-row { display: flex; align-items: center; }
+.tree-toggle {
+  background: none; border: none; color: var(--text-muted); cursor: pointer;
+  font-size: 10px; width: 22px; height: 30px; display: flex;
+  align-items: center; justify-content: center; flex-shrink: 0;
+  border-radius: 4px; transition: background 0.1s; padding: 0;
+}
+.tree-toggle:hover { background: rgba(0,0,0,0.06); }
+.tree-toggle.hidden { visibility: hidden; pointer-events: none; }
+
+.tree-item > .tree-row > a {
+  flex: 1; display: flex; align-items: center; gap: 6px;
+  padding: 5px 8px 5px 4px; border-radius: 6px; text-decoration: none;
+  color: var(--text); font-size: var(--fs-sidebar); line-height: 1.3;
+  font-weight: 500; transition: background 0.15s ease, color 0.15s ease;
+}
+.tree-item > .tree-row > a:hover { background: rgba(0,0,0,0.035); }
+.tree-item.active > .tree-row > a {
+  background: var(--accent-active-bg); color: var(--accent-active); font-weight: 600;
+}
+
+.tree-children {
+  list-style: none; padding-left: 0; margin-left: 22px;
+  border-left: 2px solid var(--border-indent); padding-left: 8px;
+  margin-top: 2px; margin-bottom: 4px;
+}
+.tree-children.collapsed { display: none; }
+.tree-children .tree-item > .tree-row > a {
+  font-size: var(--fs-sub-sidebar); color: var(--text-muted); font-weight: 400;
+}
+.tree-children .tree-item.active > .tree-row > a {
+  color: var(--accent-active); background: var(--accent-active-bg); font-weight: 500;
+}
+.tree-num {
+  font-variant-numeric: tabular-nums; color: var(--text-muted);
+  font-size: 0.9em; margin-right: 2px;
+}
+.tree-badge {
+  font-size: 11px; padding: 1px 6px; border-radius: 4px;
+  background: #f4f4f5; color: #71717a;
+  border: 1px solid #d4d4d8; margin-left: auto;
+}
+.sidebar-divider { margin: 8px 18px; border: none; border-top: 1px solid var(--border); }
+.sidebar-legend {
+  padding: 2px 18px 16px; font-size: var(--fs-xs); color: var(--text-muted);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.legend-item { display: flex; align-items: center; gap: 7px; }
+
+.content { flex: 1; overflow-y: auto; min-width: 0; }
+.content-inner { max-width: 1280px; margin: 0 auto; padding: 32px 36px 24px; }
+
+.plan-preamble {
+  font-size: var(--fs-sm); color: var(--text-muted);
+  margin-bottom: 28px; padding-bottom: 20px; border-bottom: 1px solid var(--border);
+}
+.plan-preamble p { margin: 0 0 8px; }
+.plan-preamble p:last-child { margin-bottom: 0; }
+
+section.top-section { margin-bottom: 44px; scroll-margin-top: 16px; }
+
+.section-heading {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 18px;
+  padding: 10px 14px; background: #f4f4f5; border-radius: 8px;
+}
+.section-heading h2 { font-size: var(--fs-h2); font-weight: 700; margin: 0; flex: 1; }
+.section-heading h3 { font-size: var(--fs-h3); font-weight: 600; margin: 0; flex: 1; }
+.section-num-badge {
+  display: inline-flex; align-items: center; justify-content: flex-start;
+  min-width: 28px; color: #1c1c1e; font-size: 19px; font-weight: 800;
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+  flex-shrink: 0; margin-right: 4px;
+}
+
+.section-collapse {
+  background: none; border: none; color: var(--text-muted); cursor: pointer;
+  font-size: 12px; width: 22px; height: 22px; display: flex;
+  align-items: center; justify-content: center; border-radius: 4px;
+  flex-shrink: 0; transition: background 0.1s; padding: 0;
+}
+.section-collapse:hover { background: rgba(0,0,0,0.06); }
+
+.section-body {
+  display: grid; grid-template-columns: 1fr 300px; gap: 28px; align-items: start;
+}
+.section-body.collapsed { display: none; }
+.section-body.no-aside { grid-template-columns: 1fr; }
+.section-main { min-width: 0; }
+
+.section-aside { position: sticky; top: 16px; }
+.aside-label {
+  font-size: var(--fs-label); font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.07em; color: var(--text-muted); margin-bottom: 8px;
+}
+.aside-textarea {
+  width: 100%; min-height: 100px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg-sidebar); font-size: var(--fs-sm); font-family: inherit;
+  resize: vertical; color: var(--text); line-height: 1.55;
+  transition: border-color 0.15s, background 0.15s;
+}
+.aside-textarea:focus { outline: none; border-color: #a1a1aa; background: #fff; box-shadow: 0 0 0 3px rgba(161,161,170,0.1); }
+.aside-textarea::placeholder { color: #9ca3af; }
+
+.subsections {
+  margin-top: 8px; margin-left: 20px; padding-left: 24px;
+  border-left: 2px solid var(--border-indent);
+}
+.subsections.collapsed { display: none; }
+
+section.sub-section { margin-bottom: 36px; scroll-margin-top: 16px; }
+section.sub-section .section-heading {
+  background: #fafafa; border: 1px solid var(--border);
+  margin-bottom: 12px; padding: 7px 12px;
+}
+section.sub-section .section-num-badge { font-size: 15px; color: #52525b; min-width: 36px; }
+
+h4 { font-size: var(--fs-h4); font-weight: 600; margin: 16px 0 8px; color: var(--text-muted); }
+p { margin-bottom: 12px; line-height: 1.7; }
+
+code {
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-size: var(--fs-code); background: var(--bg-code);
+  padding: 2px 6px; border-radius: 4px; color: var(--text-code);
+}
+pre {
+  background: var(--bg-code); border: 1px solid var(--border);
+  border-radius: 8px; padding: 16px 18px; overflow-x: auto;
+  margin: 14px 0; font-size: var(--fs-code);
+}
+pre code { background: none; padding: 0; }
+
+ul, ol { padding-left: 22px; margin-bottom: 12px; }
+li { margin-bottom: 6px; line-height: 1.65; }
+
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: var(--fs-sm); table-layout: fixed; }
+th, td { padding: 10px 14px; border: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: anywhere; word-break: break-word; }
+th { background: var(--bg-sidebar); font-weight: 600; }
+tr:nth-child(even) td { background: #fafafa; }
+
+blockquote {
+  border-left: 3px solid var(--border); padding: 4px 14px;
+  color: var(--text-muted); margin: 12px 0; font-style: italic;
+}
+
+strong { font-weight: 600; }
+
+.decision-callout {
+  background: #3f3f46; border: none; border-left: 3px solid #71717a;
+  border-radius: 10px; padding: 16px 18px; margin: 18px 0;
+}
+.decision-header {
+  display: flex; align-items: center; gap: 7px; font-weight: 600;
+  font-size: var(--fs-sm); color: #f4f4f5; margin-bottom: 10px;
+}
+.decision-body {
+  font-size: var(--fs-sm); color: #d4d4d8;
+  margin-bottom: 12px; line-height: 1.65;
+}
+.decision-body ul { padding-left: 20px; }
+.decision-body strong { color: #ffffff; }
+.decision-body code { background: #52525b; color: #f4f4f5; }
+.decision-callout textarea {
+  width: 100%; min-height: 56px; padding: 9px 12px;
+  border: 1px solid #52525b; border-radius: 8px; background: #52525b;
+  font-size: var(--fs-sm); font-family: inherit; resize: vertical;
+  color: #f4f4f5; line-height: 1.55;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.decision-callout textarea:focus {
+  outline: none; border-color: #a1a1aa;
+  box-shadow: 0 0 0 3px rgba(161,161,170,0.2);
+}
+.decision-callout textarea::placeholder { color: #a1a1aa; }
+
+footer {
+  background: var(--bg-footer); border-top: 1px solid var(--border);
+  padding: 18px 28px 20px; flex-shrink: 0;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.footer-notes-label {
+  font-size: var(--fs-xs); font-weight: 600;
+  color: var(--text-muted); margin-bottom: 8px;
+}
+.footer-notes-textarea {
+  width: 100%; min-height: 80px; padding: 10px 14px;
+  border: 1px solid var(--border); border-radius: 8px;
+  font-size: var(--fs-sm); font-family: inherit; color: var(--text);
+  background: var(--bg); resize: vertical; line-height: 1.6;
+}
+.footer-notes-textarea:focus { outline: none; border-color: #a1a1aa; box-shadow: 0 0 0 3px rgba(161,161,170,0.1); transition: border-color 0.15s, box-shadow 0.15s; }
+.footer-actions { display: flex; justify-content: center; gap: 14px; }
+
+button {
+  padding: 0 24px; height: 44px; border: 1px solid transparent;
+  border-radius: 10px; font-size: var(--fs-btn); font-weight: 500;
+  cursor: pointer; display: flex; align-items: center; gap: 7px;
+  transition: background 0.15s ease, border-color 0.15s ease,
+              box-shadow 0.15s ease, transform 0.1s ease, opacity 0.15s;
+}
+button:active:not(:disabled) { transform: scale(0.98); }
+button:disabled { opacity: 0.4; cursor: default; }
+
+.btn-approve {
+  background: var(--btn-approve-bg); border-color: var(--btn-approve-border);
+  color: var(--btn-approve-text); min-width: 144px; justify-content: center;
+}
+.btn-approve:hover:not(:disabled) { background: #dcfce7; box-shadow: 0 1px 4px rgba(21,128,61,0.12); }
+.btn-decline {
+  background: var(--btn-decline-bg); border-color: var(--btn-decline-border);
+  color: var(--btn-decline-text); min-width: 144px; justify-content: center;
+}
+.btn-decline:hover:not(:disabled) { background: #ffe4e6; box-shadow: 0 1px 4px rgba(190,18,60,0.12); }
+.btn-revision {
+  background: var(--btn-revision-bg); border-color: var(--btn-revision-border);
+  color: var(--btn-revision-text); min-width: 184px; justify-content: center;
+}
+.btn-revision:hover:not(:disabled) { background: #ececec; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+
+.decision-banner {
+  display: none; position: fixed; top: 60px; left: 50%;
+  transform: translateX(-50%); color: white; padding: 12px 28px;
+  border-radius: 9px; font-size: var(--fs-sm); font-weight: 500;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.2); z-index: 200;
+  animation: slideDown 0.2s ease; white-space: nowrap;
+}
+@keyframes slideDown {
+  from { opacity: 0; top: 52px; }
+  to   { opacity: 1; top: 60px; }
+}
+
+.delta-pos { color: #be123c; font-weight: 600; }
+.delta-neg { color: #15803d; font-weight: 600; }
+.delta-zero { color: var(--text-muted); }
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #e4e4e7; border-radius: 3px; transition: background 0.15s; }
+::-webkit-scrollbar-thumb:hover { background: #a1a1aa; }
+
+.header-right {
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0;
+}
+.header-json-name {
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-size: 12px; color: var(--text-muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 230px;
+}
+.btn-copy-json {
+  background: none; border: 1px solid var(--border); border-radius: 6px;
+  padding: 0 9px; height: 26px; font-size: 12px; font-weight: 500;
+  cursor: pointer; color: var(--text-muted); flex-shrink: 0;
+  display: flex; align-items: center; gap: 5px;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.btn-copy-json:hover:not(:disabled) { background: var(--accent-active-bg); color: var(--text); border-color: #a1a1aa; }
+.btn-copy-json.copied { color: #15803d; border-color: #bbf7d0; background: #f0fdf4; }
+
+.mobile-toolbar { display: none; }
+
+@media (max-width: 768px) {
+  /* App-shell (fixed header/toolbar + internal scroll pane) wastes too much
+     of a phone's vertical space when the header wraps to 2-3 rows. Switch to
+     a normal scrolling document so header/toolbar scroll away with content
+     instead of staying pinned. */
+  body { height: auto; overflow: visible; }
+  .body { overflow: visible; }
+  .content { overflow: visible; }
+
+  .sidebar { display: none; }
+  .content-inner { padding: 16px 14px 20px; max-width: 100%; }
+  .section-body, .section-body.no-aside { grid-template-columns: 1fr; gap: 16px; }
+  .section-aside { position: static; }
+  header { grid-template-columns: 1fr; height: auto; row-gap: 6px; padding: 10px 14px; }
+  .header-center { flex-wrap: wrap; justify-content: flex-start; }
+
+  .section-heading {
+    background: none; border-radius: 0; padding: 8px 0; margin-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  section.sub-section .section-heading {
+    background: none; border: none; padding: 6px 0; margin-bottom: 10px;
+  }
+
+  .mobile-toolbar {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 14px; border-bottom: 1px solid var(--border);
+    background: var(--bg-header); flex-shrink: 0;
+  }
+  .mt-group { display: flex; gap: 4px; }
+  .mt-group button {
+    height: 26px; padding: 0 10px; font-size: 12px; min-width: 0;
+    border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text-muted);
+  }
+  .mt-group button.on { background: var(--accent-active-bg); color: var(--accent-active); font-weight: 600; }
+
+  body.density-compact .content-inner { padding: 10px 12px 16px; }
+  body.density-compact section.top-section { margin-bottom: 26px; }
+  body.density-compact section.sub-section { margin-bottom: 20px; }
+  body.density-compact p { margin-bottom: 8px; line-height: 1.5; }
+  body.density-compact li { margin-bottom: 3px; line-height: 1.45; }
+  body.density-compact .section-heading { padding: 4px 0; margin-bottom: 8px; }
+  body.density-compact th, body.density-compact td { padding: 6px 8px; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <span class="header-label">Implementation Report</span>
+    <span class="header-sep">›</span>
+    <span class="header-filename">s12-4c-light-table-page</span>
+  </div>
+  <div class="header-center">
+    <span class="chip">2026-12-31</span>
+    <span class="chip">6 sections</span>
+    <span class="chip">49 commits</span>
+    <span class="chip chip-warn">final</span>
+  </div>
+  <div></div>
+</header>
+
+<div class="body">
+
+  <nav class="sidebar">
+    <div class="sidebar-title">Structure</div>
+    <ul class="tree">
+<li class="tree-item" data-section="sec-1" id="tree-sec-1">
+  <div class="tree-row">
+    <button class="tree-toggle hidden">▼</button>
+    <a href="#sec-1"><span class="tree-num">1.</span> Resumo</a>
+  </div>
+</li>
+<li class="tree-item" data-section="sec-2" id="tree-sec-2">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-2')">▼</button>
+    <a href="#sec-2"><span class="tree-num">2.</span> Mudanças</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-2-children">
+    <li class="tree-item" data-section="sec-2-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-2-1"><span class="tree-num">2.1</span> Added (6)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-2-2">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-2-2"><span class="tree-num">2.2</span> Changed (18)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-2-3">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-2-3"><span class="tree-num">2.3</span> Changelog fragment</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-3" id="tree-sec-3">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-3')">▼</button>
+    <a href="#sec-3"><span class="tree-num">3.</span> Arquivos tocados</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-3-children">
+    <li class="tree-item" data-section="sec-3-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-3-1"><span class="tree-num">3.1</span> src (4)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-3-2">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-3-2"><span class="tree-num">3.2</span> test (3)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-3-3">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-3-3"><span class="tree-num">3.3</span> doc (16)</a></div>
+    </li>
+    <li class="tree-item" data-section="sec-3-4">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-3-4"><span class="tree-num">3.4</span> other (1)</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-4" id="tree-sec-4">
+  <div class="tree-row">
+    <button class="tree-toggle hidden">▼</button>
+    <a href="#sec-4"><span class="tree-num">4.</span> Testes</a>
+  </div>
+</li>
+<li class="tree-item" data-section="sec-5" id="tree-sec-5">
+  <div class="tree-row">
+    <button class="tree-toggle" onclick="syncTree('sec-5')">▼</button>
+    <a href="#sec-5"><span class="tree-num">5.</span> Commits ↔ changelog</a>
+  </div>
+  <ul class="tree-children" id="tree-sec-5-children">
+    <li class="tree-item" data-section="sec-5-1">
+      <div class="tree-row"><button class="tree-toggle hidden">▼</button>
+        <a href="#sec-5-1"><span class="tree-num">5.1</span> Todos os commits</a></div>
+    </li>
+  </ul>
+</li>
+<li class="tree-item" data-section="sec-6" id="tree-sec-6">
+  <div class="tree-row">
+    <button class="tree-toggle hidden">▼</button>
+    <a href="#sec-6"><span class="tree-num">6.</span> Custo (tokens + tempo)</a>
+  </div>
+</li>
+    </ul>
+  </nav>
+
+  <div class="content" id="content">
+    <div class="content-inner">
+<section class="top-section" id="sec-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-1-body" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">1</span> Resumo</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-1-body">
+    <div class="section-main"><p>Na Mesa (<code>?ui=mesa</code>): a coluna Página com Níveis, Árvore e Regras, busca por texto e por valor de cor ou comprimento, e o código da regra na própria linha. (S12.4c)</p></div>
+  </div>
+  
+</section>
+<section class="top-section" id="sec-2">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-2-body" data-sub="sec-2-subs" data-tree="sec-2" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">2</span> Mudanças</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-2-body">
+    <div class="section-main"></div>
+  </div>
+  <div class="subsections" id="sec-2-subs"><section class="sub-section" id="sec-2-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-2-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">2.1</span> Added (6)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-2-1-body">
+    <div class="section-main"><ul><li><code>changelog.d/feature-261229-0-s12-4c-light-table-page.md</code> (+19/-0, doc)</li><li><code>docs/design/s12-light-table/boards/PaginaEsconder.dc.html</code> (+26/-0, doc)</li><li><code>docs/design/s12-light-table/boards/PaginaEscondidos.dc.html</code> (+26/-0, doc)</li><li><code>docs/design/s12-light-table/boards/PaginaEsqueleto.dc.html</code> (+26/-0, doc)</li><li><code>docs/design/s12-light-table/boards/PaginaValor.dc.html</code> (+26/-0, doc)</li><li><code>docs/superpowers/plans/2026-12-29-s12-4c-light-table-page.md</code> (+516/-0, doc)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-2-2">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-2-2-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">2.2</span> Changed (18)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-2-2-body">
+    <div class="section-main"><ul><li><code>docs/ARCHITECTURE.md</code> (+25/-5, doc)</li><li><code>docs/LOCAL-SETUP.md</code> (+5/-0, doc)</li><li><code>docs/RELEASE-CHECKLIST.md</code> (+3/-2, doc)</li><li><code>docs/_index.md</code> (+2/-2, doc)</li><li><code>docs/design/s12-light-table/README.md</code> (+22/-2, doc)</li><li><code>docs/design/s12-light-table/boards/Main.dc.html</code> (+21/-14, doc)</li><li><code>docs/design/s12-light-table/canvas.json</code> (+1/-1, doc)</li><li><code>docs/roadmap.data.json</code> (+10/-4, doc)</li><li><code>docs/roadmap.md</code> (+2/-2, doc)</li><li><code>docs/s12-parity.md</code> (+10/-10, doc)</li><li><code>docs/superpowers/specs/2026-12-25-s12-1-origin-rule-design.md</code> (+5/-3, test)</li><li><code>docs/superpowers/specs/2026-12-28-s12-4-light-table-screen-design.md</code> (+40/-9, test)</li><li><code>e2e/mesa-helpers.js</code> (+1/-1, src)</li><li><code>e2e/mesa.spec.js</code> (+2758/-11, src)</li><li><code>e2e/perf.spec.js</code> (+59/-13, src)</li><li><code>index.html</code> (+715/-126, other)</li><li><code>lib/layers-core.js</code> (+127/-3, src)</li><li><code>test/mesa.test.js</code> (+83/-6, test)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-2-3">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-2-3-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">2.3</span> Changelog fragment</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-2-3-body">
+    <div class="section-main"><p><strong>Added:</strong></p>
+<ul><li>Na Mesa (<code>?ui=mesa</code>): a coluna Página com Níveis, Árvore e Regras, busca por texto e por valor de cor ou comprimento, e o código da regra na própria linha. (S12.4c)</li><li>Solo e realce de nível, força do destaque, opacidade das demais e três rampas de cor por profundidade.</li><li>Menu do botão direito com as camadas sob o cursor, separar as camadas a partir de um elemento e esconder o que cobre outro.</li><li>Esqueleto da página no palco, com o papel de cada caixa e a intensidade.</li></ul>
+<p><strong>Fixed:</strong></p>
+<ul><li>Na Mesa, trocar de layout ou de projeto não leva as marcas de câmera, ramo e isolamento do anterior.</li><li>Na Mesa, com o último projeto ainda por abrir, mexer no palco não troca a câmera guardada dele.</li><li>Na Mesa, levar o Plano a 0 não perde mais a distância entre camadas.</li></ul>
+<p><strong>Perf:</strong></p>
+<ul><li>measured — busca por valor (<code>1rem</code>, 4 achados) em 1657 nós: de 80,6 a 127,9 ms em cinco execuções (orçamento 200 ms).</li><li>measured — órbita no <code>traval</code> com o esqueleto ligado: tempo da thread principal por movimento do mouse na Mesa é 0,580, 0,665 e 0,693 do da tela atual em três execuções, e 0,606 depois do último ajuste (limite 1,1). Sem o esqueleto: 0,327 e 0,333.</li><li>measured — o primeiro quadro de um arrasto com o esqueleto ligado leva de 150 a 183 ms, contra 83 a 117 ms sem ele (desenho por software num contêiner).</li></ul></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-3">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-body" data-sub="sec-3-subs" data-tree="sec-3" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">3</span> Arquivos tocados</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-3-body">
+    <div class="section-main"></div>
+  </div>
+  <div class="subsections" id="sec-3-subs"><section class="sub-section" id="sec-3-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">3.1</span> src (4)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-3-1-body">
+    <div class="section-main"><ul><li><a href="../../../e2e/mesa-helpers.js"><code>e2e/mesa-helpers.js</code></a> — M (+1/-1)</li><li><a href="../../../e2e/mesa.spec.js"><code>e2e/mesa.spec.js</code></a> — M (+2758/-11)</li><li><a href="../../../e2e/perf.spec.js"><code>e2e/perf.spec.js</code></a> — M (+59/-13)</li><li><a href="../../../lib/layers-core.js"><code>lib/layers-core.js</code></a> — M (+127/-3)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-3-2">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-2-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">3.2</span> test (3)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-3-2-body">
+    <div class="section-main"><ul><li><a href="../specs/2026-12-25-s12-1-origin-rule-design.md"><code>docs/superpowers/specs/2026-12-25-s12-1-origin-rule-design.md</code></a> — M (+5/-3)</li><li><a href="../specs/2026-12-28-s12-4-light-table-screen-design.md"><code>docs/superpowers/specs/2026-12-28-s12-4-light-table-screen-design.md</code></a> — M (+40/-9)</li><li><a href="../../../test/mesa.test.js"><code>test/mesa.test.js</code></a> — M (+83/-6)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-3-3">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-3-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">3.3</span> doc (16)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-3-3-body">
+    <div class="section-main"><ul><li><a href="../../../changelog.d/feature-261229-0-s12-4c-light-table-page.md"><code>changelog.d/feature-261229-0-s12-4c-light-table-page.md</code></a> — A (+19/-0)</li><li><a href="../../ARCHITECTURE.md"><code>docs/ARCHITECTURE.md</code></a> — M (+25/-5)</li><li><a href="../../LOCAL-SETUP.md"><code>docs/LOCAL-SETUP.md</code></a> — M (+5/-0)</li><li><a href="../../RELEASE-CHECKLIST.md"><code>docs/RELEASE-CHECKLIST.md</code></a> — M (+3/-2)</li><li><a href="../../_index.md"><code>docs/_index.md</code></a> — M (+2/-2)</li><li><a href="../../design/s12-light-table/README.md"><code>docs/design/s12-light-table/README.md</code></a> — M (+22/-2)</li><li><a href="../../design/s12-light-table/boards/Main.dc.html"><code>docs/design/s12-light-table/boards/Main.dc.html</code></a> — M (+21/-14)</li><li><a href="../../design/s12-light-table/boards/PaginaEsconder.dc.html"><code>docs/design/s12-light-table/boards/PaginaEsconder.dc.html</code></a> — A (+26/-0)</li><li><a href="../../design/s12-light-table/boards/PaginaEscondidos.dc.html"><code>docs/design/s12-light-table/boards/PaginaEscondidos.dc.html</code></a> — A (+26/-0)</li><li><a href="../../design/s12-light-table/boards/PaginaEsqueleto.dc.html"><code>docs/design/s12-light-table/boards/PaginaEsqueleto.dc.html</code></a> — A (+26/-0)</li><li><a href="../../design/s12-light-table/boards/PaginaValor.dc.html"><code>docs/design/s12-light-table/boards/PaginaValor.dc.html</code></a> — A (+26/-0)</li><li><a href="../../design/s12-light-table/canvas.json"><code>docs/design/s12-light-table/canvas.json</code></a> — M (+1/-1)</li><li><a href="../../roadmap.data.json"><code>docs/roadmap.data.json</code></a> — M (+10/-4)</li><li><a href="../../roadmap.md"><code>docs/roadmap.md</code></a> — M (+2/-2)</li><li><a href="../../s12-parity.md"><code>docs/s12-parity.md</code></a> — M (+10/-10)</li><li><a href="../plans/2026-12-29-s12-4c-light-table-page.md"><code>docs/superpowers/plans/2026-12-29-s12-4c-light-table-page.md</code></a> — A (+516/-0)</li></ul></div>
+  </div>
+</section>
+<section class="sub-section" id="sec-3-4">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-3-4-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">3.4</span> other (1)</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-3-4-body">
+    <div class="section-main"><ul><li><a href="../../../index.html"><code>index.html</code></a> — M (+715/-126)</li></ul></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-4">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-4-body" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">4</span> Testes</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-4-body">
+    <div class="section-main"><ul><li><strong>Atributos <code>[Fact]</code>/<code>[Theory]</code> em arquivos de teste tocados:</strong> 0</li></ul>
+<p><strong>Arquivos:</strong></p>
+<ul><li><a href="../../../test/mesa.test.js"><code>test/mesa.test.js</code></a></li></ul></div>
+  </div>
+  
+</section>
+<section class="top-section" id="sec-5">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-5-body" data-sub="sec-5-subs" data-tree="sec-5" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">5</span> Commits ↔ changelog</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-5-body">
+    <div class="section-main"><ul><li><strong>Added:</strong> Na Mesa (<code>?ui=mesa</code>): a coluna Página com Níveis, Árvore e Regras, busca por texto e por valor de cor ou comprimento, e o código da regra na própria linha. (S12.4c)</li><li><a href="https://github.com/brunomaida/Layers/commit/692af997090a8de9e97fc6ebc1f190ffaf77cff4"><code>692af99</code></a> docs(S12.4c): mock boards for hiding, value search and skeleton roles</li><li><a href="https://github.com/brunomaida/Layers/commit/808f4629d2ca02fa26882decd2d5abea97795382"><code>808f462</code></a> docs(S12.4c): spec update and implementation plan for the page slice</li><li><a href="https://github.com/brunomaida/Layers/commit/e50acb0fa9cd58e83b6b1fa20db01dffbf9b797b"><code>e50acb0</code></a> docs(S12.4c): fix the plan after review</li><li><a href="https://github.com/brunomaida/Layers/commit/8c99542dca5a48e39f4fabe54bcf79e73474d14d"><code>8c99542</code></a> docs(S12.4c): tighten four plan details from the second review</li><li><a href="https://github.com/brunomaida/Layers/commit/01c931b806e5106913d1df3e360c876040325349"><code>01c931b</code></a> docs(S12.4c): record the owner&#x27;s approval of the plan and boards</li><li><a href="https://github.com/brunomaida/Layers/commit/f1a42e515c4f58b3aeae292271d9faaa54e2e13d"><code>f1a42e5</code></a> feat(S12.4c): layer ramps, skeleton roles and value matching (S12.4c Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/4a82de34651163ccdc3c6acfd74b1e0b494d5e0e"><code>4a82de3</code></a> fix(S12.4c): cover value matching and role edge cases (S12.4c Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/5f14587096b07c12e83d836056f9b0232237ebdf"><code>5f14587</code></a> docs(S12.4c): record the role edge cases of the skeleton</li><li><a href="https://github.com/brunomaida/Layers/commit/43b9c39249b841b68a0fe1bbddb40217f26b9015"><code>43b9c39</code></a> feat(S12.4c): levels, level focus and layer colors on the Light Table (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/8e15de9649e2b88a8b8f0c8885497ba2bf5dd411"><code>8e15de9</code></a> fix(S12.4c): light the whole level when an element is selected (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/2ebc6fd4adda78594ddcee38368930df32eac2b5"><code>2ebc6fd</code></a> fix(S12.4c): level focus, solo and keyboard focus on the level list (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/0fd16fdf02ad10f36e4ef5d648a20faed9382695"><code>0fd16fd</code></a> refactor(S12.4c): share the tree, rules and window code of the layer lists (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/26f5253df6188b7b92fe45e78c89323c0a32fd8f"><code>26f5253</code></a> feat(S12.4c): tree, rules, text search and inline code on the Light Table (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/b0529c1034dd369d838fdd9fe561470c2840eaa9"><code>b0529c1</code></a> fix(S12.4c): reveal, search text and rule defaults of the page lists (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/2291857910e68e21a54de2070bcdc812a0940ff0"><code>2291857</code></a> fix(S12.4c): nested hits and the no-folder note (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/587d785a5054c7555d076299720c980024d047d9"><code>587d785</code></a> feat(S12.4c): search elements by color and length (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/ecb6e27044a17cdf6bed2b87979361ea578ce32c"><code>ecb6e27</code></a> fix(S12.4c): keep value hits across a page scan (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/7f38b17abcbeeb6e23470c1621d5641574024baa"><code>7f38b17</code></a> fix(S12.4c): search inside Rules, transitions and logical properties (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/e44a90bb9ba60ce85024486033fc8eceea140650"><code>e44a90b</code></a> fix(S12.4c): mark found uses in Rules (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/bf22c1914e0f8245f9b40742ef94cdd5d3405e23"><code>bf22c19</code></a> feat(S12.4c): layers under the cursor, branch depth and keys on the Light Table (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/5d75ab0aecffe71ce973df05510ef17b8f5dfb8c"><code>5d75ab0</code></a> docs(S12.4c): fix tasks 5 to 8 of the plan after a full review</li><li><a href="https://github.com/brunomaida/Layers/commit/521e2d2eff7702ac584ce37605e3c0fe5bb97530"><code>521e2d2</code></a> fix(S12.4c): menu by the event, beside the row, and its branch items (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/d4f4939edd8e745e6f0baab206ea52a4bf4da553"><code>d4f4939</code></a> fix(S12.4c): fit the branch in the stage, keep it on Esc, undo it on recentre (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/56cfe028b9fe211bc7113dd633f12ce042f2d735"><code>56cfe02</code></a> fix(S12.4c): keep every layer separated and in full color with a selection (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/f6e5ba095f78fc5fedc879d6fb791521f070f174"><code>f6e5ba0</code></a> fix(S12.4c): frame an element at its depth in a separated branch (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/9e71b58fb60b0ccc813b1709003262434f3eca31"><code>9e71b58</code></a> fix(S12.4c): turn the camera around the framed depth of a branch (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/9bc2799fd30bdea53fcfc8aace1a5307bddc9790"><code>9bc2799</code></a> fix(S12.4c): keep the framed element in place when the branch changes (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/4ffd158004d852325d505dd71d0f2686d30b9631"><code>4ffd158</code></a> Merge remote-tracking branch &#x27;origin/develop&#x27; into feature/261229-0-s12-4c-light-table-page</li><li><a href="https://github.com/brunomaida/Layers/commit/b690c34cc7f3475c294f65b472e06b5bce1d4670"><code>b690c34</code></a> fix(S12.4c): give back what the Light Table did not change in each layout</li><li><a href="https://github.com/brunomaida/Layers/commit/3e707f30c55dcfd445c3905c71e5820849af6ade"><code>3e707f3</code></a> docs(S12.4c): bring the plan and the session notes up to the merged code</li><li><a href="https://github.com/brunomaida/Layers/commit/58b89d94a4ac41f93bbb58cd299acfe95c6d3434"><code>58b89d9</code></a> fix(S12.4c): start each layout and project without the view marks of the last one</li><li><a href="https://github.com/brunomaida/Layers/commit/77ee8e5f52d277a870f367bb721a012f8c10849d"><code>77ee8e5</code></a> feat(S12.4c): hide what covers an element on the Light Table (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/04d67bd1257aa5fd09cce44937ccd2ce655bef6e"><code>04d67bd</code></a> fix(S12.4c): keep the focus when a key empties the hidden notice (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/17f2d240252780e95d7245cf394af178d0eb3342"><code>17f2d24</code></a> fix(S12.4c): keep hidden elements out of isolation, branch and framing, and the notice clear of the banner (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/8d8dcb65426d4020b06f61822fe8a5fd8c005402"><code>8d8dcb6</code></a> feat(S12.4c): page skeleton with roles on the Light Table (S12.4c Task 7)</li><li><a href="https://github.com/brunomaida/Layers/commit/bd067da9b7da0a82d66da59cfdbbbab2c621da5d"><code>bd067da</code></a> fix(S12.4c): skeleton names, fallback text and selection outline (S12.4c Task 7)</li><li><a href="https://github.com/brunomaida/Layers/commit/98e610212a22215b381bc76e1534cd4326efa3e0"><code>98e6102</code></a> fix(S12.4c): opaque level frame label on the Light Table (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/e8797242a0895c4af1a36c4dba1763ab5d1e04c2"><code>e879724</code></a> test(S12.4c): control count, contrast and parity of the page column (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/28dda0c8d6fa71c552cccd9e5acfa15bb929b3a0"><code>28dda0c</code></a> docs(S12.4c): complete the as-built rows of the page slice (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/5dad6fb14cd614fc5039ef6ec38a28128bada9a3"><code>5dad6fb</code></a> docs(S12.4c): correct the camera rows and tighten two contrast scenes (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/959552877dcad900f1abf4715928da463bce5a9d"><code>9595528</code></a> fix(S12.4c): keep the plane distance when the Plano slider goes to 0</li><li><a href="https://github.com/brunomaida/Layers/commit/cdc349ea7b276a87720e57e4c80e6d1243074444"><code>cdc349e</code></a> fix(S12.4c): keep the stored camera while no project is open</li><li><a href="https://github.com/brunomaida/Layers/commit/eceffc16ce2c3e3e02f2d51148874ef2f74836f3"><code>eceffc1</code></a> fix(S12.4c): lift the level label above the one of the selection</li><li><a href="https://github.com/brunomaida/Layers/commit/3c5ba4928c30aa071c40f28bc809bf92b49eaba1"><code>3c5ba49</code></a> fix(S12.4c): leave no row hover, menu or lost focus behind when a load mounts</li><li><a href="https://github.com/brunomaida/Layers/commit/a3639adac9f964d294bc3211d44b277a38be30ca"><code>a3639ad</code></a> test(S12.4c): time a value search that finds something</li><li><a href="https://github.com/brunomaida/Layers/commit/563c792f2cadb816b7e1624aa3e07673f0d41075"><code>563c792</code></a> chore(S12.4c): put the comment of the camera angles back on its line</li><li><a href="https://github.com/brunomaida/Layers/commit/f19a190aee0abeea94966d3c6ac839fe376ece17"><code>f19a190</code></a> test(S12.4c): move the Plano slider tests out of the camera test</li><li><a href="https://github.com/brunomaida/Layers/commit/df544a9336a143824ac1642c31be62ea2ded06e3"><code>df544a9</code></a> docs(S12.4c): record the final fixes of the page slice</li><li><a href="https://github.com/brunomaida/Layers/commit/accf2d44a92a721d03b6d1dd5e6a6fbfdb9963ee"><code>accf2d4</code></a> docs(S12.4c): close G14 and add three small items to the backlog</li><li><strong>Added:</strong> Solo e realce de nível, força do destaque, opacidade das demais e três rampas de cor por profundidade.</li><li><a href="https://github.com/brunomaida/Layers/commit/2ebc6fd4adda78594ddcee38368930df32eac2b5"><code>2ebc6fd</code></a> fix(S12.4c): level focus, solo and keyboard focus on the level list (S12.4c Task 2)</li><li><strong>Added:</strong> Menu do botão direito com as camadas sob o cursor, separar as camadas a partir de um elemento e esconder o que cobre outro.</li><li><a href="https://github.com/brunomaida/Layers/commit/bf22c1914e0f8245f9b40742ef94cdd5d3405e23"><code>bf22c19</code></a> feat(S12.4c): layers under the cursor, branch depth and keys on the Light Table (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/521e2d2eff7702ac584ce37605e3c0fe5bb97530"><code>521e2d2</code></a> fix(S12.4c): menu by the event, beside the row, and its branch items (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/3c5ba4928c30aa071c40f28bc809bf92b49eaba1"><code>3c5ba49</code></a> fix(S12.4c): leave no row hover, menu or lost focus behind when a load mounts</li><li><strong>Added:</strong> Esqueleto da página no palco, com o papel de cada caixa e a intensidade.</li><li><a href="https://github.com/brunomaida/Layers/commit/692af997090a8de9e97fc6ebc1f190ffaf77cff4"><code>692af99</code></a> docs(S12.4c): mock boards for hiding, value search and skeleton roles</li><li><a href="https://github.com/brunomaida/Layers/commit/808f4629d2ca02fa26882decd2d5abea97795382"><code>808f462</code></a> docs(S12.4c): spec update and implementation plan for the page slice</li><li><a href="https://github.com/brunomaida/Layers/commit/e50acb0fa9cd58e83b6b1fa20db01dffbf9b797b"><code>e50acb0</code></a> docs(S12.4c): fix the plan after review</li><li><a href="https://github.com/brunomaida/Layers/commit/8c99542dca5a48e39f4fabe54bcf79e73474d14d"><code>8c99542</code></a> docs(S12.4c): tighten four plan details from the second review</li><li><a href="https://github.com/brunomaida/Layers/commit/01c931b806e5106913d1df3e360c876040325349"><code>01c931b</code></a> docs(S12.4c): record the owner&#x27;s approval of the plan and boards</li><li><a href="https://github.com/brunomaida/Layers/commit/f1a42e515c4f58b3aeae292271d9faaa54e2e13d"><code>f1a42e5</code></a> feat(S12.4c): layer ramps, skeleton roles and value matching (S12.4c Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/4a82de34651163ccdc3c6acfd74b1e0b494d5e0e"><code>4a82de3</code></a> fix(S12.4c): cover value matching and role edge cases (S12.4c Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/5f14587096b07c12e83d836056f9b0232237ebdf"><code>5f14587</code></a> docs(S12.4c): record the role edge cases of the skeleton</li><li><a href="https://github.com/brunomaida/Layers/commit/43b9c39249b841b68a0fe1bbddb40217f26b9015"><code>43b9c39</code></a> feat(S12.4c): levels, level focus and layer colors on the Light Table (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/8e15de9649e2b88a8b8f0c8885497ba2bf5dd411"><code>8e15de9</code></a> fix(S12.4c): light the whole level when an element is selected (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/2ebc6fd4adda78594ddcee38368930df32eac2b5"><code>2ebc6fd</code></a> fix(S12.4c): level focus, solo and keyboard focus on the level list (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/0fd16fdf02ad10f36e4ef5d648a20faed9382695"><code>0fd16fd</code></a> refactor(S12.4c): share the tree, rules and window code of the layer lists (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/26f5253df6188b7b92fe45e78c89323c0a32fd8f"><code>26f5253</code></a> feat(S12.4c): tree, rules, text search and inline code on the Light Table (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/b0529c1034dd369d838fdd9fe561470c2840eaa9"><code>b0529c1</code></a> fix(S12.4c): reveal, search text and rule defaults of the page lists (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/2291857910e68e21a54de2070bcdc812a0940ff0"><code>2291857</code></a> fix(S12.4c): nested hits and the no-folder note (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/587d785a5054c7555d076299720c980024d047d9"><code>587d785</code></a> feat(S12.4c): search elements by color and length (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/ecb6e27044a17cdf6bed2b87979361ea578ce32c"><code>ecb6e27</code></a> fix(S12.4c): keep value hits across a page scan (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/7f38b17abcbeeb6e23470c1621d5641574024baa"><code>7f38b17</code></a> fix(S12.4c): search inside Rules, transitions and logical properties (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/e44a90bb9ba60ce85024486033fc8eceea140650"><code>e44a90b</code></a> fix(S12.4c): mark found uses in Rules (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/bf22c1914e0f8245f9b40742ef94cdd5d3405e23"><code>bf22c19</code></a> feat(S12.4c): layers under the cursor, branch depth and keys on the Light Table (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/5d75ab0aecffe71ce973df05510ef17b8f5dfb8c"><code>5d75ab0</code></a> docs(S12.4c): fix tasks 5 to 8 of the plan after a full review</li><li><a href="https://github.com/brunomaida/Layers/commit/521e2d2eff7702ac584ce37605e3c0fe5bb97530"><code>521e2d2</code></a> fix(S12.4c): menu by the event, beside the row, and its branch items (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/d4f4939edd8e745e6f0baab206ea52a4bf4da553"><code>d4f4939</code></a> fix(S12.4c): fit the branch in the stage, keep it on Esc, undo it on recentre (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/56cfe028b9fe211bc7113dd633f12ce042f2d735"><code>56cfe02</code></a> fix(S12.4c): keep every layer separated and in full color with a selection (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/f6e5ba095f78fc5fedc879d6fb791521f070f174"><code>f6e5ba0</code></a> fix(S12.4c): frame an element at its depth in a separated branch (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/9e71b58fb60b0ccc813b1709003262434f3eca31"><code>9e71b58</code></a> fix(S12.4c): turn the camera around the framed depth of a branch (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/9bc2799fd30bdea53fcfc8aace1a5307bddc9790"><code>9bc2799</code></a> fix(S12.4c): keep the framed element in place when the branch changes (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/4ffd158004d852325d505dd71d0f2686d30b9631"><code>4ffd158</code></a> Merge remote-tracking branch &#x27;origin/develop&#x27; into feature/261229-0-s12-4c-light-table-page</li><li><a href="https://github.com/brunomaida/Layers/commit/b690c34cc7f3475c294f65b472e06b5bce1d4670"><code>b690c34</code></a> fix(S12.4c): give back what the Light Table did not change in each layout</li><li><a href="https://github.com/brunomaida/Layers/commit/3e707f30c55dcfd445c3905c71e5820849af6ade"><code>3e707f3</code></a> docs(S12.4c): bring the plan and the session notes up to the merged code</li><li><a href="https://github.com/brunomaida/Layers/commit/58b89d94a4ac41f93bbb58cd299acfe95c6d3434"><code>58b89d9</code></a> fix(S12.4c): start each layout and project without the view marks of the last one</li><li><a href="https://github.com/brunomaida/Layers/commit/77ee8e5f52d277a870f367bb721a012f8c10849d"><code>77ee8e5</code></a> feat(S12.4c): hide what covers an element on the Light Table (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/04d67bd1257aa5fd09cce44937ccd2ce655bef6e"><code>04d67bd</code></a> fix(S12.4c): keep the focus when a key empties the hidden notice (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/17f2d240252780e95d7245cf394af178d0eb3342"><code>17f2d24</code></a> fix(S12.4c): keep hidden elements out of isolation, branch and framing, and the notice clear of the banner (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/8d8dcb65426d4020b06f61822fe8a5fd8c005402"><code>8d8dcb6</code></a> feat(S12.4c): page skeleton with roles on the Light Table (S12.4c Task 7)</li><li><a href="https://github.com/brunomaida/Layers/commit/bd067da9b7da0a82d66da59cfdbbbab2c621da5d"><code>bd067da</code></a> fix(S12.4c): skeleton names, fallback text and selection outline (S12.4c Task 7)</li><li><a href="https://github.com/brunomaida/Layers/commit/98e610212a22215b381bc76e1534cd4326efa3e0"><code>98e6102</code></a> fix(S12.4c): opaque level frame label on the Light Table (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/e8797242a0895c4af1a36c4dba1763ab5d1e04c2"><code>e879724</code></a> test(S12.4c): control count, contrast and parity of the page column (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/28dda0c8d6fa71c552cccd9e5acfa15bb929b3a0"><code>28dda0c</code></a> docs(S12.4c): complete the as-built rows of the page slice (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/5dad6fb14cd614fc5039ef6ec38a28128bada9a3"><code>5dad6fb</code></a> docs(S12.4c): correct the camera rows and tighten two contrast scenes (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/959552877dcad900f1abf4715928da463bce5a9d"><code>9595528</code></a> fix(S12.4c): keep the plane distance when the Plano slider goes to 0</li><li><a href="https://github.com/brunomaida/Layers/commit/cdc349ea7b276a87720e57e4c80e6d1243074444"><code>cdc349e</code></a> fix(S12.4c): keep the stored camera while no project is open</li><li><a href="https://github.com/brunomaida/Layers/commit/eceffc16ce2c3e3e02f2d51148874ef2f74836f3"><code>eceffc1</code></a> fix(S12.4c): lift the level label above the one of the selection</li><li><a href="https://github.com/brunomaida/Layers/commit/3c5ba4928c30aa071c40f28bc809bf92b49eaba1"><code>3c5ba49</code></a> fix(S12.4c): leave no row hover, menu or lost focus behind when a load mounts</li><li><a href="https://github.com/brunomaida/Layers/commit/a3639adac9f964d294bc3211d44b277a38be30ca"><code>a3639ad</code></a> test(S12.4c): time a value search that finds something</li><li><a href="https://github.com/brunomaida/Layers/commit/563c792f2cadb816b7e1624aa3e07673f0d41075"><code>563c792</code></a> chore(S12.4c): put the comment of the camera angles back on its line</li><li><a href="https://github.com/brunomaida/Layers/commit/f19a190aee0abeea94966d3c6ac839fe376ece17"><code>f19a190</code></a> test(S12.4c): move the Plano slider tests out of the camera test</li><li><a href="https://github.com/brunomaida/Layers/commit/df544a9336a143824ac1642c31be62ea2ded06e3"><code>df544a9</code></a> docs(S12.4c): record the final fixes of the page slice</li><li><a href="https://github.com/brunomaida/Layers/commit/accf2d44a92a721d03b6d1dd5e6a6fbfdb9963ee"><code>accf2d4</code></a> docs(S12.4c): close G14 and add three small items to the backlog</li><li><strong>Fixed:</strong> Na Mesa, trocar de layout ou de projeto não leva as marcas de câmera, ramo e isolamento do anterior.</li><li><a href="https://github.com/brunomaida/Layers/commit/b690c34cc7f3475c294f65b472e06b5bce1d4670"><code>b690c34</code></a> fix(S12.4c): give back what the Light Table did not change in each layout</li><li><a href="https://github.com/brunomaida/Layers/commit/58b89d94a4ac41f93bbb58cd299acfe95c6d3434"><code>58b89d9</code></a> fix(S12.4c): start each layout and project without the view marks of the last one</li><li><strong>Fixed:</strong> Na Mesa, com o último projeto ainda por abrir, mexer no palco não troca a câmera guardada dele.</li><li><a href="https://github.com/brunomaida/Layers/commit/692af997090a8de9e97fc6ebc1f190ffaf77cff4"><code>692af99</code></a> docs(S12.4c): mock boards for hiding, value search and skeleton roles</li><li><a href="https://github.com/brunomaida/Layers/commit/808f4629d2ca02fa26882decd2d5abea97795382"><code>808f462</code></a> docs(S12.4c): spec update and implementation plan for the page slice</li><li><a href="https://github.com/brunomaida/Layers/commit/e50acb0fa9cd58e83b6b1fa20db01dffbf9b797b"><code>e50acb0</code></a> docs(S12.4c): fix the plan after review</li><li><a href="https://github.com/brunomaida/Layers/commit/8c99542dca5a48e39f4fabe54bcf79e73474d14d"><code>8c99542</code></a> docs(S12.4c): tighten four plan details from the second review</li><li><a href="https://github.com/brunomaida/Layers/commit/01c931b806e5106913d1df3e360c876040325349"><code>01c931b</code></a> docs(S12.4c): record the owner&#x27;s approval of the plan and boards</li><li><a href="https://github.com/brunomaida/Layers/commit/f1a42e515c4f58b3aeae292271d9faaa54e2e13d"><code>f1a42e5</code></a> feat(S12.4c): layer ramps, skeleton roles and value matching (S12.4c Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/4a82de34651163ccdc3c6acfd74b1e0b494d5e0e"><code>4a82de3</code></a> fix(S12.4c): cover value matching and role edge cases (S12.4c Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/5f14587096b07c12e83d836056f9b0232237ebdf"><code>5f14587</code></a> docs(S12.4c): record the role edge cases of the skeleton</li><li><a href="https://github.com/brunomaida/Layers/commit/43b9c39249b841b68a0fe1bbddb40217f26b9015"><code>43b9c39</code></a> feat(S12.4c): levels, level focus and layer colors on the Light Table (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/8e15de9649e2b88a8b8f0c8885497ba2bf5dd411"><code>8e15de9</code></a> fix(S12.4c): light the whole level when an element is selected (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/2ebc6fd4adda78594ddcee38368930df32eac2b5"><code>2ebc6fd</code></a> fix(S12.4c): level focus, solo and keyboard focus on the level list (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/0fd16fdf02ad10f36e4ef5d648a20faed9382695"><code>0fd16fd</code></a> refactor(S12.4c): share the tree, rules and window code of the layer lists (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/26f5253df6188b7b92fe45e78c89323c0a32fd8f"><code>26f5253</code></a> feat(S12.4c): tree, rules, text search and inline code on the Light Table (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/b0529c1034dd369d838fdd9fe561470c2840eaa9"><code>b0529c1</code></a> fix(S12.4c): reveal, search text and rule defaults of the page lists (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/2291857910e68e21a54de2070bcdc812a0940ff0"><code>2291857</code></a> fix(S12.4c): nested hits and the no-folder note (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/587d785a5054c7555d076299720c980024d047d9"><code>587d785</code></a> feat(S12.4c): search elements by color and length (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/ecb6e27044a17cdf6bed2b87979361ea578ce32c"><code>ecb6e27</code></a> fix(S12.4c): keep value hits across a page scan (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/7f38b17abcbeeb6e23470c1621d5641574024baa"><code>7f38b17</code></a> fix(S12.4c): search inside Rules, transitions and logical properties (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/e44a90bb9ba60ce85024486033fc8eceea140650"><code>e44a90b</code></a> fix(S12.4c): mark found uses in Rules (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/bf22c1914e0f8245f9b40742ef94cdd5d3405e23"><code>bf22c19</code></a> feat(S12.4c): layers under the cursor, branch depth and keys on the Light Table (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/5d75ab0aecffe71ce973df05510ef17b8f5dfb8c"><code>5d75ab0</code></a> docs(S12.4c): fix tasks 5 to 8 of the plan after a full review</li><li><a href="https://github.com/brunomaida/Layers/commit/521e2d2eff7702ac584ce37605e3c0fe5bb97530"><code>521e2d2</code></a> fix(S12.4c): menu by the event, beside the row, and its branch items (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/d4f4939edd8e745e6f0baab206ea52a4bf4da553"><code>d4f4939</code></a> fix(S12.4c): fit the branch in the stage, keep it on Esc, undo it on recentre (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/56cfe028b9fe211bc7113dd633f12ce042f2d735"><code>56cfe02</code></a> fix(S12.4c): keep every layer separated and in full color with a selection (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/f6e5ba095f78fc5fedc879d6fb791521f070f174"><code>f6e5ba0</code></a> fix(S12.4c): frame an element at its depth in a separated branch (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/9e71b58fb60b0ccc813b1709003262434f3eca31"><code>9e71b58</code></a> fix(S12.4c): turn the camera around the framed depth of a branch (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/9bc2799fd30bdea53fcfc8aace1a5307bddc9790"><code>9bc2799</code></a> fix(S12.4c): keep the framed element in place when the branch changes (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/4ffd158004d852325d505dd71d0f2686d30b9631"><code>4ffd158</code></a> Merge remote-tracking branch &#x27;origin/develop&#x27; into feature/261229-0-s12-4c-light-table-page</li><li><a href="https://github.com/brunomaida/Layers/commit/b690c34cc7f3475c294f65b472e06b5bce1d4670"><code>b690c34</code></a> fix(S12.4c): give back what the Light Table did not change in each layout</li><li><a href="https://github.com/brunomaida/Layers/commit/3e707f30c55dcfd445c3905c71e5820849af6ade"><code>3e707f3</code></a> docs(S12.4c): bring the plan and the session notes up to the merged code</li><li><a href="https://github.com/brunomaida/Layers/commit/58b89d94a4ac41f93bbb58cd299acfe95c6d3434"><code>58b89d9</code></a> fix(S12.4c): start each layout and project without the view marks of the last one</li><li><a href="https://github.com/brunomaida/Layers/commit/77ee8e5f52d277a870f367bb721a012f8c10849d"><code>77ee8e5</code></a> feat(S12.4c): hide what covers an element on the Light Table (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/04d67bd1257aa5fd09cce44937ccd2ce655bef6e"><code>04d67bd</code></a> fix(S12.4c): keep the focus when a key empties the hidden notice (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/17f2d240252780e95d7245cf394af178d0eb3342"><code>17f2d24</code></a> fix(S12.4c): keep hidden elements out of isolation, branch and framing, and the notice clear of the banner (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/8d8dcb65426d4020b06f61822fe8a5fd8c005402"><code>8d8dcb6</code></a> feat(S12.4c): page skeleton with roles on the Light Table (S12.4c Task 7)</li><li><a href="https://github.com/brunomaida/Layers/commit/bd067da9b7da0a82d66da59cfdbbbab2c621da5d"><code>bd067da</code></a> fix(S12.4c): skeleton names, fallback text and selection outline (S12.4c Task 7)</li><li><a href="https://github.com/brunomaida/Layers/commit/98e610212a22215b381bc76e1534cd4326efa3e0"><code>98e6102</code></a> fix(S12.4c): opaque level frame label on the Light Table (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/e8797242a0895c4af1a36c4dba1763ab5d1e04c2"><code>e879724</code></a> test(S12.4c): control count, contrast and parity of the page column (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/28dda0c8d6fa71c552cccd9e5acfa15bb929b3a0"><code>28dda0c</code></a> docs(S12.4c): complete the as-built rows of the page slice (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/5dad6fb14cd614fc5039ef6ec38a28128bada9a3"><code>5dad6fb</code></a> docs(S12.4c): correct the camera rows and tighten two contrast scenes (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/959552877dcad900f1abf4715928da463bce5a9d"><code>9595528</code></a> fix(S12.4c): keep the plane distance when the Plano slider goes to 0</li><li><a href="https://github.com/brunomaida/Layers/commit/cdc349ea7b276a87720e57e4c80e6d1243074444"><code>cdc349e</code></a> fix(S12.4c): keep the stored camera while no project is open</li><li><a href="https://github.com/brunomaida/Layers/commit/eceffc16ce2c3e3e02f2d51148874ef2f74836f3"><code>eceffc1</code></a> fix(S12.4c): lift the level label above the one of the selection</li><li><a href="https://github.com/brunomaida/Layers/commit/3c5ba4928c30aa071c40f28bc809bf92b49eaba1"><code>3c5ba49</code></a> fix(S12.4c): leave no row hover, menu or lost focus behind when a load mounts</li><li><a href="https://github.com/brunomaida/Layers/commit/a3639adac9f964d294bc3211d44b277a38be30ca"><code>a3639ad</code></a> test(S12.4c): time a value search that finds something</li><li><a href="https://github.com/brunomaida/Layers/commit/563c792f2cadb816b7e1624aa3e07673f0d41075"><code>563c792</code></a> chore(S12.4c): put the comment of the camera angles back on its line</li><li><a href="https://github.com/brunomaida/Layers/commit/f19a190aee0abeea94966d3c6ac839fe376ece17"><code>f19a190</code></a> test(S12.4c): move the Plano slider tests out of the camera test</li><li><a href="https://github.com/brunomaida/Layers/commit/df544a9336a143824ac1642c31be62ea2ded06e3"><code>df544a9</code></a> docs(S12.4c): record the final fixes of the page slice</li><li><a href="https://github.com/brunomaida/Layers/commit/accf2d44a92a721d03b6d1dd5e6a6fbfdb9963ee"><code>accf2d4</code></a> docs(S12.4c): close G14 and add three small items to the backlog</li><li><strong>Fixed:</strong> Na Mesa, levar o Plano a 0 não perde mais a distância entre camadas.</li><li><a href="https://github.com/brunomaida/Layers/commit/959552877dcad900f1abf4715928da463bce5a9d"><code>9595528</code></a> fix(S12.4c): keep the plane distance when the Plano slider goes to 0</li><li><a href="https://github.com/brunomaida/Layers/commit/f19a190aee0abeea94966d3c6ac839fe376ece17"><code>f19a190</code></a> test(S12.4c): move the Plano slider tests out of the camera test</li><li><strong>Perf:</strong> measured — busca por valor (<code>1rem</code>, 4 achados) em 1657 nós: de 80,6 a 127,9 ms em cinco execuções (orçamento 200 ms).</li><li><a href="https://github.com/brunomaida/Layers/commit/692af997090a8de9e97fc6ebc1f190ffaf77cff4"><code>692af99</code></a> docs(S12.4c): mock boards for hiding, value search and skeleton roles</li><li><a href="https://github.com/brunomaida/Layers/commit/808f4629d2ca02fa26882decd2d5abea97795382"><code>808f462</code></a> docs(S12.4c): spec update and implementation plan for the page slice</li><li><a href="https://github.com/brunomaida/Layers/commit/e50acb0fa9cd58e83b6b1fa20db01dffbf9b797b"><code>e50acb0</code></a> docs(S12.4c): fix the plan after review</li><li><a href="https://github.com/brunomaida/Layers/commit/8c99542dca5a48e39f4fabe54bcf79e73474d14d"><code>8c99542</code></a> docs(S12.4c): tighten four plan details from the second review</li><li><a href="https://github.com/brunomaida/Layers/commit/01c931b806e5106913d1df3e360c876040325349"><code>01c931b</code></a> docs(S12.4c): record the owner&#x27;s approval of the plan and boards</li><li><a href="https://github.com/brunomaida/Layers/commit/f1a42e515c4f58b3aeae292271d9faaa54e2e13d"><code>f1a42e5</code></a> feat(S12.4c): layer ramps, skeleton roles and value matching (S12.4c Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/4a82de34651163ccdc3c6acfd74b1e0b494d5e0e"><code>4a82de3</code></a> fix(S12.4c): cover value matching and role edge cases (S12.4c Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/5f14587096b07c12e83d836056f9b0232237ebdf"><code>5f14587</code></a> docs(S12.4c): record the role edge cases of the skeleton</li><li><a href="https://github.com/brunomaida/Layers/commit/43b9c39249b841b68a0fe1bbddb40217f26b9015"><code>43b9c39</code></a> feat(S12.4c): levels, level focus and layer colors on the Light Table (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/8e15de9649e2b88a8b8f0c8885497ba2bf5dd411"><code>8e15de9</code></a> fix(S12.4c): light the whole level when an element is selected (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/2ebc6fd4adda78594ddcee38368930df32eac2b5"><code>2ebc6fd</code></a> fix(S12.4c): level focus, solo and keyboard focus on the level list (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/0fd16fdf02ad10f36e4ef5d648a20faed9382695"><code>0fd16fd</code></a> refactor(S12.4c): share the tree, rules and window code of the layer lists (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/26f5253df6188b7b92fe45e78c89323c0a32fd8f"><code>26f5253</code></a> feat(S12.4c): tree, rules, text search and inline code on the Light Table (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/b0529c1034dd369d838fdd9fe561470c2840eaa9"><code>b0529c1</code></a> fix(S12.4c): reveal, search text and rule defaults of the page lists (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/2291857910e68e21a54de2070bcdc812a0940ff0"><code>2291857</code></a> fix(S12.4c): nested hits and the no-folder note (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/587d785a5054c7555d076299720c980024d047d9"><code>587d785</code></a> feat(S12.4c): search elements by color and length (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/ecb6e27044a17cdf6bed2b87979361ea578ce32c"><code>ecb6e27</code></a> fix(S12.4c): keep value hits across a page scan (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/7f38b17abcbeeb6e23470c1621d5641574024baa"><code>7f38b17</code></a> fix(S12.4c): search inside Rules, transitions and logical properties (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/e44a90bb9ba60ce85024486033fc8eceea140650"><code>e44a90b</code></a> fix(S12.4c): mark found uses in Rules (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/bf22c1914e0f8245f9b40742ef94cdd5d3405e23"><code>bf22c19</code></a> feat(S12.4c): layers under the cursor, branch depth and keys on the Light Table (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/5d75ab0aecffe71ce973df05510ef17b8f5dfb8c"><code>5d75ab0</code></a> docs(S12.4c): fix tasks 5 to 8 of the plan after a full review</li><li><a href="https://github.com/brunomaida/Layers/commit/521e2d2eff7702ac584ce37605e3c0fe5bb97530"><code>521e2d2</code></a> fix(S12.4c): menu by the event, beside the row, and its branch items (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/d4f4939edd8e745e6f0baab206ea52a4bf4da553"><code>d4f4939</code></a> fix(S12.4c): fit the branch in the stage, keep it on Esc, undo it on recentre (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/56cfe028b9fe211bc7113dd633f12ce042f2d735"><code>56cfe02</code></a> fix(S12.4c): keep every layer separated and in full color with a selection (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/f6e5ba095f78fc5fedc879d6fb791521f070f174"><code>f6e5ba0</code></a> fix(S12.4c): frame an element at its depth in a separated branch (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/9e71b58fb60b0ccc813b1709003262434f3eca31"><code>9e71b58</code></a> fix(S12.4c): turn the camera around the framed depth of a branch (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/9bc2799fd30bdea53fcfc8aace1a5307bddc9790"><code>9bc2799</code></a> fix(S12.4c): keep the framed element in place when the branch changes (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/4ffd158004d852325d505dd71d0f2686d30b9631"><code>4ffd158</code></a> Merge remote-tracking branch &#x27;origin/develop&#x27; into feature/261229-0-s12-4c-light-table-page</li><li><a href="https://github.com/brunomaida/Layers/commit/b690c34cc7f3475c294f65b472e06b5bce1d4670"><code>b690c34</code></a> fix(S12.4c): give back what the Light Table did not change in each layout</li><li><a href="https://github.com/brunomaida/Layers/commit/3e707f30c55dcfd445c3905c71e5820849af6ade"><code>3e707f3</code></a> docs(S12.4c): bring the plan and the session notes up to the merged code</li><li><a href="https://github.com/brunomaida/Layers/commit/58b89d94a4ac41f93bbb58cd299acfe95c6d3434"><code>58b89d9</code></a> fix(S12.4c): start each layout and project without the view marks of the last one</li><li><a href="https://github.com/brunomaida/Layers/commit/77ee8e5f52d277a870f367bb721a012f8c10849d"><code>77ee8e5</code></a> feat(S12.4c): hide what covers an element on the Light Table (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/04d67bd1257aa5fd09cce44937ccd2ce655bef6e"><code>04d67bd</code></a> fix(S12.4c): keep the focus when a key empties the hidden notice (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/17f2d240252780e95d7245cf394af178d0eb3342"><code>17f2d24</code></a> fix(S12.4c): keep hidden elements out of isolation, branch and framing, and the notice clear of the banner (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/8d8dcb65426d4020b06f61822fe8a5fd8c005402"><code>8d8dcb6</code></a> feat(S12.4c): page skeleton with roles on the Light Table (S12.4c Task 7)</li><li><a href="https://github.com/brunomaida/Layers/commit/bd067da9b7da0a82d66da59cfdbbbab2c621da5d"><code>bd067da</code></a> fix(S12.4c): skeleton names, fallback text and selection outline (S12.4c Task 7)</li><li><a href="https://github.com/brunomaida/Layers/commit/98e610212a22215b381bc76e1534cd4326efa3e0"><code>98e6102</code></a> fix(S12.4c): opaque level frame label on the Light Table (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/e8797242a0895c4af1a36c4dba1763ab5d1e04c2"><code>e879724</code></a> test(S12.4c): control count, contrast and parity of the page column (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/28dda0c8d6fa71c552cccd9e5acfa15bb929b3a0"><code>28dda0c</code></a> docs(S12.4c): complete the as-built rows of the page slice (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/5dad6fb14cd614fc5039ef6ec38a28128bada9a3"><code>5dad6fb</code></a> docs(S12.4c): correct the camera rows and tighten two contrast scenes (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/959552877dcad900f1abf4715928da463bce5a9d"><code>9595528</code></a> fix(S12.4c): keep the plane distance when the Plano slider goes to 0</li><li><a href="https://github.com/brunomaida/Layers/commit/cdc349ea7b276a87720e57e4c80e6d1243074444"><code>cdc349e</code></a> fix(S12.4c): keep the stored camera while no project is open</li><li><a href="https://github.com/brunomaida/Layers/commit/eceffc16ce2c3e3e02f2d51148874ef2f74836f3"><code>eceffc1</code></a> fix(S12.4c): lift the level label above the one of the selection</li><li><a href="https://github.com/brunomaida/Layers/commit/3c5ba4928c30aa071c40f28bc809bf92b49eaba1"><code>3c5ba49</code></a> fix(S12.4c): leave no row hover, menu or lost focus behind when a load mounts</li><li><a href="https://github.com/brunomaida/Layers/commit/a3639adac9f964d294bc3211d44b277a38be30ca"><code>a3639ad</code></a> test(S12.4c): time a value search that finds something</li><li><a href="https://github.com/brunomaida/Layers/commit/563c792f2cadb816b7e1624aa3e07673f0d41075"><code>563c792</code></a> chore(S12.4c): put the comment of the camera angles back on its line</li><li><a href="https://github.com/brunomaida/Layers/commit/f19a190aee0abeea94966d3c6ac839fe376ece17"><code>f19a190</code></a> test(S12.4c): move the Plano slider tests out of the camera test</li><li><a href="https://github.com/brunomaida/Layers/commit/df544a9336a143824ac1642c31be62ea2ded06e3"><code>df544a9</code></a> docs(S12.4c): record the final fixes of the page slice</li><li><a href="https://github.com/brunomaida/Layers/commit/accf2d44a92a721d03b6d1dd5e6a6fbfdb9963ee"><code>accf2d4</code></a> docs(S12.4c): close G14 and add three small items to the backlog</li><li><strong>Perf:</strong> measured — órbita no <code>traval</code> com o esqueleto ligado: tempo da thread principal por movimento do mouse na Mesa é 0,580, 0,665 e 0,693 do da tela atual em três execuções, e 0,606 depois do último ajuste (limite 1,1). Sem o esqueleto: 0,327 e 0,333.</li><li><a href="https://github.com/brunomaida/Layers/commit/692af997090a8de9e97fc6ebc1f190ffaf77cff4"><code>692af99</code></a> docs(S12.4c): mock boards for hiding, value search and skeleton roles</li><li><a href="https://github.com/brunomaida/Layers/commit/808f4629d2ca02fa26882decd2d5abea97795382"><code>808f462</code></a> docs(S12.4c): spec update and implementation plan for the page slice</li><li><a href="https://github.com/brunomaida/Layers/commit/e50acb0fa9cd58e83b6b1fa20db01dffbf9b797b"><code>e50acb0</code></a> docs(S12.4c): fix the plan after review</li><li><a href="https://github.com/brunomaida/Layers/commit/8c99542dca5a48e39f4fabe54bcf79e73474d14d"><code>8c99542</code></a> docs(S12.4c): tighten four plan details from the second review</li><li><a href="https://github.com/brunomaida/Layers/commit/01c931b806e5106913d1df3e360c876040325349"><code>01c931b</code></a> docs(S12.4c): record the owner&#x27;s approval of the plan and boards</li><li><a href="https://github.com/brunomaida/Layers/commit/f1a42e515c4f58b3aeae292271d9faaa54e2e13d"><code>f1a42e5</code></a> feat(S12.4c): layer ramps, skeleton roles and value matching (S12.4c Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/4a82de34651163ccdc3c6acfd74b1e0b494d5e0e"><code>4a82de3</code></a> fix(S12.4c): cover value matching and role edge cases (S12.4c Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/5f14587096b07c12e83d836056f9b0232237ebdf"><code>5f14587</code></a> docs(S12.4c): record the role edge cases of the skeleton</li><li><a href="https://github.com/brunomaida/Layers/commit/43b9c39249b841b68a0fe1bbddb40217f26b9015"><code>43b9c39</code></a> feat(S12.4c): levels, level focus and layer colors on the Light Table (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/8e15de9649e2b88a8b8f0c8885497ba2bf5dd411"><code>8e15de9</code></a> fix(S12.4c): light the whole level when an element is selected (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/2ebc6fd4adda78594ddcee38368930df32eac2b5"><code>2ebc6fd</code></a> fix(S12.4c): level focus, solo and keyboard focus on the level list (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/0fd16fdf02ad10f36e4ef5d648a20faed9382695"><code>0fd16fd</code></a> refactor(S12.4c): share the tree, rules and window code of the layer lists (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/26f5253df6188b7b92fe45e78c89323c0a32fd8f"><code>26f5253</code></a> feat(S12.4c): tree, rules, text search and inline code on the Light Table (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/b0529c1034dd369d838fdd9fe561470c2840eaa9"><code>b0529c1</code></a> fix(S12.4c): reveal, search text and rule defaults of the page lists (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/2291857910e68e21a54de2070bcdc812a0940ff0"><code>2291857</code></a> fix(S12.4c): nested hits and the no-folder note (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/587d785a5054c7555d076299720c980024d047d9"><code>587d785</code></a> feat(S12.4c): search elements by color and length (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/ecb6e27044a17cdf6bed2b87979361ea578ce32c"><code>ecb6e27</code></a> fix(S12.4c): keep value hits across a page scan (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/7f38b17abcbeeb6e23470c1621d5641574024baa"><code>7f38b17</code></a> fix(S12.4c): search inside Rules, transitions and logical properties (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/e44a90bb9ba60ce85024486033fc8eceea140650"><code>e44a90b</code></a> fix(S12.4c): mark found uses in Rules (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/bf22c1914e0f8245f9b40742ef94cdd5d3405e23"><code>bf22c19</code></a> feat(S12.4c): layers under the cursor, branch depth and keys on the Light Table (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/5d75ab0aecffe71ce973df05510ef17b8f5dfb8c"><code>5d75ab0</code></a> docs(S12.4c): fix tasks 5 to 8 of the plan after a full review</li><li><a href="https://github.com/brunomaida/Layers/commit/521e2d2eff7702ac584ce37605e3c0fe5bb97530"><code>521e2d2</code></a> fix(S12.4c): menu by the event, beside the row, and its branch items (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/d4f4939edd8e745e6f0baab206ea52a4bf4da553"><code>d4f4939</code></a> fix(S12.4c): fit the branch in the stage, keep it on Esc, undo it on recentre (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/56cfe028b9fe211bc7113dd633f12ce042f2d735"><code>56cfe02</code></a> fix(S12.4c): keep every layer separated and in full color with a selection (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/f6e5ba095f78fc5fedc879d6fb791521f070f174"><code>f6e5ba0</code></a> fix(S12.4c): frame an element at its depth in a separated branch (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/9e71b58fb60b0ccc813b1709003262434f3eca31"><code>9e71b58</code></a> fix(S12.4c): turn the camera around the framed depth of a branch (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/9bc2799fd30bdea53fcfc8aace1a5307bddc9790"><code>9bc2799</code></a> fix(S12.4c): keep the framed element in place when the branch changes (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/4ffd158004d852325d505dd71d0f2686d30b9631"><code>4ffd158</code></a> Merge remote-tracking branch &#x27;origin/develop&#x27; into feature/261229-0-s12-4c-light-table-page</li><li><a href="https://github.com/brunomaida/Layers/commit/b690c34cc7f3475c294f65b472e06b5bce1d4670"><code>b690c34</code></a> fix(S12.4c): give back what the Light Table did not change in each layout</li><li><a href="https://github.com/brunomaida/Layers/commit/3e707f30c55dcfd445c3905c71e5820849af6ade"><code>3e707f3</code></a> docs(S12.4c): bring the plan and the session notes up to the merged code</li><li><a href="https://github.com/brunomaida/Layers/commit/58b89d94a4ac41f93bbb58cd299acfe95c6d3434"><code>58b89d9</code></a> fix(S12.4c): start each layout and project without the view marks of the last one</li><li><a href="https://github.com/brunomaida/Layers/commit/77ee8e5f52d277a870f367bb721a012f8c10849d"><code>77ee8e5</code></a> feat(S12.4c): hide what covers an element on the Light Table (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/04d67bd1257aa5fd09cce44937ccd2ce655bef6e"><code>04d67bd</code></a> fix(S12.4c): keep the focus when a key empties the hidden notice (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/17f2d240252780e95d7245cf394af178d0eb3342"><code>17f2d24</code></a> fix(S12.4c): keep hidden elements out of isolation, branch and framing, and the notice clear of the banner (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/8d8dcb65426d4020b06f61822fe8a5fd8c005402"><code>8d8dcb6</code></a> feat(S12.4c): page skeleton with roles on the Light Table (S12.4c Task 7)</li><li><a href="https://github.com/brunomaida/Layers/commit/bd067da9b7da0a82d66da59cfdbbbab2c621da5d"><code>bd067da</code></a> fix(S12.4c): skeleton names, fallback text and selection outline (S12.4c Task 7)</li><li><a href="https://github.com/brunomaida/Layers/commit/98e610212a22215b381bc76e1534cd4326efa3e0"><code>98e6102</code></a> fix(S12.4c): opaque level frame label on the Light Table (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/e8797242a0895c4af1a36c4dba1763ab5d1e04c2"><code>e879724</code></a> test(S12.4c): control count, contrast and parity of the page column (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/28dda0c8d6fa71c552cccd9e5acfa15bb929b3a0"><code>28dda0c</code></a> docs(S12.4c): complete the as-built rows of the page slice (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/5dad6fb14cd614fc5039ef6ec38a28128bada9a3"><code>5dad6fb</code></a> docs(S12.4c): correct the camera rows and tighten two contrast scenes (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/959552877dcad900f1abf4715928da463bce5a9d"><code>9595528</code></a> fix(S12.4c): keep the plane distance when the Plano slider goes to 0</li><li><a href="https://github.com/brunomaida/Layers/commit/cdc349ea7b276a87720e57e4c80e6d1243074444"><code>cdc349e</code></a> fix(S12.4c): keep the stored camera while no project is open</li><li><a href="https://github.com/brunomaida/Layers/commit/eceffc16ce2c3e3e02f2d51148874ef2f74836f3"><code>eceffc1</code></a> fix(S12.4c): lift the level label above the one of the selection</li><li><a href="https://github.com/brunomaida/Layers/commit/3c5ba4928c30aa071c40f28bc809bf92b49eaba1"><code>3c5ba49</code></a> fix(S12.4c): leave no row hover, menu or lost focus behind when a load mounts</li><li><a href="https://github.com/brunomaida/Layers/commit/a3639adac9f964d294bc3211d44b277a38be30ca"><code>a3639ad</code></a> test(S12.4c): time a value search that finds something</li><li><a href="https://github.com/brunomaida/Layers/commit/563c792f2cadb816b7e1624aa3e07673f0d41075"><code>563c792</code></a> chore(S12.4c): put the comment of the camera angles back on its line</li><li><a href="https://github.com/brunomaida/Layers/commit/f19a190aee0abeea94966d3c6ac839fe376ece17"><code>f19a190</code></a> test(S12.4c): move the Plano slider tests out of the camera test</li><li><a href="https://github.com/brunomaida/Layers/commit/df544a9336a143824ac1642c31be62ea2ded06e3"><code>df544a9</code></a> docs(S12.4c): record the final fixes of the page slice</li><li><a href="https://github.com/brunomaida/Layers/commit/accf2d44a92a721d03b6d1dd5e6a6fbfdb9963ee"><code>accf2d4</code></a> docs(S12.4c): close G14 and add three small items to the backlog</li><li><strong>Perf:</strong> measured — o primeiro quadro de um arrasto com o esqueleto ligado leva de 150 a 183 ms, contra 83 a 117 ms sem ele (desenho por software num contêiner).</li><li><a href="https://github.com/brunomaida/Layers/commit/692af997090a8de9e97fc6ebc1f190ffaf77cff4"><code>692af99</code></a> docs(S12.4c): mock boards for hiding, value search and skeleton roles</li><li><a href="https://github.com/brunomaida/Layers/commit/808f4629d2ca02fa26882decd2d5abea97795382"><code>808f462</code></a> docs(S12.4c): spec update and implementation plan for the page slice</li><li><a href="https://github.com/brunomaida/Layers/commit/e50acb0fa9cd58e83b6b1fa20db01dffbf9b797b"><code>e50acb0</code></a> docs(S12.4c): fix the plan after review</li><li><a href="https://github.com/brunomaida/Layers/commit/8c99542dca5a48e39f4fabe54bcf79e73474d14d"><code>8c99542</code></a> docs(S12.4c): tighten four plan details from the second review</li><li><a href="https://github.com/brunomaida/Layers/commit/01c931b806e5106913d1df3e360c876040325349"><code>01c931b</code></a> docs(S12.4c): record the owner&#x27;s approval of the plan and boards</li><li><a href="https://github.com/brunomaida/Layers/commit/f1a42e515c4f58b3aeae292271d9faaa54e2e13d"><code>f1a42e5</code></a> feat(S12.4c): layer ramps, skeleton roles and value matching (S12.4c Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/4a82de34651163ccdc3c6acfd74b1e0b494d5e0e"><code>4a82de3</code></a> fix(S12.4c): cover value matching and role edge cases (S12.4c Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/5f14587096b07c12e83d836056f9b0232237ebdf"><code>5f14587</code></a> docs(S12.4c): record the role edge cases of the skeleton</li><li><a href="https://github.com/brunomaida/Layers/commit/43b9c39249b841b68a0fe1bbddb40217f26b9015"><code>43b9c39</code></a> feat(S12.4c): levels, level focus and layer colors on the Light Table (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/8e15de9649e2b88a8b8f0c8885497ba2bf5dd411"><code>8e15de9</code></a> fix(S12.4c): light the whole level when an element is selected (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/2ebc6fd4adda78594ddcee38368930df32eac2b5"><code>2ebc6fd</code></a> fix(S12.4c): level focus, solo and keyboard focus on the level list (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/0fd16fdf02ad10f36e4ef5d648a20faed9382695"><code>0fd16fd</code></a> refactor(S12.4c): share the tree, rules and window code of the layer lists (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/26f5253df6188b7b92fe45e78c89323c0a32fd8f"><code>26f5253</code></a> feat(S12.4c): tree, rules, text search and inline code on the Light Table (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/b0529c1034dd369d838fdd9fe561470c2840eaa9"><code>b0529c1</code></a> fix(S12.4c): reveal, search text and rule defaults of the page lists (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/2291857910e68e21a54de2070bcdc812a0940ff0"><code>2291857</code></a> fix(S12.4c): nested hits and the no-folder note (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/587d785a5054c7555d076299720c980024d047d9"><code>587d785</code></a> feat(S12.4c): search elements by color and length (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/ecb6e27044a17cdf6bed2b87979361ea578ce32c"><code>ecb6e27</code></a> fix(S12.4c): keep value hits across a page scan (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/7f38b17abcbeeb6e23470c1621d5641574024baa"><code>7f38b17</code></a> fix(S12.4c): search inside Rules, transitions and logical properties (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/e44a90bb9ba60ce85024486033fc8eceea140650"><code>e44a90b</code></a> fix(S12.4c): mark found uses in Rules (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/bf22c1914e0f8245f9b40742ef94cdd5d3405e23"><code>bf22c19</code></a> feat(S12.4c): layers under the cursor, branch depth and keys on the Light Table (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/5d75ab0aecffe71ce973df05510ef17b8f5dfb8c"><code>5d75ab0</code></a> docs(S12.4c): fix tasks 5 to 8 of the plan after a full review</li><li><a href="https://github.com/brunomaida/Layers/commit/521e2d2eff7702ac584ce37605e3c0fe5bb97530"><code>521e2d2</code></a> fix(S12.4c): menu by the event, beside the row, and its branch items (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/d4f4939edd8e745e6f0baab206ea52a4bf4da553"><code>d4f4939</code></a> fix(S12.4c): fit the branch in the stage, keep it on Esc, undo it on recentre (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/56cfe028b9fe211bc7113dd633f12ce042f2d735"><code>56cfe02</code></a> fix(S12.4c): keep every layer separated and in full color with a selection (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/f6e5ba095f78fc5fedc879d6fb791521f070f174"><code>f6e5ba0</code></a> fix(S12.4c): frame an element at its depth in a separated branch (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/9e71b58fb60b0ccc813b1709003262434f3eca31"><code>9e71b58</code></a> fix(S12.4c): turn the camera around the framed depth of a branch (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/9bc2799fd30bdea53fcfc8aace1a5307bddc9790"><code>9bc2799</code></a> fix(S12.4c): keep the framed element in place when the branch changes (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/4ffd158004d852325d505dd71d0f2686d30b9631"><code>4ffd158</code></a> Merge remote-tracking branch &#x27;origin/develop&#x27; into feature/261229-0-s12-4c-light-table-page</li><li><a href="https://github.com/brunomaida/Layers/commit/b690c34cc7f3475c294f65b472e06b5bce1d4670"><code>b690c34</code></a> fix(S12.4c): give back what the Light Table did not change in each layout</li><li><a href="https://github.com/brunomaida/Layers/commit/3e707f30c55dcfd445c3905c71e5820849af6ade"><code>3e707f3</code></a> docs(S12.4c): bring the plan and the session notes up to the merged code</li><li><a href="https://github.com/brunomaida/Layers/commit/58b89d94a4ac41f93bbb58cd299acfe95c6d3434"><code>58b89d9</code></a> fix(S12.4c): start each layout and project without the view marks of the last one</li><li><a href="https://github.com/brunomaida/Layers/commit/77ee8e5f52d277a870f367bb721a012f8c10849d"><code>77ee8e5</code></a> feat(S12.4c): hide what covers an element on the Light Table (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/04d67bd1257aa5fd09cce44937ccd2ce655bef6e"><code>04d67bd</code></a> fix(S12.4c): keep the focus when a key empties the hidden notice (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/17f2d240252780e95d7245cf394af178d0eb3342"><code>17f2d24</code></a> fix(S12.4c): keep hidden elements out of isolation, branch and framing, and the notice clear of the banner (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/8d8dcb65426d4020b06f61822fe8a5fd8c005402"><code>8d8dcb6</code></a> feat(S12.4c): page skeleton with roles on the Light Table (S12.4c Task 7)</li><li><a href="https://github.com/brunomaida/Layers/commit/bd067da9b7da0a82d66da59cfdbbbab2c621da5d"><code>bd067da</code></a> fix(S12.4c): skeleton names, fallback text and selection outline (S12.4c Task 7)</li><li><a href="https://github.com/brunomaida/Layers/commit/98e610212a22215b381bc76e1534cd4326efa3e0"><code>98e6102</code></a> fix(S12.4c): opaque level frame label on the Light Table (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/e8797242a0895c4af1a36c4dba1763ab5d1e04c2"><code>e879724</code></a> test(S12.4c): control count, contrast and parity of the page column (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/28dda0c8d6fa71c552cccd9e5acfa15bb929b3a0"><code>28dda0c</code></a> docs(S12.4c): complete the as-built rows of the page slice (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/5dad6fb14cd614fc5039ef6ec38a28128bada9a3"><code>5dad6fb</code></a> docs(S12.4c): correct the camera rows and tighten two contrast scenes (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/959552877dcad900f1abf4715928da463bce5a9d"><code>9595528</code></a> fix(S12.4c): keep the plane distance when the Plano slider goes to 0</li><li><a href="https://github.com/brunomaida/Layers/commit/cdc349ea7b276a87720e57e4c80e6d1243074444"><code>cdc349e</code></a> fix(S12.4c): keep the stored camera while no project is open</li><li><a href="https://github.com/brunomaida/Layers/commit/eceffc16ce2c3e3e02f2d51148874ef2f74836f3"><code>eceffc1</code></a> fix(S12.4c): lift the level label above the one of the selection</li><li><a href="https://github.com/brunomaida/Layers/commit/3c5ba4928c30aa071c40f28bc809bf92b49eaba1"><code>3c5ba49</code></a> fix(S12.4c): leave no row hover, menu or lost focus behind when a load mounts</li><li><a href="https://github.com/brunomaida/Layers/commit/a3639adac9f964d294bc3211d44b277a38be30ca"><code>a3639ad</code></a> test(S12.4c): time a value search that finds something</li><li><a href="https://github.com/brunomaida/Layers/commit/563c792f2cadb816b7e1624aa3e07673f0d41075"><code>563c792</code></a> chore(S12.4c): put the comment of the camera angles back on its line</li><li><a href="https://github.com/brunomaida/Layers/commit/f19a190aee0abeea94966d3c6ac839fe376ece17"><code>f19a190</code></a> test(S12.4c): move the Plano slider tests out of the camera test</li><li><a href="https://github.com/brunomaida/Layers/commit/df544a9336a143824ac1642c31be62ea2ded06e3"><code>df544a9</code></a> docs(S12.4c): record the final fixes of the page slice</li><li><a href="https://github.com/brunomaida/Layers/commit/accf2d44a92a721d03b6d1dd5e6a6fbfdb9963ee"><code>accf2d4</code></a> docs(S12.4c): close G14 and add three small items to the backlog</li></ul></div>
+  </div>
+  <div class="subsections" id="sec-5-subs"><section class="sub-section" id="sec-5-1">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-5-1-body" onclick="toggleSection(this)">▼</button>
+    <h3><span class="section-num-badge">5.1</span> Todos os commits</h3>
+  </div>
+  <div class="section-body no-aside" id="sec-5-1-body">
+    <div class="section-main"><ul><li><a href="https://github.com/brunomaida/Layers/commit/692af997090a8de9e97fc6ebc1f190ffaf77cff4"><code>692af99</code></a> docs(S12.4c): mock boards for hiding, value search and skeleton roles</li><li><a href="https://github.com/brunomaida/Layers/commit/808f4629d2ca02fa26882decd2d5abea97795382"><code>808f462</code></a> docs(S12.4c): spec update and implementation plan for the page slice</li><li><a href="https://github.com/brunomaida/Layers/commit/e50acb0fa9cd58e83b6b1fa20db01dffbf9b797b"><code>e50acb0</code></a> docs(S12.4c): fix the plan after review</li><li><a href="https://github.com/brunomaida/Layers/commit/8c99542dca5a48e39f4fabe54bcf79e73474d14d"><code>8c99542</code></a> docs(S12.4c): tighten four plan details from the second review</li><li><a href="https://github.com/brunomaida/Layers/commit/01c931b806e5106913d1df3e360c876040325349"><code>01c931b</code></a> docs(S12.4c): record the owner&#x27;s approval of the plan and boards</li><li><a href="https://github.com/brunomaida/Layers/commit/f1a42e515c4f58b3aeae292271d9faaa54e2e13d"><code>f1a42e5</code></a> feat(S12.4c): layer ramps, skeleton roles and value matching (S12.4c Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/4a82de34651163ccdc3c6acfd74b1e0b494d5e0e"><code>4a82de3</code></a> fix(S12.4c): cover value matching and role edge cases (S12.4c Task 1)</li><li><a href="https://github.com/brunomaida/Layers/commit/5f14587096b07c12e83d836056f9b0232237ebdf"><code>5f14587</code></a> docs(S12.4c): record the role edge cases of the skeleton</li><li><a href="https://github.com/brunomaida/Layers/commit/43b9c39249b841b68a0fe1bbddb40217f26b9015"><code>43b9c39</code></a> feat(S12.4c): levels, level focus and layer colors on the Light Table (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/8e15de9649e2b88a8b8f0c8885497ba2bf5dd411"><code>8e15de9</code></a> fix(S12.4c): light the whole level when an element is selected (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/2ebc6fd4adda78594ddcee38368930df32eac2b5"><code>2ebc6fd</code></a> fix(S12.4c): level focus, solo and keyboard focus on the level list (S12.4c Task 2)</li><li><a href="https://github.com/brunomaida/Layers/commit/0fd16fdf02ad10f36e4ef5d648a20faed9382695"><code>0fd16fd</code></a> refactor(S12.4c): share the tree, rules and window code of the layer lists (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/26f5253df6188b7b92fe45e78c89323c0a32fd8f"><code>26f5253</code></a> feat(S12.4c): tree, rules, text search and inline code on the Light Table (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/b0529c1034dd369d838fdd9fe561470c2840eaa9"><code>b0529c1</code></a> fix(S12.4c): reveal, search text and rule defaults of the page lists (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/2291857910e68e21a54de2070bcdc812a0940ff0"><code>2291857</code></a> fix(S12.4c): nested hits and the no-folder note (S12.4c Task 3)</li><li><a href="https://github.com/brunomaida/Layers/commit/587d785a5054c7555d076299720c980024d047d9"><code>587d785</code></a> feat(S12.4c): search elements by color and length (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/ecb6e27044a17cdf6bed2b87979361ea578ce32c"><code>ecb6e27</code></a> fix(S12.4c): keep value hits across a page scan (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/7f38b17abcbeeb6e23470c1621d5641574024baa"><code>7f38b17</code></a> fix(S12.4c): search inside Rules, transitions and logical properties (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/e44a90bb9ba60ce85024486033fc8eceea140650"><code>e44a90b</code></a> fix(S12.4c): mark found uses in Rules (S12.4c Task 4)</li><li><a href="https://github.com/brunomaida/Layers/commit/bf22c1914e0f8245f9b40742ef94cdd5d3405e23"><code>bf22c19</code></a> feat(S12.4c): layers under the cursor, branch depth and keys on the Light Table (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/5d75ab0aecffe71ce973df05510ef17b8f5dfb8c"><code>5d75ab0</code></a> docs(S12.4c): fix tasks 5 to 8 of the plan after a full review</li><li><a href="https://github.com/brunomaida/Layers/commit/521e2d2eff7702ac584ce37605e3c0fe5bb97530"><code>521e2d2</code></a> fix(S12.4c): menu by the event, beside the row, and its branch items (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/d4f4939edd8e745e6f0baab206ea52a4bf4da553"><code>d4f4939</code></a> fix(S12.4c): fit the branch in the stage, keep it on Esc, undo it on recentre (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/56cfe028b9fe211bc7113dd633f12ce042f2d735"><code>56cfe02</code></a> fix(S12.4c): keep every layer separated and in full color with a selection (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/f6e5ba095f78fc5fedc879d6fb791521f070f174"><code>f6e5ba0</code></a> fix(S12.4c): frame an element at its depth in a separated branch (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/9e71b58fb60b0ccc813b1709003262434f3eca31"><code>9e71b58</code></a> fix(S12.4c): turn the camera around the framed depth of a branch (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/9bc2799fd30bdea53fcfc8aace1a5307bddc9790"><code>9bc2799</code></a> fix(S12.4c): keep the framed element in place when the branch changes (S12.4c Task 5)</li><li><a href="https://github.com/brunomaida/Layers/commit/4ffd158004d852325d505dd71d0f2686d30b9631"><code>4ffd158</code></a> Merge remote-tracking branch &#x27;origin/develop&#x27; into feature/261229-0-s12-4c-light-table-page</li><li><a href="https://github.com/brunomaida/Layers/commit/b690c34cc7f3475c294f65b472e06b5bce1d4670"><code>b690c34</code></a> fix(S12.4c): give back what the Light Table did not change in each layout</li><li><a href="https://github.com/brunomaida/Layers/commit/3e707f30c55dcfd445c3905c71e5820849af6ade"><code>3e707f3</code></a> docs(S12.4c): bring the plan and the session notes up to the merged code</li><li><a href="https://github.com/brunomaida/Layers/commit/58b89d94a4ac41f93bbb58cd299acfe95c6d3434"><code>58b89d9</code></a> fix(S12.4c): start each layout and project without the view marks of the last one</li><li><a href="https://github.com/brunomaida/Layers/commit/77ee8e5f52d277a870f367bb721a012f8c10849d"><code>77ee8e5</code></a> feat(S12.4c): hide what covers an element on the Light Table (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/04d67bd1257aa5fd09cce44937ccd2ce655bef6e"><code>04d67bd</code></a> fix(S12.4c): keep the focus when a key empties the hidden notice (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/17f2d240252780e95d7245cf394af178d0eb3342"><code>17f2d24</code></a> fix(S12.4c): keep hidden elements out of isolation, branch and framing, and the notice clear of the banner (S12.4c Task 6)</li><li><a href="https://github.com/brunomaida/Layers/commit/8d8dcb65426d4020b06f61822fe8a5fd8c005402"><code>8d8dcb6</code></a> feat(S12.4c): page skeleton with roles on the Light Table (S12.4c Task 7)</li><li><a href="https://github.com/brunomaida/Layers/commit/bd067da9b7da0a82d66da59cfdbbbab2c621da5d"><code>bd067da</code></a> fix(S12.4c): skeleton names, fallback text and selection outline (S12.4c Task 7)</li><li><a href="https://github.com/brunomaida/Layers/commit/98e610212a22215b381bc76e1534cd4326efa3e0"><code>98e6102</code></a> fix(S12.4c): opaque level frame label on the Light Table (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/e8797242a0895c4af1a36c4dba1763ab5d1e04c2"><code>e879724</code></a> test(S12.4c): control count, contrast and parity of the page column (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/28dda0c8d6fa71c552cccd9e5acfa15bb929b3a0"><code>28dda0c</code></a> docs(S12.4c): complete the as-built rows of the page slice (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/5dad6fb14cd614fc5039ef6ec38a28128bada9a3"><code>5dad6fb</code></a> docs(S12.4c): correct the camera rows and tighten two contrast scenes (S12.4c Task 8)</li><li><a href="https://github.com/brunomaida/Layers/commit/959552877dcad900f1abf4715928da463bce5a9d"><code>9595528</code></a> fix(S12.4c): keep the plane distance when the Plano slider goes to 0</li><li><a href="https://github.com/brunomaida/Layers/commit/cdc349ea7b276a87720e57e4c80e6d1243074444"><code>cdc349e</code></a> fix(S12.4c): keep the stored camera while no project is open</li><li><a href="https://github.com/brunomaida/Layers/commit/eceffc16ce2c3e3e02f2d51148874ef2f74836f3"><code>eceffc1</code></a> fix(S12.4c): lift the level label above the one of the selection</li><li><a href="https://github.com/brunomaida/Layers/commit/3c5ba4928c30aa071c40f28bc809bf92b49eaba1"><code>3c5ba49</code></a> fix(S12.4c): leave no row hover, menu or lost focus behind when a load mounts</li><li><a href="https://github.com/brunomaida/Layers/commit/a3639adac9f964d294bc3211d44b277a38be30ca"><code>a3639ad</code></a> test(S12.4c): time a value search that finds something</li><li><a href="https://github.com/brunomaida/Layers/commit/563c792f2cadb816b7e1624aa3e07673f0d41075"><code>563c792</code></a> chore(S12.4c): put the comment of the camera angles back on its line</li><li><a href="https://github.com/brunomaida/Layers/commit/f19a190aee0abeea94966d3c6ac839fe376ece17"><code>f19a190</code></a> test(S12.4c): move the Plano slider tests out of the camera test</li><li><a href="https://github.com/brunomaida/Layers/commit/df544a9336a143824ac1642c31be62ea2ded06e3"><code>df544a9</code></a> docs(S12.4c): record the final fixes of the page slice</li><li><a href="https://github.com/brunomaida/Layers/commit/accf2d44a92a721d03b6d1dd5e6a6fbfdb9963ee"><code>accf2d4</code></a> docs(S12.4c): close G14 and add three small items to the backlog</li></ul></div>
+  </div>
+</section></div>
+</section>
+<section class="top-section" id="sec-6">
+  <div class="section-heading">
+    <button class="section-collapse" data-body="sec-6-body" onclick="toggleSection(this)">▼</button>
+    <h2><span class="section-num-badge">6</span> Custo (tokens + tempo)</h2>
+  </div>
+  <div class="section-body no-aside" id="sec-6-body">
+    <div class="section-main"><p>_Sem sessões Claude detectadas no range._</p></div>
+  </div>
+  
+</section>
+    </div>
+  </div>
+</div>
+
+<script>
+function toggleSection(btn) {
+  const body = document.getElementById(btn.dataset.body);
+  const collapsed = body.classList.toggle('collapsed');
+  btn.textContent = collapsed ? '▶' : '▼';
+
+  if (btn.dataset.sub) {
+    const sub = document.getElementById(btn.dataset.sub);
+    if (sub) sub.classList.toggle('collapsed', collapsed);
+  }
+
+  if (btn.dataset.tree) {
+    const treeChildren = document.getElementById('tree-' + btn.dataset.tree + '-children');
+    const treeToggle   = document.querySelector('#tree-' + btn.dataset.tree + ' .tree-row .tree-toggle:not(.hidden)');
+    if (treeChildren) treeChildren.classList.toggle('collapsed', collapsed);
+    if (treeToggle)   treeToggle.textContent = collapsed ? '▶' : '▼';
+  }
+}
+
+function syncTree(sectionId) {
+  const treeChildren = document.getElementById('tree-' + sectionId + '-children');
+  const treeToggle   = document.querySelector('#tree-' + sectionId + ' .tree-row .tree-toggle:not(.hidden)');
+  if (!treeChildren || !treeToggle) return;
+  const collapsed = treeChildren.classList.toggle('collapsed');
+  treeToggle.textContent = collapsed ? '▶' : '▼';
+  const subEl   = document.getElementById(sectionId + '-subs');
+  const bodyBtn = document.querySelector('[data-tree="' + sectionId + '"]');
+  if (subEl)   subEl.classList.toggle('collapsed', collapsed);
+  if (bodyBtn) bodyBtn.textContent = collapsed ? '▶' : '▼';
+}
+
+const __activeObserver = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      const id = entry.target.id;
+      document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('active'));
+      const match = document.querySelector('.tree-item[data-section="' + id + '"]');
+      if (match) {
+        match.classList.add('active');
+        match.scrollIntoView({ block: 'nearest' });
+      }
+    }
+  });
+}, { rootMargin: '-15% 0px -65% 0px', threshold: 0 });
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('section[id]').forEach(s => __activeObserver.observe(s));
+});
+</script>
+</body>
+</html>
