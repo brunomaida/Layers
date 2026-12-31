@@ -1464,6 +1464,7 @@ const Plane = React.memo(function Plane(p) {
 
 // Page skeleton (Light Table): the outline of an element over its plane, dashed where it only groups others; text turns into bars, an image into a crossed box.
 const BONE_IMG = /^(img|canvas|video)$/, BONE_BOX = /^(img|canvas|video|iframe|input|select|textarea)$/;
+const isImage = n => !!n.svg || BONE_IMG.test(n.tag), hasBars = n => !!n.text && !isImage(n); // the text of a canvas or a video is only its fallback
 const painted = n => n.hasBg || n.bgImg !== 'none' || n.hasBorder || n.shadow !== 'none';
 // One bar per line of text, in the content box and on the side the text is aligned to.
 const textBars = (n, color) => {
@@ -1475,12 +1476,12 @@ const textBars = (n, color) => {
 };
 // `line`: the stroke in page px; `kids`: with it the element is hatched, but for the background layers of this list, one per child.
 const Bone = React.memo(function Bone({ n, z, op, tr, dragging, culled, group, sel, color, line, kids }) {
-  const text = !!n.text, img = !!n.svg || BONE_IMG.test(n.tag), box = !text || painted(n), hatch = !!kids && !text && !img;
+  const text = hasBars(n), img = isImage(n), box = !text || painted(n), hatch = !!kids && !text && !img;
   const cross = side => 'linear-gradient(to ' + side + ',transparent calc(50% - ' + line / 2 + 'px),' + color + ' 0 calc(50% + ' + line / 2 + 'px),transparent 0)';
   const layers = text ? [textBars(n, color)] : img ? [cross('top right'), cross('bottom right')] : hatch ? [...kids.split('|').filter(Boolean), 'repeating-linear-gradient(135deg,var(--sel) 0 ' + line / 2 + 'px,transparent ' + line / 2 + 'px ' + line * 2.4 + 'px)'] : [];
   return React.createElement('div', { 'data-bone': n.id, 'aria-hidden': 'true', style: { position: 'absolute', left: n.x, top: n.y, width: n.w, height: n.h, boxSizing: 'border-box', padding: text ? n.pad : undefined, transform: dragging ? undefined : 'translateZ(' + z + 'px)', transition: dragging ? undefined : tr, contain: 'layout paint', willChange: dragging ? undefined : 'auto', display: culled ? 'none' : undefined, opacity: op, pointerEvents: 'none',
     background: [...layers, box && !hatch ? color + '12' : 'transparent'].join(','),
-    outline: sel || box ? line + 'px ' + (group && !sel ? 'dashed ' : 'solid ') + (sel ? 'var(--sel)' : color) : 'none', outlineOffset: -line } });
+    outline: sel || box ? line + 'px ' + (group && !sel ? 'dashed ' : 'solid ') + (sel ? 'var(--sel)' : color) : 'none', outlineOffset: sel ? 0 : -line } }); // outside the box, a child of the same size does not cover it
 });
 const NAME_FONT = "'Mesa Archivo','Helvetica Neue',Arial,sans-serif";
 const nameRuler = document.createElement('canvas').getContext('2d');
@@ -4912,7 +4913,7 @@ class Component extends DCLogic {
         const color = look.tint[n.depth], id = 'b:' + n.id, inSel = n.parent === selId;
         const el = React.createElement(Bone, { key: id, n: n, z: z, op: boneOp * Math.min(1, .25 + bones.bones / 60), tr: ptr, dragging: dragging, culled: culled, group: groups.has(n.id), sel: sel, color: color, line: stroke(sel ? 2.5 : 1.4), kids: sel && bones.boneFree ? '|' + nodes.filter(k => k.parent === n.id && !off(k.id)).map(k => 'linear-gradient(var(--bg1) 0 0) ' + (k.x - n.x).toFixed(1) + 'px ' + (k.y - n.y).toFixed(1) + 'px/' + k.w.toFixed(1) + 'px ' + k.h.toFixed(1) + 'px no-repeat').join('|') : null }); if (dragging) leaf.push({ id: id, z: z, el: el }); else planes.push(el);
         // the selection has its label and a text its bars; a name shows where it fits
-        if (bones.boneNames && !sel && !dim && !n.text && (inSel || n.depth === selDepth)) {
+        if (bones.boneNames && !sel && !dim && n.opacity > 0 && !hasBars(n) && (inSel || n.depth === selDepth)) {
           const name = this.rolesOf().get(n.id), px = s.mesa.size / boneS;
           if (n.h >= 22 * px && n.w >= (nameWidth(name) + 10) * px) names.push(React.createElement('div', { key: 'n:' + n.id, 'data-bone-name': n.id, 'aria-hidden': 'true', style: { position: 'absolute', left: n.x, top: n.y, transform: 'translateZ(' + (z + 1) + 'px) scale(' + (1 / boneS).toFixed(3) + ')', transformOrigin: '0 0', padding: '0 .4em', background: color, color: LayersCore.inkOn(color), font: '600 calc(12px*var(--fs))/1.45 ' + NAME_FONT, borderRadius: '0 0 .25em 0', whiteSpace: 'nowrap', pointerEvents: 'none', transition: tr } }, name));
         }

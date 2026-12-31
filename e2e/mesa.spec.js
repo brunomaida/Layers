@@ -4246,3 +4246,76 @@ test('Mesa_Esqueleto_BotaoAoAlcance', async ({ page }) => {
     }
   }
 });
+
+test('Mesa_Esqueleto_Transparente_SemNome', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openMesa(page, 'vcard-portfolio');
+  await onLayout(page, 'main'); // the end of the load selects the root
+  await act(page, 'select', '0.0.0.0.0');
+  await bonesOn(page);
+  expect(await live(page, 'selId')).toBe('0.0.0.0.0');
+  const read = () => page.evaluate(() => [...document.querySelectorAll('[data-bone]')].map((e) => ({ id: e.dataset.bone, opacity: +getComputedStyle(e).opacity, name: !!document.querySelector(`[data-bone-name="${e.dataset.bone}"]`) })));
+  const seen = await read(), at = (id) => seen.find((b) => b.id === id);
+  for (const id of ['0.1.1.4.0', '0.1.1.4.1']) expect(at(id)).toEqual({ id, opacity: 0, name: false });
+  expect(seen.filter((b) => b.name).length).toBeGreaterThan(0);
+  expect(seen.filter((b) => b.name && b.opacity === 0)).toEqual([]);
+  // each plane has its own opacity: inside a transparent parent the outline shows, and its name with it
+  await act(page, 'select', '0.1');
+  const child = await page.evaluate(() => { const l = window.__logic, n = l.state.byId[document.querySelector('[data-bone-name]').dataset.boneName]; l.els[n.id].style.opacity = '0'; l.scan(); return l.state.nodes.find((k) => k.parent === n.id && k.opacity > 0 && !k.text && k.w > 150 && k.h > 60).id; });
+  await act(page, 'select', child.slice(0, child.lastIndexOf('.')));
+  await expect(boneName(page, child)).toHaveCount(1);
+  await expect(bone(page, child)).toHaveCSS('opacity', '1');
+});
+
+test('Mesa_Esqueleto_CanvasEVideoComTexto_Caixa', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const ids = await page.evaluate(() => {
+    const l = window.__logic;
+    l.mockRoot.insertAdjacentHTML('beforeend', ['canvas', 'video'].map((t) => `<${t} width="300" height="150" style="display:block;width:300px;height:150px">sem suporte</${t}>`).join(''));
+    l.scan();
+    return ['canvas', 'video'].map((t) => l.state.nodes.find((n) => n.tag === t && n.text === 'sem suporte').id);
+  });
+  await act(page, 'select', '0');
+  await bonesOn(page);
+  for (const [i, name] of ['imagem', 'vídeo'].entries()) {
+    const image = await bone(page, ids[i]).evaluate((e) => getComputedStyle(e).backgroundImage);
+    expect(image).not.toContain('repeating');
+    expect(image.match(/linear-gradient\(to right (top|bottom)/g)).toHaveLength(2);
+    await expect(bone(page, ids[i])).toHaveCSS('outline-style', 'solid');
+    await expect(boneName(page, ids[i])).toHaveText(name);
+  }
+});
+
+test('Mesa_Esqueleto_ContornoDaSelecao_QuatroLados', async ({ page }) => {
+  await openMesa(page, 'traval');
+  await noToast(page);
+  await bonesOn(page);
+  expect(await live(page, 'selId')).toBe('0'); // a child has the same box
+  await headerAway(page);
+  await page.waitForTimeout(500);
+  // the share of the points of each side that has the selection color within 4 px of the edge
+  const box = await bone(page, '0').boundingBox(), shot = (await page.screenshot()).toString('base64');
+  const sides = await page.evaluate(async ([b, png]) => {
+    const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (ch) => ch.charCodeAt(0))])), c = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    c.drawImage(image, 0, 0);
+    const want = getComputedStyle(document.documentElement).getPropertyValue('--sel').trim().match(/[0-9a-f]{2}/gi).map((h) => parseInt(h, 16));
+    const is = (x, y) => { const p = c.getImageData(Math.round(x), Math.round(y), 1, 1).data; return want.every((v, i) => Math.abs(v - p[i]) < 40); }; // the edge is smoothed
+    const share = (at) => { let n = 0; for (let i = 1; i < 40; i++) if ([-4, -3, -2, -1, 0, 1, 2, 3, 4].some((d) => is(...at(i / 40, d)))) n++; return n / 39; };
+    return { top: share((k, d) => [b.x + b.width * k, b.y + d]), bottom: share((k, d) => [b.x + b.width * k, b.y + b.height + d]), left: share((k, d) => [b.x + d, b.y + b.height * k]), right: share((k, d) => [b.x + b.width + d, b.y + b.height * k]) };
+  }, [box, shot]);
+  for (const [side, share] of Object.entries(sides)) expect(share, `${side} ${JSON.stringify(sides)}`).toBeGreaterThan(0.9);
+});
+
+test('Mesa_Esqueleto_TrocaDeLayout_Continua', async ({ page }) => {
+  await openMesa(page, 'multi-layout');
+  await bonesOn(page);
+  const main = await idsOf(page, 'data-bone');
+  await act(page, 'switchLayout', 'config');
+  await onLayout(page, 'config');
+  await act(page);
+  await expect(bonesButton(page)).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => (await idsOf(page, 'data-bone')).length).toBeGreaterThan(0);
+  const planes = await idsOf(page, 'data-plane');
+  expect(await idsOf(page, 'data-bone')).toEqual(planes);
+  expect(planes).not.toEqual(main);
+});
