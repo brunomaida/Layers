@@ -1101,6 +1101,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
             <div role="listitem" data-row="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" onContextMenu="{{ n.ctx }}" style="display:flex;align-items:center;height:26px;border-radius:5px;padding-left:{{ n.indent }};background:{{ n.bg }}">
               <button type="button" aria-label="{{ n.foldName }}" aria-expanded="{{ n.open }}" onClick="{{ n.toggle }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;flex:none;width:24px;height:26px;padding:0;margin:0 -2px;visibility:{{ n.fold }}"><span aria-hidden="true" style="flex:none;width:5px;height:5px;border-right:1.5px solid var(--fg3);border-bottom:1.5px solid var(--fg3);transform:{{ n.turn }}"></span></button>
               <button type="button" data-name="1" title="{{ n.title }}" aria-current="{{ n.current }}" onClick="{{ n.pick }}" onDoubleClick="{{ n.isolate }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 6px 0 0;display:flex;align-items:center;gap:7px;text-align:left;white-space:nowrap;font-size:calc(13.5px*var(--fs));font-weight:{{ n.weight }};color:{{ n.fg }}"><span data-swatch="1" aria-hidden="true" style="width:12px;height:7px;flex:none;transform:skewX(-38deg);border-radius:1px;background:{{ n.color }};opacity:{{ n.fade }}"></span><span style="flex:0 1 auto;overflow:hidden;text-overflow:ellipsis">{{ n.name }}</span><span style="flex:0 9999 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--fg3)">{{ n.text }}</span></button>
+              <sc-if value="{{ n.showable }}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="{{ n.showName }}" title="{{ n.showName }}" onClick="{{ n.show }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;flex:none;width:26px;height:24px;padding:0" style-hover="background:var(--bg2)"><svg width="15" height="15" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5M4 16L16 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></sc-if>
               <sc-if value="{{ n.hasCode }}" hint-placeholder-val="{{ false }}"><button type="button" data-code="1" aria-label="{{ n.codeName }}" title="Código da regra" aria-expanded="{{ n.codeOpen }}" onClick="{{ n.toggleCode }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;flex:none;width:26px;height:24px;padding:0;color:var(--fg3)" style-hover="background:var(--bg2)"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M7 5l-4 5 4 5M13 5l4 5-4 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></sc-if>
             </div>
           </sc-if>
@@ -1139,6 +1140,11 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
   <div ref="{{ stageRef }}" data-mesa="stage" tabIndex="0" aria-label="Página" onWheel="{{ onWheel }}" onMouseDown="{{ onDown }}" onDoubleClick="{{ onStageDbl }}" onContextMenu="{{ onStageCtx }}" style="grid-area:2 / 2;position:relative;overflow:hidden;outline-offset:-2px;user-select:none;cursor:{{ stageCursor }}">
     {{ scene }}
   </div>
+  <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
+  <div data-mesa="bar" style="grid-area:2 / 2;align-self:start;z-index:7;min-width:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px;padding:12px;pointer-events:none">
+    <sc-if value="{{ hiddenNote }}" hint-placeholder-val="{{ false }}"><div role="status" style="pointer-events:auto;display:flex;align-items:center;gap:10px;min-height:34px;box-sizing:border-box;padding:0 5px 0 11px;border-radius:6px;background:var(--bg1)"><span>{{ hiddenNote }}</span><button type="button" onClick="{{ showAll }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;min-height:24px;padding:3px 7px;font-weight:600;text-decoration:underline;text-underline-offset:3px" style-hover="background:var(--bg2)">Mostrar tudo</button></div></sc-if>
+  </div>
+  </sc-if>
   <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
   <div data-mesa="cam" style="grid-area:2 / 2;z-index:8;min-width:0;min-height:0;box-sizing:border-box;padding-top:4px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;pointer-events:none">
     <sc-if value="{{ camOpen }}" hint-placeholder-val="{{ false }}">
@@ -1496,7 +1502,9 @@ const MESA_MODES = [['niveis', 'Níveis'], ['arvore', 'Árvore'], ['regras', 'Re
 const MESA_ANGLES = [['3/4', 0, 30], ['Topo', 32, 0], ['Frente', 32, 70], ['Lado', -53, 0]];
 // Light Table: the actions whose effect it draws.
 const MESA_KEYS = ['panLeft', 'panRight', 'panUp', 'panDown', 'layerUp', 'layerDown', 'orbitLeft', 'orbitRight', 'tiltUp', 'tiltDown', 'zoomIn', 'zoomOut', 'frame', 'center', 'resetView', 'reload', 'escape'];
-const MESA_OWN_KEYS = { '/': l => l.focusSearch(), 'Shift+Enter': l => l.selectUp() }; // keys only the Light Table has
+const MESA_OWN_KEYS = { '/': l => l.focusSearch(), 'Shift+Enter': l => l.selectUp(), h: (l, e) => { if (!e.repeat) l.flipHidden(l.state.selId); } }; // keys only the Light Table has
+// The nearest hidden root at or above `id`: ids are positions, so the ancestors are its prefixes.
+const hiddenRoot = (roots, id) => { for (let p = id; p; p = p.slice(0, Math.max(p.lastIndexOf('.'), 0))) if (roots.has(p)) return p; return null; };
 // A escada de chaves tem dois degraus: 'traval-layer-editor-*' -> 'layers-*' (v2.24) e
 // 'layers-*' -> 'layers/v1/*' (aqui). O primeiro continua valendo para quem nunca abriu a v2.24.
 const migrateLS = (o, n) => { try { if (LS_STORE.getItem(n) === null && LS_STORE.getItem(o) !== null) LS_STORE.setItem(n, LS_STORE.getItem(o)); } catch (e) {} };
@@ -1748,7 +1756,7 @@ class Component extends DCLogic {
     yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null, spacing: 90, flat: UI === 'mesa', explodeFrom: null, collapseAt: null, ctx: null, dragging: false, stageW: 800, stageH: 600, interact: false,
     project: null, coverage: null, spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadRev: 0, spreadMenu: false, lodHover: null, pageW: 1280, pageH: 760, interSel: 'mode', interSize: loadInterSize(), gearAnchor: null, interResizing: false, cbOpen: null, cbHover: null, measure: false, bmOpen: false, bmHover: null,
     buf: {}, units: {}, changes: [], history: [], modal: null, dir: null, dirName: '', booted: false, scope: 'ask', pending: null, remember: true, ajOpen: true, diff: null, requests: [], reqSel: null, mdOpen: false,
-    layoutBadges: Object.create(null), layoutPend: Object.create(null), toast: null, loadError: null, hoverLayer: null, hoverIds: null, valHits: null, levelOpen: null, wire: true, wireAlpha: 35, treeOpen: true, treeClosed: {}, grpClosed: {}, shortcuts: false, layerFocus: true, focusStr: 55, othersOp: 40, cssRules: {}, treeQ: '', treeMode: 'hl', splitPct: 65, splitDrag: false, pcOpen: false, elCode: {}, propQ: '', propMode: 'hl', originSel: {}, treeTab: 'hier', treeWin: { top: 0, h: 0, v: 0 }, elOpen: {}, codeBuf: {}, fileText: {}, hierCode: {}, topBarH: 38, colOpen: true, colScale: 1, rightPx: 340, navMin: false, navR: 12, navB: 52, navDrag: false, hovSl: null, mesa: LayersCore.mesaPrefs(CONF.ui.mesa), sysDark: UI === 'mesa' && matchMedia('(prefers-color-scheme: dark)').matches, mesaDrag: null, mesaDlg: null, ghErr: false,
+    layoutBadges: Object.create(null), layoutPend: Object.create(null), toast: null, loadError: null, hoverLayer: null, hoverIds: null, valHits: null, hidden: null, levelOpen: null, wire: true, wireAlpha: 35, treeOpen: true, treeClosed: {}, grpClosed: {}, shortcuts: false, layerFocus: true, focusStr: 55, othersOp: 40, cssRules: {}, treeQ: '', treeMode: 'hl', splitPct: 65, splitDrag: false, pcOpen: false, elCode: {}, propQ: '', propMode: 'hl', originSel: {}, treeTab: 'hier', treeWin: { top: 0, h: 0, v: 0 }, elOpen: {}, codeBuf: {}, fileText: {}, hierCode: {}, topBarH: 38, colOpen: true, colScale: 1, rightPx: 340, navMin: false, navR: 12, navB: 52, navDrag: false, hovSl: null, mesa: LayersCore.mesaPrefs(CONF.ui.mesa), sysDark: UI === 'mesa' && matchMedia('(prefers-color-scheme: dark)').matches, mesaDrag: null, mesaDlg: null, ghErr: false,
     ...loadUi() };
   // Semeado da sessao salva: sem isto, uma carga em que o projeto nao reabre sozinho grava
   // lastProjectId: null em cima do ponteiro e o ultimo projeto se perde de vez.
@@ -2094,7 +2102,8 @@ class Component extends DCLogic {
     if (keepUndo && !newProject && (incomplete || (this.undoHash[curLayout.id] !== undefined && this.undoHash[curLayout.id] !== hash))) this.dropUndoFor(curLayout.id);
     this.undoHash[curLayout.id] = incomplete ? null : hash; // null: no trustworthy hash, so the next complete load drops what was stacked meanwhile
     if (newProject || !this.state.project || this.state.project.layoutId !== curLayout.id) [this.camMoved, this.isoMoved, this.branchMoved] = (vw && vw.moved) || [false, false, false];
-    this.setState({ stale: null, drift: null, project: { name, man, warn, utility, snapMock, mockPath, states, stateName: curState ? curState.name : null, layouts: layouts.map(l => ({ id: l.id, name: l.name })), layoutId: curLayout.id, inter }, layoutBadges, layoutPend, loadError: null, pageW: W, pageH: H, selId: (keep && keep.selId) || (vw && vw.selId) || '0', isoId: (keep && keep.isoId) || (vw && vw.isoId) || null, changes: restored, requests: reqs, reqSel: null, mdOpen: false, pending: null, buf: {}, units: {}, codeBuf: {}, hierCode: {}, elCode: {}, elOpen: {}, treeClosed: {}, cssRules: {}, fileText: {}, interSel: 'mode', focus: null, ...(keep || keepCam ? {} : vw ? { yaw: vw.yaw, tilt: vw.tilt, zoom: vw.zoom, panX: vw.panX, panY: vw.panY, flat: vw.flat } : { yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, ...(UI === 'mesa' && newProject ? { flat: true } : {}) }), ...(keep ? {} : { explodeFrom: vw ? vw.explodeFrom : null, collapseAt: vw ? vw.collapseAt : null }), active: 0, solo: false }, () => { if (seq !== this.loadSeq) return; this.scan(); if (keep) this.select(keep.selId, true); else if (vw && this.state.selId !== '0') this.select(this.state.selId, true); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => this.scanSoon()); if (fw && keepCam) { const sv = this.spreadView(); if (sv) this.setState({ focus: { x: fw.x - sv.offs[sv.ai], y: fw.y, zd: fw.zd } }); } if (ps) this.enterSpread(ps.spread, ps.cam, { seq, man, activeId: curLayout.id, pageW: W, pageH: H }); });
+    this.hiddenEls.clear(); // a load shows everything; switchLayout may still be cancelled, so it does not
+    this.setState({ stale: null, drift: null, hidden: null, project: { name, man, warn, utility, snapMock, mockPath, states, stateName: curState ? curState.name : null, layouts: layouts.map(l => ({ id: l.id, name: l.name })), layoutId: curLayout.id, inter }, layoutBadges, layoutPend, loadError: null, pageW: W, pageH: H, selId: (keep && keep.selId) || (vw && vw.selId) || '0', isoId: (keep && keep.isoId) || (vw && vw.isoId) || null, changes: restored, requests: reqs, reqSel: null, mdOpen: false, pending: null, buf: {}, units: {}, codeBuf: {}, hierCode: {}, elCode: {}, elOpen: {}, treeClosed: {}, cssRules: {}, fileText: {}, interSel: 'mode', focus: null, ...(keep || keepCam ? {} : vw ? { yaw: vw.yaw, tilt: vw.tilt, zoom: vw.zoom, panX: vw.panX, panY: vw.panY, flat: vw.flat } : { yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, ...(UI === 'mesa' && newProject ? { flat: true } : {}) }), ...(keep ? {} : { explodeFrom: vw ? vw.explodeFrom : null, collapseAt: vw ? vw.collapseAt : null }), active: 0, solo: false }, () => { if (seq !== this.loadSeq) return; this.scan(); if (keep) this.select(keep.selId, true); else if (vw && this.state.selId !== '0') this.select(this.state.selId, true); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => this.scanSoon()); if (fw && keepCam) { const sv = this.spreadView(); if (sv) this.setState({ focus: { x: fw.x - sv.offs[sv.ai], y: fw.y, zd: fw.zd } }); } if (ps) this.enterSpread(ps.spread, ps.cam, { seq, man, activeId: curLayout.id, pageW: W, pageH: H }); });
     this.setState(s => ({ coverage: s.coverage && s.coverage.status === 'error' && s.coverage.error === COV_LOADING ? null : s.coverage })); // the "still loading" notice ends with the load; a real result or error stays
     setTimeout(() => { const n = this.state.nodes.length; if (this.state.project && n <= 1) this.setState({ loadError: { title: 'O mock tem só a raiz.', body: (autoNote ? autoNote + '\n\n' : '') + 'Isto costuma ser um shell de app (um <div id="app"> vazio): o DOM é montado por JavaScript, que o loader nunca executa. Rode tools/layers-snapshot.js no app aberto e salve o resultado como o mock.' } }); }, 400);
     this.toast('Projeto ' + name + ' · ' + W + '×' + H + ' · ' + css.length + ' folha(s) de estilo' + (warn.length ? ' · ' + warn.length + ' aviso(s): ' + warn[0] : '') + pendNote + oldNote + reqNote + bak + '.', warn.length || dropped || outdated || anyConfirm ? 'warn' : 'ok');
@@ -2215,7 +2224,7 @@ class Component extends DCLogic {
     prev.forEach(n => host.removeAttribute(n));
     this.hostApplied = hostAttrs.attrs.filter(a => !host.hasAttribute(a.name)).map(a => { host.setAttribute(a.name, a.value); return a.name; });
   }
-  unloadProject(why) { this.camMoved = this.isoMoved = this.branchMoved = false; this.dropForce(); this.clearSpread(); this.clearProbe(); this.watchLayouts = {}; this.setState({ spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadMenu: false, lodHover: null, ...this.normalCam }); this.normalCam = null; this.normalCamOwner = null; this.pendingSpread = null; this.viewCache = Object.create(null); this.resetUndo(); this.pendingReady = false; this.pendingReqOnly = false; this.reqFloor = 0; this.otherRequests = Object.create(null); this.loadedSeq = this.loadSeq; this.dc = null; const host = this.pageRef.current; if (host && host.shadowRoot) host.shadowRoot.innerHTML = ''; this.applyHostAttrs(host, { attrs: [], vars: [] }); this.dropFaces(); if (this.mo) this.mo.disconnect(); this.mockRoot = null; this.sheets = null; this.origin = null; this.hits = null; this.loaded = null; this.structural = []; this.maskedCss = []; this.driftAck = {}; this.els = {}; this.varIdx = {}; this.setState({ project: null, coverage: null, layoutBadges: Object.create(null), layoutPend: Object.create(null), drift: null, loadError: why || null, nodes: [], byId: {}, maxDepth: 0, selId: '0', isoId: null, changes: [], requests: [], reqSel: null, mdOpen: false, buf: {}, units: {}, focus: null, active: 0, solo: false, explodeFrom: null, collapseAt: null, ctx: null }); }
+  unloadProject(why) { this.camMoved = this.isoMoved = this.branchMoved = false; this.hiddenEls.clear(); this.dropForce(); this.clearSpread(); this.clearProbe(); this.watchLayouts = {}; this.setState({ spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadMenu: false, lodHover: null, ...this.normalCam }); this.normalCam = null; this.normalCamOwner = null; this.pendingSpread = null; this.viewCache = Object.create(null); this.resetUndo(); this.pendingReady = false; this.pendingReqOnly = false; this.reqFloor = 0; this.otherRequests = Object.create(null); this.loadedSeq = this.loadSeq; this.dc = null; const host = this.pageRef.current; if (host && host.shadowRoot) host.shadowRoot.innerHTML = ''; this.applyHostAttrs(host, { attrs: [], vars: [] }); this.dropFaces(); if (this.mo) this.mo.disconnect(); this.mockRoot = null; this.sheets = null; this.origin = null; this.hits = null; this.loaded = null; this.structural = []; this.maskedCss = []; this.driftAck = {}; this.els = {}; this.varIdx = {}; this.setState({ project: null, coverage: null, layoutBadges: Object.create(null), layoutPend: Object.create(null), drift: null, loadError: why || null, nodes: [], byId: {}, maxDepth: 0, selId: '0', isoId: null, changes: [], requests: [], reqSel: null, mdOpen: false, buf: {}, units: {}, focus: null, active: 0, solo: false, explodeFrom: null, collapseAt: null, ctx: null, hidden: null }); }
   // Varre a pasta conectada e devolve o texto dos arquivos dos `kinds` pedidos ('html'|'css'|'script'); `exclude` = nomes de pasta extras a pular; `base` = subpasta onde a varredura comeca (caminhos seguem relativos a raiz).
   async collectProjectFiles(dir, kinds, exclude, base) {
     const { depth: MAX_DEPTH, entries: MAX_ENTRIES, fileBytes: MAX_FILE_BYTES, totalBytes: MAX_TOTAL_BYTES, scriptBytes: MAX_SCRIPT_BYTES } = SCAN_MAX;
@@ -2723,8 +2732,8 @@ class Component extends DCLogic {
       const tg = e.target; const typing = tg && (tg.tagName === 'TEXTAREA' || (tg.tagName === 'INPUT' && !/^(range|color|checkbox|radio|button)$/.test(tg.type)));
       if (!typing && (e.ctrlKey || e.metaKey) && !e.altKey) { const k = String(e.key).toLowerCase(); if (k === 'z' || k === 'y') { e.preventDefault(); if (k === 'y' || e.shiftKey) this.redo(); else this.undo(); return; } }
       if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
-      const own = UI === 'mesa' && !e.ctrlKey && !e.metaKey && !e.altKey && MESA_OWN_KEYS[(e.shiftKey && e.key === 'Enter' ? 'Shift+' : '') + e.key];
-      if (own) { if (e.key === 'Enter' && tg.closest && tg.closest('button')) return; e.preventDefault(); own(this); return; } // Enter belongs to the focused button
+      const own = UI === 'mesa' && !e.ctrlKey && !e.metaKey && !e.altKey && MESA_OWN_KEYS[e.shiftKey && e.key === 'Enter' ? 'Shift+Enter' : e.key.length === 1 ? e.key.toLowerCase() : e.key];
+      if (own) { if (e.key === 'Enter' && tg.closest && tg.closest('button')) return; e.preventDefault(); own(this, e); return; } // Enter belongs to the focused button
       const id = LayersCore.keyAction(e.key), s = this.state; // an open overlay owns the keyboard: only Escape, Atalhos' own toggle and the reload guard (it toasts) get through
       if (UI === 'mesa' && !MESA_KEYS.includes(id)) return;
       if (id && id !== 'escape' && id !== 'reload' && (s.modal || s.diff || (s.coverage && s.coverage.open) || s.shortcuts) && !(id === 'shortcuts' && s.shortcuts)) return;
@@ -3342,7 +3351,7 @@ class Component extends DCLogic {
     this.els = els; if (stale && this.state.changes.length > 1) this.repaint(this.state.changes, this.state.changes); // another pending change may win a node now
     const selId = byId[this.state.selId] ? this.state.selId : '0';
     const ef = this.state.explodeFrom; // S3.5: raiz do ramo que sumiu no scan desfaz o ramo
-    this.setState({ nodes, byId, maxDepth, selId, isoId: this.state.isoId && byId[this.state.isoId] ? this.state.isoId : null, ...(ef && !byId[ef] ? { explodeFrom: null, collapseAt: null } : {}), ...(this.state.ctx && !byId[this.state.ctx.id] ? { ctx: null } : {}) });
+    this.setState({ nodes, byId, maxDepth, selId, hidden: this.hiddenIn(els), isoId: this.state.isoId && byId[this.state.isoId] ? this.state.isoId : null, ...(ef && !byId[ef] ? { explodeFrom: null, collapseAt: null } : {}), ...(this.state.ctx && !byId[this.state.ctx.id] ? { ctx: null } : {}) });
     this.releaseForce(selId); // the forced element may be gone, or its id taken by another
   }
 
@@ -3719,7 +3728,37 @@ class Component extends DCLogic {
     if (INHERITABLE.has(prop)) { let p = el.parentElement; const root = this.mockRoot; while (p && root && root.contains(p)) { if (p.style[prop]) return 'inherited'; p = p.parentElement; } }
     return 'default';
   }
-  isolate(id) { const n = this.state.byId[id]; if (!n) return; this.isoMoved = true; this.setState({ isoId: id, selId: id, active: n.depth, solo: false, buf: {}, units: {} }, () => this.frame(id)); }
+  // What the Light Table hides, by element of the mock: an id is a position, and a scan gives it to another one.
+  hiddenEls = new Set();
+  // `state.hidden` for the elements `els` (id -> element) of a scan; what left the page is forgotten.
+  hiddenIn(els) {
+    this.hiddenEls.forEach(el => { if (!el.isConnected) this.hiddenEls.delete(el); });
+    if (!this.hiddenEls.size) return null;
+    const ids = Object.keys(els), roots = new Set(ids.filter(id => this.hiddenEls.has(els[id])));
+    return roots.size ? { roots, all: new Set(ids.filter(id => hiddenRoot(roots, id))) } : null;
+  }
+  // Takes an element and what it holds off the stage. The page, the level in use and the camera stay, except for a separated branch that goes with it.
+  hideEl(id) {
+    const s = this.state, el = this.els[id]; if (!el || id === '0') return;
+    this.hiddenEls.forEach(inner => { if (el.contains(inner)) this.hiddenEls.delete(inner); });
+    this.hiddenEls.add(el);
+    const hidden = this.hiddenIn(this.els), br = this.branchInfo();
+    if (LayersCore.inBranchOf(s.selId, id)) this.select(s.byId[id].parent);
+    this.setState({ hidden, hoverId: null, active: s.active, ...(hidden.all.has(s.isoId) ? { isoId: null } : null) });
+    if (br && hidden.all.has(br.root.id)) this.setPlane(0); // only this goes back to the flat page with every plane together
+  }
+  // Brings back the hidden element that is, or holds, `id`.
+  showEl(id) { const h = this.state.hidden, root = h && hiddenRoot(h.roots, id); if (!root) return; this.hiddenEls.delete(this.els[root]); this.setState({ hidden: this.hiddenIn(this.els) }); }
+  showAll() { this.hiddenEls.clear(); this.setState({ hidden: null }); }
+  flipHidden(id) { const h = this.state.hidden; if (h && h.all.has(id)) this.showEl(id); else this.hideEl(id); }
+  // For a button that its own click removes: the second half of a double click would act on what is under it, as the stage that resets the camera.
+  eatDouble(e) {
+    if (!e.detail) return; // from the keyboard
+    const types = ['mousedown', 'click', 'dblclick'];
+    const eat = ev => { if (ev.type !== 'mousedown') { if (ev.detail > 1) ev.stopPropagation(); } else if (ev.detail < 2) types.forEach(t => window.removeEventListener(t, eat, true)); };
+    types.forEach(t => window.addEventListener(t, eat, true));
+  }
+  isolate(id) { const n = this.state.byId[id]; if (!n) return; this.showEl(id); this.isoMoved = true; this.setState({ isoId: id, selId: id, active: n.depth, solo: false, buf: {}, units: {} }, () => this.frame(id)); }
   frame(id, keepZoom) {
     const s = this.state; const n = s.byId[id]; if (!n) return; this.camMoved = true; const set = s.nodes.filter(m => m.id === id || m.id.startsWith(id + '.'));
     if (UI === 'mesa' && this.branchInfo()) { this.frameBranch(n, set, keepZoom); return; }
@@ -4785,8 +4824,9 @@ class Component extends DCLogic {
   scene() {
     const s = this.state; const { nodes, byId, selId, hoverId, isoId, active, solo, tilt, zoom, panX, panY, focus, dragging, interact } = s;
     const { spacing, yawT, fit, shiftX, shiftY } = this.cam(); const br = this.branchInfo(); const P = s.persp; const look = this.sceneLook(), hoverIds = s.hoverIds; const wire = look.wire; const wa = look.wireAlpha / 100; const dimOthers = true; const fs = look.hl / 100; const hL = look.focus ? (s.hoverLayer != null ? s.hoverLayer : (solo ? active : null)) : null; const oo = look.others / 100;
+    const gone = s.hidden && s.hidden.all, off = id => (isoId && !(id === isoId || id.startsWith(isoId + '.'))) || (!!gone && gone.has(id)); // outside the isolation, or hidden
     const scopeId = isoId || (UI !== 'mesa' && selId !== '0' ? selId : null); let layerSet = null; // the Light Table lights a whole level, as its row counts it
-    if (hL != null) { layerSet = new Set(); const all = []; nodes.forEach(n => { if (n.depth !== hL || (isoId && !(n.id === isoId || n.id.startsWith(isoId + '.')))) return; all.push(n.id); if (!scopeId || n.id === scopeId || n.id.startsWith(scopeId + '.')) layerSet.add(n.id); }); if (!layerSet.size) all.forEach(i => layerSet.add(i)); }
+    if (hL != null) { layerSet = new Set(); const all = []; nodes.forEach(n => { if (n.depth !== hL || off(n.id)) return; all.push(n.id); if (!scopeId || n.id === scopeId || n.id.startsWith(scopeId + '.')) layerSet.add(n.id); }); if (!layerSet.size) all.forEach(i => layerSet.add(i)); }
     const sv = this.spreadView(); const offA = sv ? sv.offs[sv.ai] : 0; // S9.1c: world x of the active page (0 with Espalhar off)
     // overview pivot stays on the footprint: overviewFit bounds the eye-plane distance for a pivot there, a drag-panned focus far outside would break that bound
     const fx = sv ? (focus ? clamp(offA + focus.x - s.pageW / 2, -s.pageW / 2, sv.offs[sv.offs.length - 1] + s.pageW / 2) : sv.offs[sv.offs.length - 1] / 2) : focus ? focus.x - s.pageW / 2 : 0, fy = focus ? (sv ? clamp(focus.y - s.pageH / 2, -s.pageH / 2, s.pageH / 2) : focus.y - s.pageH / 2) : 0, fz = this.pivotZ();
@@ -4796,7 +4836,7 @@ class Component extends DCLogic {
     const prev = this._prev || {}; const nextPrev = {};
     const planes = []; const leaf = []; let label = null; const zOf = {};
     nodes.forEach(n => {
-      if (isoId && !(n.id === isoId || n.id.startsWith(isoId + '.'))) return;
+      if (off(n.id)) return;
       let z, dim = false;
       if (hoverIds || hL != null) { z = n.depth * spacing; dim = !(hoverIds || layerSet).has(n.id); }
       else if (UI === 'mesa' || onPath(n.id) || inBranch(n.id) || (solo && n.depth === active)) z = n.depth * spacing; // on the Light Table every layer stays separated and in full color
@@ -4980,6 +5020,7 @@ class Component extends DCLogic {
       ctxItems: [
         ['Só este ramo', 'Duplo clique', true, () => this.isolate(n.id)],
         ['Só este nível', '', true, () => this.setState({ active: n.depth, solo: true })],
+        [s.hidden && s.hidden.all.has(n.id) ? 'Mostrar' : 'Esconder', 'H', n.id !== '0', () => this.flipHidden(n.id)],
         top ? ['Separar a página toda', '', true, () => this.branchClear()] : ['Separar a partir daqui', '', true, () => this.branchFrom(n.id)],
         joined ? ['Abrir as camadas daqui', '', !top, () => this.setBranch({ collapseAt: null }, n.id)] : ['Recolher até aqui', '', !!br && !top && br.set.has(n.id), () => this.collapseHere(n.id)],
         ['Selecionar o pai', 'Shift Enter', !!n.parent, () => this.selectUp()],
@@ -4999,7 +5040,9 @@ class Component extends DCLogic {
     const turn = open => open ? 'rotate(45deg)' : 'rotate(-45deg)', bool = v => v ? 'true' : 'false', tintHit = 'rgba(var(--selRgb),.16)';
     // the code opens with the text of the file, and on the element the panel shows
     const code = (key, k, open, file, id) => ({ codeOpen: bool(open), toggleCode: () => { toggle(key, k); if (open) return; this.loadFile(file); if (id !== selId) this.select(id, false, true); } });
-    const element = l => { const on = l.id === selId; return { id: l.id, name: quoted(l.n), current: on ? 'true' : null, weight: on ? 700 : 400, fg: on ? 'var(--sel)' : 'var(--fg0)', pick: () => this.select(l.id, false, true), ctx: e => this.rowMenu(e, l.id) }; };
+    // a hidden row has its name in sub; the selection keeps its color
+    const gone = id => !!s.hidden && s.hidden.all.has(id), ink = id => id === selId ? 'var(--sel)' : gone(id) ? 'var(--fg3)' : 'var(--fg0)';
+    const element = l => { const on = l.id === selId; return { id: l.id, name: quoted(l.n), current: on ? 'true' : null, weight: on ? 700 : 400, fg: ink(l.id), pick: () => this.select(l.id, false, true), ctx: e => this.rowMenu(e, l.id) }; };
     return {
       level: l => {
         const d = l.d, on = !!sel && d === sel.depth, above = !!sel && d < sel.depth;
@@ -5010,10 +5053,11 @@ class Component extends DCLogic {
       },
       node: l => {
         const n = l.n; if (levels) return { isNode: true, ...element(l), ...hover({ hoverLayer: n.depth }) };
-        const hit = l.hit === 'hit', found = hit && this.mesaHit(n), on = l.id === selId, file = ruleOf(n)[0];
-        // indent: 138px keeps 60px for the name beside the arrow (20), the sample (12), the code button (26) and the gaps (20)
+        const hit = l.hit === 'hit', found = hit && this.mesaHit(n), on = l.id === selId, file = ruleOf(n)[0], root = !!s.hidden && s.hidden.roots.has(l.id);
+        // indent: 138px keeps 60px for the name beside the arrow (20), the sample (12), the code button (26) and the gaps (20); Mostrar takes 26 more
         return { isTree: true, ...element(l), ...hover({ hoverId: l.id }), name: n.name, title: found && found.value ? n.name + ' · ' + found.value : n.name, text: (found && found.value) || n.text || '', weight: on || hit ? 700 : 400, bg: on ? 'var(--bg2)' : hit ? tintHit : 'transparent',
-          indent: 'min(' + n.depth * 11 + 'px, calc(100% - 138px))', color: tint[n.depth], fade: family(l.id) ? 1 : 0.45, isolate: () => this.isolate(l.id),
+          indent: 'min(' + n.depth * 11 + 'px, calc(100% - ' + (root ? 164 : 138) + 'px))', color: tint[n.depth], fade: gone(l.id) ? 0.6 : family(l.id) ? 1 : 0.45, isolate: () => this.isolate(l.id),
+          showable: root, showName: 'Mostrar ' + n.name, show: e => { this.eatDouble(e); e.currentTarget.parentElement.querySelector('[data-name]').focus(); this.showEl(l.id); }, // the button leaves the row
           fold: l.folds ? 'visible' : 'hidden', foldName: 'Abrir ' + n.name, turn: turn(!l.closed), open: bool(!l.closed), toggle: () => toggle('treeClosed', l.id),
           hasCode: n.own && !!file, codeName: 'Código da regra de ' + n.name, ...code('hierCode', l.id, l.codeOpen, file, l.id) };
       },
@@ -5078,7 +5122,7 @@ class Component extends DCLogic {
       ['Aparência', 'Tema, cor da seleção, tamanho do texto', true, () => this.openDlg('aparencia')],
     ].filter(([, , on]) => on).map(([t, d, , go]) => ({ t, d, go: () => { this.menuEscape(); go(); } }));
     const mesaHist = pv.histItems.map(h => ({ ...h, desc: (KIND[h.kind] || 'Pasta') + ', ' + (/^\d+ /.test(h.last) ? 'há ' : '') + h.last, fw: h.id === openId ? 700 : 600, pressed: h.pinned ? 'true' : 'false', pinBg: h.pinned ? 'var(--bg2)' : 'transparent', pinName: 'Fixar ' + h.name, rmName: 'Remover ' + h.name + ' da lista' }));
-    return { ...pv, ...this.camVals(), ...this.listVals(), ...this.menuVals(), onStageCtx: e => this.stageMenu(e), mesaProject: has ? s.project.name : s.dirName || 'Projetos', mesaGrid: has ? cols.left + 'px minmax(0,1fr) ' + cols.right + 'px' : '0 minmax(0,1fr) 0',
+    return { ...pv, ...this.camVals(), ...this.listVals(), ...this.menuVals(), onStageCtx: e => this.stageMenu(e), hiddenNote: s.hidden ? (s.hidden.roots.size === 1 ? '1 elemento escondido' : s.hidden.roots.size + ' elementos escondidos') : '', showAll: e => { this.eatDouble(e); toStage(() => this.showAll())(); }, mesaProject: has ? s.project.name : s.dirName || 'Projetos', mesaGrid: has ? cols.left + 'px minmax(0,1fr) ' + cols.right + 'px' : '0 minmax(0,1fr) 0',
       mesaProjRef: this.mesaProjRef, menuOpen, menuItems, menuClick: this.mesaMenuClick, menuKey: this.mesaMenuKey, menuBlur: this.menuH.mesaProj.blur,
       backInert: s.mesaDlg || pv.isConfirm ? '' : null, dlgInert: pv.isConfirm ? '' : null, dlgOpen: !!s.mesaDlg, dlgProjs, dlgApar: s.mesaDlg === 'aparencia', ...(s.mesaDlg === 'aparencia' ? this.aparVals() : {}), closeDlg: this.closeDlg,
       dlgBackdrop: e => { if (e.target === e.currentTarget) { e.preventDefault(); this.closeDlg(); } }, openProjs: () => this.openDlg('projetos'), openGh: () => this.openDlg('projetos', 'input'),

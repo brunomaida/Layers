@@ -328,7 +328,7 @@ test('Mesa_Teclas_SoAsQueMostram', async ({ page }) => {
     window.__keys = [];
     window.addEventListener('keydown', (e) => window.__keys.push([e.key, e.defaultPrevented]));
   });
-  const filtered = ['?', 'p', 'm', 'h', ' '];
+  const filtered = ['?', 'p', 'm', ' '];
   for (const key of filtered) await page.keyboard.press(key === ' ' ? 'Space' : key);
   // the middle of the stage is on the page, so the click lands on a plane
   const box = await page.locator('[data-ui="mesa"] [aria-label="Página"]').boundingBox();
@@ -2819,7 +2819,7 @@ test('Mesa_MenuDireito_ItensETeclado', async ({ page }) => {
   expect(await layerRows(page).allTextContents()).toEqual(await page.evaluate((ids) => ids.map((id) => { const n = window.__logic.state.byId[id]; return `${n.name}${Math.round(n.w)} × ${Math.round(n.h)}`; }), stack));
   await expect(layerOf(page, stack[0])).toHaveAttribute('aria-checked', 'true');
   await expect(elMenu(page).locator('[aria-checked="true"]')).toHaveCount(1);
-  expect(await elItems(page)).toEqual(['Só este ramo', 'Só este nível', 'Separar a partir daqui', 'Selecionar o pai', 'Código da regra', 'Copiar seletor']);
+  expect(await elItems(page)).toEqual(['Só este ramo', 'Só este nível', 'Esconder', 'Separar a partir daqui', 'Selecionar o pai', 'Código da regra', 'Copiar seletor']);
   await expect(elItem(page, 'Só este ramo')).toHaveText('Só este ramoDuplo clique');
   await expect(elItem(page, 'Selecionar o pai')).toHaveText('Selecionar o paiShift Enter');
   // the keyboard walks every button and none of its keys moves the camera
@@ -3536,4 +3536,321 @@ test('Atual_TeclasDaMesa_NadaFazem', async ({ page }) => {
   for (const key of ['/', 'Shift+Enter']) await page.keyboard.press(key);
   expect(await live(page, 'selId')).toBe(id);
   expect(await page.evaluate(() => [window.__keys.filter(Boolean).length, document.activeElement === document.body])).toEqual([0, true]);
+});
+
+// S12.4c Task 6: hide what covers an element.
+const notice = (page) => part(page, 'bar').getByRole('status');
+const showAll = (page) => notice(page).getByRole('button', { name: 'Mostrar tudo' });
+const within = (id) => (other) => other === id || other.startsWith(`${id}.`);
+const drawn = (page) => page.locator('[data-ui="mesa"] [data-plane]').evaluateAll((els) => els.map((e) => e.dataset.plane));
+const drawnIn = async (page, id) => (await drawn(page)).filter(within(id));
+const parentOf = (id) => id.slice(0, id.lastIndexOf('.'));
+const onBody = (page) => page.evaluate(() => document.activeElement === document.body);
+// the H key on the selection, from the stage
+const pressH = async (page, id) => {
+  if (id) await act(page, 'select', id);
+  await stage(page).focus();
+  await page.keyboard.press('h');
+  await act(page);
+};
+const showButton = (page, id) => rowOf(tree(page), id).getByRole('button', { name: /^Mostrar / });
+const still = async (locator) => {
+  let last = '', box;
+  await expect.poll(async () => { box = await locator.boundingBox(); const now = JSON.stringify(box), same = now === last; last = now; return same; }, { intervals: [500] }).toBe(true);
+  return box;
+};
+
+test('Mesa_Esconder_TiraORamoDoPalco', async ({ page }) => {
+  const errors = watchErrors(page);
+  await openFolder(page, FIXTURE);
+  await openMesaHere(page);
+  const eg = await idOf(page, '.eg'), h3 = await idOf(page, 'main .eg h3');
+  const project = () => page.evaluate(() => [window.__logic.mockRoot.innerHTML, window.__logic.state.changes.length]);
+  const session = async () => { const { selId, ...rest } = await stored(page); return rest; };
+  const at = await middle(page.locator(`[data-plane="${h3}"]`));
+  const below = (await layersAt(page, at.x, at.y)).find((id) => !within(eg)(id));
+  const was = { project: await project(), session: await session(), view: await view(page) };
+  const unchanged = async () => {
+    expect(await project()).toEqual(was.project);
+    expect(await session()).toEqual(was.session);
+    expect(await view(page)).toEqual(was.view);
+  };
+  // from the menu
+  expect((await drawnIn(page, eg)).length).toBeGreaterThan(1);
+  await choose(page, eg, 'Esconder');
+  expect(await drawnIn(page, eg)).toEqual([]);
+  expect(await live(page, 'selId')).toBe(parentOf(eg));
+  expect((await stored(page)).selId).toBe(parentOf(eg));
+  await expect(stage(page)).toBeFocused();
+  await unchanged();
+  // what was under it takes the click at the same point
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(() => live(page, 'selId')).toBe(below);
+  // from the H key, with the pivot where it was
+  await act(page, 'showAll');
+  await act(page, 'select', eg);
+  const active = await live(page, 'active');
+  await pressH(page);
+  expect(await drawnIn(page, eg)).toEqual([]);
+  expect([await live(page, 'selId'), await live(page, 'active')]).toEqual([parentOf(eg), active]);
+  await unchanged();
+  // a held key hides only once
+  await act(page, 'showAll');
+  await act(page, 'select', h3);
+  await stage(page).focus();
+  await page.keyboard.down('h');
+  await page.keyboard.down('h');
+  await page.keyboard.up('h');
+  await act(page);
+  expect([await drawnIn(page, h3), (await drawnIn(page, eg)).length > 0]).toEqual([[], true]);
+  // Shift or Caps Lock do not change the letter, as with every other letter key
+  await page.keyboard.press('H');
+  await expect.poll(() => drawnIn(page, eg)).toEqual([]);
+  // with the planes separated, a plane that stays does not move
+  await act(page, 'showAll');
+  await plano(page).fill('40');
+  await act(page, 'select', eg);
+  const header = page.locator(`[data-plane="${await idOf(page, 'header')}"]`), box = await still(header);
+  await pressH(page);
+  expect(await still(header)).toEqual(box);
+  // with solo on, the level stays in view
+  await act(page, 'showAll');
+  await act(page, 'select', h3);
+  const depth = h3.split('.').length - 1;
+  await set(page, { solo: true, active: depth });
+  await pressH(page);
+  expect([await live(page, 'solo'), await live(page, 'active')]).toEqual([true, depth]);
+  const ops = await planeOps(page);
+  expect(ops.filter((p) => p.d === depth).length).toBeGreaterThan(0);
+  expect(ops.filter((p) => (p.d === depth) !== p.op > 0.13)).toEqual([]); // 0.13: the level dims the rest
+  expect(errors).toEqual([]);
+});
+
+test('Mesa_Esconder_MarcaEMostra', async ({ page }) => {
+  await openTall(page);
+  await listMode(page, 'Árvore');
+  const eg = await idOf(page, '.eg'), mth = await idOf(page, '.mth'), h3 = await idOf(page, 'main .eg h3');
+  const name = (id) => page.evaluate((i) => window.__logic.state.byId[i].name, id);
+  await expect(notice(page)).toHaveCount(0);
+  await pressH(page, h3);
+  await expect(notice(page)).toContainText('1 elemento escondido');
+  expect(await onBody(page)).toBe(false);
+  // the parent takes in what was hidden inside it
+  await pressH(page, eg);
+  await expect(notice(page)).toContainText('1 elemento escondido');
+  await expect(showButton(page, h3)).toHaveCount(0);
+  await pressH(page, mth);
+  await expect(notice(page)).toContainText('2 elementos escondidos');
+  // the row of what was hidden: the button, its room in the indent, the faded sample and the name in sub
+  await expect(showButton(page, eg)).toHaveAccessibleName(`Mostrar ${await name(eg)}`);
+  await expect(rowOf(tree(page), eg)).toHaveAttribute('style', /100% - 164px/);
+  await expect(rowOf(tree(page), h3)).toHaveAttribute('style', /100% - 138px/);
+  const look = (row) => row.evaluate((r) => {
+    const b = r.querySelector('[data-name]') || r.querySelector('button'), swatch = r.querySelector('[data-swatch]'), probe = document.createElement('i');
+    probe.style.color = 'var(--fg3)';
+    r.append(probe);
+    const sub = getComputedStyle(probe).color;
+    probe.remove();
+    return { sub: getComputedStyle(b).color === sub, swatch: swatch && swatch.style.opacity };
+  });
+  for (const id of [eg, h3]) expect(await look(rowOf(tree(page), id)), id).toEqual({ sub: true, swatch: '0.6' });
+  expect((await look(rowOf(tree(page), parentOf(eg)))).sub).toBe(false);
+  // the button brings back only its element; twice in a row, it does not isolate it
+  await showButton(page, eg).dblclick();
+  await act(page);
+  expect(await live(page, 'isoId')).toBe(null);
+  await expect(notice(page)).toContainText('1 elemento escondido');
+  expect([(await drawnIn(page, eg)).length > 1, await drawnIn(page, mth)]).toEqual([true, []]);
+  await expect(nameBtn(rowOf(tree(page), eg))).toBeFocused();
+  // with the button focused, H on its element takes the button away
+  await act(page, 'select', mth);
+  await showButton(page, mth).focus();
+  await page.keyboard.press('h');
+  await expect(notice(page)).toHaveCount(0);
+  expect(await onBody(page)).toBe(false);
+  // the other two lists have the mark, and no button
+  await pressH(page, h3);
+  await listMode(page, 'Níveis');
+  await openBtn(page, h3.split('.').length - 1).click();
+  const inLevels = levels(page).locator(`[data-node-id="${h3}"]`);
+  await act(page, 'select', '0');
+  expect((await look(inLevels)).sub).toBe(true);
+  await expect(inLevels.getByRole('button')).toHaveCount(1);
+  await listMode(page, 'Regras');
+  await searchBox(page).fill('h3');
+  const use = rules(page).locator(`[data-node-id="${h3}"][data-rule]`).first();
+  expect((await look(use)).sub).toBe(true);
+  await expect(use.getByRole('button')).toHaveCount(1);
+  await searchBox(page).fill('');
+  // the notice stays with the column collapsed, and brings everything back
+  await listMode(page, 'Árvore');
+  await pressH(page, mth);
+  await part(page, 'left').getByRole('button', { name: 'Recolher a coluna da página' }).click();
+  await expect(notice(page)).toContainText('2 elementos escondidos');
+  await showAll(page).click();
+  await expect(notice(page)).toHaveCount(0);
+  await expect(stage(page)).toBeFocused();
+  expect((await drawnIn(page, eg)).length).toBeGreaterThan(1);
+  // a double click on it neither moves the camera nor reaches what is under it
+  await pressH(page, mth);
+  await act(page, 'orbit', 20, 10);
+  const was = [await view(page), await live(page, 'selId')];
+  await showAll(page).dblclick();
+  await act(page);
+  await expect(notice(page)).toHaveCount(0);
+  expect([await view(page), await live(page, 'selId')]).toEqual(was);
+  // from the menu, the focus goes to the stage
+  await choose(page, mth, 'Esconder');
+  await expect(stage(page)).toBeFocused();
+  await choose(page, mth, 'Mostrar');
+  await expect(stage(page)).toBeFocused();
+  await expect(notice(page)).toHaveCount(0);
+});
+
+test('Mesa_Esconder_SelecaoEIsolamento', async ({ page }) => {
+  await openTall(page);
+  await listMode(page, 'Árvore');
+  const main = await idOf(page, 'main'), eg = await idOf(page, '.eg'), h3 = await idOf(page, 'main .eg h3');
+  // hiding what holds the selection takes it to the first element in view above
+  await act(page, 'select', h3);
+  await act(page, 'hideEl', eg);
+  expect(await live(page, 'selId')).toBe(parentOf(eg));
+  await act(page, 'showAll');
+  // the root of the isolation ends it, and so does what holds it, with the camera where it was
+  for (const root of [eg, h3]) {
+    await act(page, 'isolate', root);
+    await act(page, 'select', eg);
+    const was = await view(page);
+    await pressH(page);
+    expect([await live(page, 'isoId'), await live(page, 'selId')], root).toEqual([null, parentOf(eg)]);
+    expect(await view(page), root).toEqual(was);
+    await act(page, 'showAll');
+    await act(page, 'resetView');
+  }
+  // the root of the page cannot be hidden
+  await openOn(page, '0');
+  expect((await elItems(page)).filter((t) => /Esconder|Mostrar/.test(t))).toEqual([]);
+  await page.keyboard.press('Escape');
+  await pressH(page, '0');
+  await expect(notice(page)).toHaveCount(0);
+  // selecting from the tree does not show; H then does
+  await pressH(page, eg);
+  await nameBtn(rowOf(tree(page), h3)).click();
+  expect(await live(page, 'selId')).toBe(h3);
+  expect(await drawnIn(page, eg)).toEqual([]);
+  await pressH(page);
+  expect((await drawnIn(page, eg)).length).toBeGreaterThan(1);
+  await expect(notice(page)).toHaveCount(0);
+  // a double click on the row shows and isolates
+  await pressH(page, eg);
+  await nameBtn(rowOf(tree(page), h3)).dblclick();
+  await expect.poll(() => live(page, 'isoId')).toBe(h3);
+  expect(await drawn(page)).toContain(h3);
+  await expect(notice(page)).toHaveCount(0);
+  await act(page, 'isoOff');
+  // inside a separated branch nothing else changes; its root, or what holds it, goes back to the flat page
+  for (const [root, hidden] of [[eg, eg], [eg, main]]) {
+    await act(page, 'branchFrom', root);
+    await pressH(page, h3);
+    expect(await live(page, 'explodeFrom'), hidden).toBe(root);
+    await pressH(page, hidden);
+    expect(await live(page, 'explodeFrom'), hidden).toBe(null);
+    expect(await view(page), hidden).toMatchObject(CENTERED);
+    await expect(branchBand(page)).toHaveCount(0);
+    await act(page, 'showAll');
+  }
+});
+
+test('Mesa_Esconder_SegueOElemento', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const old = await idOf(page, '.cs');
+  await pressH(page, old);
+  await page.evaluate(() => { const l = window.__logic; l.mockRoot.querySelector('.mth').remove(); l.scan(); });
+  await act(page);
+  const now = await idOf(page, '.cs');
+  expect(now).not.toBe(old);
+  expect(await drawnIn(page, now)).toEqual([]);
+  expect((await drawnIn(page, old)).length).toBeGreaterThan(1);
+  await expect(notice(page)).toContainText('1 elemento escondido');
+  // gone from the page, it is no longer counted
+  await page.evaluate(() => { const l = window.__logic; l.mockRoot.querySelector('.cs').remove(); l.scan(); });
+  await expect(notice(page)).toHaveCount(0);
+});
+
+test('Mesa_Esconder_NaoFica', async ({ page }) => {
+  await openFolder(page, 'multi-layout');
+  await openMesaHere(page);
+  const id = '0.0';
+  const hidden = async () => {
+    await pressH(page, id);
+    expect(await drawn(page)).not.toContain(id);
+    await expect(notice(page)).toBeVisible();
+  };
+  const back = async (layout) => {
+    await onLayout(page, layout);
+    await expect.poll(() => drawn(page), layout).toContain(id);
+    await expect(notice(page)).toHaveCount(0);
+    await act(page);
+  };
+  await hidden();
+  await act(page, 'switchLayout', 'config');
+  await back('config');
+  await act(page, 'switchLayout', 'main');
+  await back('main');
+  await hidden();
+  await page.keyboard.press('r');
+  await back('main');
+  await hidden();
+  await act(page, 'closeProject');
+  await page.evaluate(() => window.__logic.useDir(window.__proj, true));
+  await back('main');
+  await hidden();
+  await page.reload();
+  await reopen(page);
+  await back('main');
+  // a change of layout that is cancelled keeps it
+  expect(await edit(page, '.title', 'color', 'rgb(1, 2, 3)', 'one')).toHaveLength(1);
+  await page.evaluate(() => { window.__logic.pendingReady = false; }); // nothing can be stored
+  await hidden();
+  const tab = page.locator('[data-ui="mesa"] header nav button', { hasText: 'Config' });
+  await tab.click();
+  await confirmation(page).getByRole('button', { name: 'Cancelar' }).click();
+  await expect(confirmation(page)).toHaveCount(0);
+  expect(await drawn(page)).not.toContain(id);
+  await expect(notice(page)).toBeVisible();
+  await tab.click();
+  await confirmation(page).getByRole('button', { name: 'Trocar' }).click();
+  await back('config');
+});
+
+test('Mesa_Esconder_ForaDasOutrasLeituras', async ({ page }) => {
+  await openTall(page);
+  const eg = await idOf(page, '.eg'), h3 = await idOf(page, 'main .eg h3'), depth = eg.split('.').length - 1;
+  const at = await middle(page.locator(`[data-plane="${h3}"]`)), total = await page.evaluate((d) => window.__logic.state.nodes.filter((n) => n.depth === d).length, depth);
+  await pressH(page, eg);
+  // not among the layers under the cursor
+  expect((await layersAt(page, at.x, at.y)).filter(within(eg))).toEqual([]);
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  expect((await layerIds(page)).filter(within(eg))).toEqual([]);
+  await page.keyboard.press('Escape');
+  // not in the frame of its level, while the list still counts it
+  await openBtn(page, depth).hover();
+  await expect(stage(page).getByText(`L${depth}  ·  ${total - 1} elemento(s)`)).toBeVisible();
+  await expect(openBtn(page, depth)).toContainText(String(total));
+  // the search finds it, with its mark
+  await listMode(page, 'Árvore');
+  await searchBox(page).fill('engineering');
+  await expect(rowOf(tree(page), h3)).toBeVisible();
+  await expect(rowOf(tree(page), h3).locator('[data-swatch]')).toHaveAttribute('style', /opacity:\s*0\.6/);
+  // the menu of its row, or of one inside it, shows it
+  for (const id of [eg, h3]) {
+    await searchBox(page).fill('');
+    await nameBtn(rowOf(tree(page), id)).click({ button: 'right' });
+    expect((await elItems(page)).filter((t) => /Esconder|Mostrar/.test(t)), id).toEqual(['Mostrar']);
+    await expect(elItem(page, 'Mostrar')).toHaveText('MostrarH');
+    await elItem(page, 'Mostrar').click();
+    expect((await drawnIn(page, eg)).length, id).toBeGreaterThan(1);
+    await expect(notice(page)).toHaveCount(0);
+    await pressH(page, eg);
+  }
 });
