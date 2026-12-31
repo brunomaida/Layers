@@ -2125,6 +2125,21 @@ test('Mesa_Nivel_AbreEListaTodos', async ({ page }) => {
   await expect(nodeRows(page)).toHaveCount(0);
 });
 
+// the label of the level stands above the one of the selection, and inside the stage with the page at its opening place
+for (const [name, viewport] of [['Larga', { width: 1280, height: 760 }], ['Baixa', { width: 1280, height: 420 }]]) {
+  test(`Mesa_Nivel_RotuloNaoCobreODaSelecao ${name}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openMesa(page, FIXTURE);
+    expect(await live(page, 'selId')).toBe('0');
+    await levelRow(page, 0).hover();
+    await expect(frameLabel(page)).toBeVisible();
+    await still(frameLabel(page));
+    const level = await frameLabel(page).boundingBox(), sel = await part(page, 'stage').getByText(/ {2}·\s+L0$/).boundingBox(), box = await stageBox(page);
+    expect(level.y + level.height).toBeLessThanOrEqual(sel.y);
+    expect(level.y).toBeGreaterThanOrEqual(box.y);
+  });
+}
+
 test('Mesa_Foco_DestaqueEOpacidade', async ({ page }) => {
   await page.addInitScript(() => {
     if (localStorage.getItem('layers/v1/ui')) return;
