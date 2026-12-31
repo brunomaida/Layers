@@ -1388,36 +1388,6 @@ test('Mesa_Plano_SeparaEAchata', async ({ page }) => {
   expect(await state(page)).toMatchObject({ flat: false, yaw: 0, tilt: 0 });
 });
 
-test('Mesa_Camera_AbreArrastaEFecha', async ({ page }) => {
-  await openMesa(page, FIXTURE);
-  await expect(camPanel(page)).toHaveCount(0);
-  const s = await stageBox(page), closed = await camButton(page).boundingBox();
-  expect([closed.width, closed.height, Math.round(closed.x - s.x), Math.round(s.y + s.height - closed.y - closed.height)]).toEqual([40, 40, 14, 16]);
-  await camButton(page).click();
-  await expect(camButton(page)).toHaveCount(0);
-  await expect(camBtn(page, 'Recolher a câmera')).toBeFocused();
-  expect((await camPanel(page).boundingBox()).width).toBe(196);
-  expect(await panelAt(page)).toEqual({ x: 14, y: 16 });
-  // pointer and wheel on the panel stay off the camera
-  const before = await view(page), p = await camPanel(page).boundingBox();
-  await dragBy(page, { x: p.x + 3, y: p.y + p.height / 2 }, 60, -30);
-  await page.mouse.wheel(0, -300);
-  await act(page);
-  expect(await view(page)).toEqual(before);
-  // an orbit that started on the stage goes on over the panel
-  const x = p.x + p.width / 2, y = p.y + p.height / 2;
-  await page.mouse.move(p.x + p.width + 60, y);
-  await page.mouse.down();
-  await page.mouse.move(p.x + p.width + 30, y, { steps: 3 });
-  await act(page);
-  const yaw = (await view(page)).yaw;
-  await page.mouse.move(x, y, { steps: 4 });
-  await act(page);
-  expect((await view(page)).yaw).toBeLessThan(yaw);
-  await page.mouse.up();
-  await act(page);
-  await set(page, before);
-  // the title drags it: a preview, stored on release
 // The branch gets the stored depth: a drag passes by every value and a key by most of them, and none of those on the way to 0 may stay.
 const planoAt = async (page, v) => { const b = await plano(page).boundingBox(); return [b.x + 8 + (b.width - 16) * v / 100, b.y + b.height / 2]; };
 const grabPlano = async (page, from, to) => {
@@ -1488,6 +1458,36 @@ for (const [name, lose] of [
   });
 }
 
+test('Mesa_Camera_AbreArrastaEFecha', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  await expect(camPanel(page)).toHaveCount(0);
+  const s = await stageBox(page), closed = await camButton(page).boundingBox();
+  expect([closed.width, closed.height, Math.round(closed.x - s.x), Math.round(s.y + s.height - closed.y - closed.height)]).toEqual([40, 40, 14, 16]);
+  await camButton(page).click();
+  await expect(camButton(page)).toHaveCount(0);
+  await expect(camBtn(page, 'Recolher a câmera')).toBeFocused();
+  expect((await camPanel(page).boundingBox()).width).toBe(196);
+  expect(await panelAt(page)).toEqual({ x: 14, y: 16 });
+  // pointer and wheel on the panel stay off the camera
+  const before = await view(page), p = await camPanel(page).boundingBox();
+  await dragBy(page, { x: p.x + 3, y: p.y + p.height / 2 }, 60, -30);
+  await page.mouse.wheel(0, -300);
+  await act(page);
+  expect(await view(page)).toEqual(before);
+  // an orbit that started on the stage goes on over the panel
+  const x = p.x + p.width / 2, y = p.y + p.height / 2;
+  await page.mouse.move(p.x + p.width + 60, y);
+  await page.mouse.down();
+  await page.mouse.move(p.x + p.width + 30, y, { steps: 3 });
+  await act(page);
+  const yaw = (await view(page)).yaw;
+  await page.mouse.move(x, y, { steps: 4 });
+  await act(page);
+  expect((await view(page)).yaw).toBeLessThan(yaw);
+  await page.mouse.up();
+  await act(page);
+  await set(page, before);
+  // the title drags it: a preview, stored on release
   const title = await middle(camPanel(page).getByText('Câmera e foco', { exact: true }));
   await page.mouse.move(title.x, title.y);
   await page.mouse.down();
