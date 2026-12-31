@@ -259,7 +259,7 @@ Com um diálogo aberto (Salvar, Exportar ou confirmação), `backInert` marca co
 - **Foco.** Ao fechar, volta a quem o tinha (`focusLayers`, agora também na tela atual); quando o diálogo veio do menu Ações, volta ao botão Ações (não num diálogo de confirmação). Na tela atual, o foco não é levado para dentro do diálogo ao abrir: no plano do Salvar, sem aviso na tela, o primeiro Tab chega ao campo Branch; com um, chega ao Fechar do aviso.
 - **Esc.** Fecha primeiro o diálogo, depois o que está atrás dele (menu de contexto, Atalhos, pergunta de escopo, Diff, Cobertura). Vale também nos campos Branch e Mensagem, e o que foi digitado ali se perde, como no Fechar.
 
-## Tela nova (`?ui=mesa`) e estado forçado (S12.4a, S12.4b)
+## Tela nova (`?ui=mesa`) e estado forçado (S12.4a, S12.4b, S12.4c)
 
 ```
  location.search ─▶ LayersCore.uiMode ─▶ UI = 'atual' | 'mesa'
@@ -294,6 +294,26 @@ Com um diálogo aberto (Salvar, Exportar ou confirmação), `backInert` marca co
 - **Prévia.** `shown` mostra a mudança de estado só em nó marcado, e esconde a normal onde uma regra do estado vence a dela.
 - **Palco.** Do primeiro estado forçado em diante, `syncStage` põe no palco o CSS dos arquivos e tira o estilo direto do que foi gravado em `.css` nesta carga e neste layout.
 - **Prova.** `proveLayout` faz a rodada sem marca, que compara todos os elementos, e uma por conjunto de estados, que compara só os alvos; nela, o conjunto provado é pintado por último. `apartWhenForced` divide a rodada quando marcar os alvos juntos muda as regras deles.
+
+**Coluna da Página (S12.4c).** Níveis, Árvore e Regras são uma lista só (`role="list"`, um contêiner de rolagem). `levelLines()`, `treeLines()` e `ruleLines()` montam uma linha por item, `listWindow()` escolhe as montadas e `rowVals()` pinta só essas; `treeLines`, `ruleLines` e `listWindow` são as mesmas da árvore e das regras da tela atual. `mesaList()` diz a lista na tela: com Níveis guardado e texto na busca, é a Árvore. `keepList()`, depois de cada atualização, solta o realce de uma linha que sumiu e devolve o foco à linha que tinha.
+
+```
+ state.nodes ─┬─ levelLines() ─┐
+              ├─ treeLines()  ─┼─▶ listWindow() ─▶ rowVals() ─▶ coluna da Página
+              └─ ruleLines()  ─┘
+ sceneLook() (cor por profundidade, foco, esqueleto) ─┬─▶ scene() ─▶ palco
+ state.hidden (elementos escondidos) ─────────────────┘
+```
+
+**Cores e foco.** `sceneLook()` é o que `scene()` lê de aparência: na Mesa, a cor de cada profundidade (`LayersCore.rampColor`), o destaque e a opacidade das demais saem de `mesa`; na atual, das chaves dela. Na Mesa, a seleção não achata nem esmaece planos de fora do ramo dela; solo, pouso num nível e isolamento continuam apagando.
+
+**Busca por valor.** `valueSoon()` espera 150 ms sem digitação e roda `valueScan()` nos nós, também depois de um `scan()` ou do fim de uma transição. `LayersCore.valueQuery` diz se o texto é cor ou comprimento, `valueProps` casa nas 18 propriedades (calculado, ou escrito por `writtenBy`, que lê primeiro o `style=""`, onde a prévia escreve) e `valueLabel` monta o rótulo da linha. `mesaHit(n)` junta o achado por texto e por valor.
+
+**Esconder.** `hiddenEls` guarda elementos, e não ids; `state.hidden` (`{roots, all}`) é refeito a partir deles a cada `scan()`. `scene()` tira os ids de `all` no mesmo ponto em que o isolamento filtra, e `frame()` os ignora. Fim de carga e `unloadProject` esvaziam; nada vai para a sessão, para o desfazer ou para o arquivo. O aviso com Mostrar tudo fica em `[data-mesa="bar"]`, sobre o palco.
+
+**Menu do elemento.** É o `ctx` das duas telas. `layersAt(x, y)` lista os planos sob o ponto, da frente para trás (`elementsFromPoint`); `stageMenu` e `rowMenu` abrem pelo palco, pelo teclado ou por uma linha, `ctxKey` cuida das setas e do foco, e `fitCtx` mantém o menu na janela. "Separar a partir daqui" usa `explodeFrom` e `collapseAt` por `setBranch`, que mantém no lugar o elemento enquadrado.
+
+**Esqueleto.** `state.bones` (tecla K, item do menu ou botão; não é gravado) faz `scene()` desenhar um `Bone` por plano, com o mesmo z; os nomes são nós à parte, à frente. `rolesOf()` dá o papel de cada elemento (`LayersCore.roleOf`) e `groupsOf()`, os que só agrupam; os dois ficam em cache por `nodes`. Intensidade e opções são preferências em `mesa`.
 
 Contrato e limites: [spec S12.4](superpowers/specs/2026-12-28-s12-4-light-table-screen-design.md). O que a Mesa já faz: [paridade](s12-parity.md).
 

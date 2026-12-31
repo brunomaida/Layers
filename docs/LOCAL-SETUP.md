@@ -122,6 +122,11 @@ A tela `?ui=mesa` não usa essa tabela. As fontes dela (Archivo e Spline Sans Mo
 | `leftOpen` · `rightOpen` | `true` · `true` |
 | `persp` · `depth` | 4200 · 62 |
 | `camOpen` · `camX` · `camY` | `false` · 14 · 16 |
+| `ramp` · `list` | Espectro · `niveis` |
+| `onlyHits` | `true` |
+| `hl` · `others` | 0 · 13 |
+| `bones` | 82 |
+| `boneNames` · `boneFree` · `boneGroups` | `true` · `true` · `false` |
 
 Para voltar a eles sem tocar na tela atual, use Restaurar padrões no diálogo Aparência da Mesa.
 

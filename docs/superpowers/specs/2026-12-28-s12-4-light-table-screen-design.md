@@ -112,6 +112,8 @@ Uma classe e um estado. O endereço escolhe qual raiz do template é montada e q
 - Sem `ui=mesa`, o DOM do app é igual ao de `5e69150` (ou ao da S12.3, se ela já estiver em `develop`), o estilo calculado do projeto no palco também, e a suíte E2E de hoje fica verde. A única diferença no mock é o atributo `data-layers-force` do autor, que o loader tira nas duas telas.
 - A Mesa só responde às teclas cujo efeito ela mostra. Uma ação que abre algo que a Mesa ainda não desenha, como `shortcuts`, não roda: o estado aberto e invisível prenderia o teclado.
 - A Mesa abre plana e centrada em toda carga, sem aplicar a câmera guardada. A câmera continua na sessão comum: enquanto o usuário não a mexe na Mesa, a tela atual reabre com a que já estava guardada; depois de mexer, com a última usada. O mesmo vale para o ramo separado: a Mesa abre sem ele e só o troca na sessão depois que o usuário separa ou recolhe um ramo nela.
+
+> As-built: ver D12, em [Desvios as-built](#as-built-deviations).
 - As fontes da Mesa têm nomes de família privados (`Mesa Archivo` e `Mesa Spline Sans Mono`, em `fonts/mesa.css`): um projeto que pede Archivo não muda.
 
 ### Preferências
@@ -204,6 +206,8 @@ Uma fatia com "falta" começa pelo board, no canvas da S12, e só vira código d
 - **Vindo da fatia a:** os textos de erro de carga citam o menu "Projetos ▾", que a Mesa ainda não tem; o cartão de erro não tem botão para criar o `layers.json`; sem projeto, a Mesa fica vazia; o aviso de arquivo mudado no disco só aparece na tela atual.
 
 ### c · Página
+
+> As-built: ver D13 a D29, em [Desvios as-built](#as-built-deviations).
 
 - **Busca por valor:** `#hex`, `rgb()`, `hsl()`, `oklch()` ou número com unidade procura também nos valores. Nome de cor, como `red`, e número sem unidade procuram só texto. Cores são comparadas depois de normalizadas (`#7380ec` = `rgb(115, 128, 236)`); comprimentos, pelo valor escrito na regra vencedora ou pelo calculado em px. Um `rem` vale o corpo de `document.documentElement`, o do app, 13 px hoje, e não o `html{font-size}` do projeto, que o app não aplica. O resultado diz a propriedade achada. A varredura espera 150 ms sem digitação.
 - **O que a busca olha:** 18 propriedades de texto, cor, borda, espaço e tamanho. As herdadas só contam no elemento que tem texto próprio; cor de borda, só com borda visível. `em` e `%` só casam com o valor escrito.
@@ -336,7 +340,7 @@ Executor: none — as tarefas mecânicas são roteadas dentro de cada plano.
 
 ## As-built deviations
 
-As fatias a e b (S12.4a e S12.4b) estão prontas; por isso a spec continua `draft`. O texto das seções já foi corrigido onde a spec estava errada.
+As fatias a e b (S12.4a e S12.4b) estão prontas, a c (S12.4c) está na branch dela e faltam d e e; por isso a spec continua `draft`. Nas fatias a e b, o texto das seções já foi corrigido onde a spec estava errada. As linhas D12 em diante são da fatia c: o texto das seções ficou como estava, e vale a linha da tabela.
 
 | ID | Spec ref | Spec said | As built | Cause | Found by | Commit |
 |---|---|---|---|---|---|---|
@@ -351,6 +355,24 @@ As fatias a e b (S12.4a e S12.4b) estão prontas; por isso a spec continua `draf
 | D9 | Abertura, colunas | Não dizia o que acontece quando as colunas não cabem | Em janela estreita, abrir uma coluna fecha a outra, e a largura guardada só muda quando a largura na tela muda | spec-error | review | `1152ee5` |
 | D10 | Abertura, palco | Não falava de selecionar texto no palco | O texto da página no palco não pode ser selecionado com o mouse: o arrasto de texto do navegador travava o giro | scope-add | impl | `17a6740` |
 | D11 | Mock da abertura | Nome Layers com largura 125% | Largura normal, porque `fonts/mesa.css` não tem o eixo de largura | env-constraint | impl | `61f5f5a` |
+| D12 | Contrato da chave | Depois de mexer na câmera na Mesa, a tela atual reabre com a última usada | Fechar e reabrir um projeto na Mesa devolve a vista guardada na carga da página, e não a última usada nela; o mesmo quando o `layers.json` quebra e é consertado. Motivo: protege a vista da tela atual | review-finding | review | `58b89d9` |
+| D13 | c, Esconder | Não falava do ramo separado nem do isolamento | Esconder a raiz do ramo separado volta à página plana e recentra a câmera. Esconder a raiz do isolamento, ou quem a contém, sai do isolamento e mantém a câmera. O mesmo quando, depois de um `scan`, o ramo ou o isolamento cai num elemento escondido | spec-error | review | `77ee8e5`, `17f2d24` |
+| D14 | c, Esconder | Não falava de enquadrar | Enquadrar um elemento escondido não faz nada, e os filhos escondidos não contam num enquadramento | spec-error | review | `17f2d24` |
+| D15 | c, Esconder | Não falava de separar a partir de um escondido | "Separar a partir daqui" num elemento escondido primeiro o mostra | review-finding | review | `17f2d24` |
+| D16 | c, Esconder | Só o aviso com Mostrar tudo | O aviso desce quando o banner de arquivo mudado aparece; a segunda metade de um duplo clique num botão que some é descartada; o foco volta ao palco quando H ou R removem o aviso com o foco nele; Shift+H e Caps Lock valem como H; a linha escondida e selecionada mantém a cor da seleção; em Níveis e Regras a marca é só o nome na cor de texto secundário | scope-add | impl | `77ee8e5`, `04d67bd`, `17f2d24` |
+| D17 | c, Níveis | Não falava das cores com uma seleção | Na Mesa, a seleção não achata nem esmaece as camadas de fora do ramo dela, e o realce de um nível vale para o nível inteiro. Decisão do dono em 2026-12-30 | scope-add | review | `56cfe02`, `8e15de9` |
+| D18 | c, Menu | Não falava dos itens nem do foco | "Código da regra" não aparece para um elemento sem regra própria, nem em janela sem lugar para a coluna; o foco volta ao palco depois de uma ação, e à linha com Esc ou Tab; Ctrl + clique no macOS conta como ponteiro, sem teste em aparelho | spec-error | review | `bf22c19`, `521e2d2` |
+| D19 | c, Ramo | Não falava de recentrar, de Esc nem da câmera com um ramo | 0, Recentrar e dois cliques no fundo desfazem o ramo e olham a página separada de frente; Esc mantém o ramo, na vista em que ele foi separado (yaw -32, tilt 30); a câmera gira na profundidade do que foi enquadrado, e o elemento enquadrado fica no lugar quando o ramo muda | spec-error | review | `d4f4939`, `9e71b58`, `9bc2799` |
+| D20 | c, Árvore e Regras | Não detalhava a lista | Em Regras, a contagem e os usos são os do grupo da regra, que alcança mais que as linhas da tela atual; o código fica logo abaixo da regra, antes dos usos, e abri-lo seleciona o elemento; não há controle de alcance, e a edição vale para todos; os arquivos começam abertos; na busca, os ancestrais de um achado abrem mesmo sem "Só os achados", e o texto fora dos achados mantém a cor | spec-error | impl | `26f5253`, `b0529c1` |
+| D21 | c, Busca por valor | Comprimento pelo valor escrito na regra vencedora ou pelo calculado; não dizia a lista em que a busca acontece | O valor escrito é o do `style=""` quando ele vence, para um ajuste pendente contar. A busca fica em Regras quando essa é a lista; de Níveis, vai para a Árvore, e o botão marcado é o da lista na tela | review-finding | review | `587d785`, `7f38b17` |
+| D22 | c, Papéis | `role` ou `aria-label` | `role="none"`, `role="presentation"` e rótulo em branco contam como ausentes | spec-error | review | `4a82de3` |
+| D23 | c, Esqueleto | Não dizia o desenho | O espaço livre é o hachurado da seleção com as caixas dos filhos recortadas; folha de texto são barras sem contorno, salvo com fundo, borda ou sombra; a seleção e as folhas de texto não levam nome, e um elemento com opacidade 0 também não; com "Esconder caixas que só agrupam", o nome sai com a caixa; `video` e `canvas` levam a caixa cruzada; as opções ficam abaixo do Plano; o esqueleto continua ligado na troca de layout | spec-error | impl | `8d8dcb6`, `bd067da` |
+| D24 | c, Esqueleto | "Só agrupa" como caixa sem nada próprio | O teste não vê pseudo-elementos, `outline` do CSS, `backdrop-filter` nem `background-clip: text`: uma caixa que só pinta por um deles é desenhada tracejada | env-constraint | review | `8d8dcb6` |
+| D25 | c, Esqueleto | Não falava do custo no arrasto | O primeiro quadro de um arrasto fica mais lento com o esqueleto ligado: 150 a 183 ms, contra 83 a 117 ms sem ele, medidos com desenho por software num contêiner | env-constraint | test | `8d8dcb6` |
+| D26 | Verificação, órbita | Mesmo protocolo para a órbita | Com o esqueleto, o arrasto de aquecimento é de 1500 ms, e não 800, nas duas telas: com 800 faltavam quadros na medição | env-constraint | test | `8d8dcb6` |
+| D27 | c, Menu e teclas | Não falava das teclas | / numa janela estreita abre a coluna, fechando a outra se for preciso | spec-error | impl | `bf22c19` |
+| D28 | c, Árvore | Não falava do clique numa linha | Selecionar por uma linha da coluna nunca rola a lista, e em Regras não abre outra regra; a seleção feita no palco leva a lista até o elemento | review-finding | review | `b0529c1` |
+| D29 | c, Níveis (contraste) | Texto com 4,5 ou mais | Na Mesa, o rótulo da moldura do nível tem o fundo opaco na cor da seleção; com o alfa de "Destaque do nível", dava cerca de 2,5 nos temas escuros | review-finding | test | `98e6102` |
 
 **Sem causa identificada:** na prova de 1500 elementos sem mudança de estado, 10 rodadas alternadas contra o commit-base deram a mesma mediana das repetições (135 e 136 ms), mas um quarto das repetições da branch passa de 194 ms, contra 144. O orçamento é 1000 ms.
 

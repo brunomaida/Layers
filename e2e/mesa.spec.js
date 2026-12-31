@@ -1737,7 +1737,7 @@ test('Mesa_Abertura_Ate50Controles', async ({ page }) => {
   await noToast(page);
   const list = await controls(page);
   console.log(`controls at the opening: ${list.length} ${JSON.stringify(list)}`);
-  expect(list).toEqual(expect.arrayContaining(['Desfazer', 'Câmera', ...SEPARATORS]));
+  expect(list).toEqual(expect.arrayContaining(['Desfazer', 'Câmera', 'Esqueleto', ...SEPARATORS]));
   expect(list.length).toBeLessThanOrEqual(50);
 });
 
@@ -1759,15 +1759,73 @@ test('Mesa_LinhaDeDados_SoOndeVale', async ({ page }) => {
   expect(outside).toEqual([]);
   await openOn(page, '0');
   expect(await rows()).toEqual([tabs + 1, []]);
+  // in the three lists every button of an element, a level or a rule is in a data row; the action items of the menu are not
+  const split = (selector) => page.locator(selector).evaluateAll((els) => ({ inRow: els.filter((el) => el.closest('[data-row]')).length,
+    outside: els.filter((el) => !el.closest('[data-row]')).map((el) => el.getAttribute('aria-label') || el.textContent.trim()) }));
+  const allInRows = async (list) => {
+    const got = await split(`aside[data-mesa="left"] [role="list"][aria-label="${list}"] button`);
+    expect(got.outside, list).toEqual([]);
+    expect(got.inRow, list).toBeGreaterThan(5);
+  };
+  await openTall(page);
+  await openBtn(page, 3).click();
+  await expect(nodeRows(page).first()).toBeVisible();
+  await allInRows('Níveis');
+  await listMode(page, 'Árvore');
+  await allInRows('Árvore de elementos');
+  await listMode(page, 'Regras');
+  await rowOf(rules(page), (await ruleOfEl(page, 'main .subjects > div')).key).locator('button[aria-expanded]').first().click();
+  await expect(rules(page).locator('[data-rule]').first()).toBeVisible();
+  await allInRows('Regras de estilo');
+  await openOn(page, await idOf(page, '.eg'));
+  const menuOf = (role) => split(`[role="menu"][aria-label="Ações do elemento"] [role="${role}"]`);
+  const actions = await menuOf('menuitem'), layers = await menuOf('menuitemradio');
+  expect(actions.inRow).toBe(0);
+  expect(actions.outside.length).toBeGreaterThan(3);
+  expect(layers.outside).toEqual([]);
+  expect(layers.inRow).toBeGreaterThan(0);
 });
 
 // [scene, a text only its own layer shows, how to open it]
 const CONTRAST_SCENES = [
   ['Abertura', 'Config', (page) => openMesa(page, 'multi-layout')], // the layout tabs are text too
   ['Menu', 'Volta à tela sem projeto; os pendentes ficam guardados', async (page) => { await openMesa(page, FIXTURE); await projectButton(page).click(); await expect(menu(page)).toBeVisible(); }],
-  ['Camera', 'Perspectiva', async (page) => { await openMesa(page, FIXTURE); await camButton(page).click(); await expect(camPanel(page)).toBeVisible(); }],
+  ['Camera', 'Opacidade das demais', async (page) => { await openMesa(page, FIXTURE); await camButton(page).click(); await expect(camPanel(page)).toBeVisible(); }],
   ['MenuDoElemento', 'Camadas sob o cursor', async (page) => { await openMesa(page, FIXTURE); await openOn(page, await idOf(page, '.eg')); }],
   ['Aparencia', 'Seguir o sistema', async (page) => { await openMesa(page, FIXTURE); await openAppearance(page); }],
+  ['NivelAberto', 'h3 “Home”', async (page) => { await openMesa(page, FIXTURE); await openBtn(page, 4).click(); await expect(nodeRows(page).first()).toBeVisible(); }],
+  ['ArvoreComAchados', '5 achados', async (page) => {
+    await openTall(page);
+    await listMode(page, 'Árvore');
+    await searchBox(page).fill('Prog');
+    await onlyHits(page).uncheck();
+    await expect(rowOf(tree(page), '0.1.1.1.0.3')).toBeVisible();
+  }],
+  ['RegraComCodigo', 'Regra montada a partir da página. Conecte a pasta para ver a do arquivo.', async (page) => {
+    await openTall(page);
+    await listMode(page, 'Regras');
+    await codeBtn(rowOf(rules(page), (await ruleOfEl(page, 'main .subjects > div')).key)).click();
+    await expect(codeBox(page)).toBeVisible();
+  }],
+  // two hidden rows of the tree: one selected, the other found by the search
+  ['Escondidos', 'Mostrar tudo', async (page) => {
+    await openTall(page);
+    await listMode(page, 'Árvore');
+    const selected = await idOf(page, 'main .eg h3'), found = '0.1.1.1.1.3';
+    for (const id of [selected, found]) await act(page, 'hideEl', id);
+    await act(page, 'select', selected);
+    await searchBox(page).fill('Prog');
+    await onlyHits(page).uncheck();
+    await expect(tree(page).getByRole('button', { name: /^Mostrar / })).toHaveCount(2);
+    await expect(nameBtn(rowOf(tree(page), selected))).toHaveAttribute('aria-current', 'true');
+    expect(await tinted(tree(page))).toContain(found);
+  }],
+  ['Esqueleto', 'Nomes no nível da seleção', async (page) => {
+    await openMesa(page, FIXTURE);
+    await act(page, 'select', await idOf(page, '.eg'));
+    await bonesOn(page);
+    await expect(page.locator('[data-bone-name]').first()).toBeAttached();
+  }],
   ['SemProjeto', 'Abra uma pasta, um .zip ou um repositório do GitHub.', async (page) => { await startMesa(page); await hookLogic(page); }],
   ['Confirmacao', 'Trocar de layout?', askLayoutSwitch],
   // the text field, its placeholder and its error are only here
@@ -1798,6 +1856,24 @@ for (const [scene, own, show] of CONTRAST_SCENES) {
     expect(low).toEqual([]);
   });
 }
+
+// the names of the skeleton are aria-hidden, out of textContrast: each one is measured over its own background
+test('Mesa_Contraste_TodoTexto NomesDoEsqueleto', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  await act(page, 'select', await idOf(page, '.eg'));
+  await bonesOn(page);
+  const names = page.locator('[data-bone-name]');
+  await expect(names.first()).toBeAttached();
+  for (const ramp of await page.evaluate(() => Object.keys(window.LayersCore.LAYER_RAMPS))) {
+    await page.evaluate((r) => new Promise((done) => window.__logic.setMesa({ ramp: r }, done)), ramp);
+    const ratios = await names.evaluateAll((els) => els.map((e) => {
+      const s = getComputedStyle(e), hex = (css) => '#' + css.match(/\d+/g).slice(0, 3).map((v) => (+v).toString(16).padStart(2, '0')).join('');
+      return window.LayersCore.contrast(hex(s.color), hex(s.backgroundColor));
+    }));
+    expect(ratios.length, ramp).toBeGreaterThan(0);
+    expect(Math.min(...ratios), ramp).toBeGreaterThanOrEqual(4.5);
+  }
+});
 
 test('Mesa_Contraste_TodoTexto AcusaSubSobreAMesa', async ({ page }) => {
   await openMesa(page, FIXTURE);
@@ -1850,6 +1926,25 @@ test('Mesa_Celular_SemRolagemLateral', async ({ page }) => {
   await page.keyboard.press('Escape');
   await openAppearance(page);
   await fits('appearance dialog', appearance(page));
+  // the element menu over a project: the two columns are rails and the search is not there
+  await openMesa(page, FIXTURE);
+  for (const side of ['left', 'right']) expect(await width(page, side), side).toBe(46);
+  await expect(searchBox(page)).toHaveCount(0);
+  await openOn(page, await idOf(page, '.eg'));
+  await fits('element menu', elMenu(page));
+  await page.keyboard.press('Escape');
+  // two hidden: the notice and the Esqueleto button do not cross
+  for (const q of ['main .eg h3', 'header img']) await act(page, 'hideEl', await idOf(page, q));
+  await fits('hidden notice', notice(page));
+  await page.evaluate(() => new Promise((done) => window.__logic.setMesa({ size: 1.3 }, done)));
+  for (const w of [390, 1024]) {
+    await page.setViewportSize({ width: w, height: 844 });
+    await expect(showAll(page)).toBeVisible();
+    await expect.poll(async () => {
+      const a = await still(notice(page)), b = await bonesButton(page).boundingBox();
+      return a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+    }, { message: `notice and Esqueleto at ${w}` }).toBe(true);
+  }
 });
 
 // S12.4c Task 2: levels list, level focus and layer colors.
@@ -2775,12 +2870,17 @@ const inWindow = async (page) => {
   return b.x >= 8 && b.y >= 8 && b.x + b.width <= v.width - 8 && b.y + b.height <= v.height - 8;
 };
 
+// the entrance animations of a project end in more scans, which move the planes and can drop the selection
+const planesStill = async (page) => {
+  let last = '';
+  await expect.poll(async () => { const now = JSON.stringify(await page.locator('[data-plane]').evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width]; }))), same = now === last; last = now; return same; }, { intervals: [1500], timeout: 30_000 }).toBe(true);
+};
+
 test('Mesa_Coberto_AteDoisCliques', async ({ page }) => {
   test.setTimeout(180_000);
   for (const fixture of [FIXTURE, 'traval', 'vcard-portfolio']) {
     await openMesa(page, fixture);
-    let last = ''; // the entrance animations of the project end in more scans, which move the planes
-    await expect.poll(async () => { const now = JSON.stringify(await page.locator('[data-plane]').evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width]; }))), same = now === last; last = now; return same; }, { intervals: [1500], timeout: 30_000 }).toBe(true);
+    await planesStill(page);
     // the flat page: every element on screen, with its center, and whether the point reaches it and what is in front
     const all = await page.evaluate(() => {
       const l = window.__logic, st = document.querySelector('[data-mesa="stage"]').getBoundingClientRect();
@@ -4251,6 +4351,7 @@ test('Mesa_Esqueleto_Transparente_SemNome', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openMesa(page, 'vcard-portfolio');
   await onLayout(page, 'main'); // the end of the load selects the root
+  await planesStill(page);
   await act(page, 'select', '0.0.0.0.0');
   await bonesOn(page);
   expect(await live(page, 'selId')).toBe('0.0.0.0.0');
