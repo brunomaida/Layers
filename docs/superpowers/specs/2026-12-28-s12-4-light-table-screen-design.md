@@ -207,7 +207,7 @@ Uma fatia com "falta" começa pelo board, no canvas da S12, e só vira código d
 
 ### c · Página
 
-> As-built: ver D13 a D30, em [Desvios as-built](#as-built-deviations).
+> As-built: ver D13 a D32, em [Desvios as-built](#as-built-deviations).
 
 - **Busca por valor:** `#hex`, `rgb()`, `hsl()`, `oklch()` ou número com unidade procura também nos valores. Nome de cor, como `red`, e número sem unidade procuram só texto. Cores são comparadas depois de normalizadas (`#7380ec` = `rgb(115, 128, 236)`); comprimentos, pelo valor escrito na regra vencedora ou pelo calculado em px. Um `rem` vale o corpo de `document.documentElement`, o do app, 13 px hoje, e não o `html{font-size}` do projeto, que o app não aplica. O resultado diz a propriedade achada. A varredura espera 150 ms sem digitação.
 - **O que a busca olha:** 18 propriedades de texto, cor, borda, espaço e tamanho. As herdadas só contam no elemento que tem texto próprio; cor de borda, só com borda visível. `em` e `%` só casam com o valor escrito.
@@ -374,6 +374,8 @@ As fatias a e b (S12.4a e S12.4b) estão prontas, a c (S12.4c) está na branch d
 | D28 | c, Árvore | Não falava do clique numa linha | Selecionar por uma linha da coluna nunca rola a lista, e em Regras não abre outra regra; a seleção feita no palco leva a lista até o elemento | review-finding | review | `b0529c1` |
 | D29 | c, Níveis (contraste) | Texto com 4,5 ou mais | Na Mesa, o rótulo da moldura do nível tem o fundo opaco na cor da seleção; com o alfa de "Destaque do nível" em 0, o padrão, dava de 2,48 a 3,05 nos sete temas | review-finding | test | `98e6102` |
 | D30 | c, Ramo | Não falava de Restaurar padrões nem de Importar com um ramo separado | Os dois também aplicam a distância entre camadas ao ramo separado; antes, a página plana não tinha distância a mudar | spec-error | impl | `bf22c19` |
+| D31 | c, Ramo | Não falava da distância depois de levar o Plano a 0 | Arrastar o Plano grava a distância só ao soltar, e soltar em 0 mantém a de antes. Pelo teclado, cada passo grava a dele, e em 0 volta a maior desde que o deslizador ganhou o foco; antes, o ramo seguinte se separava com distância 1 a 4 | review-finding | review | `9595528` |
+| D32 | c, Árvore e Menu | Não falava de uma carga com a coluna ou o menu em uso | Quando uma carga monta, o realce da linha sob o ponteiro sai e o menu do elemento fecha; cancelar a confirmação mantém o menu. Se a busca por valor fica vazia com o foco num achado, o foco vai ao campo de busca | review-finding | review | `3c5ba49` |
 
 **Sem causa identificada:** na prova de 1500 elementos sem mudança de estado, 10 rodadas alternadas contra o commit-base deram a mesma mediana das repetições (135 e 136 ms), mas um quarto das repetições da branch passa de 194 ms, contra 144. O orçamento é 1000 ms.
 

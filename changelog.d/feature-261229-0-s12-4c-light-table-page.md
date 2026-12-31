@@ -10,8 +10,10 @@ adr: none
 
 ### Fixed
 - Na Mesa, trocar de layout ou de projeto não leva as marcas de câmera, ramo e isolamento do anterior.
+- Na Mesa, com o último projeto ainda por abrir, mexer no palco não troca a câmera guardada dele.
+- Na Mesa, levar o Plano a 0 não perde mais a distância entre camadas.
 
 ### Perf
-- measured — busca por valor (`2rem`) em 1657 nós: 90,3, 94,6 e 91,7 ms em três execuções (orçamento 200 ms).
+- measured — busca por valor (`1rem`, 4 achados) em 1657 nós: de 80,6 a 127,9 ms em cinco execuções (orçamento 200 ms).
 - measured — órbita no `traval` com o esqueleto ligado: tempo da thread principal por movimento do mouse na Mesa é 0,580, 0,665 e 0,693 do da tela atual em três execuções, e 0,606 depois do último ajuste (limite 1,1). Sem o esqueleto: 0,327 e 0,333.
 - measured — o primeiro quadro de um arrasto com o esqueleto ligado leva de 150 a 183 ms, contra 83 a 117 ms sem ele (desenho por software num contêiner).
