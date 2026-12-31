@@ -1129,6 +1129,11 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
         </sc-for>
       </div>
       <label style="margin-top:auto;padding:10px 16px 12px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:calc(13.5px*var(--fs))"><span>Plano</span><input type="range" min="0" max="100" value="{{ plane }}" aria-label="Separação dos planos" onChange="{{ setPlane }}" style="width:100%;height:24px;margin:0;accent-color:var(--fg0);cursor:pointer"><span>Separado</span></label>
+      <sc-if value="{{ bonesOn }}" hint-placeholder-val="{{ false }}"><section aria-label="Esqueleto da página" style="flex:none;padding:10px 16px 12px;border-top:1px solid var(--line1);display:flex;flex-direction:column;gap:3px">
+        <label style="display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;font-size:calc(13px*var(--fs))"><span>Página</span><input type="range" min="0" max="100" value="{{ bonesLevel }}" aria-label="Intensidade do esqueleto" onChange="{{ setBonesLevel }}" style="width:100%;height:24px;margin:0;accent-color:var(--fg0);cursor:pointer"><span>Esqueleto</span></label>
+        <sc-for list="{{ bonesOptions }}" as="o" hint-placeholder-count="3"><label style="display:flex;gap:8px;align-items:center;min-height:24px;cursor:pointer"><input type="checkbox" checked="{{ o.on }}" onChange="{{ o.set }}" style="flex:none;width:16px;height:16px;margin:0;accent-color:var(--fg0)">{{ o.name }}</label></sc-for>
+        <p style="margin:0;font-size:calc(13px*var(--fs));color:var(--fg3);text-wrap:pretty">{{ bonesNote }}</p>
+      </section></sc-if>
       <sc-if value="{{ branchOn }}" hint-placeholder-val="{{ false }}"><div style="display:flex;align-items:center;gap:8px;padding:0 16px 12px;font-size:calc(13px*var(--fs))"><span style="flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">A partir de <b style="color:var(--sel)">{{ branchName }}</b></span><button type="button" onClick="{{ branchAll }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;min-height:24px;padding:3px 8px" style-hover="background:var(--bg2)">Página toda</button></div></sc-if>
       </div>
     </sc-if>
@@ -1153,6 +1158,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
     <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
     <div data-mesa="bar" style="z-index:7;min-width:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px;padding:12px;pointer-events:none">
       <sc-if value="{{ hiddenNote }}" hint-placeholder-val="{{ false }}"><div role="status" style="pointer-events:auto;display:flex;align-items:center;gap:10px;min-height:34px;box-sizing:border-box;padding:0 5px 0 11px;border-radius:6px;background:var(--bg1)"><span>{{ hiddenNote }}</span><button type="button" onClick="{{ showAll }}" onFocus="{{ noticeFocus }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;min-height:24px;padding:3px 7px;font-weight:600;text-decoration:underline;text-underline-offset:3px" style-hover="background:var(--bg2)">Mostrar tudo</button></div></sc-if>
+      <button type="button" aria-pressed="{{ bonesPressed }}" title="Só as caixas, sem o acabamento. Tecla K" onClick="{{ flipBones }}" style="pointer-events:auto;margin-left:auto;line-height:inherit;border:0;border-radius:6px;background:{{ bonesBg }};color:{{ bonesFg }};cursor:pointer;min-height:34px;padding:7px 10px">Esqueleto</button>
     </div>
     </sc-if>
   </div>
@@ -1456,6 +1462,30 @@ const Plane = React.memo(function Plane(p) {
       return React.createElement('div', props, content);
 });
 
+// Page skeleton (Light Table): the outline of an element over its plane, dashed where it only groups others; text turns into bars, an image into a crossed box.
+const BONE_IMG = /^(img|canvas|video)$/, BONE_BOX = /^(img|canvas|video|iframe|input|select|textarea)$/;
+const painted = n => n.hasBg || n.bgImg !== 'none' || n.hasBorder || n.shadow !== 'none';
+// One bar per line of text, in the content box and on the side the text is aligned to.
+const textBars = (n, color) => {
+  const m = /([\d.]+)px\/([\d.]+)?/.exec(n.font) || [0, 0], size = +m[1], line = +m[2] || size * 1.2, bar = size / 2;
+  const [top, right = top, bottom = top, left = right] = n.pad.split(' ').map(v => parseFloat(v) || 0), long = n.text.length * size * .52;
+  const rows = clamp(Math.round((n.h - top - bottom) / line), 1, Math.max(1, Math.ceil(long / Math.max(1, n.w - left - right))));
+  const side = n.jc !== 'normal' ? n.jc : n.ta, at = /center|around|evenly/.test(side) ? 'center' : /end|right/.test(side) ? 'right' : 'left';
+  return 'repeating-linear-gradient(' + color + ' 0 ' + bar + 'px,transparent ' + bar + 'px ' + line + 'px) ' + at + ' center/min(100%,' + long.toFixed(1) + 'px) ' + ((rows - 1) * line + bar).toFixed(1) + 'px no-repeat content-box';
+};
+// `line`: the stroke in page px; `kids`: with it the element is hatched, but for the background layers of this list, one per child.
+const Bone = React.memo(function Bone({ n, z, op, tr, dragging, culled, group, sel, color, line, kids }) {
+  const text = !!n.text, img = !!n.svg || BONE_IMG.test(n.tag), box = !text || painted(n), hatch = !!kids && !text && !img;
+  const cross = side => 'linear-gradient(to ' + side + ',transparent calc(50% - ' + line / 2 + 'px),' + color + ' 0 calc(50% + ' + line / 2 + 'px),transparent 0)';
+  const layers = text ? [textBars(n, color)] : img ? [cross('top right'), cross('bottom right')] : hatch ? [...kids.split('|').filter(Boolean), 'repeating-linear-gradient(135deg,var(--sel) 0 ' + line / 2 + 'px,transparent ' + line / 2 + 'px ' + line * 2.4 + 'px)'] : [];
+  return React.createElement('div', { 'data-bone': n.id, 'aria-hidden': 'true', style: { position: 'absolute', left: n.x, top: n.y, width: n.w, height: n.h, boxSizing: 'border-box', padding: text ? n.pad : undefined, transform: dragging ? undefined : 'translateZ(' + z + 'px)', transition: dragging ? undefined : tr, contain: 'layout paint', willChange: dragging ? undefined : 'auto', display: culled ? 'none' : undefined, opacity: op, pointerEvents: 'none',
+    background: [...layers, box && !hatch ? color + '12' : 'transparent'].join(','),
+    outline: sel || box ? line + 'px ' + (group && !sel ? 'dashed ' : 'solid ') + (sel ? 'var(--sel)' : color) : 'none', outlineOffset: -line } });
+});
+const NAME_FONT = "'Mesa Archivo','Helvetica Neue',Arial,sans-serif";
+const nameRuler = document.createElement('canvas').getContext('2d');
+const nameWidth = text => { nameRuler.font = '600 12px ' + NAME_FONT; return nameRuler.measureText(text).width; };
+
 // S9.1c: plano de outro layout no Espalhar (retrato congelado): sem data-plane, sem handlers, sem hit-test; como o board: LOD = borda tracejada, retrato cheio (dim) = borda continua .35, opacidade .5 e fundo por profundidade
 // Task 6: the plane takes clicks (activate its layout on that node) and a hover highlight; `H` is the component's stable handler bag, `hot` the only prop that changes on hover. The cursor comes from the page div (an inline cursor here would make planeCensus count it).
 const LodPlane = React.memo(function LodPlane({ n, z, lid, full, hot, H, dragging, culled }) {
@@ -1505,7 +1535,7 @@ const MESA_MODES = [['niveis', 'Níveis'], ['arvore', 'Árvore'], ['regras', 'Re
 const MESA_ANGLES = [['3/4', 0, 30], ['Topo', 32, 0], ['Frente', 32, 70], ['Lado', -53, 0]];
 // Light Table: the actions whose effect it draws.
 const MESA_KEYS = ['panLeft', 'panRight', 'panUp', 'panDown', 'layerUp', 'layerDown', 'orbitLeft', 'orbitRight', 'tiltUp', 'tiltDown', 'zoomIn', 'zoomOut', 'frame', 'center', 'resetView', 'reload', 'escape'];
-const MESA_OWN_KEYS = { '/': l => l.focusSearch(), 'Shift+Enter': l => l.selectUp(), h: (l, e) => { if (!e.repeat) l.flipHidden(l.state.selId); } }; // keys only the Light Table has
+const MESA_OWN_KEYS = { '/': l => l.focusSearch(), 'Shift+Enter': l => l.selectUp(), h: (l, e) => { if (!e.repeat) l.flipHidden(l.state.selId); }, k: (l, e) => { if (!e.repeat) l.flipBones(); } }; // keys only the Light Table has
 // The nearest hidden root at or above `id`: ids are positions, so the ancestors are its prefixes.
 const hiddenRoot = (roots, id) => { for (let p = id; p; p = p.slice(0, Math.max(p.lastIndexOf('.'), 0))) if (roots.has(p)) return p; return null; };
 // A escada de chaves tem dois degraus: 'traval-layer-editor-*' -> 'layers-*' (v2.24) e
@@ -1759,7 +1789,7 @@ class Component extends DCLogic {
     yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null, spacing: 90, flat: UI === 'mesa', explodeFrom: null, collapseAt: null, ctx: null, dragging: false, stageW: 800, stageH: 600, interact: false,
     project: null, coverage: null, spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadRev: 0, spreadMenu: false, lodHover: null, pageW: 1280, pageH: 760, interSel: 'mode', interSize: loadInterSize(), gearAnchor: null, interResizing: false, cbOpen: null, cbHover: null, measure: false, bmOpen: false, bmHover: null,
     buf: {}, units: {}, changes: [], history: [], modal: null, dir: null, dirName: '', booted: false, scope: 'ask', pending: null, remember: true, ajOpen: true, diff: null, requests: [], reqSel: null, mdOpen: false,
-    layoutBadges: Object.create(null), layoutPend: Object.create(null), toast: null, loadError: null, hoverLayer: null, hoverIds: null, valHits: null, hidden: null, levelOpen: null, wire: true, wireAlpha: 35, treeOpen: true, treeClosed: {}, grpClosed: {}, shortcuts: false, layerFocus: true, focusStr: 55, othersOp: 40, cssRules: {}, treeQ: '', treeMode: 'hl', splitPct: 65, splitDrag: false, pcOpen: false, elCode: {}, propQ: '', propMode: 'hl', originSel: {}, treeTab: 'hier', treeWin: { top: 0, h: 0, v: 0 }, elOpen: {}, codeBuf: {}, fileText: {}, hierCode: {}, topBarH: 38, colOpen: true, colScale: 1, rightPx: 340, navMin: false, navR: 12, navB: 52, navDrag: false, hovSl: null, mesa: LayersCore.mesaPrefs(CONF.ui.mesa), sysDark: UI === 'mesa' && matchMedia('(prefers-color-scheme: dark)').matches, mesaDrag: null, mesaDlg: null, ghErr: false,
+    layoutBadges: Object.create(null), layoutPend: Object.create(null), toast: null, loadError: null, hoverLayer: null, hoverIds: null, valHits: null, hidden: null, bones: false, levelOpen: null, wire: true, wireAlpha: 35, treeOpen: true, treeClosed: {}, grpClosed: {}, shortcuts: false, layerFocus: true, focusStr: 55, othersOp: 40, cssRules: {}, treeQ: '', treeMode: 'hl', splitPct: 65, splitDrag: false, pcOpen: false, elCode: {}, propQ: '', propMode: 'hl', originSel: {}, treeTab: 'hier', treeWin: { top: 0, h: 0, v: 0 }, elOpen: {}, codeBuf: {}, fileText: {}, hierCode: {}, topBarH: 38, colOpen: true, colScale: 1, rightPx: 340, navMin: false, navR: 12, navB: 52, navDrag: false, hovSl: null, mesa: LayersCore.mesaPrefs(CONF.ui.mesa), sysDark: UI === 'mesa' && matchMedia('(prefers-color-scheme: dark)').matches, mesaDrag: null, mesaDlg: null, ghErr: false,
     ...loadUi() };
   // Semeado da sessao salva: sem isto, uma carga em que o projeto nao reabre sozinho grava
   // lastProjectId: null em cima do ponteiro e o ultimo projeto se perde de vez.
@@ -4763,10 +4793,28 @@ class Component extends DCLogic {
   // What the focus and the layer colors read: the current screen's own controls, or the Light Table preferences.
   sceneLook() {
     const s = this.state;
-    if (UI !== 'mesa') return { focus: s.layerFocus, hl: s.focusStr, others: s.othersOp, wire: s.wire, wireAlpha: s.wireAlpha, tint: null };
+    if (UI !== 'mesa') return { focus: s.layerFocus, hl: s.focusStr, others: s.othersOp, wire: s.wire, wireAlpha: s.wireAlpha, tint: null, bones: null };
     const m = s.mesa, k = m.ramp + '|' + s.maxDepth;
     if (!this._tint || this._tint.k !== k) this._tint = { k, v: Array.from({ length: s.maxDepth + 1 }, (_, d) => LayersCore.rampColor(m.ramp, d, s.maxDepth)) };
-    return { focus: true, hl: m.hl, others: m.others, wire: false, wireAlpha: 0, tint: this._tint.v };
+    return { focus: true, hl: m.hl, others: m.others, wire: false, wireAlpha: 0, tint: this._tint.v, bones: s.bones ? m : null };
+  }
+  // The page skeleton is a way of looking: on or off is not saved, only its strength and options are.
+  flipBones() { if (this.state.project) this.setState(st => ({ bones: !st.bones })); }
+  // Element id -> what the element is, in a few words.
+  rolesOf() {
+    const nodes = this.state.nodes; if (this._roles && this._roles.nodes === nodes) return this._roles.v;
+    const facts = new Map();
+    nodes.forEach(n => {
+      const el = this.els[n.id], attr = k => (el && el.getAttribute(k)) || '', up = facts.get(n.parent);
+      const f = { role: attr('role'), label: attr('aria-label'), tag: n.tag, name: n.name, text: this.ownText(n), w: n.w, h: n.h, painted: painted(n), kids: [] };
+      facts.set(n.id, f); if (up) up.kids.push(f);
+    });
+    const v = new Map([...facts].map(([id, f]) => [id, LayersCore.roleOf(f)])); this._roles = { nodes, v }; return v;
+  }
+  // The elements that only group others: nothing of their own on the page.
+  groupsOf() {
+    const nodes = this.state.nodes; if (this._groups && this._groups.nodes === nodes) return this._groups.v;
+    const v = new Set(nodes.filter(n => n.kids && !n.svg && !painted(n) && !BONE_BOX.test(n.tag) && !this.ownText(n)).map(n => n.id)); this._groups = { nodes, v }; return v;
   }
   // The list on screen: the levels have no search, so there it shows the tree and the stored mode stays.
   mesaList() { const list = this.state.mesa.list; return list === 'niveis' && this.state.treeQ.trim() ? 'arvore' : list; }
@@ -4843,6 +4891,8 @@ class Component extends DCLogic {
     const activeZ = active * spacing; const tr = dragging ? 'none' : 'transform .35s ease, opacity .3s ease';
     const prev = this._prev || {}; const nextPrev = {};
     const planes = []; const leaf = []; let label = null; const zOf = {};
+    if (!dragging || !this._boneS) this._boneS = Math.max(.24, fit * zoom); // the fit follows the angle: a drag keeps the scale it started with, and the memo of every Bone
+    const bones = look.bones, boneS = this._boneS, stroke = px => Math.max(.1, Math.round(px / boneS * 10) / 10), groups = bones && this.groupsOf(), names = [], selDepth = byId[selId] ? byId[selId].depth : -1;
     nodes.forEach(n => {
       if (off(n.id)) return;
       let z, dim = false;
@@ -4853,13 +4903,23 @@ class Component extends DCLogic {
       const sel = n.id === selId, hov = n.id === hoverId, soloOff = solo && n.depth !== active;
       const culled = !!cull && !sel && !hov && !(sp === 0 && n.shadow !== 'none') && cull(n.x, n.y, n.w, n.h, z);
       let op = n.opacity; if (hoverIds || hL != null) { if (dim) op *= oo; } else { if (dim && dimOthers && sp > 0) op *= 0.35; if (UI !== 'mesa' && spacing > 0 && z > activeZ + spacing * 0.5) op *= 0.3; if (soloOff) op = Math.min(op, 0.08); }
+      const boneOp = op; if (bones) op *= 1 - .96 * bones.bones / 100;
       const onLayer = hL != null && layerSet.has(n.id); const showWire = wire && wa > 0 && !n.hasBg && !n.hasBorder && !n.text && !n.svg && !dim && sp > 0 && !soloOff;
       const pv = prev[n.id]; const dz = !pv || pv.z !== z; const dop = !pv || pv.op !== op; nextPrev[n.id] = { z: z, op: op };
       const ptr = (dragging || (!dz && !dop)) ? 'none' : (dz && dop) ? tr : dz ? 'transform .35s ease' : 'opacity .3s ease';
       zOf[n.id] = z; const pl = React.createElement(Plane, { key: n.id, n: n, z: z, dim: dim, op: op, sel: sel, hov: hov, onLayer: onLayer, showWire: showWire, soloOff: soloOff, tr: ptr, dragging: dragging, culled: culled, interact: interact, fs: fs, wa: wa, spacing: sp, H: this.H, lv: look.tint ? look.tint[n.depth] : null }); if (dragging) leaf.push({ id: n.id, z: z, el: pl }); else planes.push(pl);
+      if (bones && (sel || !bones.boneGroups || !groups.has(n.id))) {
+        const color = look.tint[n.depth], id = 'b:' + n.id, inSel = n.parent === selId;
+        const el = React.createElement(Bone, { key: id, n: n, z: z, op: boneOp * Math.min(1, .25 + bones.bones / 60), tr: ptr, dragging: dragging, culled: culled, group: groups.has(n.id), sel: sel, color: color, line: stroke(sel ? 2.5 : 1.4), kids: sel && bones.boneFree ? '|' + nodes.filter(k => k.parent === n.id && !off(k.id)).map(k => 'linear-gradient(var(--bg1) 0 0) ' + (k.x - n.x).toFixed(1) + 'px ' + (k.y - n.y).toFixed(1) + 'px/' + k.w.toFixed(1) + 'px ' + k.h.toFixed(1) + 'px no-repeat').join('|') : null }); if (dragging) leaf.push({ id: id, z: z, el: el }); else planes.push(el);
+        // the selection has its label and a text its bars; a name shows where it fits
+        if (bones.boneNames && !sel && !dim && !n.text && (inSel || n.depth === selDepth)) {
+          const name = this.rolesOf().get(n.id), px = s.mesa.size / boneS;
+          if (n.h >= 22 * px && n.w >= (nameWidth(name) + 10) * px) names.push(React.createElement('div', { key: 'n:' + n.id, 'data-bone-name': n.id, 'aria-hidden': 'true', style: { position: 'absolute', left: n.x, top: n.y, transform: 'translateZ(' + (z + 1) + 'px) scale(' + (1 / boneS).toFixed(3) + ')', transformOrigin: '0 0', padding: '0 .4em', background: color, color: LayersCore.inkOn(color), font: '600 calc(12px*var(--fs))/1.45 ' + NAME_FONT, borderRadius: '0 0 .25em 0', whiteSpace: 'nowrap', pointerEvents: 'none', transition: tr } }, name));
+        }
+      }
       if (sel) label = React.createElement('div', { key: 'lbl', style: { position: 'absolute', left: n.x, top: n.y - 24, transform: 'translateZ(' + (z + 2) + 'px)', padding: '3px 7px', background: 'var(--sel)', color: 'var(--onSel)', font: '700 11px/1 "JetBrains Mono", monospace', borderRadius: 3, whiteSpace: 'nowrap', pointerEvents: 'none', transition: dragging ? 'none' : 'transform .35s ease' } }, n.name + '  ·  L' + n.depth);
     });
-    this._prev = nextPrev;
+    this._prev = nextPrev; planes.push(...names);
     if (hL != null) {
       let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, cnt = 0;
       nodes.forEach(n => { if (!layerSet.has(n.id)) return; cnt++; x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + n.w); y1 = Math.max(y1, n.y + n.h); });
@@ -5032,6 +5092,7 @@ class Component extends DCLogic {
         top ? ['Separar a página toda', '', true, () => this.branchClear()] : ['Separar a partir daqui', '', true, () => this.branchFrom(n.id)],
         joined ? ['Abrir as camadas daqui', '', !top, () => this.setBranch({ collapseAt: null }, n.id)] : ['Recolher até aqui', '', !!br && !top && br.set.has(n.id), () => this.collapseHere(n.id)],
         ['Selecionar o pai', 'Shift Enter', !!n.parent, () => this.selectUp()],
+        [s.bones ? 'Sair do esqueleto' : 'Ver no esqueleto', 'K', true, () => this.flipBones()],
         ['Código da regra', '', n.own && !!ruleOf(n)[0] && !this.colToggle('left', false).blocked, () => this.showCode(n.id)],
         ['Copiar seletor', '', true, () => this.copySelector(n)],
       ].filter(([, , on]) => on).map(([t, k, , go]) => ({ t, k, go: act(go) })) };
@@ -5110,6 +5171,15 @@ class Component extends DCLogic {
     };
   }
 
+  // The skeleton button, and its options while it is on.
+  boneVals() {
+    const s = this.state, m = s.mesa, on = s.bones, option = (key, name) => ({ name, on: m[key], set: () => this.setMesa({ [key]: !m[key] }) });
+    return { bonesOn: on, bonesPressed: on ? 'true' : 'false', bonesBg: on ? 'var(--fg0)' : 'var(--bg1)', bonesFg: on ? 'var(--bg1)' : 'var(--fg0)', flipBones: () => this.flipBones(),
+      ...(on ? { bonesLevel: m.bones, setBonesLevel: e => this.setMesa({ bones: +e.target.value }),
+        bonesOptions: [option('boneNames', 'Nomes no nível da seleção'), option('boneFree', 'Espaço livre dentro da seleção'), option('boneGroups', 'Esconder caixas que só agrupam')],
+        bonesNote: 'Tracejado só agrupa, contínuo tem estilo próprio. Nesta página, ' + this.groupsOf().size + ' de ' + s.nodes.length + ' só agrupam.' } : {}) };
+  }
+
   mesaVals() {
     const s = this.state, has = !!s.project, drag = s.mesaDrag, mesaStart = s.booted && !has && !s.loadError && !s.dirName, dlgProjs = s.mesaDlg === 'projetos';
     const pv = this.projectVals(mesaStart || dlgProjs), openId = has ? this.pendingKeyNow() : null; // the history is built only while it is on screen
@@ -5130,7 +5200,7 @@ class Component extends DCLogic {
       ['Aparência', 'Tema, cor da seleção, tamanho do texto', true, () => this.openDlg('aparencia')],
     ].filter(([, , on]) => on).map(([t, d, , go]) => ({ t, d, go: () => { this.menuEscape(); go(); } }));
     const mesaHist = pv.histItems.map(h => ({ ...h, desc: (KIND[h.kind] || 'Pasta') + ', ' + (/^\d+ /.test(h.last) ? 'há ' : '') + h.last, fw: h.id === openId ? 700 : 600, pressed: h.pinned ? 'true' : 'false', pinBg: h.pinned ? 'var(--bg2)' : 'transparent', pinName: 'Fixar ' + h.name, rmName: 'Remover ' + h.name + ' da lista' }));
-    return { ...pv, ...this.camVals(), ...this.listVals(), ...this.menuVals(), onStageCtx: e => this.stageMenu(e), hiddenNote: s.hidden ? (s.hidden.roots.size === 1 ? '1 elemento escondido' : s.hidden.roots.size + ' elementos escondidos') : '', showAll: e => { this.eatDouble(e); toStage(() => this.showAll())(); }, noticeFocus: e => { this.noticeBtn = e.currentTarget; }, mesaProject: has ? s.project.name : s.dirName || 'Projetos', mesaGrid: has ? cols.left + 'px minmax(0,1fr) ' + cols.right + 'px' : '0 minmax(0,1fr) 0',
+    return { ...pv, ...this.camVals(), ...this.listVals(), ...this.menuVals(), ...this.boneVals(), onStageCtx: e => this.stageMenu(e), hiddenNote: s.hidden ? (s.hidden.roots.size === 1 ? '1 elemento escondido' : s.hidden.roots.size + ' elementos escondidos') : '', showAll: e => { this.eatDouble(e); toStage(() => this.showAll())(); }, noticeFocus: e => { this.noticeBtn = e.currentTarget; }, mesaProject: has ? s.project.name : s.dirName || 'Projetos', mesaGrid: has ? cols.left + 'px minmax(0,1fr) ' + cols.right + 'px' : '0 minmax(0,1fr) 0',
       mesaProjRef: this.mesaProjRef, menuOpen, menuItems, menuClick: this.mesaMenuClick, menuKey: this.mesaMenuKey, menuBlur: this.menuH.mesaProj.blur,
       backInert: s.mesaDlg || pv.isConfirm ? '' : null, dlgInert: pv.isConfirm ? '' : null, dlgOpen: !!s.mesaDlg, dlgProjs, dlgApar: s.mesaDlg === 'aparencia', ...(s.mesaDlg === 'aparencia' ? this.aparVals() : {}), closeDlg: this.closeDlg,
       dlgBackdrop: e => { if (e.target === e.currentTarget) { e.preventDefault(); this.closeDlg(); } }, openProjs: () => this.openDlg('projetos'), openGh: () => this.openDlg('projetos', 'input'),

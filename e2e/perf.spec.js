@@ -14,6 +14,10 @@ const EXPECTED = [
   'orbit/traval-screen-mesa/mean-frame-ms',
   'orbit/traval-screen-atual/task-per-move-ms',
   'orbit/traval-screen-mesa/task-per-move-ms',
+  'orbit/traval-screen-atual-bones/mean-frame-ms',
+  'orbit/traval-screen-mesa-bones/mean-frame-ms',
+  'orbit/traval-screen-atual-bones/task-per-move-ms',
+  'orbit/traval-screen-mesa-bones/task-per-move-ms',
   'orbit/traval-gcs-ideal/mean-frame-ms',
   'orbit/traval-panel-ideal/mean-frame-ms',
   'orbit/traval-v1-no-hit/mean-frame-ms',
@@ -176,7 +180,7 @@ async function setScene(page) {
 }
 
 // One page per measurement, in its own context: nothing of the other screen is alive or stored.
-async function screenOrbit(browser, baseURL, { query, viewport }) {
+async function screenOrbit(browser, baseURL, { query, viewport, bones, warmMs }) {
   const context = await browser.newContext({ baseURL, viewport });
   try {
     const page = await context.newPage();
@@ -184,8 +188,10 @@ async function screenOrbit(browser, baseURL, { query, viewport }) {
     await page.goto(`/?layers=fixtures/traval/${query}`);
     await waitForScan(page);
     await act(page);
+    if (bones) await page.evaluate(() => new Promise((done) => window.__logic.setState({ bones: true }, done)));
+    const outlines = () => page.locator('[data-bone]').count(), before = await outlines();
     await setScene(page);
-    await orbitDrag(page, 800);
+    await orbitDrag(page, warmMs);
     await setScene(page);
     // culling only runs while dragging: a fixed 20 px probe counts the planes drawn, at the same camera in both
     const box = await page.evaluate(() => window.__logic.stageRef.current.getBoundingClientRect().toJSON());
@@ -194,22 +200,25 @@ async function screenOrbit(browser, baseURL, { query, viewport }) {
     await page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2);
     await page.locator('[data-plane-group]').first().waitFor({ state: 'attached' });
     const drawn = await page.evaluate(() => [...document.querySelectorAll('[data-plane]')].filter((e) => e.style.display !== 'none').length);
+    const during = await outlines();
     await page.mouse.up();
     const scene = await setScene(page);
     const o = await orbitDrag(page, 1500);
-    return { scene: { ...scene, drawn }, o };
+    return { scene: { ...scene, drawn }, bones: [before, during], o };
   } finally {
     await context.close();
   }
 }
 
-test('Orbit_Mesa_NoMaximo1p1DaAtual', async ({ browser, baseURL }) => {
-  test.setTimeout(240_000);
+// `bones`: with the page skeleton on, on the Light Table; its records have names of their own. The first drag mounts twice the
+// elements, and 800 ms do not always give the 10 frames that orbitDrag asks for: there both screens warm up for 1500 ms.
+async function mesaAgainstAtual(browser, baseURL, bones) {
   const runs = { atual: [], mesa: [] };
   let scene = null;
   for (let round = 0; round < 5; round++) {
     for (const ui of round % 2 ? ['mesa', 'atual'] : ['atual', 'mesa']) {
-      const r = await screenOrbit(browser, baseURL, SCREENS[ui]);
+      const skeleton = bones && ui === 'mesa', r = await screenOrbit(browser, baseURL, { ...SCREENS[ui], bones: skeleton, warmMs: bones ? 1500 : 800 });
+      expect(r.bones.map((n) => n > 0), `${ui}, round ${round}: outlines`).toEqual([skeleton, skeleton]);
       scene ||= r.scene;
       expect(r.scene, `${ui}, round ${round}: not the same scene`).toEqual(scene);
       runs[ui].push(r.o);
@@ -218,20 +227,30 @@ test('Orbit_Mesa_NoMaximo1p1DaAtual', async ({ browser, baseURL }) => {
   expect(scene.state).toMatchObject(CAMERA);
   expect(scene.drawn).toBeGreaterThan(0);
   // frame interval is recorded, not asserted: software compositing sets it and it missed a 100 ms main-thread slowdown
-  const frame = {}, task = {}, report = [];
+  const frame = {}, task = {}, report = [], tag = bones ? '-bones' : '';
   for (const ui of ['atual', 'mesa']) {
     const ms = runs[ui].map((o) => o.meanFrameMs);
     const taskPerMoveMs = runs[ui].map((o) => (o.main.taskMs * o.frames) / o.moves);
     const movesPerFrame = runs[ui].map((o) => o.moves / o.frames);
     frame[ui] = median(ms);
     task[ui] = median(taskPerMoveMs);
-    rec(`orbit/traval-screen-${ui}/mean-frame-ms`, frame[ui], { rounds: ms, movesPerFrame, drawn: scene.drawn, stage: scene.box });
-    rec(`orbit/traval-screen-${ui}/task-per-move-ms`, task[ui], { rounds: taskPerMoveMs });
+    rec(`orbit/traval-screen-${ui}${tag}/mean-frame-ms`, frame[ui], { rounds: ms, movesPerFrame, drawn: scene.drawn, stage: scene.box });
+    rec(`orbit/traval-screen-${ui}${tag}/task-per-move-ms`, task[ui], { rounds: taskPerMoveMs });
     report.push(`${ui} task/move ${task[ui].toFixed(2)} ms (${taskPerMoveMs.map((v) => v.toFixed(1)).join(' ')}), frame ${frame[ui].toFixed(2)} ms (${ms.map((v) => v.toFixed(1)).join(' ')}), moves/frame ${median(movesPerFrame).toFixed(2)}`);
   }
   const line = `task/move ratio ${(task.mesa / task.atual).toFixed(3)}, frame ratio ${(frame.mesa / frame.atual).toFixed(3)}; ${report.join('; ')}; planes drawn ${scene.drawn} of ${scene.planes}`;
   console.log(line);
   expect(task.mesa, line).toBeLessThanOrEqual(1.1 * task.atual);
+}
+
+test('Orbit_Mesa_NoMaximo1p1DaAtual', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  await mesaAgainstAtual(browser, baseURL, false);
+});
+
+test('Orbit_MesaEsqueleto_NoMaximo1p1DaAtual', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  await mesaAgainstAtual(browser, baseURL, true);
 });
 
 // Upper bounds for the S4.6 go/no-go: after the scan every computed-style read (and, for the panel

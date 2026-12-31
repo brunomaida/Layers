@@ -2819,7 +2819,7 @@ test('Mesa_MenuDireito_ItensETeclado', async ({ page }) => {
   expect(await layerRows(page).allTextContents()).toEqual(await page.evaluate((ids) => ids.map((id) => { const n = window.__logic.state.byId[id]; return `${n.name}${Math.round(n.w)} × ${Math.round(n.h)}`; }), stack));
   await expect(layerOf(page, stack[0])).toHaveAttribute('aria-checked', 'true');
   await expect(elMenu(page).locator('[aria-checked="true"]')).toHaveCount(1);
-  expect(await elItems(page)).toEqual(['Só este ramo', 'Só este nível', 'Esconder', 'Separar a partir daqui', 'Selecionar o pai', 'Código da regra', 'Copiar seletor']);
+  expect(await elItems(page)).toEqual(['Só este ramo', 'Só este nível', 'Esconder', 'Separar a partir daqui', 'Selecionar o pai', 'Ver no esqueleto', 'Código da regra', 'Copiar seletor']);
   await expect(elItem(page, 'Só este ramo')).toHaveText('Só este ramoDuplo clique');
   await expect(elItem(page, 'Selecionar o pai')).toHaveText('Selecionar o paiShift Enter');
   // the keyboard walks every button and none of its keys moves the camera
@@ -4011,4 +4011,238 @@ test('Mesa_Esconder_OutroEstadoECargaQueFalha_MostraTudo', async ({ page }) => {
   expect(await live(page, 'hidden')).toBe(null);
   await page.keyboard.press('r');
   await shown();
+});
+
+// S12.4c Task 7: the page skeleton.
+const bonesButton = (page) => part(page, 'bar').getByRole('button', { name: 'Esqueleto', exact: true });
+const bonesPanel = (page) => part(page, 'left').getByRole('region', { name: 'Esqueleto da página' });
+const bonesOption = (page, name) => bonesPanel(page).getByRole('checkbox', { name, exact: true });
+const bonesLevel = (page) => bonesPanel(page).getByRole('slider', { name: 'Intensidade do esqueleto' });
+const bone = (page, id) => page.locator(`[data-bone="${id}"]`);
+const boneName = (page, id) => page.locator(`[data-bone-name="${id}"]`);
+const idsOf = (page, attr) => page.locator(`[data-ui="mesa"] [${attr}]`).evaluateAll((els, a) => els.map((e) => e.getAttribute(a)), attr);
+const dashed = (page) => page.locator('[data-bone]').evaluateAll((els) => els.filter((e) => getComputedStyle(e).outlineStyle === 'dashed').map((e) => e.dataset.bone));
+const bonesOn = async (page) => { await bonesButton(page).click(); await expect(bonesPanel(page)).toBeVisible(); await act(page); };
+
+test('Mesa_Esqueleto_NenhumaCaixaSemNome', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  for (const fixture of [FIXTURE, 'traval', 'vcard-portfolio']) {
+    await openMesa(page, fixture);
+    expect(await idsOf(page, 'data-bone'), fixture).toEqual([]);
+    await bonesOn(page);
+    const planes = await idsOf(page, 'data-plane');
+    expect(planes.length, fixture).toBeGreaterThan(50);
+    expect(await idsOf(page, 'data-bone'), fixture).toEqual(planes);
+    const roles = await page.evaluate(() => [...window.__logic.rolesOf()]);
+    expect(roles.map(([id]) => id), fixture).toEqual(await page.evaluate(() => window.__logic.state.nodes.map((n) => n.id)));
+    expect(roles.filter(([, role]) => !role || /caixa$/.test(role)), fixture).toEqual([]);
+    const [only, all] = (await bonesPanel(page).getByText(/^Tracejado só agrupa, contínuo tem estilo próprio\. Nesta página, \d+ de \d+ só agrupam\.$/).textContent()).match(/\d+/g).map(Number);
+    expect([only, all], fixture).toEqual([(await dashed(page)).length + (await groupsOnly(page, '0')), planes.length]);
+  }
+  expect(errors).toEqual([]);
+});
+// 1 when the selection, whose outline is always continuous, only groups others
+const groupsOnly = (page, id) => page.evaluate((i) => (window.__logic.groupsOf().has(i) ? 1 : 0), id);
+
+test('Mesa_Esqueleto_Intensidade', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const eg = await idOf(page, '.eg'), opacity = (attr) => page.locator(`[${attr}="${eg}"]`).evaluate((e) => +getComputedStyle(e).opacity);
+  const was = await view(page), before = await page.evaluate(() => { const l = window.__logic; l.writeConfig(); return [localStorage.getItem('layers/v1/session'), l.camMoved, l.isoMoved, l.branchMoved]; });
+  const on = async (yes, how) => {
+    await expect(bonesButton(page), how).toHaveAttribute('aria-pressed', String(yes));
+    await expect(bonesPanel(page), how).toHaveCount(yes ? 1 : 0);
+    await expect.poll(async () => (await idsOf(page, 'data-bone')).length > 0, how).toBe(yes);
+    expect(await onBody(page), how).toBe(false);
+  };
+  await expect(bonesButton(page)).toHaveAttribute('aria-pressed', 'false');
+  // the button, the key and the menu item, each one both ways
+  await bonesButton(page).click();
+  await on(true, 'button');
+  await bonesButton(page).click();
+  await on(false, 'button');
+  await stage(page).focus();
+  await page.keyboard.press('k');
+  await on(true, 'key');
+  await page.keyboard.press('K');
+  await on(false, 'key');
+  await page.keyboard.down('k');
+  await page.keyboard.down('k'); // held: only once
+  await page.keyboard.up('k');
+  await on(true, 'held key');
+  await choose(page, '0', 'Sair do esqueleto');
+  await on(false, 'menu');
+  await openOn(page, '0');
+  await expect(elItem(page, 'Ver no esqueleto')).toHaveText('Ver no esqueletoK');
+  await elItem(page, 'Ver no esqueleto').click();
+  await on(true, 'menu');
+  expect(await view(page)).toEqual(was);
+  expect(await page.evaluate(() => { const l = window.__logic; l.writeConfig(); return [localStorage.getItem('layers/v1/session'), l.camMoved, l.isoMoved, l.branchMoved]; })).toEqual(before);
+  // how much of the page and of the outlines each end shows
+  for (const [level, plane, outline] of [['0', 1, 0.25], ['100', 0.04, 1]]) {
+    await bonesLevel(page).fill(level);
+    await expect.poll(() => opacity('data-plane'), level).toBeCloseTo(plane, 3);
+    await expect.poll(() => opacity('data-bone'), level).toBeCloseTo(outline, 3);
+    expect((await prefs(page)).bones).toBe(+level);
+  }
+  await bonesLevel(page).fill('40');
+  await bonesOption(page, 'Espaço livre dentro da seleção').uncheck();
+  // the strength and the options stay, the skeleton itself does not
+  await page.evaluate(() => window.__logic.writeConfig());
+  await page.reload();
+  await reopen(page);
+  await expect(bonesButton(page)).toHaveAttribute('aria-pressed', 'false');
+  expect(await idsOf(page, 'data-bone')).toEqual([]);
+  await bonesOn(page);
+  await expect(bonesLevel(page)).toHaveValue('40');
+  await expect(bonesOption(page, 'Espaço livre dentro da seleção')).not.toBeChecked();
+  // with the column closed only the button stays
+  await part(page, 'left').getByRole('button', { name: 'Recolher a coluna da página' }).click();
+  await expect(bonesPanel(page)).toHaveCount(0);
+  await expect(bonesButton(page)).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Mesa_Esqueleto_NomesEspacoEGrupos', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openMesa(page, FIXTURE);
+  const subjects = await idOf(page, '.subjects'), eg = await idOf(page, '.eg');
+  await act(page, 'select', subjects);
+  await bonesOn(page);
+  await bonesLevel(page).fill('0');
+  // names: on the level of the selection and on its children, in the color of the level
+  const names = await page.evaluate(() => [...document.querySelectorAll('[data-bone-name]')].map((e) => {
+    const l = window.__logic, n = l.state.byId[e.dataset.boneName], c = getComputedStyle(e), of = l.state.byId[l.state.selId], rgb = (v) => '#' + v.match(/\d+/g).slice(0, 3).map((x) => (+x).toString(16).padStart(2, '0')).join('').toUpperCase();
+    let opacity = 1;
+    for (let p = e; p; p = p.parentElement) opacity *= +getComputedStyle(p).opacity;
+    const a = e.getBoundingClientRect(), b = document.querySelector(`[data-plane="${n.id}"]`).getBoundingClientRect(), bg = rgb(c.backgroundColor), fg = rgb(c.color);
+    return { id: n.id, text: e.textContent, role: l.rolesOf().get(n.id), near: n.depth === of.depth || n.parent === of.id, opacity, bg, fg, level: LayersCore.rampColor('Espectro', n.depth, l.state.maxDepth), ink: LayersCore.inkOn(bg), ratio: LayersCore.contrast(bg, fg),
+      hidden: e.getAttribute('aria-hidden'), fits: a.left >= b.left - 1 && a.top >= b.top - 1 && a.right <= b.right + 1 && a.bottom <= b.bottom + 1, size: Math.round(a.height) };
+  }));
+  expect(names.map((n) => n.id)).toEqual(expect.arrayContaining([eg, await idOf(page, '.announcements')]));
+  expect(names.map((n) => n.id)).not.toContain(subjects); // its own label is there
+  for (const n of names) {
+    expect(n, n.id).toMatchObject({ text: n.role, near: true, opacity: 1, bg: n.level, fg: n.ink, hidden: 'true', fits: true });
+    expect(n.ratio, n.id).toBeGreaterThanOrEqual(4.5);
+  }
+  // the names keep their size on the screen
+  const size = names.find((n) => n.id === eg).size;
+  await act(page, 'zoomBy', 2);
+  await expect.poll(async () => Math.abs((await boneName(page, eg).boundingBox()).height - size)).toBeLessThanOrEqual(2);
+  await act(page, 'zoomBy', 0.5);
+  // they come after every plane and outline
+  expect(await page.evaluate(() => { const all = [...document.querySelectorAll('[data-plane], [data-bone], [data-bone-name]')], first = all.findIndex((e) => e.dataset.boneName); return all.slice(first).every((e) => e.dataset.boneName); })).toBe(true);
+  // a level or a rule in focus takes the names of the rest
+  await openBtn(page, eg.split('.').length - 1).hover();
+  await expect.poll(async () => (await idsOf(page, 'data-bone-name')).every((id) => id.split('.').length === eg.split('.').length)).toBe(true);
+  await expect(boneName(page, eg)).toHaveCount(1);
+  await headerAway(page);
+  await bonesOption(page, 'Nomes no nível da seleção').uncheck();
+  await expect(page.locator('[data-bone-name]')).toHaveCount(0);
+  // dashed: only groups others
+  await expect(bone(page, '0.1.0.0.0.1.0')).toHaveCSS('outline-style', 'solid');
+  const groups = await dashed(page);
+  expect(groups.length).toBeGreaterThan(10);
+  expect(groups).toContain(await idOf(page, '.announcements'));
+  // free space: the selection is hatched, but for the boxes of what is in it
+  const paint = (id) => bone(page, id).evaluate((e) => { const c = getComputedStyle(e); return [c.backgroundImage.includes('repeating-linear-gradient(135deg'), c.outlineColor, c.backgroundImage.split('linear-gradient(').slice(1).map((g) => g.match(/^rgba?\([^)]*\)/)?.[0]), c.backgroundSize.split(', ')]; });
+  const boxes = () => page.evaluate((i) => { const s = window.__logic.state; return s.nodes.filter((n) => n.parent === i && !(s.hidden && s.hidden.all.has(n.id))).map((n) => `${+n.w.toFixed(1)}px ${+n.h.toFixed(1)}px`); }, subjects);
+  const [panel, sel] = await page.evaluate(() => ['--bg1', '--sel'].map((k) => { const d = document.createElement('i'); d.style.color = `var(${k})`; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; }));
+  for (const kids of [5, 4]) {
+    if (kids === 4) { await pressH(page, eg); await act(page, 'select', subjects); } // a hidden child leaves free space
+    const [hatched, edge, colors, sizes] = await paint(subjects), kidBoxes = await boxes();
+    expect([hatched, edge, kidBoxes.length]).toEqual([true, sel, kids]);
+    expect(colors.slice(0, kids)).toEqual(Array(kids).fill(panel));
+    expect(sizes.slice(0, kids)).toEqual(kidBoxes);
+  }
+  await act(page, 'showAll');
+  expect((await paint(eg))[0]).toBe(false);
+  expect(await bone(page, eg).evaluate((e) => getComputedStyle(e).backgroundColor), 'an opaque child would cover what its siblings hold').toMatch(/^rgba\(.*, 0\.\d+\)$/);
+  await bonesOption(page, 'Espaço livre dentro da seleção').uncheck();
+  expect((await paint(subjects))[0]).toBe(false);
+  // without the boxes that only group, but for the selection
+  const group = await idOf(page, '.announcements');
+  await act(page, 'select', group);
+  const all = await idsOf(page, 'data-bone');
+  await bonesOption(page, 'Esconder caixas que só agrupam').check();
+  await expect.poll(() => dashed(page)).toEqual([]);
+  expect(await idsOf(page, 'data-bone')).toEqual(all.filter((id) => id === group || ![...groups, subjects].includes(id))); // selected, .subjects had a continuous outline
+  expect(await prefs(page)).toMatchObject({ bones: 0, boneNames: false, boneFree: false, boneGroups: true });
+});
+
+test('Mesa_Esqueleto_SeguePalco', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const eg = await idOf(page, '.eg'), h3 = await idOf(page, 'main .eg h3'), depth = eg.split('.').length - 1;
+  // a double click turns it on and off, and the camera stays
+  await act(page, 'orbit', 10, 10);
+  const was = await view(page);
+  await bonesButton(page).dblclick();
+  await act(page);
+  expect(await view(page)).toEqual(was);
+  expect(await idsOf(page, 'data-bone')).toEqual([]);
+  await act(page, 'resetView');
+  await bonesOn(page);
+  // the click goes through to the plane
+  const at = await middle(bone(page, h3));
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(() => live(page, 'selId')).toBe(h3);
+  // isolating, one level only and hiding
+  const same = async (step) => { const planes = await idsOf(page, 'data-plane'); expect(await idsOf(page, 'data-bone'), step).toEqual(planes); return planes; };
+  await act(page, 'isolate', eg);
+  expect((await same('isolated')).every(within(eg))).toBe(true);
+  await act(page, 'escape');
+  await act(page, 'select', eg);
+  await set(page, { solo: true, active: depth });
+  const faded = () => page.locator('[data-bone]').evaluateAll((els, d) => els.filter((e) => (e.dataset.bone.split('.').length - 1 === d) !== (+getComputedStyle(e).opacity > 0.13)).map((e) => e.dataset.bone), depth);
+  await expect.poll(faded).toEqual([]);
+  expect((await idsOf(page, 'data-bone-name')).filter((id) => id.split('.').length - 1 !== depth)).toEqual([]);
+  await set(page, { solo: false, active: 0 });
+  await pressH(page, eg);
+  expect((await same('hidden')).filter(within(eg))).toEqual([]);
+  expect((await idsOf(page, 'data-bone-name')).filter(within(eg))).toEqual([]);
+  await act(page, 'showAll');
+  // while orbiting, each outline shares the group of its plane and is culled with it
+  await plano(page).fill('40');
+  await act(page, 'zoomBy', 3);
+  const planes = await same('separated'), line = () => bone(page, h3).evaluate((e) => getComputedStyle(e).outlineWidth), thick = await line();
+  const from = await stageBox(page);
+  await press(page, { x: from.x + 200, y: from.y + 200 });
+  for (const dx of [20, 60, 120]) {
+    await page.mouse.move(from.x + 200 + dx, from.y + 200);
+    await page.locator('[data-plane-group]').first().waitFor({ state: 'attached' });
+    const drag = await page.evaluate(() => [...document.querySelectorAll('[data-plane]')].map((p) => {
+      const b = document.querySelector(`[data-bone="${p.dataset.plane}"]`);
+      return { id: p.dataset.plane, ok: !!b && b.parentElement === p.parentElement && p.parentElement.hasAttribute('data-plane-group') && (b.style.display === 'none') === (p.style.display === 'none') && b.previousElementSibling === p, out: p.style.display === 'none' };
+    }));
+    expect(drag.map((d) => d.id).sort()).toEqual([...planes].sort());
+    expect(drag.filter((d) => !d.ok)).toEqual([]);
+    if (dx === 120) expect(drag.filter((d) => d.out).length).toBeGreaterThan(0);
+    expect(await line()).toBe(thick); // the camera fit changes with the angle, the stroke waits for the end
+  }
+  await page.mouse.up();
+  await act(page);
+  await same('after the drag');
+});
+
+test('Mesa_Esqueleto_BotaoAoAlcance', async ({ page }) => {
+  await openFolder(page, FIXTURE);
+  await openMesaHere(page);
+  await set(page, { mesa: { ...(await prefs(page)), camOpen: true } });
+  const banner = page.locator('[data-ui="mesa"] [role="status"]', { hasText: 'mudaram no disco' });
+  const reached = () => bonesButton(page).evaluate((el) => { const b = el.getBoundingClientRect(); return [0.1, 0.5, 0.9].every((k) => [0.1, 0.5, 0.9].every((j) => el.contains(document.elementFromPoint(b.x + b.width * k, b.y + b.height * j)))); });
+  const eg = await idOf(page, '.eg');
+  for (const hidden of [false, true]) {
+    if (hidden) await pressH(page, eg);
+    for (const stale of [null, ['style.css']]) {
+      await set(page, { stale });
+      await expect(banner).toHaveCount(stale ? 1 : 0);
+      for (const [width, height] of [[390, 700], [640, 760], [1024, 760], [1280, 480], [1280, 560], [1440, 900]]) {
+        await page.setViewportSize({ width, height });
+        const step = `${width}x${height} ${stale} ${hidden}`;
+        await expect(camPanel(page), step).toBeVisible();
+        await expect.poll(reached, step).toBe(true);
+        const b = await bonesButton(page).boundingBox(), s = await stageBox(page);
+        expect(Math.abs(s.x + s.width - 12 - (b.x + b.width)), step).toBeLessThanOrEqual(1);
+      }
+    }
+  }
 });
