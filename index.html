@@ -2137,6 +2137,7 @@ class Component extends DCLogic {
     this.undoHash[curLayout.id] = incomplete ? null : hash; // null: no trustworthy hash, so the next complete load drops what was stacked meanwhile
     if (newProject || !this.state.project || this.state.project.layoutId !== curLayout.id) [this.camMoved, this.isoMoved, this.branchMoved] = (vw && vw.moved) || [false, false, false];
     this.hiddenEls.clear(); // a load shows everything; switchLayout may still be cancelled, so it does not
+    if (UI === 'mesa') this.leavePage();
     this.setState({ stale: null, drift: null, hidden: null, project: { name, man, warn, utility, snapMock, mockPath, states, stateName: curState ? curState.name : null, layouts: layouts.map(l => ({ id: l.id, name: l.name })), layoutId: curLayout.id, inter }, layoutBadges, layoutPend, loadError: null, pageW: W, pageH: H, selId: (keep && keep.selId) || (vw && vw.selId) || '0', isoId: (keep && keep.isoId) || (vw && vw.isoId) || null, changes: restored, requests: reqs, reqSel: null, mdOpen: false, pending: null, buf: {}, units: {}, codeBuf: {}, hierCode: {}, elCode: {}, elOpen: {}, treeClosed: {}, cssRules: {}, fileText: {}, interSel: 'mode', focus: null, ...(keep || keepCam ? {} : vw ? { yaw: vw.yaw, tilt: vw.tilt, zoom: vw.zoom, panX: vw.panX, panY: vw.panY, flat: vw.flat } : { yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, ...(UI === 'mesa' && newProject ? { flat: true } : {}) }), ...(keep ? {} : { explodeFrom: vw ? vw.explodeFrom : null, collapseAt: vw ? vw.collapseAt : null }), active: 0, solo: false }, () => { if (seq !== this.loadSeq) return; this.scan(); if (keep) this.select(keep.selId, true); else if (vw && this.state.selId !== '0') this.select(this.state.selId, true); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => this.scanSoon()); if (fw && keepCam) { const sv = this.spreadView(); if (sv) this.setState({ focus: { x: fw.x - sv.offs[sv.ai], y: fw.y, zd: fw.zd } }); } if (ps) this.enterSpread(ps.spread, ps.cam, { seq, man, activeId: curLayout.id, pageW: W, pageH: H }); });
     this.setState(s => ({ coverage: s.coverage && s.coverage.status === 'error' && s.coverage.error === COV_LOADING ? null : s.coverage })); // the "still loading" notice ends with the load; a real result or error stays
     setTimeout(() => { const n = this.state.nodes.length; if (this.state.project && n <= 1) this.setState({ loadError: { title: 'O mock tem só a raiz.', body: (autoNote ? autoNote + '\n\n' : '') + 'Isto costuma ser um shell de app (um <div id="app"> vazio): o DOM é montado por JavaScript, que o loader nunca executa. Rode tools/layers-snapshot.js no app aberto e salve o resultado como o mock.' } }); }, 400);
@@ -3736,13 +3737,18 @@ class Component extends DCLogic {
   }
   // Light Table: one hover at a time, and the row that set it. Rows are reused by index, so a row that goes away sends no mouseleave: keepList() clears it.
   hoverRow(e, patch) { this._hov = e && { el: e.currentTarget, id: e.currentTarget.dataset.nodeId }; this.setState({ hoverLayer: null, hoverId: null, hoverIds: null, ...patch }); }
-  // Light Table, after each update: drops the hover of a row that is gone and gives the focus back to the row that had it, or to one that is there.
+  // Light Table, after each update: drops the hover of a row that is gone and gives the focus back to the row that had it, to one that is there, or to the search when the list is empty.
   keepList() {
     const h = this._hov; if (h && (!h.el.isConnected || h.el.dataset.nodeId !== h.id)) this.hoverRow(null);
     const box = this.treeScrollRef.current, key = this._treeKeep, a = document.activeElement; if (!box || key === null || !(a === document.body || box.contains(a))) return;
     const at = a.closest('[data-node-id],[data-code-key]'); if (at && key === (at.dataset.codeKey === undefined ? at.dataset.nodeId : 'c:' + at.dataset.codeKey)) return;
     const row = box.querySelector(key.startsWith('c:') ? '[data-code-key="' + CSS.escape(key.slice(2)) + '"]' : '[data-node-id="' + CSS.escape(key) + '"]'), own = row ? [...row.querySelectorAll('button,textarea')] : [];
-    [own[this._treeCtl], ...own, ...box.querySelectorAll('[data-node-id] button')].some(b => { if (b) b.focus({ preventScroll: true }); return b && document.activeElement === b; }); // a hidden arrow takes no focus
+    [own[this._treeCtl], ...own, ...box.querySelectorAll('[data-node-id] button'), document.querySelector('[data-mesa="left"] input[type="search"]')].some(b => { if (b) b.focus({ preventScroll: true }); return b && document.activeElement === b; }); // a hidden arrow takes no focus
+  }
+  // Light Table, when a load mounts: the ids of the hovered row and of the element menu are of the page that leaves.
+  leavePage() {
+    if (this._hov) this.hoverRow(null);
+    const m = this.ctxRef.current; this.closeCtx(!!m && m.contains(document.activeElement));
   }
   // Another list or another search starts at the top, with nothing hovered.
   freshList(patch) {

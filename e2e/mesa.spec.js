@@ -2756,6 +2756,22 @@ test('Mesa_Lista_LinhaSome_SemRealcePreso', async ({ page }) => {
   await noHover(page);
 });
 
+// the ids of a hovered row are positions of the page that was read before
+test('Mesa_Lista_RecargaComLinhaSobOPonteiro_SemRealceErrado', async ({ page }) => {
+  await openFolder(page, FIXTURE);
+  await openMesaHere(page);
+  await listMode(page, 'Regras');
+  const html = await readDisk(page, 'index.html'), { key, uses } = await ruleOfEl(page, 'main .subjects > div');
+  await stage(page).focus();
+  await nameBtn(rowOf(rules(page), key)).hover();
+  expect(await page.evaluate(() => [...window.__logic.state.hoverIds])).toEqual(uses);
+  await writeDisk(page, 'index.html', html.replace('<main>', '<p class="novo">novo</p><main>'));
+  await page.keyboard.press('r');
+  await expect.poll(() => page.evaluate(() => window.__logic.mockRoot.querySelectorAll('.novo').length)).toBe(1);
+  await expect.poll(async () => (await ruleOfEl(page, 'main .subjects > div')).uses).not.toEqual(uses);
+  await noHover(page);
+});
+
 test('Mesa_Lista_Teclado_FocoNaoCaiNoCorpo', async ({ page }) => {
   await openTall(page);
   await listMode(page, 'Árvore');
@@ -2858,6 +2874,26 @@ test('Mesa_BuscaPorValor_EsperaEAcompanha', async ({ page }) => {
   await expect.poll(async () => (await valueHits(page)).length).toBe(before.length - 1);
   expect((await marked()).filter((c) => c === 'eg')).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('Mesa_BuscaPorValor_RecargaComFocoNaLinha_VaiAoCampo', async ({ page }) => {
+  await openFolder(page, FIXTURE);
+  await openMesaHere(page);
+  await searchValue(page, '2rem');
+  const reload = async () => {
+    const root = await page.evaluateHandle(() => window.__logic.mockRoot);
+    await page.evaluate(() => { window.__logic.reloadProject(); });
+    await page.waitForFunction((r) => window.__logic.mockRoot !== r, root);
+    await expect.poll(async () => (await valueHits(page)).length).toBe(17);
+    await expect(tree(page).locator('[data-node-id]').first()).toBeVisible();
+  };
+  // the focus outside the list stays where it is
+  await stage(page).focus();
+  await reload();
+  await expect(stage(page)).toBeFocused();
+  await nameBtn(rowOf(tree(page), await idOf(page, 'main .subjects .eg'))).focus();
+  await reload();
+  await expect(searchBox(page)).toBeFocused();
 });
 
 // The pressed button is the list on screen; a search stays in Regras, and only Níveis goes to the tree.
@@ -3090,6 +3126,24 @@ test('Mesa_MenuDireito_AtrasDaConfirmacao', async ({ page }) => {
   await expect(elMenu(page)).toBeVisible();
   await expect(first).toBeFocused();
   await page.keyboard.press('Escape');
+  await expect(elMenu(page)).toHaveCount(0);
+  await expect(stage(page)).toBeFocused();
+});
+
+// the accepted reload closes the menu: its layers and its element are of the page that left
+test('Mesa_MenuDireito_FechaNaRecarga', async ({ page }) => {
+  await openFolder(page, FIXTURE);
+  await openMesaHere(page);
+  await edit(page, 'main h1', 'color', 'rgb(255, 0, 0)', 'one');
+  await openOn(page, await idOf(page, 'main .eg h3'));
+  const ask = () => page.evaluate(() => { window.__logic.reloadProject(); });
+  await ask();
+  await confirmation(page).getByRole('button', { name: 'Cancelar' }).click();
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(elMenu(page)).toBeVisible();
+  await ask();
+  await confirmation(page).getByRole('button', { name: 'Recarregar' }).click();
+  await expect.poll(async () => (await live(page, 'changes')).length).toBe(0);
   await expect(elMenu(page)).toHaveCount(0);
   await expect(stage(page)).toBeFocused();
 });
