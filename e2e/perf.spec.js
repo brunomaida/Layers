@@ -127,15 +127,16 @@ test('Mesa_BuscaPorValor_Ate200ms', async ({ page }) => {
   await waitForScan(page, 1000, 40_000);
   await act(page);
   const got = await page.evaluate(() => {
-    const l = window.__logic, query = LayersCore.valueQuery('2rem');
+    const l = window.__logic, query = LayersCore.valueQuery('1rem');
     l.state.nodes.forEach((n) => l.hitsOf(l.els[n.id]));
     const runs = []; let found = 0;
-    for (let i = 0; i < 5; i++) { const t0 = performance.now(); found = l.valueScan(query, '2rem').size; runs.push(performance.now() - t0); }
+    for (let i = 0; i < 5; i++) { const t0 = performance.now(); found = l.valueScan(query, '1rem').size; runs.push(performance.now() - t0); }
     return { runs, median: [...runs].sort((a, b) => a - b)[2], nodes: l.state.nodes.length, found };
   });
   rec('search/value/1500-tags-ms', got.median, { runs: got.runs, nodes: got.nodes, found: got.found });
   console.log(`value search: ${got.nodes} nodes, ${got.found} found, median ${got.median.toFixed(1)} ms (${got.runs.map((x) => x.toFixed(1))})`);
   expect(got.nodes).toBeGreaterThanOrEqual(1000);
+  expect(got.found).toBeGreaterThan(0); // the labels of what was found are part of the cost
   expect(got.median).toBeLessThan(200);
 });
 
