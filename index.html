@@ -1140,11 +1140,22 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
   <div ref="{{ stageRef }}" data-mesa="stage" tabIndex="0" aria-label="Página" onWheel="{{ onWheel }}" onMouseDown="{{ onDown }}" onDoubleClick="{{ onStageDbl }}" onContextMenu="{{ onStageCtx }}" style="grid-area:2 / 2;position:relative;overflow:hidden;outline-offset:-2px;user-select:none;cursor:{{ stageCursor }}">
     {{ scene }}
   </div>
-  <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
-  <div data-mesa="bar" style="grid-area:2 / 2;align-self:start;z-index:7;min-width:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px;padding:12px;pointer-events:none">
-    <sc-if value="{{ hiddenNote }}" hint-placeholder-val="{{ false }}"><div role="status" style="pointer-events:auto;display:flex;align-items:center;gap:10px;min-height:34px;box-sizing:border-box;padding:0 5px 0 11px;border-radius:6px;background:var(--bg1)"><span>{{ hiddenNote }}</span><button type="button" onClick="{{ showAll }}" onFocus="{{ noticeFocus }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;min-height:24px;padding:3px 7px;font-weight:600;text-decoration:underline;text-underline-offset:3px" style-hover="background:var(--bg2)">Mostrar tudo</button></div></sc-if>
+  <!-- one column over the stage: the banner pushes the bar down instead of covering it -->
+  <div style="grid-area:2 / 2;align-self:start;min-width:0;display:flex;flex-direction:column;pointer-events:none">
+    <sc-if value="{{ staleOpen }}" hint-placeholder-val="{{ false }}">
+      <div role="status" style="align-self:center;z-index:9;pointer-events:auto;box-sizing:border-box;width:560px;max-width:calc(100% - 24px);margin-top:10px;padding:10px 10px 10px 16px;border-radius:10px;background:var(--fg0);color:var(--bg1);box-shadow:0 14px 34px var(--shadow2);display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px">
+        <span style="flex:1 1 200px;min-width:0;overflow-wrap:anywhere">{{ staleMsg }}</span>
+        <sc-if value="{{ staleReload }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ staleReloadGo }}" style="line-height:inherit;outline-color:currentColor;border:1px solid currentColor;border-radius:6px;background:transparent;cursor:pointer;padding:7px 11px;font-weight:600">Recarregar</button></sc-if>
+        <sc-if value="{{ staleLayout }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ staleLayoutGo }}" style="line-height:inherit;outline-color:currentColor;border:1px solid currentColor;border-radius:6px;background:transparent;cursor:pointer;padding:7px 11px;font-weight:600">Analisar de novo</button></sc-if>
+        <button type="button" aria-label="Ignorar" title="Ignorar" onClick="{{ staleIgnore }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0;outline-color:currentColor"><svg width="13" height="13" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+      </div>
+    </sc-if>
+    <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
+    <div data-mesa="bar" style="z-index:7;min-width:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px;padding:12px;pointer-events:none">
+      <sc-if value="{{ hiddenNote }}" hint-placeholder-val="{{ false }}"><div role="status" style="pointer-events:auto;display:flex;align-items:center;gap:10px;min-height:34px;box-sizing:border-box;padding:0 5px 0 11px;border-radius:6px;background:var(--bg1)"><span>{{ hiddenNote }}</span><button type="button" onClick="{{ showAll }}" onFocus="{{ noticeFocus }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;min-height:24px;padding:3px 7px;font-weight:600;text-decoration:underline;text-underline-offset:3px" style-hover="background:var(--bg2)">Mostrar tudo</button></div></sc-if>
+    </div>
+    </sc-if>
   </div>
-  </sc-if>
   <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
   <div data-mesa="cam" style="grid-area:2 / 2;z-index:8;min-width:0;min-height:0;box-sizing:border-box;padding-top:4px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;pointer-events:none">
     <sc-if value="{{ camOpen }}" hint-placeholder-val="{{ false }}">
@@ -1198,14 +1209,6 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
   <sc-if value="{{ colR.open }}" hint-placeholder-val="{{ true }}">
     <div role="separator" tabindex="0" aria-orientation="vertical" aria-label="Largura da coluna do elemento" aria-valuenow="{{ colR.px }}" aria-valuemin="{{ colR.min }}" aria-valuemax="{{ colR.max }}" title="Arrastar: largura. Dois cliques: padrão" onPointerDown="{{ colR.down }}" onPointerMove="{{ colR.move }}" onPointerUp="{{ colR.up }}" onPointerCancel="{{ colR.cancel }}" onLostPointerCapture="{{ colR.cancel }}" onDoubleClick="{{ colR.reset }}" onKeyDown="{{ colR.key }}" style="grid-area:2 / 3;justify-self:start;width:8px;z-index:9;cursor:col-resize;touch-action:none;user-select:none"></div>
   </sc-if>
-  </sc-if>
-  <sc-if value="{{ staleOpen }}" hint-placeholder-val="{{ false }}">
-    <div role="status" style="grid-area:2 / 2;place-self:start center;z-index:9;box-sizing:border-box;width:560px;max-width:calc(100% - 24px);margin-top:10px;padding:10px 10px 10px 16px;border-radius:10px;background:var(--fg0);color:var(--bg1);box-shadow:0 14px 34px var(--shadow2);display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px">
-      <span style="flex:1 1 200px;min-width:0;overflow-wrap:anywhere">{{ staleMsg }}</span>
-      <sc-if value="{{ staleReload }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ staleReloadGo }}" style="line-height:inherit;outline-color:currentColor;border:1px solid currentColor;border-radius:6px;background:transparent;cursor:pointer;padding:7px 11px;font-weight:600">Recarregar</button></sc-if>
-      <sc-if value="{{ staleLayout }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ staleLayoutGo }}" style="line-height:inherit;outline-color:currentColor;border:1px solid currentColor;border-radius:6px;background:transparent;cursor:pointer;padding:7px 11px;font-weight:600">Analisar de novo</button></sc-if>
-      <button type="button" aria-label="Ignorar" title="Ignorar" onClick="{{ staleIgnore }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0;outline-color:currentColor"><svg width="13" height="13" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
-    </div>
   </sc-if>
   <sc-if value="{{ mesaStart }}" hint-placeholder-val="{{ false }}">
     <section aria-label="Nenhum projeto aberto" style="grid-area:2 / 2;place-self:center;z-index:8;box-sizing:border-box;width:460px;max-width:calc(100% - 40px);max-height:calc(100% - 40px);overflow:hidden auto;padding:22px 24px;border-radius:12px;background:var(--bg1);display:flex;flex-direction:column;gap:12px">
@@ -2677,6 +2680,7 @@ class Component extends DCLogic {
     });
   }
   branchFrom(id) {
+    this.showEl(id);
     const s = this.state, front = s.flat && !s.yaw && !s.tilt;
     this.setBranch({ flat: true, explodeFrom: id, collapseAt: null, spacing: LayersCore.planeDepth(s.mesa.depth).spacing, ...(front ? { yaw: -32, tilt: 30 } : { yaw: s.flat ? s.yaw : s.yaw - 32 }) }, id);
   }
@@ -3352,7 +3356,9 @@ class Component extends DCLogic {
     this.els = els; if (stale && this.state.changes.length > 1) this.repaint(this.state.changes, this.state.changes); // another pending change may win a node now
     const selId = byId[this.state.selId] ? this.state.selId : '0';
     const ef = this.state.explodeFrom; // S3.5: raiz do ramo que sumiu no scan desfaz o ramo
-    this.setState({ nodes, byId, maxDepth, selId, hidden: this.hiddenIn(els), isoId: this.state.isoId && byId[this.state.isoId] ? this.state.isoId : null, ...(ef && !byId[ef] ? { explodeFrom: null, collapseAt: null } : {}), ...(this.state.ctx && !byId[this.state.ctx.id] ? { ctx: null } : {}) });
+    const hidden = this.hiddenIn(els), iso = this.state.isoId, br = this.branchInfo(), gone = id => !!hidden && hidden.all.has(id); // ids are positions: that of the isolation or of the branch may now be a hidden element's
+    this.setState({ nodes, byId, maxDepth, selId, hidden, isoId: iso && byId[iso] && !gone(iso) ? iso : null, ...(ef && !byId[ef] ? { explodeFrom: null, collapseAt: null } : {}), ...(this.state.ctx && !byId[this.state.ctx.id] ? { ctx: null } : {}) });
+    if (br && gone(ef)) this.setPlane(0); // as hideEl does
     this.releaseForce(selId); // the forced element may be gone, or its id taken by another
   }
 
@@ -3761,7 +3767,8 @@ class Component extends DCLogic {
   }
   isolate(id) { const n = this.state.byId[id]; if (!n) return; this.showEl(id); this.isoMoved = true; this.setState({ isoId: id, selId: id, active: n.depth, solo: false, buf: {}, units: {} }, () => this.frame(id)); }
   frame(id, keepZoom) {
-    const s = this.state; const n = s.byId[id]; if (!n) return; this.camMoved = true; const set = s.nodes.filter(m => m.id === id || m.id.startsWith(id + '.'));
+    const s = this.state; const n = s.byId[id], gone = s.hidden && s.hidden.all; if (!n || (gone && gone.has(id))) return; this.camMoved = true; // nothing to frame where an element is hidden
+    const set = s.nodes.filter(m => (m.id === id || m.id.startsWith(id + '.')) && !(gone && gone.has(m.id)));
     if (UI === 'mesa' && this.branchInfo()) { this.frameBranch(n, set, keepZoom); return; }
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, d1 = n.depth; set.forEach(m => { x0 = Math.min(x0, m.x); y0 = Math.min(y0, m.y); x1 = Math.max(x1, m.x + m.w); y1 = Math.max(y1, m.y + m.h); d1 = Math.max(d1, m.depth); });
     const { spacing, yr, fit } = this.cam(); const tr = Math.abs(s.tilt) * Math.PI / 180; const zspan = (d1 - n.depth) * spacing;
@@ -5013,7 +5020,7 @@ class Component extends DCLogic {
   // The right-click menu of an element: the layers it was opened on, then what can be done with it.
   menuVals() {
     const s = this.state, c = s.ctx, n = c && s.byId[c.id]; if (!n) return { elMenu: false };
-    const br = this.branchInfo(), top = !!br && br.root === n, tint = this.sceneLook().tint, act = fn => () => { this.ctxFrom = null; this.closeCtx(true); fn(); }; // what acts gives the focus to the stage
+    const br = this.branchInfo(), top = !!br && br.root === n, tint = this.sceneLook().tint, act = fn => e => { this.eatDouble(e); this.ctxFrom = null; this.closeCtx(true); fn(); }; // what acts gives the focus to the stage
     const joined = !!br && br.set.has(n.id) && br.collapseAt !== null && n.depth >= br.collapseAt;
     return { elMenu: true, ctxRef: this.ctxRef, ctxKey: this.ctxKey, ctxPrevent: e => e.preventDefault(), ctxX: c.fx + 'px', ctxY: c.fy + 'px',
       ctxLayers: c.stack.filter(id => s.byId[id]).map(id => { const l = s.byId[id], on = id === c.id; return { id, name: l.name, size: Math.round(l.w) + ' × ' + Math.round(l.h), color: tint[l.depth], on: on ? 'true' : 'false', weight: on ? 700 : 400, fg: on ? 'var(--sel)' : 'var(--fg0)',

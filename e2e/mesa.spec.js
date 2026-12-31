@@ -3865,3 +3865,150 @@ test('Mesa_Esconder_ForaDasOutrasLeituras', async ({ page }) => {
     await pressH(page, eg);
   }
 });
+
+// ids are positions: without the first of the sibling cards, the hidden `.cs` takes the id `.mth` had
+const shiftToHidden = async (page, then) => {
+  await openMesa(page, FIXTURE);
+  const mth = await idOf(page, '.mth');
+  await pressH(page, await idOf(page, '.cs'));
+  await act(page, then, mth);
+  const was = await view(page);
+  await page.evaluate(() => { const l = window.__logic; l.mockRoot.querySelector('.eg').remove(); l.scan(); });
+  await act(page);
+  expect(await idOf(page, '.cs')).toBe(mth);
+  return was;
+};
+
+test('Mesa_Esconder_IsolamentoEmIdDeslocado_Sai', async ({ page }) => {
+  const was = await shiftToHidden(page, 'isolate');
+  expect(await live(page, 'isoId')).toBe(null);
+  expect((await drawn(page)).length).toBeGreaterThan(50);
+  expect(await view(page)).toEqual(was);
+});
+
+test('Mesa_Esconder_RamoEmIdDeslocado_VoltaAPlana', async ({ page }) => {
+  await shiftToHidden(page, 'branchFrom');
+  expect(await live(page, 'explodeFrom')).toBe(null);
+  expect(await view(page)).toMatchObject(CENTERED);
+  await expect(branchBand(page)).toHaveCount(0);
+});
+
+test('Mesa_Esconder_SepararDaqui_MostraAntes', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const eg = await idOf(page, '.eg'), h3 = await idOf(page, 'main .eg h3');
+  // on what is hidden, and on what is inside it
+  for (const id of [eg, h3]) {
+    await pressH(page, eg);
+    await choose(page, id, 'Separar a partir daqui');
+    expect(await live(page, 'explodeFrom'), id).toBe(id);
+    expect(await drawn(page), id).toContain(id);
+    await expect(notice(page)).toHaveCount(0);
+    await act(page, 'branchClear');
+  }
+});
+
+test('Mesa_Esconder_AvisoDeArquivo_NaoCobre', async ({ page }) => {
+  await openFolder(page, FIXTURE);
+  await openMesaHere(page);
+  await pressH(page, await idOf(page, '.eg'));
+  await set(page, { stale: ['style.css'] });
+  const banner = page.locator('[data-ui="mesa"] [role="status"]', { hasText: 'mudaram no disco' });
+  // the point in the middle of each button reaches it
+  const covered = () => page.evaluate(() => [...document.querySelectorAll('[data-ui="mesa"] [role="status"] button')].filter((el) => {
+    const b = el.getBoundingClientRect();
+    return !el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+  }).map((el) => el.getAttribute('aria-label') || el.textContent));
+  for (const width of [390, 640, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 760 });
+    await expect(banner).toBeVisible();
+    await expect(showAll(page)).toBeVisible();
+    expect(await page.locator('[data-ui="mesa"] [role="status"] button').count()).toBe(3);
+    await expect.poll(covered, `${width}`).toEqual([]);
+  }
+  await showAll(page).click();
+  await expect(notice(page)).toHaveCount(0);
+  await expect(banner).toBeVisible();
+});
+
+// the middle of what is in view of a branch of the page, in x
+const centreOf = (page, root) => page.evaluate((r) => {
+  const s = window.__logic.state, set = s.nodes.filter((m) => (m.id === r || m.id.startsWith(`${r}.`)) && !(s.hidden && s.hidden.all.has(m.id)));
+  return (Math.min(...set.map((m) => m.x)) + Math.max(...set.map((m) => m.x + m.w))) / 2;
+}, root);
+
+test('Mesa_Esconder_Enquadrar_SoOQueSeVe', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const eg = await idOf(page, '.eg'), right = await idOf(page, '.right'), parent = parentOf(right);
+  await set(page, { mesa: { ...(await prefs(page)), camOpen: true } });
+  // f, c and the camera button do nothing on a hidden element
+  await pressH(page, eg);
+  await act(page, 'select', eg);
+  await act(page, 'orbit', 10, 10);
+  const still_ = await view(page);
+  await stage(page).focus();
+  for (const key of ['f', 'c']) {
+    await page.keyboard.press(key);
+    await act(page);
+    expect(await view(page), key).toEqual(still_);
+  }
+  await camBtn(page, 'Enquadrar a seleção').click();
+  await act(page);
+  expect(await view(page)).toEqual(still_);
+  await act(page, 'showAll');
+  // what is hidden inside does not count, flat or with a separated branch
+  const all = await centreOf(page, parent);
+  await pressH(page, right);
+  const seen = await centreOf(page, parent);
+  expect(Math.abs(seen - all)).toBeGreaterThan(20);
+  for (const separated of [false, true]) {
+    if (separated) await act(page, 'branchFrom', parent);
+    for (const key of ['f', 'c']) {
+      await act(page, 'select', parent);
+      await stage(page).focus();
+      await page.keyboard.press(key);
+      await act(page);
+      expect((await live(page, 'focus')).x, `${key} ${separated}`).toBeCloseTo(seen, 3);
+    }
+  }
+});
+
+test('Mesa_Esconder_DuploCliqueNoMenu_NaoIsola', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  const eg = await idOf(page, '.eg'), mth = await idOf(page, '.mth');
+  // every item of the menu closes it with the first click
+  for (const [id, name] of [[eg, 'Esconder'], [mth, 'Só este nível']]) {
+    await openOn(page, id);
+    const was = await view(page);
+    await elItem(page, name).dblclick();
+    await act(page);
+    expect([await live(page, 'isoId'), await view(page)], name).toEqual([null, was]);
+    expect(await live(page, 'selId'), name).toBe(id === eg ? parentOf(eg) : mth);
+  }
+  expect(await drawnIn(page, eg)).toEqual([]);
+  expect(await live(page, 'solo')).toBe(true);
+});
+
+test('Mesa_Esconder_OutroEstadoECargaQueFalha_MostraTudo', async ({ page }) => {
+  await openFolder(page, 'multi-layout');
+  await openMesaHere(page);
+  const id = '0.0';
+  const shown = async () => {
+    await onLayout(page, 'main');
+    await expect.poll(() => drawn(page)).toContain(id);
+    await expect(notice(page)).toHaveCount(0);
+    expect(await live(page, 'hidden')).toBe(null);
+    await act(page);
+  };
+  await pressH(page, id);
+  await expect(notice(page)).toBeVisible();
+  await act(page, 'switchState', 'filled');
+  await page.waitForFunction(() => window.__logic.state.project.stateName === 'filled');
+  await shown();
+  await pressH(page, id);
+  await expect(notice(page)).toBeVisible();
+  await page.evaluate(() => window.__logic.switchLayout('broken'));
+  await page.waitForFunction(() => window.__logic.state.loadError && !window.__logic.state.project);
+  expect(await live(page, 'hidden')).toBe(null);
+  await page.keyboard.press('r');
+  await shown();
+});
