@@ -1142,7 +1142,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
   </div>
   <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
   <div data-mesa="bar" style="grid-area:2 / 2;align-self:start;z-index:7;min-width:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px;padding:12px;pointer-events:none">
-    <sc-if value="{{ hiddenNote }}" hint-placeholder-val="{{ false }}"><div role="status" style="pointer-events:auto;display:flex;align-items:center;gap:10px;min-height:34px;box-sizing:border-box;padding:0 5px 0 11px;border-radius:6px;background:var(--bg1)"><span>{{ hiddenNote }}</span><button type="button" onClick="{{ showAll }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;min-height:24px;padding:3px 7px;font-weight:600;text-decoration:underline;text-underline-offset:3px" style-hover="background:var(--bg2)">Mostrar tudo</button></div></sc-if>
+    <sc-if value="{{ hiddenNote }}" hint-placeholder-val="{{ false }}"><div role="status" style="pointer-events:auto;display:flex;align-items:center;gap:10px;min-height:34px;box-sizing:border-box;padding:0 5px 0 11px;border-radius:6px;background:var(--bg1)"><span>{{ hiddenNote }}</span><button type="button" onClick="{{ showAll }}" onFocus="{{ noticeFocus }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;min-height:24px;padding:3px 7px;font-weight:600;text-decoration:underline;text-underline-offset:3px" style-hover="background:var(--bg2)">Mostrar tudo</button></div></sc-if>
   </div>
   </sc-if>
   <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
@@ -2698,6 +2698,7 @@ class Component extends DCLogic {
   }
   componentDidUpdate(pp) {
     if (UI === 'mesa') { this.keepList(); this.fitCtx(); }
+    if (this.noticeBtn && !this.noticeBtn.isConnected) { this.noticeBtn = null; if (document.activeElement === document.body) this.stageRef.current.focus(); } // H or R emptied the notice under the focus
     if (UI === 'mesa' && (this._valQ !== this.state.treeQ || this._valNodes !== this.state.nodes)) this.valueSoon(); // the runtime passes no previous state
     this.observeTopBar(); this.observeTree();
     this.releaseForce(this.state.selId);
@@ -5122,7 +5123,7 @@ class Component extends DCLogic {
       ['Aparência', 'Tema, cor da seleção, tamanho do texto', true, () => this.openDlg('aparencia')],
     ].filter(([, , on]) => on).map(([t, d, , go]) => ({ t, d, go: () => { this.menuEscape(); go(); } }));
     const mesaHist = pv.histItems.map(h => ({ ...h, desc: (KIND[h.kind] || 'Pasta') + ', ' + (/^\d+ /.test(h.last) ? 'há ' : '') + h.last, fw: h.id === openId ? 700 : 600, pressed: h.pinned ? 'true' : 'false', pinBg: h.pinned ? 'var(--bg2)' : 'transparent', pinName: 'Fixar ' + h.name, rmName: 'Remover ' + h.name + ' da lista' }));
-    return { ...pv, ...this.camVals(), ...this.listVals(), ...this.menuVals(), onStageCtx: e => this.stageMenu(e), hiddenNote: s.hidden ? (s.hidden.roots.size === 1 ? '1 elemento escondido' : s.hidden.roots.size + ' elementos escondidos') : '', showAll: e => { this.eatDouble(e); toStage(() => this.showAll())(); }, mesaProject: has ? s.project.name : s.dirName || 'Projetos', mesaGrid: has ? cols.left + 'px minmax(0,1fr) ' + cols.right + 'px' : '0 minmax(0,1fr) 0',
+    return { ...pv, ...this.camVals(), ...this.listVals(), ...this.menuVals(), onStageCtx: e => this.stageMenu(e), hiddenNote: s.hidden ? (s.hidden.roots.size === 1 ? '1 elemento escondido' : s.hidden.roots.size + ' elementos escondidos') : '', showAll: e => { this.eatDouble(e); toStage(() => this.showAll())(); }, noticeFocus: e => { this.noticeBtn = e.currentTarget; }, mesaProject: has ? s.project.name : s.dirName || 'Projetos', mesaGrid: has ? cols.left + 'px minmax(0,1fr) ' + cols.right + 'px' : '0 minmax(0,1fr) 0',
       mesaProjRef: this.mesaProjRef, menuOpen, menuItems, menuClick: this.mesaMenuClick, menuKey: this.mesaMenuKey, menuBlur: this.menuH.mesaProj.blur,
       backInert: s.mesaDlg || pv.isConfirm ? '' : null, dlgInert: pv.isConfirm ? '' : null, dlgOpen: !!s.mesaDlg, dlgProjs, dlgApar: s.mesaDlg === 'aparencia', ...(s.mesaDlg === 'aparencia' ? this.aparVals() : {}), closeDlg: this.closeDlg,
       dlgBackdrop: e => { if (e.target === e.currentTarget) { e.preventDefault(); this.closeDlg(); } }, openProjs: () => this.openDlg('projetos'), openGh: () => this.openDlg('projetos', 'input'),

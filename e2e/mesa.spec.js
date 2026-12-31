@@ -3668,6 +3668,15 @@ test('Mesa_Esconder_MarcaEMostra', async ({ page }) => {
   await page.keyboard.press('h');
   await expect(notice(page)).toHaveCount(0);
   expect(await onBody(page)).toBe(false);
+  // H can empty the notice under the focus, which then goes to the stage; Esc does not empty it
+  await pressH(page, mth);
+  await showAll(page).focus();
+  await page.keyboard.press('Escape');
+  await expect(notice(page)).toBeVisible();
+  await act(page, 'select', mth);
+  await page.keyboard.press('h');
+  await expect(notice(page)).toHaveCount(0);
+  await expect(stage(page)).toBeFocused();
   // the other two lists have the mark, and no button
   await pressH(page, h3);
   await listMode(page, 'Níveis');
@@ -3798,8 +3807,10 @@ test('Mesa_Esconder_NaoFica', async ({ page }) => {
   await act(page, 'switchLayout', 'main');
   await back('main');
   await hidden();
+  await showAll(page).focus(); // R empties the notice under the focus
   await page.keyboard.press('r');
   await back('main');
+  await expect(stage(page)).toBeFocused();
   await hidden();
   await act(page, 'closeProject');
   await page.evaluate(() => window.__logic.useDir(window.__proj, true));
