@@ -100,7 +100,7 @@ Saem `hostTail`, `dropRootName`, `dropRootNames`, a opção `soloRoot` do core, 
 
 ### Página e fundo
 
-- O navegador pinta na janela inteira o fundo do `<html>`, ou o do `<body>` quando o do `<html>` é transparente. Sem nenhum dos dois, `page.bg` é a cor `Canvas` calculada com o `color-scheme` do `<html>`: branco, ou escuro quando ele é `dark`. Numa página de filho único esse fundo não pertence a camada nenhuma.
+- O navegador pinta na janela inteira o fundo do `<html>`, ou o do `<body>` quando o do `<html>` é transparente. Sem nenhum dos dois, `page.bg` fica transparente e a folha mostra `page.canvas`: a cor `Canvas` calculada com o `color-scheme` do `<html>`: branco, ou escuro quando ele é `dark`. Numa página de filho único esse fundo não pertence a camada nenhuma.
 - `scanRoot` devolve também `page: { canvas, bg, bgImg }`, lido por essa regra; `canvas` é sempre a cor `Canvas`, opaca. O palco pinta `page` numa folha de `pageW × pageH` atrás do L0: `canvas` embaixo, `bg` e `bgImg` por cima. Sem a base, um fundo translúcido ou uma imagem com transparência mostraria o palco do editor: `rgba(255,0,0,.5)` é `255,127,127` na página, e `137,9,9` com `color-scheme: dark`. A folha fica sem seleção, sem hover e fora da Árvore. Ela não se desloca na vista explodida e some ao isolar uma camada.
 - O fundo que foi para a folha não é pintado de novo no L0. Se o `<html>` tem fundo próprio, o do `<body>` fica no L0.
 - O nó `0` cujo fundo foi para a folha sai com `hasBg: false`, `bgImg: 'none'` e `onSheet: true`. O L0 `<body>` transparente recebe `onSheet: true` também quando o fundo da folha veio do `<html>`. Sem fundo do autor, não recebe. `onSheet` conta como fundo próprio em três lugares: no preenchimento de `Plane` (senão a Mesa cobre a página com 25% da cor do nível), em `painted` (senão o esqueleto trata o L0 como caixa que só agrupa) e em `showWire`.
@@ -124,7 +124,7 @@ Saem `hostTail`, `dropRootName`, `dropRootNames`, a opção `soloRoot` do core, 
 - Com vários filhos, o L0 casa as regras de `body`. As de `html`, que hoje ele também casa, deixam de ser alvo.
 - `authorInline` inclui o L0 nos dois casos: o `style` dele agora é do autor.
 - Uma regra que também atinge `<html>` ou `<body>` conta esses elementos no alcance (`pageEls`, `hasSibs`, `reachOf`) e no teste de seletor único. Hoje, editar `.card` em `body, .card{…}` não avisa que a página toda muda.
-- O mesmo vale entre layouts. `probeOne` conta também os blocos que casam em `<html>` e `<body>`, e `mountOther` devolve os `hits` dos dois; assim `alsoAffects` avisa que `body, .card{…}` muda outro layout. Um elemento que já é nó conta uma vez.
+- O mesmo vale entre layouts. `probeOne` conta também os blocos que casam em `<html>` e `<body>`, e `mountOther` devolve os `hits` dos dois e do L0, que hoje fica de fora; assim `alsoAffects` avisa que `body, .card{…}` muda outro layout. Um elemento que já é nó conta uma vez.
 - `man.rules` com a chave `"body"` passa a valer para o L0 `<body>`, como o nome diz.
 - Estado forçado: `forceNodes` e `markedSet` marcam de `pageEl` para baixo. O host deixa de receber marca.
 
@@ -142,14 +142,14 @@ Hoje uma ação de `interactions` com `body` ou `html` no seletor nunca acha alv
 
 Os ids não mudam. Um ajuste salvo pelo L0 que mirava uma regra de `html{}` não alcança mais o elemento. Ele continua na lista, mas não é gravado: um ajuste do L0 cujo bloco não casa mais com o `<body>` é recusado, com o motivo «regras de `html` não são editáveis pelo painel».
 
-Esse ajuste não pode prender as edições seguintes. `applyEdit` reaproveita o ajuste existente da mesma propriedade, camada e estado antes de escolher alvo. Quando o bloco do existente não casa mais com o elemento, ele sai da lista, a prévia dele é desfeita e a edição escolhe um alvo novo (`body{}` ou regra própria). Desfazer o traz de volta.
+Esse ajuste não pode prender as edições seguintes. `applyEdit` e `applyCodeText` (caixa de código do painel) reaproveitam o ajuste existente da mesma propriedade, camada e estado antes de escolher alvo. Quando o bloco do existente não casa mais com o elemento editado, ele sai da lista, a prévia dele é desfeita e a edição escolhe um alvo novo (`body{}` ou regra própria). Desfazer o traz de volta.
 
 ## Mudanças
 
 | Arquivo | O quê |
 |---|---|
 | `lib/layers-core.js` | `scopeSelector`, `scopeAst`, `parseSheet`, `buildOrigin`, `matchBlocks`, `varIndex`; sai `hostAttrsFromHtml` |
-| `index.html` | `buildProjectFromHtml`, `styleFor`, `mountMockDom`, `applyHostAttrs` (sai), `lodSnapshot`, `mountOther`, `matchOn`, `forceNodes`, `markedSet`, `pageEls`, `authorInline`, `twinCopies`, `proveSet`, `ctxOf`, `asked`, `scanRoot`, `LodPlane`, a folha da página; da S12.4c, `writtenBy` (perde o caso do `<div>` sintético), `Plane`, `painted`, `showWire`; do Interagir, `mockQ` e a contagem dada a `deadInteractions`; `probeOne` (alcance em outros layouts), `applyEdit` (ajuste antigo sem alvo), `frame` e `frameBranch`; o `transitionend` da busca por valor passa do L0 para o `<html>` |
+| `index.html` | `buildProjectFromHtml`, `styleFor`, `mountMockDom`, `applyHostAttrs` (sai), `lodSnapshot`, `mountOther`, `matchOn`, `forceNodes`, `markedSet`, `pageEls`, `authorInline`, `twinCopies`, `proveSet`, `ctxOf`, `asked`, `scanRoot`, `LodPlane`, a folha da página; da S12.4c, `writtenBy` (perde o caso do `<div>` sintético), `Plane`, `painted`, `showWire`; do Interagir, `mockQ` e a contagem dada a `deadInteractions`; `probeOne` (alcance em outros layouts), `applyEdit` e `applyCodeText` (ajuste antigo sem alvo), `frame` e `frameBranch`; o `transitionend` da busca por valor passa do L0 para o `<html>` |
 | `tools/layers-snapshot.js` | Grava todos os atributos do `<body>` menos `on*`, com `esc()` no valor, como já faz com os do `<html>`; hoje só `class`, e `body[data-theme]` se perde na captura |
 | `tools/layers-suggest.js` | Acha o L0 sem supor que é o último filho do shadow root |
 | Testes que supõem o DOM de hoje | `test/layers-core.test.js`, `test/forced-state.test.js`; em `e2e/`: `snap-fidelity`, `context-menu`, `origin-rule`, `origin-default`, `perf`, `spread`, `forced-state` (remonta o palco com `innerHTML`, que apaga `<html>` e `<body>`: passa a clonar), `effect-proof`, `tree-helpers.js`, `__snapshots__/tree.json` e `data/atual-dom-*.html` |
