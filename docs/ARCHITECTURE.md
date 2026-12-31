@@ -259,7 +259,7 @@ Com um diálogo aberto (Salvar, Exportar ou confirmação), `backInert` marca co
 - **Foco.** Ao fechar, volta a quem o tinha (`focusLayers`, agora também na tela atual); quando o diálogo veio do menu Ações, volta ao botão Ações (não num diálogo de confirmação). Na tela atual, o foco não é levado para dentro do diálogo ao abrir: no plano do Salvar, sem aviso na tela, o primeiro Tab chega ao campo Branch; com um, chega ao Fechar do aviso.
 - **Esc.** Fecha primeiro o diálogo, depois o que está atrás dele (menu de contexto, Atalhos, pergunta de escopo, Diff, Cobertura). Vale também nos campos Branch e Mensagem, e o que foi digitado ali se perde, como no Fechar.
 
-## Tela nova (`?ui=mesa`) e estado forçado (S12.4a, S12.4b)
+## Tela nova (`?ui=mesa`) e estado forçado (S12.4a, S12.4b, S12.4c)
 
 ```
  location.search ─▶ LayersCore.uiMode ─▶ UI = 'atual' | 'mesa'
@@ -270,7 +270,7 @@ Com um diálogo aberto (Salvar, Exportar ou confirmação), `backInert` marca co
       └─ host da página (pageRef), fora das duas
 ```
 
-**Raízes.** `ui` é lido uma vez, na carga, e não é gravado. Só a raiz ativa é montada e calculada. A da Mesa responde aos gestos do palco, às teclas de `MESA_KEYS` e a desfazer e refazer.
+**Raízes.** `ui` é lido uma vez, na carga, e não é gravado. Só a raiz ativa é montada e calculada. A da Mesa responde aos gestos do palco, às teclas de `MESA_KEYS`, a desfazer e refazer e às de `MESA_OWN_KEYS`, que só ela tem: `/` (busca), Shift+Enter (selecionar o pai), H (esconder ou mostrar) e K (esqueleto).
 
 **Casca.** Grade de três colunas sob o cabeçalho: Página, palco e elemento. `LayersCore.mesaCols` mantém o palco com 360 px enquanto der; coluna recolhida vira um trilho de 46 px, e a largura guardada só muda por arraste, seta ou dois cliques na divisória, por Restaurar padrões e por Importar. Sem projeto, as colunas somem e o palco mostra o cartão de abertura ou o de erro; o de abertura espera `booted`, quando a carga já decidiu que não há projeto. Menu do projeto, diálogos (Abrir projeto, Aparência), confirmação, aviso de arquivo mudado e toast ficam dentro da raiz; com diálogo ou confirmação abertos, o que está atrás fica `inert` e o teclado é da camada de cima.
 
@@ -278,9 +278,9 @@ Com um diálogo aberto (Salvar, Exportar ou confirmação), `backInert` marca co
 
 **Tema.** `LayersCore.mesaVars(prefs, sysDark)` gera as variáveis de cor a partir de `MESA_THEMES` e `MESA_SELS`; `applyTheme` as escreve no `documentElement`. Fora o Importar, toda mudança de preferência passa por `setMesa(patch)`, que valida com `mesaPrefs` e reaplica o tema. Com Seguir o sistema, um listener de `prefers-color-scheme` troca `sysDark` sem recarregar.
 
-**Câmera.** O painel da câmera é um irmão da célula do palco na grade, com `pointer-events` só nos filhos, então ponteiro e roda sobre ele não chegam ao palco. Já o arraste que começou no palco segue por cima de painel, aviso, cartão e toast e termina em qualquer soltura: enquanto dura, `stageMove` e `stageUp` escutam na janela. Os ângulos enquadram a página inteira (`frame('0')`) e o Plano em 0 volta à página plana e centrada.
+**Câmera.** O painel da câmera é um irmão da célula do palco na grade, com `pointer-events` só nos filhos, então ponteiro e roda sobre ele não chegam ao palco. Já o arraste que começou no palco segue por cima de painel, aviso, cartão e toast e termina em qualquer soltura: enquanto dura, `stageMove` e `stageUp` escutam na janela. Os ângulos enquadram a página inteira (`frame('0')`) e o Plano em 0 volta à página plana e centrada. `slidePlane` grava a distância (`mesa.depth`) no fim do arraste, e nada em 0; pelo teclado, grava cada passo, e em 0 devolve a maior distância desde que o deslizador ganhou o foco.
 
-**Preferências e câmera.** Na Mesa, `uiSnapshot()` devolve as chaves de `layers/v1/ui` como foram lidas na carga e só troca `mesa`, validada por `LayersCore.mesaPrefs`. A exceção é Importar: tema e painéis da tela atual que vêm no arquivo são gravados como ela os gravaria, sem mexer na Mesa aberta. A Mesa abre plana e centrada; enquanto o usuário não mexe na câmera (`camMoved`) nem isola um elemento (`isoMoved`), `mesaSession` regrava o que estava guardado, e só no layout em que foi guardado (`viewLayout`).
+**Preferências e câmera.** Na Mesa, `uiSnapshot()` devolve as chaves de `layers/v1/ui` como foram lidas na carga e só troca `mesa`, validada por `LayersCore.mesaPrefs`. A exceção é Importar: tema e painéis da tela atual que vêm no arquivo são gravados como ela os gravaria, sem mexer na Mesa aberta. A Mesa abre plana e centrada; enquanto o usuário não mexe na câmera (`camMoved`) nem isola um elemento (`isoMoved`) nem separa ou recolhe um ramo (`branchMoved`), `mesaSession` regrava o que estava guardado, e só no layout em que foi guardado (`viewLayout`). Com o último projeto ainda por abrir, mexer na câmera também não troca a vista guardada dele. As três marcas são de cada layout: `switchLayout` as guarda em `viewCache` com a vista, e toda carga que monta outro layout ou projeto usa as guardadas dele, ou nenhuma. Recarregar, Reanalisar e trocar de estado no mesmo layout as mantêm; `unloadProject` as limpa.
 
 ```
  .eg:hover .t ─ scopeSelector ─▶ .eg:is(:hover, [data-layers-force~="hover"]) .t
@@ -294,6 +294,26 @@ Com um diálogo aberto (Salvar, Exportar ou confirmação), `backInert` marca co
 - **Prévia.** `shown` mostra a mudança de estado só em nó marcado, e esconde a normal onde uma regra do estado vence a dela.
 - **Palco.** Do primeiro estado forçado em diante, `syncStage` põe no palco o CSS dos arquivos e tira o estilo direto do que foi gravado em `.css` nesta carga e neste layout.
 - **Prova.** `proveLayout` faz a rodada sem marca, que compara todos os elementos, e uma por conjunto de estados, que compara só os alvos; nela, o conjunto provado é pintado por último. `apartWhenForced` divide a rodada quando marcar os alvos juntos muda as regras deles.
+
+**Coluna da Página (S12.4c).** Níveis, Árvore e Regras são uma lista só (`role="list"`, um contêiner de rolagem). `levelLines()`, `treeLines()` e `ruleLines()` montam uma linha por item, `listWindow()` escolhe as montadas e `rowVals()` pinta só essas; `treeLines`, `ruleLines` e `listWindow` são as mesmas da árvore e das regras da tela atual. `mesaList()` diz a lista na tela: com Níveis guardado e texto na busca, é a Árvore. `keepList()`, depois de cada atualização, solta o realce de uma linha que sumiu e devolve o foco à linha que tinha, a outra ou, com a lista vazia, à busca. `leavePage()`, quando uma carga monta, solta o realce da linha sob o ponteiro e fecha o menu do elemento, porque os ids são da página anterior.
+
+```
+ state.nodes ─┬─ levelLines() ─┐
+              ├─ treeLines()  ─┼─▶ listWindow() ─▶ rowVals() ─▶ coluna da Página
+              └─ ruleLines()  ─┘
+ sceneLook() (cor por profundidade, foco, esqueleto) ─┬─▶ scene() ─▶ palco
+ state.hidden (elementos escondidos) ─────────────────┘
+```
+
+**Cores e foco.** `sceneLook()` é o que `scene()` lê de aparência: na Mesa, a cor de cada profundidade (`LayersCore.rampColor`), o destaque e a opacidade das demais saem de `mesa`; na atual, das chaves dela. Na Mesa, a seleção não achata nem esmaece planos de fora do ramo dela; solo, pouso num nível e isolamento continuam apagando.
+
+**Busca por valor.** `valueSoon()` espera 150 ms sem digitação e roda `valueScan()` nos nós, também depois de um `scan()` ou do fim de uma transição. `LayersCore.valueQuery` diz se o texto é cor ou comprimento, `valueProps` casa nas 18 propriedades (calculado, ou escrito por `writtenBy`, que lê primeiro o `style=""`, onde a prévia escreve) e `valueLabel` monta o rótulo da linha. `mesaHit(n)` junta o achado por texto e por valor.
+
+**Esconder.** `hiddenEls` guarda elementos, e não ids; `state.hidden` (`{roots, all}`) é refeito a partir deles a cada `scan()`. `scene()` tira os ids de `all` no mesmo ponto em que o isolamento filtra, e `frame()` os ignora. Fim de carga e `unloadProject` esvaziam; nada vai para a sessão, para o desfazer ou para o arquivo. O aviso com Mostrar tudo fica em `[data-mesa="bar"]`, sobre o palco.
+
+**Menu do elemento.** É o `ctx` das duas telas. `layersAt(x, y)` lista os planos sob o ponto, da frente para trás (`elementsFromPoint`); `stageMenu` e `rowMenu` abrem pelo palco, pelo teclado ou por uma linha, `ctxKey` cuida das setas e do foco, e `fitCtx` mantém o menu na janela. "Separar a partir daqui" usa `explodeFrom` e `collapseAt` por `setBranch`, que mantém no lugar o elemento enquadrado.
+
+**Esqueleto.** `state.bones` (tecla K, item do menu ou botão; não é gravado) faz `scene()` desenhar um `Bone` por plano, com o mesmo z (com "Esconder caixas que só agrupam", os elementos que só agrupam ficam sem, salvo a seleção); os nomes são nós à parte, à frente. `rolesOf()` dá o papel de cada elemento (`LayersCore.roleOf`) e `groupsOf()`, os que só agrupam; os dois ficam em cache por `nodes`. Intensidade e opções são preferências em `mesa`.
 
 Contrato e limites: [spec S12.4](superpowers/specs/2026-12-28-s12-4-light-table-screen-design.md). O que a Mesa já faz: [paridade](s12-parity.md).
 
@@ -455,7 +475,7 @@ chip da faixa LAYOUTS ─▶ switchLayout(id)               ▼
 | `stateMap` (estado do mock) | `<base>` (ou `-`) | `<base>\|<id>` (ou `-\|<id>`) | memória e `session › states` |
 | layout ativo (`layoutMap`) | `{ <base ou ->: '<id>' }` | idem | `session › layouts`, só se não vazio |
 | vista da sessão (`selId`, câmera) | carimbo `viewLayout` | idem | `session › viewLayout`, só com 2+ layouts |
-| `viewCache` (`selId`, `isoId`, câmera, `flat`, `explodeFrom`, `collapseAt`) | `stateMapKey(base, id)` | idem | memória; esvazia em `unloadProject` |
+| `viewCache` (`selId`, `isoId`, câmera, `flat`, `explodeFrom`, `collapseAt`, `moved`) | `stateMapKey(base, id)` | idem | memória; esvazia em `unloadProject` |
 
 `restoreSession` só reaproveita câmera, seleção e ramo se o `viewLayout` gravado bate com o layout ativo, então fechar a aba durante uma troca não pareia a vista de um layout com o mock de outro. `stateMapKey` e `layoutPendingKey` são puras em `LayersCore` (`test/layers-core.test.js`).
 

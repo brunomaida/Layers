@@ -32,10 +32,10 @@ O que a tela nova (`?ui=mesa`) já faz, função por função, do [inventário d
 | Painel de câmera na tela, que se arrasta | Câmera e camadas | S12.4b | `Mesa_Camera_AbreArrastaEFecha` | na Mesa |
 | Distância entre camadas | Câmera e camadas | S12.4b | `Mesa_Plano_SeparaEAchata` | na Mesa |
 | Perspectiva contínua | Câmera e camadas | S12.4b | `Mesa_Camera_Perspectiva` | na Mesa |
-| Separar a partir de um elemento e recolher até ele | Câmera e camadas | S12.4c | — | só na atual |
-| Mostrar só um nível; realce ao pousar no nível | Câmera e camadas | S12.4c | — | só na atual |
-| Força do destaque e opacidade das demais | Câmera e camadas | S12.4c | — | só na atual |
-| Frames com intensidade | Câmera e camadas | S12.4c | — | só na atual |
+| Separar a partir de um elemento e recolher até ele | Câmera e camadas | S12.4c | `Mesa_SepararDaqui_SoORamo` | na Mesa |
+| Mostrar só um nível; realce ao pousar no nível | Câmera e camadas | S12.4c | `Mesa_Nivel_SoloERealce` | na Mesa |
+| Força do destaque e opacidade das demais | Câmera e camadas | S12.4c | `Mesa_Foco_DestaqueEOpacidade` | na Mesa |
+| Frames com intensidade | Câmera e camadas | S12.4c | `Mesa_Esqueleto_Intensidade` | na Mesa |
 | Isolar ramo com dois cliques | Câmera e camadas | S12.4a | `Mesa_Teclas_SoAsQueMostram` | na Mesa |
 | Medir | Câmera e camadas | S12.4e | — | só na atual |
 | Margem, borda e espaço interno no palco | Câmera e camadas | S12.4e | — | só na atual |
@@ -45,12 +45,12 @@ O que a tela nova (`?ui=mesa`) já faz, função por função, do [inventário d
 | Selo de pendências por layout | Layouts e estados | S12.4e | — | só na atual |
 | Ações declaradas em layers.json | Layouts e estados | S12.4e | — | só na atual |
 | Clique nativo com Alt | Layouts e estados | S12.4e | — | só na atual |
-| Hierarquia, busca, destacar e filtrar | Árvore | S12.4c | — | só na atual |
-| Regras de estilo e onde são usadas | Árvore | S12.4c | — | só na atual |
-| Código na própria linha | Árvore | S12.4c | — | só na atual |
-| Recolher e abrir tudo | Árvore | S12.4c | — | só na atual |
-| Menu do botão direito | Árvore | S12.4c | — | só na atual |
-| Camadas sob o cursor no menu | Árvore | S12.4c | — | só na atual |
+| Hierarquia, busca, destacar e filtrar | Árvore | S12.4c | `Mesa_Arvore_BuscaDestacaEFiltra` | na Mesa |
+| Regras de estilo e onde são usadas | Árvore | S12.4c | `Mesa_Regras_UsosESelecao` | na Mesa |
+| Código na própria linha | Árvore | S12.4c | `Mesa_Codigo_NaLinhaAplica` | na Mesa |
+| Recolher e abrir tudo | Árvore | S12.4c | `Mesa_Lista_RecolheEAbreTudo` | na Mesa |
+| Menu do botão direito | Árvore | S12.4c | `Mesa_MenuDireito_ItensETeclado` | na Mesa |
+| Camadas sob o cursor no menu | Árvore | S12.4c | `Mesa_Coberto_AteDoisCliques` | na Mesa |
 | Propriedades editáveis | Propriedades | S12.4d | — | só na atual |
 | Buscar propriedade, destacar ou filtrar | Propriedades | S12.4d | — | só na atual |
 | Filtrar por origem: declarada, herdada, editada | Propriedades | S12.4d | — | só na atual |

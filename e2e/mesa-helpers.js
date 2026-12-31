@@ -64,7 +64,7 @@ export const textContrast = (page) => page.evaluate(() => {
     range.selectNodeContents(n);
     if (n.data.trim() && range.getClientRects().length) measure(n.parentElement, n.data.trim(), getComputedStyle(n.parentElement).color);
   }
-  for (const el of root.querySelectorAll('input[type="text"], textarea')) {
+  for (const el of root.querySelectorAll('input[type="text"], input[type="search"], textarea')) {
     if (el.value) measure(el, el.value, getComputedStyle(el).color);
     else if (el.placeholder) measure(el, el.placeholder, getComputedStyle(el, '::placeholder').color);
   }

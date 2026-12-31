@@ -1072,13 +1072,69 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
   <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
   <aside data-mesa="left" aria-label="Painel da página" style="grid-area:2 / 1;min-width:0;min-height:0;overflow:hidden auto;background:var(--bg1);border-right:1px solid var(--line1)">
     <sc-if value="{{ colL.open }}" hint-placeholder-val="{{ true }}">
-      <div style="display:flex;flex-direction:column;min-height:100%">
+      <div style="display:flex;flex-direction:column;height:100%">
       <div style="display:flex;align-items:center;gap:8px;min-height:30px;box-sizing:content-box;padding:12px 16px 8px">
         <h2 style="margin:0;font-size:calc(15px*var(--fs));font-weight:700">Página</h2>
         <span style="flex:1 1 0;min-width:0;font-size:calc(13px*var(--fs));color:var(--fg3)">{{ pageCount }}</span>
         <button type="button" data-col-toggle="1" aria-label="Recolher a coluna da página" title="Recolher a coluna da página" aria-expanded="true" onClick="{{ colL.toggle }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:28px;min-height:28px;padding:0;margin-right:-6px"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
       </div>
-      <label style="margin-top:auto;padding:10px 16px 12px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:calc(13.5px*var(--fs))"><span>Plano</span><input type="range" min="0" max="100" value="{{ plane }}" aria-label="Separação dos planos" onChange="{{ setPlane }}" style="width:100%;height:24px;margin:0;accent-color:var(--fg0);cursor:pointer"><span>Separado</span></label>
+      <div role="group" aria-label="Modo da lista" style="margin:0 16px;display:flex;background:var(--bg2);border-radius:7px;padding:2px"><sc-for list="{{ listModes }}" as="m" hint-placeholder-count="3"><button type="button" aria-pressed="{{ m.pressed }}" onClick="{{ m.pick }}" style="line-height:inherit;flex:1 1 0;border:0;border-radius:5px;cursor:pointer;min-height:24px;padding:5px 2px;background:{{ m.bg }};font-weight:{{ m.weight }}">{{ m.name }}</button></sc-for></div>
+      <div style="padding:8px 16px 0;display:flex;flex-direction:column;gap:4px">
+        <input type="search" aria-label="Buscar elemento ou texto" value="{{ listQ }}" onChange="{{ setListQ }}" onKeyDown="{{ listQKey }}" placeholder="Buscar elemento ou texto, tecla /" spellCheck="false" style="box-sizing:border-box;width:100%;border:0;border-radius:6px;background:var(--bg2);line-height:inherit;padding:7px 10px">
+        <sc-if value="{{ searching }}" hint-placeholder-val="{{ false }}"><div style="display:flex;align-items:center;gap:10px;font-size:calc(13px*var(--fs));color:var(--fg3)"><span role="status" style="flex:1 1 0">{{ listHits }}</span><label style="display:flex;gap:6px;align-items:center;min-height:24px;cursor:pointer"><input type="checkbox" checked="{{ onlyHits }}" onChange="{{ setOnlyHits }}" style="accent-color:var(--fg0)">Só os achados</label></div></sc-if>
+      </div>
+      <sc-if value="{{ canFold }}" hint-placeholder-val="{{ false }}"><div style="padding:6px 16px 0;display:flex"><button type="button" onClick="{{ foldAll }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;min-height:24px;padding:3px 8px;font-size:calc(13px*var(--fs))" style-hover="background:var(--bg2)">{{ foldLabel }}</button></div></sc-if>
+      <div ref="{{ treeScrollRef }}" role="list" aria-label="{{ listName }}" onScroll="{{ treeScroll }}" onFocus="{{ treeFocus }}" onBlur="{{ treeBlur }}" onPointerDown="{{ treePtr }}" onMouseLeave="{{ listLeave }}" style="flex:1 1 0;min-height:60px;overflow:hidden auto;overflow-anchor:none;margin:4px 0 2px;padding:4px 8px">
+        <sc-for list="{{ listRows }}" as="n" hint-placeholder-count="8">
+          <sc-if value="{{ n.isLevel }}" hint-placeholder-val="{{ true }}">
+            <div role="listitem" data-row="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:33px;box-sizing:border-box;padding-bottom:3px">
+              <button type="button" aria-pressed="{{ n.solo }}" aria-label="{{ n.soloName }}" title="Mostrar só este nível" onClick="{{ n.toggleSolo }}" style="border:0;background:transparent;cursor:pointer;padding:0;width:62px;height:30px;flex:none;position:relative"><span aria-hidden="true" style="position:absolute;left:14px;top:6px;width:38px;height:18px;transform:skewX(-38deg);border-radius:2px;background:{{ n.color }};box-shadow:{{ n.ring }};opacity:{{ n.fade }}"></span></button>
+              <button type="button" aria-expanded="{{ n.open }}" onClick="{{ n.toggleOpen }}" style="line-height:inherit;border:0;border-radius:6px;background:{{ n.bg }};cursor:pointer;flex:1 1 0;min-width:0;height:30px;padding:0 8px;display:flex;align-items:center;gap:8px;text-align:left"><span style="flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:{{ n.weight }};color:{{ n.fg }}">{{ n.name }}</span><span style="font-size:calc(13px*var(--fs));color:var(--fg3);font-variant-numeric:tabular-nums">{{ n.count }}</span></button>
+            </div>
+          </sc-if>
+          <sc-if value="{{ n.isNode }}" hint-placeholder-val="{{ false }}">
+            <div role="listitem" data-row="1" data-node="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" onContextMenu="{{ n.ctx }}" style="display:flex;height:26px;padding-left:62px">
+              <button type="button" aria-current="{{ n.current }}" onClick="{{ n.pick }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 8px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(13.5px*var(--fs));font-weight:{{ n.weight }};color:{{ n.fg }}" style-hover="background:var(--bg2)">{{ n.name }}</button>
+            </div>
+          </sc-if>
+          <sc-if value="{{ n.isTree }}" hint-placeholder-val="{{ false }}">
+            <div role="listitem" data-row="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" onContextMenu="{{ n.ctx }}" style="display:flex;align-items:center;height:26px;border-radius:5px;padding-left:{{ n.indent }};background:{{ n.bg }}">
+              <button type="button" aria-label="{{ n.foldName }}" aria-expanded="{{ n.open }}" onClick="{{ n.toggle }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;flex:none;width:24px;height:26px;padding:0;margin:0 -2px;visibility:{{ n.fold }}"><span aria-hidden="true" style="flex:none;width:5px;height:5px;border-right:1.5px solid var(--fg3);border-bottom:1.5px solid var(--fg3);transform:{{ n.turn }}"></span></button>
+              <button type="button" data-name="1" title="{{ n.title }}" aria-current="{{ n.current }}" onClick="{{ n.pick }}" onDoubleClick="{{ n.isolate }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 6px 0 0;display:flex;align-items:center;gap:7px;text-align:left;white-space:nowrap;font-size:calc(13.5px*var(--fs));font-weight:{{ n.weight }};color:{{ n.fg }}"><span data-swatch="1" aria-hidden="true" style="width:12px;height:7px;flex:none;transform:skewX(-38deg);border-radius:1px;background:{{ n.color }};opacity:{{ n.fade }}"></span><span style="flex:0 1 auto;overflow:hidden;text-overflow:ellipsis">{{ n.name }}</span><span style="flex:0 9999 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--fg3)">{{ n.text }}</span></button>
+              <sc-if value="{{ n.showable }}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="{{ n.showName }}" title="{{ n.showName }}" onClick="{{ n.show }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;flex:none;width:26px;height:24px;padding:0" style-hover="background:var(--bg2)"><svg width="15" height="15" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5M4 16L16 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></sc-if>
+              <sc-if value="{{ n.hasCode }}" hint-placeholder-val="{{ false }}"><button type="button" data-code="1" aria-label="{{ n.codeName }}" title="Código da regra" aria-expanded="{{ n.codeOpen }}" onClick="{{ n.toggleCode }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;flex:none;width:26px;height:24px;padding:0;color:var(--fg3)" style-hover="background:var(--bg2)"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M7 5l-4 5 4 5M13 5l4 5-4 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></sc-if>
+            </div>
+          </sc-if>
+          <sc-if value="{{ n.isFile }}" hint-placeholder-val="{{ false }}">
+            <div role="listitem" data-row="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:26px;border-radius:5px;background:{{ n.bg }}"><button type="button" data-name="1" aria-expanded="{{ n.open }}" aria-disabled="{{ n.held }}" onClick="{{ n.pick }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 8px;display:flex;align-items:center;gap:9px;text-align:left;white-space:nowrap;font-size:calc(13px*var(--fs));font-weight:600;color:var(--fg3)"><span style="overflow:hidden;text-overflow:ellipsis">{{ n.name }}</span><span aria-hidden="true" style="flex:none;width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:{{ n.turn }};visibility:{{ n.fold }}"></span></button></div>
+          </sc-if>
+          <sc-if value="{{ n.isRule }}" hint-placeholder-val="{{ false }}">
+            <div role="listitem" data-row="1" data-node-id="{{ n.id }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="display:flex;align-items:center;height:26px;border-radius:5px;background:{{ n.bg }}">
+              <button type="button" aria-label="{{ n.foldName }}" aria-expanded="{{ n.open }}" onClick="{{ n.toggle }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;flex:none;width:24px;height:26px;padding:0;margin:0 0 0 -1px;visibility:visible"><span aria-hidden="true" style="flex:none;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:{{ n.turn }}"></span></button>
+              <button type="button" data-name="1" title="{{ n.name }}" onClick="{{ n.pick }}" onDoubleClick="{{ n.isolate }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 6px 0 0;display:flex;align-items:center;gap:9px;text-align:left;white-space:nowrap;font-size:calc(13.5px*var(--fs))"><span style="flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:{{ n.fg }}">{{ n.name }}</span><span style="font-size:calc(13px*var(--fs));color:var(--fg3)">{{ n.count }}</span></button>
+              <button type="button" data-code="1" aria-label="{{ n.codeName }}" title="Código da regra" aria-expanded="{{ n.codeOpen }}" onClick="{{ n.toggleCode }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;flex:none;width:26px;height:24px;padding:0;color:var(--fg3)" style-hover="background:var(--bg2)"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M7 5l-4 5 4 5M13 5l4 5-4 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+            </div>
+          </sc-if>
+          <sc-if value="{{ n.isUse }}" hint-placeholder-val="{{ false }}">
+            <div role="listitem" data-row="1" data-node-id="{{ n.id }}" data-rule="{{ n.under }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" onContextMenu="{{ n.ctx }}" style="display:flex;align-items:center;height:26px;border-radius:5px;background:{{ n.bg }}"><button type="button" data-name="1" title="{{ n.title }}" aria-current="{{ n.current }}" onClick="{{ n.pick }}" onDoubleClick="{{ n.isolate }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;flex:1 1 0;min-width:0;height:26px;padding:0 8px 0 23px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:calc(13.5px*var(--fs));font-weight:{{ n.weight }};color:{{ n.fg }}" style-hover="background:var(--bg2)">{{ n.name }}<span style="margin-left:7px;font-weight:400;color:var(--fg3)">{{ n.found }}</span></button></div>
+          </sc-if>
+          <sc-if value="{{ n.isCode }}" hint-placeholder-val="{{ false }}">
+            <div role="listitem" data-row="1" data-code-key="{{ n.codeKey }}" onMouseEnter="{{ n.enter }}" onMouseLeave="{{ n.leave }}" style="box-sizing:border-box;padding:4px 4px 10px 8px;display:flex;flex-direction:column;gap:6px">
+              <textarea aria-label="Código da regra, na lista" rows="{{ n.rows }}" spellCheck="false" readOnly="{{ n.fixed }}" value="{{ n.code }}" onChange="{{ n.set }}" onKeyDown="{{ n.key }}" style="box-sizing:border-box;width:100%;border:0;border-radius:6px;padding:8px 10px;background:var(--bg2);color:var(--fg0);font:400 calc(12px*var(--fs))/1.55 'Mesa Spline Sans Mono',Menlo,monospace;resize:vertical;white-space:pre;overflow-x:auto;tab-size:2"></textarea>
+              <sc-if value="{{ n.note }}" hint-placeholder-val="{{ false }}"><span style="font-size:calc(13px*var(--fs));color:var(--fg3)">{{ n.note }}</span></sc-if>
+              <sc-if value="{{ n.dirty }}" hint-placeholder-val="{{ false }}"><div style="display:flex;gap:6px"><button type="button" title="Aplicar, Ctrl + Enter" onClick="{{ n.apply }}" style="line-height:inherit;border:0;border-radius:6px;background:var(--fg0);color:var(--bg1);cursor:pointer;padding:7px 12px;font-weight:600">Aplicar</button><button type="button" onClick="{{ n.discard }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:6px 11px" style-hover="background:var(--bg2)">Descartar</button></div></sc-if>
+            </div>
+          </sc-if>
+          <sc-if value="{{ n.isGap }}" hint-placeholder-val="{{ false }}"><div data-tree-pad style="height:{{ n.gapH }}"></div></sc-if>
+        </sc-for>
+      </div>
+      <label style="margin-top:auto;padding:10px 16px 12px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:calc(13.5px*var(--fs))"><span>Plano</span><input type="range" min="0" max="100" value="{{ plane }}" aria-label="Separação dos planos" onChange="{{ setPlane }}" onPointerDown="{{ planeDown }}" onBlur="{{ planeEnd }}" style="width:100%;height:24px;margin:0;accent-color:var(--fg0);cursor:pointer"><span>Separado</span></label>
+      <sc-if value="{{ bonesOn }}" hint-placeholder-val="{{ false }}"><section aria-label="Esqueleto da página" style="flex:none;padding:10px 16px 12px;border-top:1px solid var(--line1);display:flex;flex-direction:column;gap:3px">
+        <label style="display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;font-size:calc(13px*var(--fs))"><span>Página</span><input type="range" min="0" max="100" value="{{ bonesLevel }}" aria-label="Intensidade do esqueleto" onChange="{{ setBonesLevel }}" style="width:100%;height:24px;margin:0;accent-color:var(--fg0);cursor:pointer"><span>Esqueleto</span></label>
+        <sc-for list="{{ bonesOptions }}" as="o" hint-placeholder-count="3"><label style="display:flex;gap:8px;align-items:center;min-height:24px;cursor:pointer"><input type="checkbox" checked="{{ o.on }}" onChange="{{ o.set }}" style="flex:none;width:16px;height:16px;margin:0;accent-color:var(--fg0)">{{ o.name }}</label></sc-for>
+        <p style="margin:0;font-size:calc(13px*var(--fs));color:var(--fg3);text-wrap:pretty">{{ bonesNote }}</p>
+      </section></sc-if>
+      <sc-if value="{{ branchOn }}" hint-placeholder-val="{{ false }}"><div style="display:flex;align-items:center;gap:8px;padding:0 16px 12px;font-size:calc(13px*var(--fs))"><span style="flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">A partir de <b style="color:var(--sel)">{{ branchName }}</b></span><button type="button" onClick="{{ branchAll }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;min-height:24px;padding:3px 8px" style-hover="background:var(--bg2)">Página toda</button></div></sc-if>
       </div>
     </sc-if>
     <sc-if value="{{ colL.rail }}" hint-placeholder-val="{{ false }}">
@@ -1086,14 +1142,31 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
     </sc-if>
   </aside>
   </sc-if>
-  <div ref="{{ stageRef }}" data-mesa="stage" tabIndex="0" aria-label="Página" onWheel="{{ onWheel }}" onMouseDown="{{ onDown }}" onDoubleClick="{{ onStageDbl }}" style="grid-area:2 / 2;position:relative;overflow:hidden;outline-offset:-2px;user-select:none;cursor:{{ stageCursor }}">
+  <div ref="{{ stageRef }}" data-mesa="stage" tabIndex="0" aria-label="Página" onWheel="{{ onWheel }}" onMouseDown="{{ onDown }}" onDoubleClick="{{ onStageDbl }}" onContextMenu="{{ onStageCtx }}" style="grid-area:2 / 2;position:relative;overflow:hidden;outline-offset:-2px;user-select:none;cursor:{{ stageCursor }}">
     {{ scene }}
+  </div>
+  <!-- one column over the stage: the banner pushes the bar down instead of covering it -->
+  <div style="grid-area:2 / 2;align-self:start;min-width:0;display:flex;flex-direction:column;pointer-events:none">
+    <sc-if value="{{ staleOpen }}" hint-placeholder-val="{{ false }}">
+      <div role="status" style="align-self:center;z-index:9;pointer-events:auto;box-sizing:border-box;width:560px;max-width:calc(100% - 24px);margin-top:10px;padding:10px 10px 10px 16px;border-radius:10px;background:var(--fg0);color:var(--bg1);box-shadow:0 14px 34px var(--shadow2);display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px">
+        <span style="flex:1 1 200px;min-width:0;overflow-wrap:anywhere">{{ staleMsg }}</span>
+        <sc-if value="{{ staleReload }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ staleReloadGo }}" style="line-height:inherit;outline-color:currentColor;border:1px solid currentColor;border-radius:6px;background:transparent;cursor:pointer;padding:7px 11px;font-weight:600">Recarregar</button></sc-if>
+        <sc-if value="{{ staleLayout }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ staleLayoutGo }}" style="line-height:inherit;outline-color:currentColor;border:1px solid currentColor;border-radius:6px;background:transparent;cursor:pointer;padding:7px 11px;font-weight:600">Analisar de novo</button></sc-if>
+        <button type="button" aria-label="Ignorar" title="Ignorar" onClick="{{ staleIgnore }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0;outline-color:currentColor"><svg width="13" height="13" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+      </div>
+    </sc-if>
+    <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
+    <div data-mesa="bar" style="z-index:7;min-width:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px;padding:12px;pointer-events:none">
+      <sc-if value="{{ hiddenNote }}" hint-placeholder-val="{{ false }}"><div role="status" style="pointer-events:auto;display:flex;align-items:center;gap:10px;min-height:34px;box-sizing:border-box;padding:0 5px 0 11px;border-radius:6px;background:var(--bg1)"><span>{{ hiddenNote }}</span><button type="button" onClick="{{ showAll }}" onFocus="{{ noticeFocus }}" style="line-height:inherit;border:0;border-radius:5px;background:transparent;cursor:pointer;min-height:24px;padding:3px 7px;font-weight:600;text-decoration:underline;text-underline-offset:3px" style-hover="background:var(--bg2)">Mostrar tudo</button></div></sc-if>
+      <button type="button" aria-pressed="{{ bonesPressed }}" title="Só as caixas, sem o acabamento. Tecla K" onClick="{{ flipBones }}" style="pointer-events:auto;margin-left:auto;line-height:inherit;border:0;border-radius:6px;background:{{ bonesBg }};color:{{ bonesFg }};cursor:pointer;min-height:34px;padding:7px 10px">Esqueleto</button>
+    </div>
+    </sc-if>
   </div>
   <sc-if value="{{ mesaHasProject }}" hint-placeholder-val="{{ true }}">
   <div data-mesa="cam" style="grid-area:2 / 2;z-index:8;min-width:0;min-height:0;box-sizing:border-box;padding-top:4px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;pointer-events:none">
     <sc-if value="{{ camOpen }}" hint-placeholder-val="{{ false }}">
-      <section aria-label="Câmera" style="pointer-events:auto;flex:0 1 auto;min-height:0;overflow:hidden auto;margin-left:max(4px,min({{ camX }},100% - 200px));width:196px;box-sizing:border-box;padding:0 10px 12px;border-radius:10px;background:var(--bg1);box-shadow:0 8px 24px var(--shadow2);display:flex;flex-direction:column;gap:8px">
-        <div title="Arrastar para mover" onPointerDown="{{ camDrag.down }}" onPointerMove="{{ camDrag.move }}" onPointerUp="{{ camDrag.up }}" onPointerCancel="{{ camDrag.cancel }}" onLostPointerCapture="{{ camDrag.cancel }}" style="flex:none;display:flex;align-items:center;margin:0 -4px;height:36px;cursor:grab;touch-action:none;user-select:none"><b style="flex:1 1 0;font-weight:700;padding-left:4px">Câmera</b><button type="button" data-cam="1" aria-label="Recolher a câmera" title="Recolher a câmera" onClick="{{ camToggle }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;width:28px;height:28px;padding:0" style-hover="background:var(--bg2)"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M4 10h12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div>
+      <section aria-label="Câmera e foco" style="pointer-events:auto;flex:0 1 auto;min-height:0;overflow:hidden auto;margin-left:max(4px,min({{ camX }},100% - 200px));width:196px;box-sizing:border-box;padding:0 10px 12px;border-radius:10px;background:var(--bg1);box-shadow:0 8px 24px var(--shadow2);display:flex;flex-direction:column;gap:8px">
+        <div title="Arrastar para mover" onPointerDown="{{ camDrag.down }}" onPointerMove="{{ camDrag.move }}" onPointerUp="{{ camDrag.up }}" onPointerCancel="{{ camDrag.cancel }}" onLostPointerCapture="{{ camDrag.cancel }}" style="flex:none;display:flex;align-items:center;margin:0 -4px;height:36px;cursor:grab;touch-action:none;user-select:none"><b style="flex:1 1 0;font-weight:700;padding-left:4px">Câmera e foco</b><button type="button" data-cam="1" aria-label="Recolher a câmera" title="Recolher a câmera" onClick="{{ camToggle }}" style="border:0;border-radius:5px;background:transparent;cursor:pointer;display:grid;place-items:center;width:28px;height:28px;padding:0" style-hover="background:var(--bg2)"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M4 10h12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div>
         <div role="group" aria-label="Ângulo" style="flex:none;display:grid;grid-template-columns:repeat(4,auto);gap:4px">
           <sc-for list="{{ angles }}" as="g" hint-placeholder-count="4"><button type="button" aria-pressed="{{ g.pressed }}" onClick="{{ g.go }}" style="line-height:inherit;border:1px solid {{ g.line }};border-radius:6px;background:transparent;cursor:pointer;min-height:24px;padding:5px 3px;font-size:calc(13px*var(--fs))" style-hover="background:var(--bg2)">{{ g.name }}</button></sc-for>
         </div>
@@ -1112,6 +1185,8 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
           <button type="button" aria-label="Recentrar" title="Recentrar" onClick="{{ cam.center }}" style="border:0;border-radius:6px;background:var(--bg2);cursor:pointer;display:grid;place-items:center;height:34px;padding:0"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6M10 2v3M10 15v3M2 10h3M15 10h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
         </div>
         <label style="flex:none;display:flex;flex-direction:column;font-size:calc(13px*var(--fs))">Perspectiva<input type="range" aria-label="Perspectiva" min="0" max="100" value="{{ persp }}" onChange="{{ setPersp }}" style="width:100%;height:24px;margin:0;accent-color:var(--fg0);cursor:pointer"></label>
+        <label style="flex:none;display:flex;flex-direction:column;font-size:calc(13px*var(--fs))">Destaque do nível<input type="range" aria-label="Destaque do nível" min="0" max="100" value="{{ hl }}" onChange="{{ setHl }}" style="width:100%;height:24px;margin:0;accent-color:var(--fg0);cursor:pointer"></label>
+        <label style="flex:none;display:flex;flex-direction:column;font-size:calc(13px*var(--fs))">Opacidade das demais<input type="range" aria-label="Opacidade das demais" min="2" max="100" value="{{ others }}" onChange="{{ setOthers }}" style="width:100%;height:24px;margin:0;accent-color:var(--fg0);cursor:pointer"></label>
       </section>
     </sc-if>
     <sc-if value="{{ camClosed }}" hint-placeholder-val="{{ true }}">
@@ -1140,14 +1215,6 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
   <sc-if value="{{ colR.open }}" hint-placeholder-val="{{ true }}">
     <div role="separator" tabindex="0" aria-orientation="vertical" aria-label="Largura da coluna do elemento" aria-valuenow="{{ colR.px }}" aria-valuemin="{{ colR.min }}" aria-valuemax="{{ colR.max }}" title="Arrastar: largura. Dois cliques: padrão" onPointerDown="{{ colR.down }}" onPointerMove="{{ colR.move }}" onPointerUp="{{ colR.up }}" onPointerCancel="{{ colR.cancel }}" onLostPointerCapture="{{ colR.cancel }}" onDoubleClick="{{ colR.reset }}" onKeyDown="{{ colR.key }}" style="grid-area:2 / 3;justify-self:start;width:8px;z-index:9;cursor:col-resize;touch-action:none;user-select:none"></div>
   </sc-if>
-  </sc-if>
-  <sc-if value="{{ staleOpen }}" hint-placeholder-val="{{ false }}">
-    <div role="status" style="grid-area:2 / 2;place-self:start center;z-index:9;box-sizing:border-box;width:560px;max-width:calc(100% - 24px);margin-top:10px;padding:10px 10px 10px 16px;border-radius:10px;background:var(--fg0);color:var(--bg1);box-shadow:0 14px 34px var(--shadow2);display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px">
-      <span style="flex:1 1 200px;min-width:0;overflow-wrap:anywhere">{{ staleMsg }}</span>
-      <sc-if value="{{ staleReload }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ staleReloadGo }}" style="line-height:inherit;outline-color:currentColor;border:1px solid currentColor;border-radius:6px;background:transparent;cursor:pointer;padding:7px 11px;font-weight:600">Recarregar</button></sc-if>
-      <sc-if value="{{ staleLayout }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ staleLayoutGo }}" style="line-height:inherit;outline-color:currentColor;border:1px solid currentColor;border-radius:6px;background:transparent;cursor:pointer;padding:7px 11px;font-weight:600">Analisar de novo</button></sc-if>
-      <button type="button" aria-label="Ignorar" title="Ignorar" onClick="{{ staleIgnore }}" style="border:0;border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center;width:34px;min-height:34px;padding:0;outline-color:currentColor"><svg width="13" height="13" viewBox="0 0 20 20" aria-hidden="true" style="display:block"><path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
-    </div>
   </sc-if>
   <sc-if value="{{ mesaStart }}" hint-placeholder-val="{{ false }}">
     <section aria-label="Nenhum projeto aberto" style="grid-area:2 / 2;place-self:center;z-index:8;box-sizing:border-box;width:460px;max-width:calc(100% - 40px);max-height:calc(100% - 40px);overflow:hidden auto;padding:22px 24px;border-radius:12px;background:var(--bg1);display:flex;flex-direction:column;gap:12px">
@@ -1227,6 +1294,16 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
         <p id="mesa-confirm" style="margin:0;overflow-wrap:anywhere;text-wrap:pretty">{{ confirmText }}</p>
         <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px"><button type="button" data-first="1" onClick="{{ closeModal }}" style="line-height:inherit;border:1px solid var(--line1);border-radius:6px;background:transparent;cursor:pointer;padding:9px 14px;font-weight:600">Cancelar</button><button type="button" onClick="{{ confirmYes }}" style="line-height:inherit;border:1px solid var(--fg0);border-radius:6px;background:var(--fg0);color:var(--bg1);cursor:pointer;padding:9px 14px;font-weight:600;outline-color:currentColor">{{ confirmLabel }}</button></div>
       </section>
+    </div>
+  </sc-if>
+  <sc-if value="{{ elMenu }}" hint-placeholder-val="{{ false }}">
+    <div inert="{{ backInert }}" ref="{{ ctxRef }}" role="menu" tabIndex="-1" aria-label="Ações do elemento" onKeyDown="{{ ctxKey }}" onContextMenu="{{ ctxPrevent }}" style="position:fixed;left:{{ ctxX }};top:{{ ctxY }};z-index:45;width:262px;max-height:calc(100vh - 16px);overflow:hidden auto;box-sizing:border-box;padding:6px;border:1px solid var(--line1);border-radius:10px;background:var(--bg1);box-shadow:0 14px 34px var(--shadow2);display:flex;flex-direction:column">
+      <div role="group" aria-labelledby="mesa-ctx-layers" style="display:flex;flex-direction:column">
+        <b id="mesa-ctx-layers" style="font-size:calc(13px*var(--fs));padding:3px 10px 4px">Camadas sob o cursor</b>
+        <sc-for list="{{ ctxLayers }}" as="c" hint-placeholder-count="4"><button type="button" role="menuitemradio" tabIndex="-1" data-row="1" data-node-id="{{ c.id }}" aria-checked="{{ c.on }}" onClick="{{ c.pick }}" onMouseEnter="{{ c.enter }}" onMouseLeave="{{ c.leave }}" style="line-height:inherit;border:0;border-radius:6px;background:transparent;cursor:pointer;padding:5px 10px;text-align:left;display:flex;align-items:center;gap:8px;font-weight:{{ c.weight }};color:{{ c.fg }}" style-hover="background:var(--bg2)"><span aria-hidden="true" style="width:12px;height:7px;flex:none;transform:skewX(-38deg);border-radius:1px;background:{{ c.color }}"></span><span style="flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.name }}</span><span style="font-size:calc(12.5px*var(--fs));font-weight:400;color:var(--fg3)">{{ c.size }}</span></button></sc-for>
+      </div>
+      <div role="separator" style="flex:none;border-top:1px solid var(--line1);margin:5px 0"></div>
+      <sc-for list="{{ ctxItems }}" as="i" hint-placeholder-count="7"><button type="button" role="menuitem" tabIndex="-1" onClick="{{ i.go }}" style="line-height:inherit;border:0;border-radius:6px;background:transparent;cursor:pointer;padding:7px 10px;text-align:left;display:flex;justify-content:space-between;gap:10px" style-hover="background:var(--bg2)"><span>{{ i.t }}</span><span style="font-size:calc(13px*var(--fs));color:var(--fg3)">{{ i.k }}</span></button></sc-for>
     </div>
   </sc-if>
   <sc-if value="{{ toastOpen }}" hint-placeholder-val="{{ false }}">
@@ -1362,18 +1439,17 @@ async function writeInto(dir, path, data) {
 // S4.5: durante o arrasto, plano cuja projeção cai inteira fora do palco (+ CULL_MARGIN) fica display:none (LayersCore.viewCuller).
 // Opacidade não corta (v2.7-b): esmaecidos ficam em 0.30/0.35, visíveis; o solo (0.08) é inalcançável: as pastilhas chamam isolate().
 const CULL_MARGIN = 0.15; // fraction of the larger stage side kept around the viewport (outline); flat-mode shadows are exempt
-// S4.10: janela de linhas da árvore (LayersCore.treeWindow): altura da linha, padding vertical do contêiner, sobra em linhas e passo de scroll (meia sobra) que reconstrói a faixa
-const TREE_ROW_H = 22, TREE_PAD = 4, TREE_OVERSCAN = 10, TREE_SCROLL_STEP = TREE_OVERSCAN / 2 * TREE_ROW_H;
 // S4.11: slot vazio da lista da árvore (a linha fora da faixa); o sc-for chaveia por índice, então, enquanto a lista não muda, cada linha fica no slot do seu índice
 const TREE_GAP_NONE = Object.freeze({}), treeRowKey = r => r.isCode ? 'c:' + r.codeKey : r.id !== undefined ? r.id : r.nodeId;
 // plano memoizado: só re-renderiza quando a geometria/estado derivado dele muda
 const Plane = React.memo(function Plane(p) {
-  const { n, z, dim, op, sel, hov, onLayer, showWire, soloOff, tr, interact, fs, wa, spacing, H, dragging, culled } = p;
+  const { n, z, dim, op, sel, hov, onLayer, showWire, soloOff, tr, interact, fs, wa, spacing, H, dragging, culled, lv } = p;
+      const tint = lv && spacing > 0 && !sel && !hov && !onLayer ? lv : null; // Light Table: the level color of a separated plane
       const st = { position: 'absolute', left: n.x, top: n.y, width: n.w, height: n.h, transform: dragging ? undefined : 'translateZ(' + z + 'px)', transition: dragging ? undefined : tr, contain: 'layout paint', willChange: dragging ? undefined : 'auto',
-        background: n.hasBg ? n.bg : 'transparent', backgroundImage: n.bgImg !== 'none' ? n.bgImg : undefined,
+        background: n.hasBg ? n.bg : tint && !n.text && !n.hasBorder && !n.svg && n.bgImg === 'none' ? tint + '40' : 'transparent', backgroundImage: n.bgImg !== 'none' ? n.bgImg : undefined,
         borderTop: n.borders[0], borderRight: n.borders[1], borderBottom: n.borders[2], borderLeft: n.borders[3], borderRadius: n.radius, boxShadow: n.shadow !== 'none' && spacing === 0 ? n.shadow : 'none',
         opacity: op, boxSizing: 'border-box', color: n.color, font: n.font, letterSpacing: n.ls, textTransform: n.tt, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: interact ? 'crosshair' : 'pointer', pointerEvents: soloOff ? 'none' : 'auto',
-        outline: sel ? '2px solid var(--sel)' : hov ? '1px solid var(--selHover)' : onLayer ? '1px solid rgba(var(--selRgb),' + ((0.25 + fs * 0.5) * 0.8).toFixed(2) + ')' : showWire ? '1px solid rgba(' + (wa > .6 ? '201,209,217' : '139,148,158') + ',' + wa.toFixed(2) + ')' : 'none', outlineOffset: sel ? 1 : 0 };
+        outline: sel ? '2px solid var(--sel)' : hov ? '1px solid var(--selHover)' : onLayer ? '1px solid rgba(var(--selRgb),' + ((0.25 + fs * 0.5) * 0.8).toFixed(2) + ')' : tint ? '1px solid ' + tint : showWire ? '1px solid rgba(' + (wa > .6 ? '201,209,217' : '139,148,158') + ',' + wa.toFixed(2) + ')' : 'none', outlineOffset: sel ? 1 : 0 };
       let content = n.svg ? undefined : (n.text || null);
       if (n.text) { st.display = 'flex'; st.alignItems = 'center'; st.justifyContent = n.jc !== 'normal' ? n.jc : (n.ta === 'right' ? 'flex-end' : n.ta === 'center' ? 'center' : 'flex-start'); st.padding = n.pad; }
       if (n.isCheck) { st.border = '1px solid #8b949e'; st.borderRadius = n.radio ? '50%' : 2; st.display = 'flex'; st.alignItems = 'center'; st.justifyContent = 'center'; st.font = '700 9px/1 "JetBrains Mono", monospace'; st.color = '#60a5fa'; if (n.checked) content = n.radio ? '●' : '✓'; }
@@ -1385,6 +1461,31 @@ const Plane = React.memo(function Plane(p) {
       if (n.svg) props.dangerouslySetInnerHTML = { __html: n.svg };
       return React.createElement('div', props, content);
 });
+
+// Page skeleton (Light Table): the outline of an element over its plane, dashed where it only groups others; text turns into bars, an image into a crossed box.
+const BONE_IMG = /^(img|canvas|video)$/, BONE_BOX = /^(img|canvas|video|iframe|input|select|textarea)$/;
+const isImage = n => !!n.svg || BONE_IMG.test(n.tag), hasBars = n => !!n.text && !isImage(n); // the text of a canvas or a video is only its fallback
+const painted = n => n.hasBg || n.bgImg !== 'none' || n.hasBorder || n.shadow !== 'none';
+// One bar per line of text, in the content box and on the side the text is aligned to.
+const textBars = (n, color) => {
+  const m = /([\d.]+)px\/([\d.]+)?/.exec(n.font) || [0, 0], size = +m[1], line = +m[2] || size * 1.2, bar = size / 2;
+  const [top, right = top, bottom = top, left = right] = n.pad.split(' ').map(v => parseFloat(v) || 0), long = n.text.length * size * .52;
+  const rows = clamp(Math.round((n.h - top - bottom) / line), 1, Math.max(1, Math.ceil(long / Math.max(1, n.w - left - right))));
+  const side = n.jc !== 'normal' ? n.jc : n.ta, at = /center|around|evenly/.test(side) ? 'center' : /end|right/.test(side) ? 'right' : 'left';
+  return 'repeating-linear-gradient(' + color + ' 0 ' + bar + 'px,transparent ' + bar + 'px ' + line + 'px) ' + at + ' center/min(100%,' + long.toFixed(1) + 'px) ' + ((rows - 1) * line + bar).toFixed(1) + 'px no-repeat content-box';
+};
+// `line`: the stroke in page px; `kids`: with it the element is hatched, but for the background layers of this list, one per child.
+const Bone = React.memo(function Bone({ n, z, op, tr, dragging, culled, group, sel, color, line, kids }) {
+  const text = hasBars(n), img = isImage(n), box = !text || painted(n), hatch = !!kids && !text && !img;
+  const cross = side => 'linear-gradient(to ' + side + ',transparent calc(50% - ' + line / 2 + 'px),' + color + ' 0 calc(50% + ' + line / 2 + 'px),transparent 0)';
+  const layers = text ? [textBars(n, color)] : img ? [cross('top right'), cross('bottom right')] : hatch ? [...kids.split('|').filter(Boolean), 'repeating-linear-gradient(135deg,var(--sel) 0 ' + line / 2 + 'px,transparent ' + line / 2 + 'px ' + line * 2.4 + 'px)'] : [];
+  return React.createElement('div', { 'data-bone': n.id, 'aria-hidden': 'true', style: { position: 'absolute', left: n.x, top: n.y, width: n.w, height: n.h, boxSizing: 'border-box', padding: text ? n.pad : undefined, transform: dragging ? undefined : 'translateZ(' + z + 'px)', transition: dragging ? undefined : tr, contain: 'layout paint', willChange: dragging ? undefined : 'auto', display: culled ? 'none' : undefined, opacity: op, pointerEvents: 'none',
+    background: [...layers, box && !hatch ? color + '12' : 'transparent'].join(','),
+    outline: sel || box ? line + 'px ' + (group && !sel ? 'dashed ' : 'solid ') + (sel ? 'var(--sel)' : color) : 'none', outlineOffset: sel ? 0 : -line } }); // outside the box, a child of the same size does not cover it
+});
+const NAME_FONT = "'Mesa Archivo','Helvetica Neue',Arial,sans-serif";
+const nameRuler = document.createElement('canvas').getContext('2d');
+const nameWidth = text => { nameRuler.font = '600 12px ' + NAME_FONT; return nameRuler.measureText(text).width; };
 
 // S9.1c: plano de outro layout no Espalhar (retrato congelado): sem data-plane, sem handlers, sem hit-test; como o board: LOD = borda tracejada, retrato cheio (dim) = borda continua .35, opacidade .5 e fundo por profundidade
 // Task 6: the plane takes clicks (activate its layout on that node) and a hover highlight; `H` is the component's stable handler bag, `hot` the only prop that changes on hover. The cursor comes from the page div (an inline cursor here would make planeCensus count it).
@@ -1429,10 +1530,15 @@ const HIST_DB = 'layers-hist';
 // nem handle de pasta (F:68) — handle mora no IndexedDB, conteúdo não sai do disco.
 const UI_KEYS = ['interSize', 'rightPx', 'splitPct', 'colScale', 'treeOpen', 'ajOpen', 'colOpen', 'navMin', 'navR', 'navB',
   'wire', 'wireAlpha', 'layerFocus', 'focusStr', 'othersOp', 'spacing', 'treeTab', 'treeMode', 'propMode', 'scope', 'remember', 'mesa'];
+// The lists of the Page column.
+const MESA_MODES = [['niveis', 'Níveis'], ['arvore', 'Árvore'], ['regras', 'Regras']];
 // Light Table: the camera angles as [name, yaw, tilt]; cam() adds its -32 yaw base to a page that is not flat.
 const MESA_ANGLES = [['3/4', 0, 30], ['Topo', 32, 0], ['Frente', 32, 70], ['Lado', -53, 0]];
 // Light Table: the actions whose effect it draws.
 const MESA_KEYS = ['panLeft', 'panRight', 'panUp', 'panDown', 'layerUp', 'layerDown', 'orbitLeft', 'orbitRight', 'tiltUp', 'tiltDown', 'zoomIn', 'zoomOut', 'frame', 'center', 'resetView', 'reload', 'escape'];
+const MESA_OWN_KEYS = { '/': l => l.focusSearch(), 'Shift+Enter': l => l.selectUp(), h: (l, e) => { if (!e.repeat) l.flipHidden(l.state.selId); }, k: (l, e) => { if (!e.repeat) l.flipBones(); } }; // keys only the Light Table has
+// The nearest hidden root at or above `id`: ids are positions, so the ancestors are its prefixes.
+const hiddenRoot = (roots, id) => { for (let p = id; p; p = p.slice(0, Math.max(p.lastIndexOf('.'), 0))) if (roots.has(p)) return p; return null; };
 // A escada de chaves tem dois degraus: 'traval-layer-editor-*' -> 'layers-*' (v2.24) e
 // 'layers-*' -> 'layers/v1/*' (aqui). O primeiro continua valendo para quem nunca abriu a v2.24.
 const migrateLS = (o, n) => { try { if (LS_STORE.getItem(n) === null && LS_STORE.getItem(o) !== null) LS_STORE.setItem(n, LS_STORE.getItem(o)); } catch (e) {} };
@@ -1441,6 +1547,8 @@ migrateLS('traval-layer-editor-hist', 'layers-hist');
 migrateLS('traval-layer-editor-inter-size', 'layers-inter-size');
 const CONF = LayersCore.migrateConfig(LS_STORE);
 const UI = LayersCore.uiMode(location.search); // 'mesa' | 'atual', read once per load and never stored
+// S4.10: janela de linhas da árvore (LayersCore.treeWindow): altura da linha, padding vertical do contêiner, sobra em linhas e passo de scroll (meia sobra) que reconstrói a faixa
+const TREE_ROW_H = UI === 'mesa' ? 26 : 22, TREE_PAD = 4, TREE_OVERSCAN = 10, TREE_SCROLL_STEP = TREE_OVERSCAN / 2 * TREE_ROW_H;
 const loadCfg = () => { const out = {}; CFG_KEYS.forEach(k => { if (CONF.ui[k] !== undefined) out[k] = CONF.ui[k]; }); return out; };
 const loadHist = () => CONF.projects;
 const loadUi = () => { const out = {}; UI_KEYS.forEach(k => { if (k !== 'interSize' && k !== 'mesa' && CONF.ui[k] !== undefined) out[k] = CONF.ui[k]; }); return out; };
@@ -1481,6 +1589,34 @@ const expandDecl = (name, value) => {
   }
   return longs;
 };
+// S12.4c: [r, g, b, a] of a CSS color, or null; painting one pixel reads any color space.
+const rgbaCache = new Map(); let rgbaPen = null;
+const rgbaOf = css => {
+  let v = rgbaCache.get(css);
+  if (v === undefined) {
+    v = null;
+    if (CSS.supports('color', css)) {
+      if (!rgbaPen) { const c = document.createElement('canvas'); c.width = c.height = 1; rgbaPen = c.getContext('2d', { willReadFrequently: true }); }
+      rgbaPen.clearRect(0, 0, 1, 1); rgbaPen.fillStyle = 'transparent'; rgbaPen.fillStyle = css; rgbaPen.fillRect(0, 0, 1, 1);
+      v = [...rgbaPen.getImageData(0, 0, 1, 1).data];
+    }
+    rgbaCache.set(css, v);
+  }
+  return v;
+};
+// The value a style holds for the physical prop, under its own name or a logical one.
+const styleValue = (style, prop) => { const name = [...style].filter(p => physicalProp(p) === prop).pop(); return name ? style.getPropertyValue(name) : ''; };
+// The longhand a declaration gives prop; '' through var(), which only the browser resolves on an element.
+const longCache = new Map();
+const longValue = (name, value, prop) => {
+  const key = name + ':' + value + ':' + prop; let v = longCache.get(key);
+  if (v === undefined) { scratchStyle.cssText = ''; scratchStyle.setProperty(name, value); longCache.set(key, v = styleValue(scratchStyle, prop)); }
+  return v;
+};
+// Longhands a block declares: a property outside them has no cascade to resolve.
+const blockLongs = new WeakMap();
+const declares = (block, prop) => { let longs = blockLongs.get(block); if (!longs) blockLongs.set(block, longs = new Set(block.props.flatMap(p => expandDecl(p.name, p.value)))); return longs.has(prop); };
+const flatText = t => t.replace(/\s+/g, ' ').toLowerCase();
 const sameLonghand = (a, b) => { const own = expandDecl(kebab(a), 'initial'); return expandDecl(kebab(b), 'initial').some(p => own.includes(p)); };
 let mediaFlipped = () => {}; // the mounted project's reaction to an @media result that changes with the window
 // One inline value as text, '!important' included: el.style[prop] reads without it and refuses it on writing.
@@ -1654,7 +1790,7 @@ class Component extends DCLogic {
     yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null, spacing: 90, flat: UI === 'mesa', explodeFrom: null, collapseAt: null, ctx: null, dragging: false, stageW: 800, stageH: 600, interact: false,
     project: null, coverage: null, spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadRev: 0, spreadMenu: false, lodHover: null, pageW: 1280, pageH: 760, interSel: 'mode', interSize: loadInterSize(), gearAnchor: null, interResizing: false, cbOpen: null, cbHover: null, measure: false, bmOpen: false, bmHover: null,
     buf: {}, units: {}, changes: [], history: [], modal: null, dir: null, dirName: '', booted: false, scope: 'ask', pending: null, remember: true, ajOpen: true, diff: null, requests: [], reqSel: null, mdOpen: false,
-    layoutBadges: Object.create(null), layoutPend: Object.create(null), toast: null, loadError: null, hoverLayer: null, wire: true, wireAlpha: 35, treeOpen: true, treeClosed: {}, grpClosed: {}, shortcuts: false, layerFocus: true, focusStr: 55, othersOp: 40, cssRules: {}, treeQ: '', treeMode: 'hl', splitPct: 65, splitDrag: false, pcOpen: false, elCode: {}, propQ: '', propMode: 'hl', originSel: {}, treeTab: 'hier', treeWin: { top: 0, h: 0, v: 0 }, elOpen: {}, codeBuf: {}, fileText: {}, hierCode: {}, topBarH: 38, colOpen: true, colScale: 1, rightPx: 340, navMin: false, navR: 12, navB: 52, navDrag: false, hovSl: null, mesa: LayersCore.mesaPrefs(CONF.ui.mesa), sysDark: UI === 'mesa' && matchMedia('(prefers-color-scheme: dark)').matches, mesaDrag: null, mesaDlg: null, ghErr: false,
+    layoutBadges: Object.create(null), layoutPend: Object.create(null), toast: null, loadError: null, hoverLayer: null, hoverIds: null, valHits: null, hidden: null, bones: false, levelOpen: null, wire: true, wireAlpha: 35, treeOpen: true, treeClosed: {}, grpClosed: {}, shortcuts: false, layerFocus: true, focusStr: 55, othersOp: 40, cssRules: {}, treeQ: '', treeMode: 'hl', splitPct: 65, splitDrag: false, pcOpen: false, elCode: {}, propQ: '', propMode: 'hl', originSel: {}, treeTab: 'hier', treeWin: { top: 0, h: 0, v: 0 }, elOpen: {}, codeBuf: {}, fileText: {}, hierCode: {}, topBarH: 38, colOpen: true, colScale: 1, rightPx: 340, navMin: false, navR: 12, navB: 52, navDrag: false, hovSl: null, mesa: LayersCore.mesaPrefs(CONF.ui.mesa), sysDark: UI === 'mesa' && matchMedia('(prefers-color-scheme: dark)').matches, mesaDrag: null, mesaDlg: null, ghErr: false,
     ...loadUi() };
   // Semeado da sessao salva: sem isto, uma carga em que o projeto nao reabre sozinho grava
   // lastProjectId: null em cima do ponteiro e o ultimo projeto se perde de vez.
@@ -1671,6 +1807,7 @@ class Component extends DCLogic {
   toast(msg, kind) { clearTimeout(this.toastT); this.setState({ toast: { msg, kind: kind || 'warn' } }); this.toastT = setTimeout(() => this.setState({ toast: null }), 4200); }
   codeH = {}; codeObs = new Map(); _treeAll = []; _treeH = []; _treeCodeN = 0; _treeBox = null; // S4.10: alturas medidas das linhas de código por codeKey; lista completa e alturas da aba ativa
   _treeKeep = null; _treePtr = false; _treeWinOn = false; _treeWasOn = false; _codeSig = ''; // S4.11: chave da linha com foco (fica montada), origem do foco (ponteiro x teclado), janela ligada, assinatura que invalida codeH
+  _treeCtl = 0; _hov = null; _colW = 0; // Light Table: which control of the focused row has the focus, the hovered row, the width of the Page column on screen
   treeScrollRef = React.createRef(); colRef = React.createRef(); topBarRef = React.createRef(); gearRef = React.createRef();
   interDdRef = React.createRef();
   saveInter = sz => { this.setState({ interSize: sz }); };
@@ -1691,16 +1828,18 @@ class Component extends DCLogic {
   uiSnapshot() { const s = this.state, mesa = LayersCore.mesaPrefs(s.mesa); if (UI === 'mesa') return { ...CONF.ui, mesa }; const ui = { ...s.cfg }; UI_KEYS.forEach(k => { ui[k] = s[k]; }); ui.mesa = mesa; return ui; }
   sessionSnapshot() { const s = this.state; const sp = this.multiLayout() ? LayersCore.spreadSessionEntry({ ...s.spread, cam: this.camOf(s) }, s.project.layouts.length) : null, nc = sp && this.normalCam ? this.normalCam : s; /* Espalhar on: `camera` holds the NORMAL camera (a later restore with Espalhar off is sane), the overview one rides in spread.cam */ const out = { lastProjectId: this.projectId || null, states: this.stateMap, ...(Object.keys(this.layoutMap).length ? { layouts: this.layoutMap } : {}), ...(this.multiLayout() ? { viewLayout: s.project.layoutId } : {}), selId: s.selId, isoId: s.isoId, camera: { yaw: nc.yaw, tilt: nc.tilt, zoom: nc.zoom, panX: nc.panX, panY: nc.panY, flat: s.flat }, explodeFrom: this.fixtureBase ? null : s.explodeFrom, collapseAt: this.fixtureBase ? null : s.collapseAt, ...(sp && !this.fixtureBase ? { spread: sp } : {}) }; return UI === 'mesa' ? this.mesaSession(out) : out; } /* fixture mode never writes `spread`: a later own project must not inherit it */
   // The Light Table opens flat: what it did not open or change goes back as it was loaded.
+  // The three belong to the layout on screen: switchLayout keeps them with its view, and another layout or project starts without them.
   camMoved = false; // set by every user camera move; the current screen writes the camera either way
   isoMoved = false; // set by isolating in this page
+  branchMoved = false; // set by every branch action of the Light Table: from then on the session gets its branch
   mesaSession(out) {
     const was = CONF.session, own = was.lastProjectId === out.lastProjectId, waiting = !this.state.project && own; // nothing opened yet
     if (waiting && was.viewLayout) out.viewLayout = was.viewLayout;
     const view = own && was.viewLayout === out.viewLayout; // the camera and the positional ids belong to one layout
     if (own && was.spread) out.spread = was.spread;
-    if (view) Object.assign(out, { explodeFrom: was.explodeFrom, collapseAt: was.collapseAt });
+    if (view && !this.branchMoved) Object.assign(out, { explodeFrom: was.explodeFrom, collapseAt: was.collapseAt });
     if (!this.isoMoved) out.isoId = view && was.isoId || null;
-    if (!this.camMoved) out.camera = view ? was.camera : undefined;
+    if (!this.camMoved || waiting) out.camera = view ? was.camera : undefined;
     return out;
   }
   // S9.1a: the mounted project declares 2+ layouts (the only case where the session stamp and pending keys carry the layout)
@@ -1938,6 +2077,7 @@ class Component extends DCLogic {
     this.varIdx = mb.built.varIdx; const host = this.pageRef.current; if (!host) { this.loadedSeq = seq; return; }
     const { built, css, mockPath, dcFile, dcText, warn, dc } = mb; const { utility, snapMock, hostAttrs } = built; this.dropForce(); const { sh, rootEl } = this.mountMockDom(host, mb, true);
     this.applyHostAttrs(host, hostAttrs); this.mockRoot = rootEl; // host attributes first: ':host(...)' selectors depend on them
+    if (UI === 'mesa') rootEl.addEventListener('transitionend', () => { if (rootEl === this.mockRoot && this.state.treeQ.trim()) this.valueSoon(); }); // goes with the page
     this.sheets = built.sheets; this.origin = built.origin; this.soloRoot = built.soloRoot; this.styleFor = mb.styleFor; this.refreshHits();
     // the author's style="" as longhands, read before any preview is written; the wrapper's style is the loader's own
     this.authorInline = new WeakMap([...(built.soloRoot ? [rootEl] : []), ...rootEl.querySelectorAll('[style]')].map(e => [e, inlineLongs(e)]));
@@ -1995,7 +2135,10 @@ class Component extends DCLogic {
     // S9.1d: a layout's steps survive only while its source is the one they were made against (the pending entry cannot tell: undone edits leave none)
     if (keepUndo && !newProject && (incomplete || (this.undoHash[curLayout.id] !== undefined && this.undoHash[curLayout.id] !== hash))) this.dropUndoFor(curLayout.id);
     this.undoHash[curLayout.id] = incomplete ? null : hash; // null: no trustworthy hash, so the next complete load drops what was stacked meanwhile
-    this.setState({ stale: null, drift: null, project: { name, man, warn, utility, snapMock, mockPath, states, stateName: curState ? curState.name : null, layouts: layouts.map(l => ({ id: l.id, name: l.name })), layoutId: curLayout.id, inter }, layoutBadges, layoutPend, loadError: null, pageW: W, pageH: H, selId: (keep && keep.selId) || (vw && vw.selId) || '0', isoId: (keep && keep.isoId) || (vw && vw.isoId) || null, changes: restored, requests: reqs, reqSel: null, mdOpen: false, pending: null, buf: {}, units: {}, codeBuf: {}, hierCode: {}, elCode: {}, elOpen: {}, treeClosed: {}, cssRules: {}, fileText: {}, interSel: 'mode', focus: null, ...(keep || keepCam ? {} : vw ? { yaw: vw.yaw, tilt: vw.tilt, zoom: vw.zoom, panX: vw.panX, panY: vw.panY, flat: vw.flat } : { yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, ...(UI === 'mesa' && newProject ? { flat: true } : {}) }), ...(keep ? {} : { explodeFrom: vw ? vw.explodeFrom : null, collapseAt: vw ? vw.collapseAt : null }), active: 0, solo: false }, () => { if (seq !== this.loadSeq) return; this.scan(); if (keep) this.select(keep.selId, true); else if (vw && this.state.selId !== '0') this.select(this.state.selId, true); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => this.scanSoon()); if (fw && keepCam) { const sv = this.spreadView(); if (sv) this.setState({ focus: { x: fw.x - sv.offs[sv.ai], y: fw.y, zd: fw.zd } }); } if (ps) this.enterSpread(ps.spread, ps.cam, { seq, man, activeId: curLayout.id, pageW: W, pageH: H }); });
+    if (newProject || !this.state.project || this.state.project.layoutId !== curLayout.id) [this.camMoved, this.isoMoved, this.branchMoved] = (vw && vw.moved) || [false, false, false];
+    this.hiddenEls.clear(); // a load shows everything; switchLayout may still be cancelled, so it does not
+    if (UI === 'mesa') this.leavePage();
+    this.setState({ stale: null, drift: null, hidden: null, project: { name, man, warn, utility, snapMock, mockPath, states, stateName: curState ? curState.name : null, layouts: layouts.map(l => ({ id: l.id, name: l.name })), layoutId: curLayout.id, inter }, layoutBadges, layoutPend, loadError: null, pageW: W, pageH: H, selId: (keep && keep.selId) || (vw && vw.selId) || '0', isoId: (keep && keep.isoId) || (vw && vw.isoId) || null, changes: restored, requests: reqs, reqSel: null, mdOpen: false, pending: null, buf: {}, units: {}, codeBuf: {}, hierCode: {}, elCode: {}, elOpen: {}, treeClosed: {}, cssRules: {}, fileText: {}, interSel: 'mode', focus: null, ...(keep || keepCam ? {} : vw ? { yaw: vw.yaw, tilt: vw.tilt, zoom: vw.zoom, panX: vw.panX, panY: vw.panY, flat: vw.flat } : { yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, ...(UI === 'mesa' && newProject ? { flat: true } : {}) }), ...(keep ? {} : { explodeFrom: vw ? vw.explodeFrom : null, collapseAt: vw ? vw.collapseAt : null }), active: 0, solo: false }, () => { if (seq !== this.loadSeq) return; this.scan(); if (keep) this.select(keep.selId, true); else if (vw && this.state.selId !== '0') this.select(this.state.selId, true); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => this.scanSoon()); if (fw && keepCam) { const sv = this.spreadView(); if (sv) this.setState({ focus: { x: fw.x - sv.offs[sv.ai], y: fw.y, zd: fw.zd } }); } if (ps) this.enterSpread(ps.spread, ps.cam, { seq, man, activeId: curLayout.id, pageW: W, pageH: H }); });
     this.setState(s => ({ coverage: s.coverage && s.coverage.status === 'error' && s.coverage.error === COV_LOADING ? null : s.coverage })); // the "still loading" notice ends with the load; a real result or error stays
     setTimeout(() => { const n = this.state.nodes.length; if (this.state.project && n <= 1) this.setState({ loadError: { title: 'O mock tem só a raiz.', body: (autoNote ? autoNote + '\n\n' : '') + 'Isto costuma ser um shell de app (um <div id="app"> vazio): o DOM é montado por JavaScript, que o loader nunca executa. Rode tools/layers-snapshot.js no app aberto e salve o resultado como o mock.' } }); }, 400);
     this.toast('Projeto ' + name + ' · ' + W + '×' + H + ' · ' + css.length + ' folha(s) de estilo' + (warn.length ? ' · ' + warn.length + ' aviso(s): ' + warn[0] : '') + pendNote + oldNote + reqNote + bak + '.', warn.length || dropped || outdated || anyConfirm ? 'warn' : 'ok');
@@ -2116,7 +2259,7 @@ class Component extends DCLogic {
     prev.forEach(n => host.removeAttribute(n));
     this.hostApplied = hostAttrs.attrs.filter(a => !host.hasAttribute(a.name)).map(a => { host.setAttribute(a.name, a.value); return a.name; });
   }
-  unloadProject(why) { this.dropForce(); this.clearSpread(); this.clearProbe(); this.watchLayouts = {}; this.setState({ spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadMenu: false, lodHover: null, ...this.normalCam }); this.normalCam = null; this.normalCamOwner = null; this.pendingSpread = null; this.viewCache = Object.create(null); this.resetUndo(); this.pendingReady = false; this.pendingReqOnly = false; this.reqFloor = 0; this.otherRequests = Object.create(null); this.loadedSeq = this.loadSeq; this.dc = null; const host = this.pageRef.current; if (host && host.shadowRoot) host.shadowRoot.innerHTML = ''; this.applyHostAttrs(host, { attrs: [], vars: [] }); this.dropFaces(); if (this.mo) this.mo.disconnect(); this.mockRoot = null; this.sheets = null; this.origin = null; this.hits = null; this.loaded = null; this.structural = []; this.maskedCss = []; this.driftAck = {}; this.els = {}; this.varIdx = {}; this.setState({ project: null, coverage: null, layoutBadges: Object.create(null), layoutPend: Object.create(null), drift: null, loadError: why || null, nodes: [], byId: {}, maxDepth: 0, selId: '0', isoId: null, changes: [], requests: [], reqSel: null, mdOpen: false, buf: {}, units: {}, focus: null, active: 0, solo: false, explodeFrom: null, collapseAt: null, ctx: null }); }
+  unloadProject(why) { this.camMoved = this.isoMoved = this.branchMoved = false; this.hiddenEls.clear(); this.dropForce(); this.clearSpread(); this.clearProbe(); this.watchLayouts = {}; this.setState({ spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadMenu: false, lodHover: null, ...this.normalCam }); this.normalCam = null; this.normalCamOwner = null; this.pendingSpread = null; this.viewCache = Object.create(null); this.resetUndo(); this.pendingReady = false; this.pendingReqOnly = false; this.reqFloor = 0; this.otherRequests = Object.create(null); this.loadedSeq = this.loadSeq; this.dc = null; const host = this.pageRef.current; if (host && host.shadowRoot) host.shadowRoot.innerHTML = ''; this.applyHostAttrs(host, { attrs: [], vars: [] }); this.dropFaces(); if (this.mo) this.mo.disconnect(); this.mockRoot = null; this.sheets = null; this.origin = null; this.hits = null; this.loaded = null; this.structural = []; this.maskedCss = []; this.driftAck = {}; this.els = {}; this.varIdx = {}; this.setState({ project: null, coverage: null, layoutBadges: Object.create(null), layoutPend: Object.create(null), drift: null, loadError: why || null, nodes: [], byId: {}, maxDepth: 0, selId: '0', isoId: null, changes: [], requests: [], reqSel: null, mdOpen: false, buf: {}, units: {}, focus: null, active: 0, solo: false, explodeFrom: null, collapseAt: null, ctx: null, hidden: null }); }
   // Varre a pasta conectada e devolve o texto dos arquivos dos `kinds` pedidos ('html'|'css'|'script'); `exclude` = nomes de pasta extras a pular; `base` = subpasta onde a varredura comeca (caminhos seguem relativos a raiz).
   async collectProjectFiles(dir, kinds, exclude, base) {
     const { depth: MAX_DEPTH, entries: MAX_ENTRIES, fileBytes: MAX_FILE_BYTES, totalBytes: MAX_TOTAL_BYTES, scriptBytes: MAX_SCRIPT_BYTES } = SCAN_MAX;
@@ -2482,7 +2625,7 @@ class Component extends DCLogic {
   }
   setMesa(patch, done) { this.setState(st => ({ mesa: LayersCore.mesaPrefs({ ...st.mesa, ...patch }) }), () => { this.applyTheme(); if (done) done(); }); }
   // The state born from the preferences; a flat page has no plane distance to follow.
-  mesaBorn(m) { return { persp: m.persp, ...(this.state.flat ? {} : { spacing: LayersCore.planeDepth(m.depth).spacing }) }; }
+  mesaBorn(m) { return { persp: m.persp, ...(this.state.flat && !this.branchInfo() ? {} : { spacing: LayersCore.planeDepth(m.depth).spacing }) }; }
   // Back to the factory preferences, with the state born from them; the current screen's keys and the history stay.
   resetMesa() { this.setState(this.mesaBorn(LayersCore.MESA_DEFAULTS)); this.setMesa(LayersCore.MESA_DEFAULTS, () => this.writeConfig()); }
   // A width is stored only when it changes what this window shows: a squeezed column keeps the stored one.
@@ -2496,8 +2639,14 @@ class Component extends DCLogic {
     const fits = patch => LayersCore.mesaCols({ ...p, ...patch }, window.innerWidth)[side] !== 46;
     const patch = open ? { [key]: false } : fits({ [key]: true }) ? { [key]: true } : { [key]: true, [other]: false };
     const focus = () => { const b = document.querySelector('[data-mesa="' + side + '"] button[data-col-toggle]'); if (b) b.focus(); };
-    return { toggle: () => this.setMesa(patch, focus), blocked: !open && !fits(patch) };
+    return { patch, toggle: () => this.setMesa(patch, focus), blocked: !open && !fits(patch) };
   }
+  // Runs `done` with the Page column open; nothing happens in a window that has no room for it.
+  withPageCol(done) {
+    const { patch, blocked } = this.colToggle('left', false);
+    if (LayersCore.mesaCols(this.state.mesa, window.innerWidth).left !== 46) done(); else if (!blocked) this.setMesa(patch, done);
+  }
+  focusSearch() { if (this.state.project) this.withPageCol(() => document.querySelector('[data-mesa="left"] input[type="search"]').focus()); }
   // Column separator: the drag is state only, the preference is written on release; `px` is the width on screen.
   colHandlers(side, px) {
     const dir = side === 'left' ? 1 : -1;
@@ -2510,18 +2659,76 @@ class Component extends DCLogic {
       reset: () => this.setMesa({ [side]: LayersCore.MESA_DEFAULTS[side] }),
       key: e => { const step = e.key === 'ArrowRight' ? 10 : e.key === 'ArrowLeft' ? -10 : 0; if (!step) return; e.preventDefault(); e.stopPropagation(); this.setColWidth(side, px + dir * step); } };
   }
-  // The Plano slider: 0 is the flat, centred opening view; the depth is stored only above it.
+  // The distance of the planes: 0 is the flat, centred opening view. With a branch it moves only the branch, and 0 undoes it.
   setPlane(v) {
-    const { flat, spacing } = LayersCore.planeDepth(v); this.camMoved = true;
-    if (flat) { this.setState({ flat, yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null }); return; }
-    this.setState({ flat, spacing }); this.setMesa({ depth: v });
+    const { flat, spacing } = LayersCore.planeDepth(v), br = !!this.branchInfo(); this.camMoved = true;
+    if (flat) { if (br) this.branchMoved = true; this.setState({ flat, explodeFrom: null, collapseAt: null, yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null }); return; }
+    this.setState({ flat: br, spacing });
   }
+  // The Plano slider. A drag stores its depth when it ends, and nothing at 0; it ends on any release, also one the slider does not see.
+  // Each key step stores its own, and 0 gives back the largest one since the slider got the focus: the steps on the way down are no choice.
+  planeDrag = null; planeTop = 0; // the value of the drag in course, 0 before it moves; the largest one of the keys
+  planeDown = e => { if (e.button !== 0) return; this.planeDrag = 0; ['pointerup', 'pointercancel', 'blur'].forEach(t => window.addEventListener(t, this.planeEnd)); };
+  planeEnd = () => {
+    ['pointerup', 'pointercancel', 'blur'].forEach(t => window.removeEventListener(t, this.planeEnd));
+    const v = this.planeDrag; this.planeDrag = null; this.planeTop = 0; if (v) this.setMesa({ depth: v });
+  };
+  slidePlane(v) {
+    this.setPlane(v); if (this.planeDrag !== null) { this.planeDrag = v; return; }
+    this.planeTop = Math.max(this.planeTop, this.state.mesa.depth, v); this.setMesa({ depth: v || this.planeTop });
+  }
+  // cam() turns separated planes by -32 degrees and a flat page by 0: with a branch the page is flat, and yaw holds that turn.
   setAngle(name) {
-    const [, yaw, tilt] = MESA_ANGLES.find(a => a[0] === name); this.camMoved = true;
-    this.setState({ flat: false, spacing: LayersCore.planeDepth(this.state.mesa.depth).spacing, yaw, tilt }, () => {
+    const [, yaw, tilt] = MESA_ANGLES.find(a => a[0] === name), br = !!this.branchInfo(); this.camMoved = true;
+    this.setState({ flat: br, spacing: LayersCore.planeDepth(this.state.mesa.depth).spacing, yaw: br ? yaw - 32 : yaw, tilt }, () => {
       const { active } = this.state; this.frame('0'); this.setState({ active }); // the whole page fits; the level in use stays
     });
   }
+  // In px: the z of a plane of the Light Table, and the z the camera turns around on either screen.
+  planeZ(n) { const br = this.branchInfo(); return br && br.set.has(n.id) ? LayersCore.branchZ(n.depth, br.root.depth, br.collapseAt, this.state.spacing) : n.depth * this.cam().spacing; }
+  pivotZ() {
+    const { focus: f, spacing, active } = this.state;
+    return f && f.zb != null && this.branchInfo() ? f.zb * spacing : (f && f.zd != null ? f.zd : active) * this.cam().spacing;
+  }
+  // frame() with a separated branch: the page is flat there, so each node counts at its own z. The largest zoom, and the pan, that keep them inside 85% of the stage, in perspective.
+  // `focus.zb` is the depth of the pivot in planes of the branch, so another distance of the planes moves it with them; `focus.id` is what was framed.
+  frameBranch(n, nodes, keepZoom) {
+    const s = this.state, { yawT, fit } = this.cam(), a = yawT * Math.PI / 180, b = s.tilt * Math.PI / 180, boxes = new Map();
+    nodes.forEach(m => {
+      const z = this.planeZ(m), o = boxes.get(z) || [1e9, 1e9, -1e9, -1e9];
+      boxes.set(z, [Math.min(o[0], m.x), Math.min(o[1], m.y), Math.max(o[2], m.x + m.w), Math.max(o[3], m.y + m.h)]);
+    });
+    const all = [...boxes.values()], end = (pick, i) => pick(...all.map(o => o[i])), cx = (end(Math.min, 0) + end(Math.max, 2)) / 2, cy = (end(Math.min, 1) + end(Math.max, 3)) / 2;
+    const zs = [...boxes.keys()], cz = (Math.min(...zs) + Math.max(...zs)) / 2; // the depth the camera turns around
+    // each corner, 30 px out as in frame(), turned as in scene(), with `k`: how much nearer to the center the stage edge is at that depth
+    const pts = [...boxes].flatMap(([z, o]) => [[o[0] - 30, o[1] - 30], [o[2] + 30, o[1] - 30], [o[0] - 30, o[3] + 30], [o[2] + 30, o[3] + 30]].map(([px, py]) => {
+      const x = px - cx, y = py - cy, dz = z - cz, back = dz * Math.cos(a) - x * Math.sin(a);
+      return { x: x * Math.cos(a) + dz * Math.sin(a), y: y * Math.cos(b) - back * Math.sin(b), k: Math.max(1 - (y * Math.sin(b) + back * Math.cos(b)) / s.persp, .05) };
+    }));
+    const w = s.stageW * .425, h = s.stageH * .425;
+    const most = (at, half) => Math.min(...pts.flatMap(p => pts.map(q => p[at] > q[at] ? half * (p.k + q.k) / (p[at] - q[at]) : Infinity)));
+    const zoom = keepZoom ? s.zoom : clamp(Math.min(most('x', w), most('y', h)) / fit, .2, 12), S = zoom * fit;
+    const pan = (at, half) => (Math.max(...pts.map(p => -half * p.k - S * p[at])) + Math.min(...pts.map(p => half * p.k - S * p[at]))) / 2;
+    this.setState({ focus: { x: cx, y: cy, zd: null, zb: cz / s.spacing, id: n.id === '0' ? null : n.id }, zoom, panX: pan('x', w), panY: pan('y', h), active: n.depth });
+  }
+  // Light Table: depth for one branch of the flat page, and back to every plane. The turn on screen stays; a page seen from the front goes to 3/4.
+  // With a focus, one element stays in place while the planes move, and the pivot goes with it: the framed one, else the selection, else the one acted on.
+  setBranch(patch, acted) {
+    const s = this.state, shown = id => !!s.byId[id] && (!s.isoId || LayersCore.inBranchOf(id, s.isoId));
+    const id = s.focus && [this.branchInfo() && s.focus.id, s.selId, acted].find(shown), off = id && this.planeZ(s.byId[id]) - this.pivotZ();
+    this.branchMoved = this.camMoved = true;
+    this.setState(patch, () => {
+      const { focus, byId, spacing } = this.state; if (!id || !focus) return;
+      const at = (this.planeZ(byId[id]) - off) / spacing;
+      this.setState({ focus: this.branchInfo() ? { ...focus, zd: null, zb: at } : { x: focus.x, y: focus.y, zd: at } });
+    });
+  }
+  branchFrom(id) {
+    this.showEl(id);
+    const s = this.state, front = s.flat && !s.yaw && !s.tilt;
+    this.setBranch({ flat: true, explodeFrom: id, collapseAt: null, spacing: LayersCore.planeDepth(s.mesa.depth).spacing, ...(front ? { yaw: -32, tilt: 30 } : { yaw: s.flat ? s.yaw : s.yaw - 32 }) }, id);
+  }
+  branchClear() { this.setBranch({ flat: false, explodeFrom: null, collapseAt: null, yaw: this.state.yaw + 32 }); }
   // Camera panel title: like a column separator, a preview during the drag and one write on release.
   camHandlers() {
     const cancel = () => { this.camGrab = null; if (this.state.camDrag) this.setState({ camDrag: null }); };
@@ -2538,6 +2745,9 @@ class Component extends DCLogic {
     requestAnimationFrame(measure); if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
   }
   componentDidUpdate(pp) {
+    if (UI === 'mesa') { this.keepList(); this.fitCtx(); }
+    if (this.noticeBtn && !this.noticeBtn.isConnected) { this.noticeBtn = null; if (document.activeElement === document.body) this.stageRef.current.focus(); } // H or R emptied the notice under the focus
+    if (UI === 'mesa' && (this._valQ !== this.state.treeQ || this._valNodes !== this.state.nodes)) this.valueSoon(); // the runtime passes no previous state
     this.observeTopBar(); this.observeTree();
     this.releaseForce(this.state.selId);
     this.focusLayers();
@@ -2567,10 +2777,12 @@ class Component extends DCLogic {
       shortcuts: () => this.setState(st => ({ shortcuts: !st.shortcuts })), rightPanel: () => this.setState(st => ({ rightOpen: !st.rightOpen })), escape: () => this.escape() };
     LayersCore.ACTIONS.forEach(a => { if (a.scope === 'global' && !this.keyRun[a.id]) console.error('keyRun: no handler for ' + a.id); });
     this.onKey = e => {
-      if (UI === 'mesa' && (this.state.mesaDlg || this.state.modal || this.state.menu) && LayersCore.keyAction(e.key) !== 'escape') return; // the open layer owns the keyboard
+      if (UI === 'mesa' && (this.state.mesaDlg || this.state.modal || this.state.menu || this.state.ctx) && LayersCore.keyAction(e.key) !== 'escape') return; // the open layer owns the keyboard
       const tg = e.target; const typing = tg && (tg.tagName === 'TEXTAREA' || (tg.tagName === 'INPUT' && !/^(range|color|checkbox|radio|button)$/.test(tg.type)));
       if (!typing && (e.ctrlKey || e.metaKey) && !e.altKey) { const k = String(e.key).toLowerCase(); if (k === 'z' || k === 'y') { e.preventDefault(); if (k === 'y' || e.shiftKey) this.redo(); else this.undo(); return; } }
       if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+      const own = UI === 'mesa' && !e.ctrlKey && !e.metaKey && !e.altKey && MESA_OWN_KEYS[e.shiftKey && e.key === 'Enter' ? 'Shift+Enter' : e.key.length === 1 ? e.key.toLowerCase() : e.key];
+      if (own) { if (e.key === 'Enter' && tg.closest && tg.closest('button')) return; e.preventDefault(); own(this, e); return; } // Enter belongs to the focused button
       const id = LayersCore.keyAction(e.key), s = this.state; // an open overlay owns the keyboard: only Escape, Atalhos' own toggle and the reload guard (it toasts) get through
       if (UI === 'mesa' && !MESA_KEYS.includes(id)) return;
       if (id && id !== 'escape' && id !== 'reload' && (s.modal || s.diff || (s.coverage && s.coverage.open) || s.shortcuts) && !(id === 'shortcuts' && s.shortcuts)) return;
@@ -2581,7 +2793,7 @@ class Component extends DCLogic {
     // 400 ms morre com a pagina
     this.onHide = () => this.writeConfig(); window.addEventListener('pagehide', this.onHide);
     // capture: the top bar stops mousedown propagation, a bubbling listener would miss it
-    this.onDocDown = e => { if (this.state.spreadMenu && !(e.target && e.target.closest && e.target.closest('[data-spread-pop],[data-spread-btn]'))) this.setState({ spreadMenu: false }); if (this.state.ctx && !(this.ctxRef.current && this.ctxRef.current.contains(e.target))) this.closeCtx(); const k = this.menuCur.menu; if (!k || this.menuHas(k, e.target)) return; this.menuGo({ type: 'close' }); };
+    this.onDocDown = e => { if (this.state.spreadMenu && !(e.target && e.target.closest && e.target.closest('[data-spread-pop],[data-spread-btn]'))) this.setState({ spreadMenu: false }); if (this.state.ctx && !(this.ctxRef.current && this.ctxRef.current.contains(e.target)) && !(UI === 'mesa' && (this.state.modal || this.state.mesaDlg))) this.closeCtx(); const k = this.menuCur.menu; if (!k || this.menuHas(k, e.target)) return; this.menuGo({ type: 'close' }); };
     document.addEventListener('pointerdown', this.onDocDown, true);
     this.onFocus = () => { if (document.visibilityState === 'hidden') return; clearTimeout(this.staleT); this.staleT = setTimeout(() => this.checkStale(), 300); };
     window.addEventListener('focus', this.onFocus); document.addEventListener('visibilitychange', this.onFocus);
@@ -2639,7 +2851,7 @@ class Component extends DCLogic {
     if (s.modal || s.pending || s.diff || (s.coverage && s.coverage.open)) { this.toast('feche o painel aberto antes de trocar de layout'); return; }
     if (this.writeBusy('o layout não foi trocado. Troque de novo')) return;
     if (this.loadedSeq !== this.loadSeq) return;
-    const go = () => { const c = this.state, lk = LayersCore.stateMapKey(this.baseKey, s.project.layoutId), prev = this.viewCache[lk], nc = c.spread.on && this.normalCam ? (this.normalCamOwner === s.project.layoutId ? this.normalCam : prev || { yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0 }) : c; /* Espalhar on: the live camera is the overview one; the view cache gets the NORMAL camera only for the layout it belongs to, any other layout keeps the camera it had */ this.viewCache[lk] = { selId: c.selId, isoId: c.isoId, yaw: nc.yaw, tilt: nc.tilt, zoom: nc.zoom, panX: nc.panX, panY: nc.panY, flat: c.flat, explodeFrom: c.explodeFrom, collapseAt: c.collapseAt }; const cached = this.viewCache[LayersCore.stateMapKey(this.baseKey, id)] || null; if (c.spread.on && !this.normalCam) { this.normalCam = this.camOf(c); this.normalCamOwner = s.project.layoutId; this.setState({ zoom: 1, panX: 0, panY: 0, focus: null }); } /* 1-N that drew one page until now: the switch makes it two (the layout left joins the pick), so the overview camera takes over here (the active layout is still the old one, swapCam() would see one page) */ this.pendingView = { projectId: this.projectId, layoutId: id, view: selId === undefined ? cached : { ...(cached || { yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, flat: false }), selId, isoId: null, explodeFrom: null, collapseAt: null } }; this.layoutMap[this.baseKey || '-'] = id; this.pendingSel = null; let sp = c.spread; if (sp.on && sp.mode === 'pick' && !sp.picked.includes(s.project.layoutId)) { sp = { ...sp, picked: [...sp.picked, s.project.layoutId] }; this.setState({ spread: sp }); } /* 1-N, any switch (chip, LOD, keyboard): the layout left behind stays on the stage (else picked = [target] collapses it to one page) */ if (c.spread.on) this.freezeLeaving(s.project.layoutId, id, sp); this.setState({ stale: null, drift: null, lodHover: null }); this.keepUndo = true; this.loadProject(); };
+    const go = () => { const c = this.state, lk = LayersCore.stateMapKey(this.baseKey, s.project.layoutId), prev = this.viewCache[lk], nc = c.spread.on && this.normalCam ? (this.normalCamOwner === s.project.layoutId ? this.normalCam : prev || { yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0 }) : c; /* Espalhar on: the live camera is the overview one; the view cache gets the NORMAL camera only for the layout it belongs to, any other layout keeps the camera it had */ this.viewCache[lk] = { selId: c.selId, isoId: c.isoId, yaw: nc.yaw, tilt: nc.tilt, zoom: nc.zoom, panX: nc.panX, panY: nc.panY, flat: c.flat, explodeFrom: c.explodeFrom, collapseAt: c.collapseAt, moved: [this.camMoved, this.isoMoved, this.branchMoved] }; const cached = this.viewCache[LayersCore.stateMapKey(this.baseKey, id)] || null; if (c.spread.on && !this.normalCam) { this.normalCam = this.camOf(c); this.normalCamOwner = s.project.layoutId; this.setState({ zoom: 1, panX: 0, panY: 0, focus: null }); } /* 1-N that drew one page until now: the switch makes it two (the layout left joins the pick), so the overview camera takes over here (the active layout is still the old one, swapCam() would see one page) */ this.pendingView = { projectId: this.projectId, layoutId: id, view: selId === undefined ? cached : { ...(cached || { yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, flat: false }), selId, isoId: null, explodeFrom: null, collapseAt: null } }; this.layoutMap[this.baseKey || '-'] = id; this.pendingSel = null; let sp = c.spread; if (sp.on && sp.mode === 'pick' && !sp.picked.includes(s.project.layoutId)) { sp = { ...sp, picked: [...sp.picked, s.project.layoutId] }; this.setState({ spread: sp }); } /* 1-N, any switch (chip, LOD, keyboard): the layout left behind stays on the stage (else picked = [target] collapses it to one page) */ if (c.spread.on) this.freezeLeaving(s.project.layoutId, id, sp); this.setState({ stale: null, drift: null, lodHover: null }); this.keepUndo = true; this.loadProject(); };
     // storable pending stays under the old layout's key; only what the drain cannot persist (incomplete load, over the cap, storage full) is lost
     const lost = (s.changes || []).length > 0 && (!this.pendingReady || s.changes.length > LayersCore.PENDING_CAP || this.pendingQuotaWarned);
     if (LayersCore.hasUnsaved(lost ? s.changes : [], s.codeBuf)) { this.setState({ modal: { stage: 'confirm', log: [], title: 'Trocar de layout?', label: 'Trocar', text: lost ? 'Há ajustes que não podem ser salvos neste projeto; trocar de layout os perde' + (Object.keys(s.codeBuf || {}).length ? ' junto com o código editado.' : '.') : 'Há código não salvo; trocar de layout descarta o código editado.', onYes: () => { this.setState({ codeBuf: {} }); if (lost) this.dropUndoFor(s.project.layoutId); go(); } } }); return; }
@@ -2858,7 +3070,7 @@ class Component extends DCLogic {
     }
   }
   doReload() { const s = this.state; this.clearSpread(); this.clearProbe(); this.pendingSel = { id: this.projectId, selId: s.selId, isoId: s.isoId }; this.setState({ stale: null }); this.loadProject(); }
-  componentWillUnmount() { this.stageUp(); if (this.darkMq) this.darkMq.removeEventListener('change', this.onScheme); this.writeConfig(); window.removeEventListener('pagehide', this.onHide); window.removeEventListener('keydown', this.onKey); document.removeEventListener('pointerdown', this.onDocDown, true); clearTimeout(this.menuT); this.ro && this.ro.disconnect(); this.treeRO && this.treeRO.disconnect(); this.mo && this.mo.disconnect(); clearInterval(this.boot); clearTimeout(this.scanT); clearTimeout(this.staleT); window.removeEventListener('focus', this.onFocus); document.removeEventListener('visibilitychange', this.onFocus); }
+  componentWillUnmount() { this.stageUp(); this.planeEnd(); if (this.darkMq) this.darkMq.removeEventListener('change', this.onScheme); this.writeConfig(); window.removeEventListener('pagehide', this.onHide); window.removeEventListener('keydown', this.onKey); document.removeEventListener('pointerdown', this.onDocDown, true); clearTimeout(this.menuT); this.ro && this.ro.disconnect(); this.treeRO && this.treeRO.disconnect(); this.mo && this.mo.disconnect(); clearInterval(this.boot); clearTimeout(this.scanT); clearTimeout(this.staleT); clearTimeout(this.valT); window.removeEventListener('focus', this.onFocus); document.removeEventListener('visibilitychange', this.onFocus); }
   scanSoon() { clearTimeout(this.scanT); this.scanT = setTimeout(() => this.scan(), 90); }
   startRightResize(e) {
     e.preventDefault(); e.stopPropagation(); const x0 = e.clientX, w0 = this.state.rightPx;
@@ -3188,7 +3400,9 @@ class Component extends DCLogic {
     this.els = els; if (stale && this.state.changes.length > 1) this.repaint(this.state.changes, this.state.changes); // another pending change may win a node now
     const selId = byId[this.state.selId] ? this.state.selId : '0';
     const ef = this.state.explodeFrom; // S3.5: raiz do ramo que sumiu no scan desfaz o ramo
-    this.setState({ nodes, byId, maxDepth, selId, isoId: this.state.isoId && byId[this.state.isoId] ? this.state.isoId : null, ...(ef && !byId[ef] ? { explodeFrom: null, collapseAt: null } : {}), ...(this.state.ctx && !byId[this.state.ctx.id] ? { ctx: null } : {}) });
+    const hidden = this.hiddenIn(els), iso = this.state.isoId, br = this.branchInfo(), gone = id => !!hidden && hidden.all.has(id); // ids are positions: that of the isolation or of the branch may now be a hidden element's
+    this.setState({ nodes, byId, maxDepth, selId, hidden, isoId: iso && byId[iso] && !gone(iso) ? iso : null, ...(ef && !byId[ef] ? { explodeFrom: null, collapseAt: null } : {}), ...(this.state.ctx && !byId[this.state.ctx.id] ? { ctx: null } : {}) });
+    if (br && gone(ef)) this.setPlane(0); // as hideEl does
     this.releaseForce(selId); // the forced element may be gone, or its id taken by another
   }
 
@@ -3225,7 +3439,57 @@ class Component extends DCLogic {
     if (id !== this.state.selId) this.select(id);
     this.setState({ ctx: { x: e.clientX, y: e.clientY, id, fx: e.clientX, fy: e.clientY, flip: false } }, () => this.fitCtx());
   }
-  closeCtx() { if (this.state.ctx) this.setState({ ctx: null }); }
+  closeCtx(back) { if (!this.state.ctx) return; this.setState({ ctx: null }); if (back && UI === 'mesa') this.focusBack(); }
+  // Light Table: the planes under a point, the front one first.
+  layersAt(x, y) { return [...new Set(document.elementsFromPoint(x, y).map(el => el.closest('[data-plane]')).filter(Boolean).map(p => p.dataset.plane))]; }
+  // A contextmenu from the pointer, and not from the keyboard; Ctrl + click on macOS presses the main button.
+  byPointer(e) { return e.button === 2 || e.ctrlKey || e.nativeEvent.pointerType === 'touch'; }
+  stageMenu(e) {
+    e.preventDefault(); const r = this.rdown, id = this.state.selId; this.rdown = null;
+    if (!this.byPointer(e)) { // from the keyboard: the selection, at the center of its plane
+      const b = (document.querySelector('[data-plane="' + id + '"]') || this.stageRef.current).getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, at = this.layersAt(x, y);
+      this.openMenu(id, x, y, at.includes(id) ? at : null); return;
+    }
+    if (r && (Math.abs(e.clientX - r.x) > 3 || Math.abs(e.clientY - r.y) > 3)) return;
+    const at = this.layersAt(e.clientX, e.clientY); if (at.length) this.openMenu(at[0], e.clientX, e.clientY, at);
+  }
+  // From a list row: at the pointer, or beside the row that has the focus.
+  rowMenu(e, id) {
+    e.preventDefault(); const row = e.currentTarget, b = row.getBoundingClientRect(), at = this.byPointer(e);
+    this.openMenu(id, at ? e.clientX : b.right, at ? e.clientY : b.top, null, row);
+  }
+  // Without `layers` the menu lists the element and what holds it, up to the root. `row`: the list row that asked for it.
+  openMenu(id, x, y, layers, row) {
+    const { byId, selId } = this.state; if (!byId[id]) return; if (id !== selId) this.select(id, false, !!row);
+    const stack = layers || id.split('.').map((_, i, p) => p.slice(0, p.length - i).join('.'));
+    this.ctxFrom = row ? { row, id } : null;
+    this.setState({ ctx: { id, stack, fx: x, fy: y } }, () => { const first = this.ctxRef.current && this.ctxRef.current.querySelector('button'); if (first) first.focus(); });
+  }
+  // The focus after the menu is dismissed: the row that opened it while it still shows that element, else the stage.
+  focusBack() {
+    const { row, id } = this.ctxFrom || {}, own = row && row.isConnected && row.dataset.nodeId === id;
+    ((own && row.querySelector('[data-name]')) || (own && row.querySelector('button')) || this.stageRef.current).focus({ preventScroll: true });
+  }
+  ctxKey = e => {
+    if (e.key === 'Tab') { this.closeCtx(true); return; } // the browser moves on from there
+    const all = [...this.ctxRef.current.querySelectorAll('button')], n = all.length, i = all.indexOf(document.activeElement);
+    const to = { ArrowDown: (i + 1) % n, ArrowUp: (i < 1 ? n : i) - 1, Home: 0, End: n - 1 }[e.key];
+    if (to === undefined && !['Enter', ' ', 'Escape'].includes(e.key)) return;
+    e.stopPropagation(); if (e.key === 'Escape') this.closeCtx(true); else if (to !== undefined) { e.preventDefault(); all[to].focus(); }
+  };
+  selectUp() { const n = this.state.byId[this.state.selId]; if (n && n.parent) this.select(n.parent); }
+  // The tree with the code of the element's rule open under its row, and the focus in it.
+  showCode(id) {
+    this.withPageCol(() => {
+      this.setMesa({ list: 'arvore' }); this.freshList({ treeQ: '', hierCode: { ...this.state.hierCode, [id]: true } }); this.select(id);
+      const field = () => { const row = this.treeScrollRef.current.querySelector('[data-node-id="' + CSS.escape(id) + '"]'), t = row && row.nextElementSibling.querySelector('textarea'); if (t) t.focus(); };
+      this.setState({}, () => this.setState({}, field)); // select() reveals the row in the first update, and a long list mounts it in the second
+    });
+  }
+  async copySelector(n) {
+    const text = (n.own && ruleOf(n)[1]) || n.name, ok = await this.copyText(text);
+    this.toast(ok ? 'Seletor copiado: ' + text : 'Não foi possível copiar: o navegador recusou o acesso à área de transferência.', ok ? 'ok' : 'warn');
+  }
   ctxPick(d) { const c = this.state.ctx; if (!c) return; const id = LayersCore.ancestorAt(c.id, d); if (id === c.id || !this.state.byId[id]) return; this.select(id); this.setState({ ctx: { ...c, id } }, () => this.fitCtx()); }
   ctxRun(item) {
     const c = this.state.ctx; if (!c) return; const id = c.id;
@@ -3235,6 +3499,10 @@ class Component extends DCLogic {
   // keeps the panel and its submenu (opens right, flips left near the edge) inside the viewport
   fitCtx() {
     const c = this.state.ctx, el = this.ctxRef.current; if (!c || !el) return;
+    if (UI === 'mesa') {
+      const b = el.getBoundingClientRect(), fx = Math.max(8, Math.min(c.fx, window.innerWidth - 8 - b.width)), fy = Math.max(8, Math.min(c.fy, window.innerHeight - 8 - b.height));
+      if (fx !== c.fx || fy !== c.fy) this.setState({ ctx: { ...c, fx, fy } }); return;
+    }
     const W = 222, SW = 164, OV = 6, M = 8, vw = window.innerWidth, vh = window.innerHeight;
     const flip = c.x + W + SW - OV + M > vw; let x = c.x, y = c.y;
     const span = () => flip ? [x - (SW - OV), x + W] : [x, x + W + SW - OV];
@@ -3245,7 +3513,7 @@ class Component extends DCLogic {
     if (Math.abs(x - c.fx) > .5 || Math.abs(y - c.fy) > .5 || flip !== c.flip) this.setState({ ctx: { ...c, fx: x, fy: y, flip } });
   }
   explodeHere(id) { if (!this.state.flat || !this.state.byId[id]) return; this.setState({ explodeFrom: id, collapseAt: null }); }
-  collapseHere(id) { const s = this.state; if (!s.explodeFrom || !s.byId[id] || !LayersCore.inBranchOf(id, s.explodeFrom)) return; if (id === s.explodeFrom) this.setState({ explodeFrom: null, collapseAt: null }); else this.setState({ collapseAt: s.byId[id].depth }); }
+  collapseHere(id) { const s = this.state; if (!s.explodeFrom || !s.byId[id] || !LayersCore.inBranchOf(id, s.explodeFrom)) return; if (id === s.explodeFrom) this.setState({ explodeFrom: null, collapseAt: null }); else if (UI === 'mesa') this.setBranch({ collapseAt: s.byId[id].depth }, id); else this.setState({ collapseAt: s.byId[id].depth }); }
   // S3.5: manual requests (Ajustes). The record is the written ask plus anchors an AI can use to find the component again.
   reqTexts(id) {
     const s = this.state, n = s.byId[id]; if (!n) return [];
@@ -3356,7 +3624,7 @@ class Component extends DCLogic {
   // camera focus when none is set: the page center, or the center of the whole spread (in active-page coordinates) in the overview
   defFocus() { const s = this.state, sv = this.spreadView(); return { x: s.pageW / 2 + (sv ? sv.offs[sv.offs.length - 1] / 2 - sv.offs[sv.ai] : 0), y: s.pageH / 2, zd: null }; }
   // in-plane pan result: the overview framing shift (cam().shiftX/shiftY) is 0 once focus is set, so it moves into panX/panY the moment focus goes from null to set (no jump)
-  panFocus(f, x, y) { const s = this.state, sv = this.spreadView(); if (sv) { const offA = sv.offs[sv.ai]; x = clamp(x, -offA, sv.offs[sv.offs.length - 1] + s.pageW - offA); y = clamp(y, 0, s.pageH); } /* same footprint bounds as the render clamp: no dead zone when dragging back */ const o = { focus: { x, y, zd: f.zd } }; if (!s.focus && this.spreadView()) { const c = this.cam(); o.panX = s.panX + c.shiftX; o.panY = s.panY + c.shiftY; } return o; }
+  panFocus(f, x, y) { const s = this.state, sv = this.spreadView(); if (sv) { const offA = sv.offs[sv.ai]; x = clamp(x, -offA, sv.offs[sv.offs.length - 1] + s.pageW - offA); y = clamp(y, 0, s.pageH); } /* same footprint bounds as the render clamp: no dead zone when dragging back */ const o = { focus: { ...f, x, y } }; if (!s.focus && this.spreadView()) { const c = this.cam(); o.panX = s.panX + c.shiftX; o.panY = s.panY + c.shiftY; } return o; }
   cam() {
     const s = this.state; const ba = -32;
     const sv = this.spreadView(); // S9.1c: overview camera frames every page of the spread; null (Espalhar off) keeps the single-page math
@@ -3373,7 +3641,7 @@ class Component extends DCLogic {
     this._cam = { k: k, nodes: s.nodes, v: v }; return v;
   }
   stepActive(d) { this.setState(s => ({ active: clamp(s.active + d, 0, this.visibleMax()) })); }
-  select(id, quiet) { const n = this.state.byId[id]; if (!n) return; const tc = { ...this.state.treeClosed }; const parts = id.split('.'); for (let i = 1; i < parts.length; i++) delete tc[parts.slice(0, i).join('.')]; const [f0] = ruleOf(n); const eo = { ...this.state.elOpen, [f0]: true, [this.ruleKey(id)]: true }; this.setState({ selId: id, active: n.depth, buf: {}, units: {}, treeClosed: tc, elOpen: eo }, () => this.revealInTree(id)); this.loadRule(n); this.loadFile(f0); if (!quiet && this.multiLayout() && this.state.scope === 'all' && this.hasSibs(id)) this.wantProbe(); } // quiet: the restore after a load never probes
+  select(id, quiet, row) { const n = this.state.byId[id]; if (!n) return; const tc = { ...this.state.treeClosed }; const parts = id.split('.'); for (let i = 1; i < parts.length; i++) delete tc[parts.slice(0, i).join('.')]; const [f0] = ruleOf(n); const eo = { ...this.state.elOpen, [f0]: true, [this.ruleKey(id)]: true }; this.setState({ selId: id, active: n.depth, buf: {}, units: {}, treeClosed: tc, ...(row && this.mesaList() === 'regras' ? null : { elOpen: eo }) }, () => { if (!row) this.revealInTree(id); }); this.loadRule(n); this.loadFile(f0); if (!quiet && this.multiLayout() && this.state.scope === 'all' && this.hasSibs(id)) this.wantProbe(); } // quiet: the restore after a load never probes; row: picked in the Page column, whose rows stay where they are
   async loadFile(file) { if (!this.state.dir || !file || this.state.fileText[file] !== undefined) return; let t = null; try { t = await this.readText(file); } catch (e) { t = false; } this.setState(st => ({ fileText: { ...st.fileText, [file]: t } })); }
   // texto do código que define a regra: arquivo real (bloco css ou trecho ts) ou síntese a partir dos estilos do mock
   codeFor(rule) {
@@ -3392,7 +3660,7 @@ class Component extends DCLogic {
     const s = this.state; const cf = this.codeFor(rule); const buf = s.codeBuf[rule.key]; const code = buf !== undefined ? buf : cf.text; const dirty = buf !== undefined && buf !== cf.text; const isCss = /\.css$/.test(rule.file);
     return { isNode: false, isCode: true, codeKey: rule.key, indent, code, rows: Math.min(16, Math.max(3, code.split('\n').length + 1)), dirty, codeBdr: dirty ? 'var(--sel)' : cf.real ? 'rgba(var(--selRgb),.45)' : 'var(--line1)',
       codeLabel: (cf.real ? 'arquivo real · ' : 'síntese do mock · ') + rule.file + (rule.line ? ' L' + rule.line : ''),
-      note: !isCss ? 'Fonte TS/JS: o código é referência — declarações "prop: valor;" dentro de { } são aplicadas ao mock e registradas em Ajustes (patch manual no .ts).' : (cf.real ? 'Edite as declarações e Aplicar: ' : 'Regra reconstruída dos estilos do mock (conecte a pasta 📁 para ver o bloco real). Aplicar: ') + (scopeNote || 'vale para todos os ' + rule.ids.length + ' uso(s) e entra em Ajustes (De → Para).'),
+      note: UI === 'mesa' && !cf.real ? 'Regra montada a partir da página. Conecte a pasta para ver a do arquivo.' : !isCss ? 'Fonte TS/JS: o código é referência — declarações "prop: valor;" dentro de { } são aplicadas ao mock e registradas em Ajustes (patch manual no .ts).' : (cf.real ? 'Edite as declarações e Aplicar: ' : 'Regra reconstruída dos estilos do mock (conecte a pasta 📁 para ver o bloco real). Aplicar: ') + (scopeNote || 'vale para todos os ' + (UI === 'mesa' ? this.codeCount(rule.ids[0], rule.ids) : rule.ids.length) + ' uso(s) e entra em Ajustes (De → Para).'),
       set: e => { const v = e.target.value; this.setState(st => ({ codeBuf: { ...st.codeBuf, [rule.key]: v } })); }, key: e => { e.stopPropagation(); if (e.key === 'Escape') e.target.blur(); if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') this.applyCode(rule); },
       apply: () => this.applyCode(rule), discard: () => this.setState(st => { const b = { ...st.codeBuf }; delete b[rule.key]; return { codeBuf: b }; }) };
   }
@@ -3420,16 +3688,21 @@ class Component extends DCLogic {
   }
   revealInTree(id) {
     const box = this.treeScrollRef.current; if (!box) return; // árvore recolhida: fica como está
-    const i = this._treeAll.findIndex(r => (r.id !== undefined ? r.id : r.nodeId) === id); if (i < 0) return;
+    const i = this.treeRowOf(id); if (i < 0) return; const { id: rowId = id, under } = this._treeAll[i], row = '[data-node-id="' + CSS.escape(rowId) + '"]' + (under ? '[data-rule="' + CSS.escape(under) + '"]' : '');
     const w = LayersCore.treeWindow({ scrollTop: box.scrollTop - TREE_PAD, viewH: box.clientHeight, rowH: TREE_ROW_H, rows: this._treeH, overscan: 0, reveal: i });
     if (w.scrollTo === null) return; box.scrollTop = w.scrollTo > 0 ? w.scrollTo + TREE_PAD : 0; const top = box.scrollTop; // a faixa acompanha no mesmo lote, sem quadro vazio
     const out = this.treeHoverOut(top);
-    if (top !== this.state.treeWin.top || out) this.setState(st => ({ treeWin: { ...st.treeWin, top }, ...(out ? { hoverId: null } : null) }), () => this.treeVerify(id));
+    if (top !== this.state.treeWin.top || out) this.setState(st => ({ treeWin: { ...st.treeWin, top }, ...(out ? { hoverId: null } : null) }), () => this.treeVerify(row));
+  }
+  // The row that shows an element. An element listed under several open rules is shown under its own.
+  treeRowOf(id) {
+    const at = test => this._treeAll.findIndex(test), first = at(r => (r.id !== undefined ? r.id : r.nodeId) === id); if (UI !== 'mesa' || this.mesaList() !== 'regras') return first;
+    const key = this.ruleKey(id), own = at(r => r.under === key && r.id === id), rule = own < 0 ? at(r => r.id === 'r:' + key) : own; return rule < 0 ? first : rule;
   }
   // depois do reveal, uma única correção se a altura estimada de linhas de código desmontadas deixou a linha fora da vista
-  treeVerify(id) {
+  treeVerify(row) {
     const box = this.treeScrollRef.current; if (!box) return;
-    const el = box.querySelector('[data-node-id="' + CSS.escape(id) + '"]'); if (!el) return;
+    const el = box.querySelector(row); if (!el) return;
     const rb = el.getBoundingClientRect(), bb = box.getBoundingClientRect(); if (rb.top >= bb.top && rb.bottom <= bb.bottom) return;
     box.scrollTop += rb.top < bb.top ? rb.top - bb.top - TREE_ROW_H : rb.bottom - bb.bottom + TREE_ROW_H; this.treeSync(box, true);
   }
@@ -3449,10 +3722,11 @@ class Component extends DCLogic {
   }
   // Foco: textarea ou foco vindo do Tab prende a linha na faixa (o render a mantém montada, com a sobra depois dela para o Tab seguir pelas linhas); foco vindo do ponteiro em botão não prende
   treeFocus(e) {
-    const t = e.target, box = e.currentTarget; if (!this._treeWinOn) return;
-    if (t.localName !== 'textarea' && this._treePtr) { this.treeRelease(box); return; }
+    const t = e.target, box = e.currentTarget, mesa = UI === 'mesa'; if (!this._treeWinOn && !mesa) return;
+    if (t.localName !== 'textarea' && this._treePtr && !mesa) { this.treeRelease(box); return; }
     const row = t.closest('[data-node-id]'), code = row ? null : t.closest('[data-code-key]');
     const key = row ? row.dataset.nodeId : code ? 'c:' + code.dataset.codeKey : null;
+    if (mesa) this._treeCtl = [...(row || code || box).querySelectorAll('button,textarea')].indexOf(t);
     if (key === this._treeKeep) return;
     this._treeKeep = key; this.setState(st => ({ treeWin: { ...st.treeWin, v: st.treeWin.v + 1 } }));
   }
@@ -3461,12 +3735,32 @@ class Component extends DCLogic {
     if (this._treeKeep === null) return;
     this._treeKeep = null; this.setState(st => ({ treeWin: { ...st.treeWin, v: st.treeWin.v + 1 } })); if (box) this.treeSync(box, true);
   }
+  // Light Table: one hover at a time, and the row that set it. Rows are reused by index, so a row that goes away sends no mouseleave: keepList() clears it.
+  hoverRow(e, patch) { this._hov = e && { el: e.currentTarget, id: e.currentTarget.dataset.nodeId }; this.setState({ hoverLayer: null, hoverId: null, hoverIds: null, ...patch }); }
+  // Light Table, after each update: drops the hover of a row that is gone and gives the focus back to the row that had it, to one that is there, or to the search when the list is empty.
+  keepList() {
+    const h = this._hov; if (h && (!h.el.isConnected || h.el.dataset.nodeId !== h.id)) this.hoverRow(null);
+    const box = this.treeScrollRef.current, key = this._treeKeep, a = document.activeElement; if (!box || key === null || !(a === document.body || box.contains(a))) return;
+    const at = a.closest('[data-node-id],[data-code-key]'); if (at && key === (at.dataset.codeKey === undefined ? at.dataset.nodeId : 'c:' + at.dataset.codeKey)) return;
+    const row = box.querySelector(key.startsWith('c:') ? '[data-code-key="' + CSS.escape(key.slice(2)) + '"]' : '[data-node-id="' + CSS.escape(key) + '"]'), own = row ? [...row.querySelectorAll('button,textarea')] : [];
+    [own[this._treeCtl], ...own, ...box.querySelectorAll('[data-node-id] button'), document.querySelector('[data-mesa="left"] input[type="search"]')].some(b => { if (b) b.focus({ preventScroll: true }); return b && document.activeElement === b; }); // a hidden arrow takes no focus
+  }
+  // Light Table, when a load mounts: the ids of the hovered row and of the element menu are of the page that leaves.
+  leavePage() {
+    if (this._hov) this.hoverRow(null);
+    const m = this.ctxRef.current; this.closeCtx(!!m && m.contains(document.activeElement));
+  }
+  // Another list or another search starts at the top, with nothing hovered.
+  freshList(patch) {
+    this._hov = null;
+    this.setState(st => ({ ...patch, hoverLayer: null, hoverId: null, hoverIds: null, treeWin: { ...st.treeWin, top: 0 } }), () => { const box = this.treeScrollRef.current; if (box) box.scrollTop = 0; });
+  }
   // S4.10: observa o contêiner e as linhas de código montadas; a chave é lida no callback (o mesmo div passa a mostrar outra regra)
   observeTree() {
     if (!this.treeRO) return; const box = this.treeScrollRef.current;
     if (box !== this._treeBox) { if (this._treeBox) this.treeRO.unobserve(this._treeBox); this._treeBox = box; if (box) { this.treeRO.observe(box); if (box.scrollTop !== this.state.treeWin.top) this.setState(st => ({ treeWin: { ...st.treeWin, top: box.scrollTop } })); } }
     // quebra de linha das notas muda com a fonte e a largura do painel: alturas medidas deixam de valer
-    const sig = this.cfg('fontScale') + '|' + this.state.colScale + '|' + this.state.rightPx;
+    const sig = this.cfg('fontScale') + '|' + this.state.colScale + '|' + this.state.rightPx + '|' + this.state.mesa.size + '|' + this._colW;
     if (sig !== this._codeSig) { const first = this._codeSig === ''; this._codeSig = sig; if (!first) { this.codeObs.forEach((k, el) => this.treeRO.unobserve(el)); this.codeObs.clear(); this.codeH = {}; this.setState(st => ({ treeWin: { ...st.treeWin, v: st.treeWin.v + 1 } })); } }
     this.codeObs.forEach((k, el) => { if (!el.isConnected) { this.treeRO.unobserve(el); this.codeObs.delete(el); } });
     if (this._treeKeep !== null && !(box && box.contains(document.activeElement))) this.treeRelease(box); // o foco saiu sem blur (linha removida)
@@ -3490,16 +3784,57 @@ class Component extends DCLogic {
     if (INHERITABLE.has(prop)) { let p = el.parentElement; const root = this.mockRoot; while (p && root && root.contains(p)) { if (p.style[prop]) return 'inherited'; p = p.parentElement; } }
     return 'default';
   }
-  isolate(id) { const n = this.state.byId[id]; if (!n) return; this.isoMoved = true; this.setState({ isoId: id, selId: id, active: n.depth, solo: false, buf: {}, units: {} }, () => this.frame(id)); }
+  // What the Light Table hides, by element of the mock: an id is a position, and a scan gives it to another one.
+  hiddenEls = new Set();
+  // `state.hidden` for the elements `els` (id -> element) of a scan; what left the page is forgotten.
+  hiddenIn(els) {
+    this.hiddenEls.forEach(el => { if (!el.isConnected) this.hiddenEls.delete(el); });
+    if (!this.hiddenEls.size) return null;
+    const ids = Object.keys(els), roots = new Set(ids.filter(id => this.hiddenEls.has(els[id])));
+    return roots.size ? { roots, all: new Set(ids.filter(id => hiddenRoot(roots, id))) } : null;
+  }
+  // Takes an element and what it holds off the stage. The page, the level in use and the camera stay, except for a separated branch that goes with it.
+  hideEl(id) {
+    const s = this.state, el = this.els[id]; if (!el || id === '0') return;
+    this.hiddenEls.forEach(inner => { if (el.contains(inner)) this.hiddenEls.delete(inner); });
+    this.hiddenEls.add(el);
+    const hidden = this.hiddenIn(this.els), br = this.branchInfo();
+    if (LayersCore.inBranchOf(s.selId, id)) this.select(s.byId[id].parent);
+    this.setState({ hidden, hoverId: null, active: s.active, ...(hidden.all.has(s.isoId) ? { isoId: null } : null) });
+    if (br && hidden.all.has(br.root.id)) this.setPlane(0); // only this goes back to the flat page with every plane together
+  }
+  // Brings back the hidden element that is, or holds, `id`.
+  showEl(id) { const h = this.state.hidden, root = h && hiddenRoot(h.roots, id); if (!root) return; this.hiddenEls.delete(this.els[root]); this.setState({ hidden: this.hiddenIn(this.els) }); }
+  showAll() { this.hiddenEls.clear(); this.setState({ hidden: null }); }
+  flipHidden(id) { const h = this.state.hidden; if (h && h.all.has(id)) this.showEl(id); else this.hideEl(id); }
+  // For a button that its own click removes: the second half of a double click would act on what is under it, as the stage that resets the camera.
+  eatDouble(e) {
+    if (!e.detail) return; // from the keyboard
+    const types = ['mousedown', 'click', 'dblclick'];
+    const eat = ev => { if (ev.type !== 'mousedown') { if (ev.detail > 1) ev.stopPropagation(); } else if (ev.detail < 2) types.forEach(t => window.removeEventListener(t, eat, true)); };
+    types.forEach(t => window.addEventListener(t, eat, true));
+  }
+  isolate(id) { const n = this.state.byId[id]; if (!n) return; this.showEl(id); this.isoMoved = true; this.setState({ isoId: id, selId: id, active: n.depth, solo: false, buf: {}, units: {} }, () => this.frame(id)); }
   frame(id, keepZoom) {
-    const s = this.state; const n = s.byId[id]; if (!n) return; this.camMoved = true; const set = s.nodes.filter(m => m.id === id || m.id.startsWith(id + '.'));
+    const s = this.state; const n = s.byId[id], gone = s.hidden && s.hidden.all; if (!n || (gone && gone.has(id))) return; this.camMoved = true; // nothing to frame where an element is hidden
+    const set = s.nodes.filter(m => (m.id === id || m.id.startsWith(id + '.')) && !(gone && gone.has(m.id)));
+    if (UI === 'mesa' && this.branchInfo()) { this.frameBranch(n, set, keepZoom); return; }
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, d1 = n.depth; set.forEach(m => { x0 = Math.min(x0, m.x); y0 = Math.min(y0, m.y); x1 = Math.max(x1, m.x + m.w); y1 = Math.max(y1, m.y + m.h); d1 = Math.max(d1, m.depth); });
     const { spacing, yr, fit } = this.cam(); const tr = Math.abs(s.tilt) * Math.PI / 180; const zspan = (d1 - n.depth) * spacing;
     const ex = (x1 - x0) * Math.cos(yr) + zspan * Math.sin(yr) + 60, ey = (y1 - y0) * Math.cos(tr) + zspan * Math.sin(tr) + 60;
     const zoom = keepZoom ? s.zoom : clamp(Math.min(s.stageW * .85 / ex, s.stageH * .85 / ey) / fit, .2, 12);
     this.setState({ focus: { x: (x0 + x1) / 2, y: (y0 + y1) / 2, zd: (n.depth + d1) / 2 }, panX: 0, panY: 0, zoom, active: n.depth });
   }
-  resetView() { this.camMoved = true; this.setState({ yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null }); }
+  // On the Light Table it also undoes a separated branch: the whole page, with every plane separated.
+  resetView() {
+    const view = { yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null };
+    if (UI === 'mesa' && this.branchInfo()) this.setBranch({ ...view, flat: false, explodeFrom: null, collapseAt: null }); else { this.camMoved = true; this.setState(view); }
+  }
+  // Esc out of the isolation keeps the branch, in the view branchFrom() gives a page seen from the front.
+  isoOff() {
+    if (UI === 'mesa' && this.branchInfo()) { this.camMoved = true; this.setState({ isoId: null, yaw: -32, tilt: 30, zoom: 1, panX: 0, panY: 0, focus: null }); }
+    else this.setState({ isoId: null }, () => this.resetView());
+  }
   pan(dx, dy, mode) {
     this.camMoved = true;
     if (mode === 'plane') { const { S } = this.cam(); const f = this.state.focus || this.defFocus(); this.setState(this.panFocus(f, f.x - dx / S, f.y - dy / S)); }
@@ -3507,11 +3842,13 @@ class Component extends DCLogic {
   }
   orbit(dy, dt) { this.camMoved = true; const { base } = this.cam(); this.setState(st => ({ yaw: clamp(st.yaw + dy, -85 - base, 85 - base), tilt: clamp(st.tilt + dt, -70, 70) })); }
   zoomBy(f, cx = 0, cy = 0) { this.camMoved = true; const { shiftX: sx, shiftY: sy } = this.cam(); this.setState(st => { const z = clamp(st.zoom * f, .2, 12); const r = z / st.zoom; const ex = sx + st.panX, ey = sy + st.panY; return { zoom: z, panX: cx - (cx - ex) * r - sx, panY: cy - (cy - ey) * r - sy }; }); }
+  // The Light Table also gives the camera pivot back to the selection; the current screen keeps the level.
+  soloOff() { const s = this.state, sel = s.byId[s.selId]; this.setState(UI === 'mesa' ? { solo: false, active: sel ? sel.depth : 0 } : { solo: false }); }
   escape() {
     const s = this.state;
     if (UI === 'mesa' && (s.modal || s.mesaDlg || this.menuCur.menu)) { if (s.modal) this.setState({ modal: null }); else if (s.mesaDlg) this.closeDlg(); else this.menuEscape(); return; }
-    if (s.modal) this.setState({ modal: null }); else if (s.ctx) this.closeCtx(); else if (s.shortcuts) this.setState({ shortcuts: false }); else if (s.pending) this.decide(false); else if (s.diff) this.setState({ diff: null }); else if (s.coverage && s.coverage.open) this.closeCoverage(); else if (s.cbOpen) this.setState({ cbOpen: null }); else if (this.menuCur.menu) this.menuEscape(); else if (s.spreadMenu) this.setState({ spreadMenu: false });
-    else if (s.isoId) this.setState({ isoId: null }, () => this.resetView()); else if (s.solo) this.setState({ solo: false }); else this.setState({ selId: '0', active: 0 });
+    if (s.modal) this.setState({ modal: null }); else if (s.ctx) this.closeCtx(true); else if (s.shortcuts) this.setState({ shortcuts: false }); else if (s.pending) this.decide(false); else if (s.diff) this.setState({ diff: null }); else if (s.coverage && s.coverage.open) this.closeCoverage(); else if (s.cbOpen) this.setState({ cbOpen: null }); else if (this.menuCur.menu) this.menuEscape(); else if (s.spreadMenu) this.setState({ spreadMenu: false });
+    else if (s.isoId) this.isoOff(); else if (s.solo) this.soloOff(); else this.setState({ selId: '0', active: 0 });
   }
   interactWith(id) { const el = this.els[id]; const n = this.state.byId[id]; if (!el || !n) return; this.setState({ selId: id, active: n.depth, buf: {}, units: {} }); try { el.click(); } catch (e) {} this.hitsStale = true; this.scanSoon(); }
   scopedSelector(id) {
@@ -4472,42 +4809,142 @@ class Component extends DCLogic {
     } finally { this.exportBusy = false; }
   }
 
+  // What the focus and the layer colors read: the current screen's own controls, or the Light Table preferences.
+  sceneLook() {
+    const s = this.state;
+    if (UI !== 'mesa') return { focus: s.layerFocus, hl: s.focusStr, others: s.othersOp, wire: s.wire, wireAlpha: s.wireAlpha, tint: null, bones: null };
+    const m = s.mesa, k = m.ramp + '|' + s.maxDepth;
+    if (!this._tint || this._tint.k !== k) this._tint = { k, v: Array.from({ length: s.maxDepth + 1 }, (_, d) => LayersCore.rampColor(m.ramp, d, s.maxDepth)) };
+    return { focus: true, hl: m.hl, others: m.others, wire: false, wireAlpha: 0, tint: this._tint.v, bones: s.bones ? m : null };
+  }
+  // The page skeleton is a way of looking: on or off is not saved, only its strength and options are.
+  flipBones() { if (this.state.project) this.setState(st => ({ bones: !st.bones })); }
+  // Element id -> what the element is, in a few words.
+  rolesOf() {
+    const nodes = this.state.nodes; if (this._roles && this._roles.nodes === nodes) return this._roles.v;
+    const facts = new Map();
+    nodes.forEach(n => {
+      const el = this.els[n.id], attr = k => (el && el.getAttribute(k)) || '', up = facts.get(n.parent);
+      const f = { role: attr('role'), label: attr('aria-label'), tag: n.tag, name: n.name, text: this.ownText(n), w: n.w, h: n.h, painted: painted(n), kids: [] };
+      facts.set(n.id, f); if (up) up.kids.push(f);
+    });
+    const v = new Map([...facts].map(([id, f]) => [id, LayersCore.roleOf(f)])); this._roles = { nodes, v }; return v;
+  }
+  // The elements that only group others: nothing of their own on the page.
+  groupsOf() {
+    const nodes = this.state.nodes; if (this._groups && this._groups.nodes === nodes) return this._groups.v;
+    const v = new Set(nodes.filter(n => n.kids && !n.svg && !painted(n) && !BONE_BOX.test(n.tag) && !this.ownText(n)).map(n => n.id)); this._groups = { nodes, v }; return v;
+  }
+  // The list on screen: the levels have no search, so there it shows the tree and the stored mode stays.
+  mesaList() { const list = this.state.mesa.list; return list === 'niveis' && this.state.treeQ.trim() ? 'arvore' : list; }
+  // The element's own text, flattened as the search compares it.
+  ownText(n) {
+    const nodes = this.state.nodes; if (!this._said || this._said.nodes !== nodes) this._said = { nodes, text: new Map() };
+    let text = this._said.text.get(n.id);
+    if (text === undefined) { const el = this.els[n.id]; this._said.text.set(n.id, text = flatText(n.text || (el && el.childElementCount ? [...el.childNodes].filter(c => c.nodeType === 3).map(c => c.data).join(' ') : '')).trim()); }
+    return text;
+  }
+  // What the search finds in an element: its name or own text, and the property value that matches.
+  mesaHit(n) {
+    const s = this.state, typed = s.treeQ.trim(), q = flatText(typed); if (!q) return null;
+    const v = s.valHits, value = (v && v.q === typed && v.els[n.id] === this.els[n.id] && v.map.get(n.id)) || ''; // after a scan, only while the id still names the element
+    const text = flatText(n.name).includes(q) || this.ownText(n).includes(q);
+    return text || value ? { text, value } : null;
+  }
+  // What the values of one element are written with: style="" when it wins (the preview writes there), else the winning declaration.
+  writtenBy(el) {
+    const hits = this.hitsOf(el), env = envOf(el), inline = el === this.mockRoot && !this.soloRoot ? undefined : inlineLongs(el);
+    const own = new Map([...el.style].map(name => [physicalProp(name), name])); // physical name -> the one style="" holds it under
+    return prop => {
+      if (!own.has(prop) && !hits.some(h => declares(h.block, prop))) return ''; // most properties of an element: skip the cascade
+      const r = LayersCore.resolveProp(hits, prop, env, inline); if (r.inline) return el.style.getPropertyValue(own.get(prop));
+      const covers = r.winner ? r.winner.block.props.filter(p => expandDecl(p.name, p.value).includes(prop)) : [];
+      const d = covers.filter(p => p.important).pop() || covers.pop();
+      return d ? longValue(d.name, d.value, prop) : '';
+    };
+  }
+  // Node id -> label of the properties that hold the value of `query`, typed as `text`.
+  valueScan(query, text) {
+    const map = new Map(), rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    this.state.nodes.forEach(n => {
+      const el = this.els[n.id]; let written;
+      const props = LayersCore.valueProps(query, { computed: getComputedStyle(el), rootPx, rgba: rgbaOf, hasText: !!this.ownText(n), written: prop => (written || (written = this.writtenBy(el)))(prop) });
+      if (props.length) map.set(n.id, LayersCore.valueLabel(props, text));
+    });
+    return map;
+  }
+  // The values are read 150 ms after the last change of the text or of the page.
+  valueSoon() {
+    clearTimeout(this.valT); this._valQ = this.state.treeQ; this._valNodes = this.state.nodes;
+    const q = this.state.treeQ.trim(), query = q && LayersCore.valueQuery(q);
+    if (!query) { if (this.state.valHits) this.setState({ valHits: null }); return; }
+    this.valT = setTimeout(() => this.setState({ valHits: { q, nodes: this.state.nodes, els: this.els, map: this.valueScan(query, q) } }), 150);
+  }
+  // One flat row model: the levels from the deepest to 0, the open one followed by all its elements.
+  levelLines() {
+    const s = this.state; if (!s.nodes.length) return [];
+    const iso = s.isoId, sel = s.byId[s.selId], parts = sel ? sel.id.split('.') : [];
+    const levels = Array.from({ length: this.visibleMax() + 1 }, () => []);
+    s.nodes.forEach(n => { if (levels[n.depth] && (!iso || n.id === iso || n.id.startsWith(iso + '.'))) levels[n.depth].push(n); });
+    const lines = [];
+    for (let d = levels.length - 1; d >= 0; d--) {
+      if (iso && !levels[d].length) continue; // above the isolated branch
+      const inside = sel && d === sel.depth + 1 ? levels[d].filter(n => n.parent === sel.id).length : 0;
+      const name = d < parts.length ? s.byId[parts.slice(0, d + 1).join('.')].name : inside ? inside + (inside === 1 ? ' elemento dentro' : ' elementos dentro') : 'Nível ' + d;
+      lines.push({ kind: 'level', id: 'n:' + d, h: 33, d, name, count: levels[d].length, open: s.levelOpen === d, solo: s.solo && s.active === d });
+      if (s.levelOpen === d) levels[d].forEach(n => lines.push({ kind: 'node', id: n.id, n }));
+    }
+    return lines;
+  }
   scene() {
     const s = this.state; const { nodes, byId, selId, hoverId, isoId, active, solo, tilt, zoom, panX, panY, focus, dragging, interact } = s;
-    const { spacing, yawT, fit, shiftX, shiftY } = this.cam(); const br = this.branchInfo(); const P = s.persp; const wire = s.wire; const wa = s.wireAlpha / 100; const dimOthers = true; const fs = s.focusStr / 100; const hL = s.layerFocus ? (s.hoverLayer != null ? s.hoverLayer : (solo ? active : null)) : null; const oo = s.othersOp / 100;
-    const scopeId = isoId || (selId !== '0' ? selId : null); let layerSet = null;
-    if (hL != null) { layerSet = new Set(); const all = []; nodes.forEach(n => { if (n.depth !== hL || (isoId && !(n.id === isoId || n.id.startsWith(isoId + '.')))) return; all.push(n.id); if (!scopeId || n.id === scopeId || n.id.startsWith(scopeId + '.')) layerSet.add(n.id); }); if (!layerSet.size) all.forEach(i => layerSet.add(i)); }
+    const { spacing, yawT, fit, shiftX, shiftY } = this.cam(); const br = this.branchInfo(); const P = s.persp; const look = this.sceneLook(), hoverIds = s.hoverIds; const wire = look.wire; const wa = look.wireAlpha / 100; const dimOthers = true; const fs = look.hl / 100; const hL = look.focus ? (s.hoverLayer != null ? s.hoverLayer : (solo ? active : null)) : null; const oo = look.others / 100;
+    const gone = s.hidden && s.hidden.all, off = id => (isoId && !(id === isoId || id.startsWith(isoId + '.'))) || (!!gone && gone.has(id)); // outside the isolation, or hidden
+    const scopeId = isoId || (UI !== 'mesa' && selId !== '0' ? selId : null); let layerSet = null; // the Light Table lights a whole level, as its row counts it
+    if (hL != null) { layerSet = new Set(); const all = []; nodes.forEach(n => { if (n.depth !== hL || off(n.id)) return; all.push(n.id); if (!scopeId || n.id === scopeId || n.id.startsWith(scopeId + '.')) layerSet.add(n.id); }); if (!layerSet.size) all.forEach(i => layerSet.add(i)); }
     const sv = this.spreadView(); const offA = sv ? sv.offs[sv.ai] : 0; // S9.1c: world x of the active page (0 with Espalhar off)
     // overview pivot stays on the footprint: overviewFit bounds the eye-plane distance for a pivot there, a drag-panned focus far outside would break that bound
-    const fx = sv ? (focus ? clamp(offA + focus.x - s.pageW / 2, -s.pageW / 2, sv.offs[sv.offs.length - 1] + s.pageW / 2) : sv.offs[sv.offs.length - 1] / 2) : focus ? focus.x - s.pageW / 2 : 0, fy = focus ? (sv ? clamp(focus.y - s.pageH / 2, -s.pageH / 2, s.pageH / 2) : focus.y - s.pageH / 2) : 0, fz = focus && focus.zd != null ? focus.zd * spacing : active * spacing;
+    const fx = sv ? (focus ? clamp(offA + focus.x - s.pageW / 2, -s.pageW / 2, sv.offs[sv.offs.length - 1] + s.pageW / 2) : sv.offs[sv.offs.length - 1] / 2) : focus ? focus.x - s.pageW / 2 : 0, fy = focus ? (sv ? clamp(focus.y - s.pageH / 2, -s.pageH / 2, s.pageH / 2) : focus.y - s.pageH / 2) : 0, fz = this.pivotZ();
     const cull = dragging ? LayersCore.viewCuller({ pageW: s.pageW, pageH: s.pageH, stageW: s.stageW, stageH: s.stageH, persp: P, S: fit * zoom, zs: sv ? fit : 1, yaw: yawT, tilt: tilt, tx: shiftX + panX, ty: shiftY + panY, fx: fx - offA, fy: fy, fz: fz, margin: CULL_MARGIN * Math.max(s.stageW, s.stageH) }) : null;
     const onPath = id => selId === id || selId.startsWith(id + '.'); const inBranch = id => id === selId || id.startsWith(selId + '.');
     const activeZ = active * spacing; const tr = dragging ? 'none' : 'transform .35s ease, opacity .3s ease';
     const prev = this._prev || {}; const nextPrev = {};
     const planes = []; const leaf = []; let label = null; const zOf = {};
+    if (!dragging || !this._boneS) this._boneS = Math.max(.24, fit * zoom); // the fit follows the angle: a drag keeps the scale it started with, and the memo of every Bone
+    const bones = look.bones, boneS = this._boneS, stroke = px => Math.max(.1, Math.round(px / boneS * 10) / 10), groups = bones && this.groupsOf(), names = [], selDepth = byId[selId] ? byId[selId].depth : -1;
     nodes.forEach(n => {
-      if (isoId && !(n.id === isoId || n.id.startsWith(isoId + '.'))) return;
+      if (off(n.id)) return;
       let z, dim = false;
-      if (hL != null) { z = n.depth * spacing; dim = !layerSet.has(n.id); }
-      else if (onPath(n.id) || inBranch(n.id) || (solo && n.depth === active)) z = n.depth * spacing;
+      if (hoverIds || hL != null) { z = n.depth * spacing; dim = !(hoverIds || layerSet).has(n.id); }
+      else if (UI === 'mesa' || onPath(n.id) || inBranch(n.id) || (solo && n.depth === active)) z = n.depth * spacing; // on the Light Table every layer stays separated and in full color
       else { const parts = n.id.split('.'); let a = null; for (let i = parts.length - 1; i > 0; i--) { const pid = parts.slice(0, i).join('.'); if (onPath(pid)) { a = byId[pid]; break; } } const ad = a ? a.depth : 0; z = ad * spacing + (n.depth - ad) * 0.5; dim = true; }
       const inBr = !!br && br.set.has(n.id); const sp = inBr ? s.spacing : spacing; if (inBr) z = LayersCore.branchZ(n.depth, br.root.depth, br.collapseAt, s.spacing); // S3.5: so o ramo ganha profundidade na vista plana
       const sel = n.id === selId, hov = n.id === hoverId, soloOff = solo && n.depth !== active;
       const culled = !!cull && !sel && !hov && !(sp === 0 && n.shadow !== 'none') && cull(n.x, n.y, n.w, n.h, z);
-      let op = n.opacity; if (hL != null) { if (dim) op *= oo; } else { if (dim && dimOthers && sp > 0) op *= 0.35; if (spacing > 0 && z > activeZ + spacing * 0.5) op *= 0.3; if (soloOff) op = Math.min(op, 0.08); }
+      let op = n.opacity; if (hoverIds || hL != null) { if (dim) op *= oo; } else { if (dim && dimOthers && sp > 0) op *= 0.35; if (UI !== 'mesa' && spacing > 0 && z > activeZ + spacing * 0.5) op *= 0.3; if (soloOff) op = Math.min(op, 0.08); }
+      const boneOp = op; if (bones) op *= 1 - .96 * bones.bones / 100;
       const onLayer = hL != null && layerSet.has(n.id); const showWire = wire && wa > 0 && !n.hasBg && !n.hasBorder && !n.text && !n.svg && !dim && sp > 0 && !soloOff;
       const pv = prev[n.id]; const dz = !pv || pv.z !== z; const dop = !pv || pv.op !== op; nextPrev[n.id] = { z: z, op: op };
       const ptr = (dragging || (!dz && !dop)) ? 'none' : (dz && dop) ? tr : dz ? 'transform .35s ease' : 'opacity .3s ease';
-      zOf[n.id] = z; const pl = React.createElement(Plane, { key: n.id, n: n, z: z, dim: dim, op: op, sel: sel, hov: hov, onLayer: onLayer, showWire: showWire, soloOff: soloOff, tr: ptr, dragging: dragging, culled: culled, interact: interact, fs: fs, wa: wa, spacing: sp, H: this.H }); if (dragging) leaf.push({ id: n.id, z: z, el: pl }); else planes.push(pl);
+      zOf[n.id] = z; const pl = React.createElement(Plane, { key: n.id, n: n, z: z, dim: dim, op: op, sel: sel, hov: hov, onLayer: onLayer, showWire: showWire, soloOff: soloOff, tr: ptr, dragging: dragging, culled: culled, interact: interact, fs: fs, wa: wa, spacing: sp, H: this.H, lv: look.tint ? look.tint[n.depth] : null }); if (dragging) leaf.push({ id: n.id, z: z, el: pl }); else planes.push(pl);
+      if (bones && (sel || !bones.boneGroups || !groups.has(n.id))) {
+        const color = look.tint[n.depth], id = 'b:' + n.id, inSel = n.parent === selId;
+        const el = React.createElement(Bone, { key: id, n: n, z: z, op: boneOp * Math.min(1, .25 + bones.bones / 60), tr: ptr, dragging: dragging, culled: culled, group: groups.has(n.id), sel: sel, color: color, line: stroke(sel ? 2.5 : 1.4), kids: sel && bones.boneFree ? '|' + nodes.filter(k => k.parent === n.id && !off(k.id)).map(k => 'linear-gradient(var(--bg1) 0 0) ' + (k.x - n.x).toFixed(1) + 'px ' + (k.y - n.y).toFixed(1) + 'px/' + k.w.toFixed(1) + 'px ' + k.h.toFixed(1) + 'px no-repeat').join('|') : null }); if (dragging) leaf.push({ id: id, z: z, el: el }); else planes.push(el);
+        // the selection has its label and a text its bars; a name shows where it fits
+        if (bones.boneNames && !sel && !dim && n.opacity > 0 && !hasBars(n) && (inSel || n.depth === selDepth)) {
+          const name = this.rolesOf().get(n.id), px = s.mesa.size / boneS;
+          if (n.h >= 22 * px && n.w >= (nameWidth(name) + 10) * px) names.push(React.createElement('div', { key: 'n:' + n.id, 'data-bone-name': n.id, 'aria-hidden': 'true', style: { position: 'absolute', left: n.x, top: n.y, transform: 'translateZ(' + (z + 1) + 'px) scale(' + (1 / boneS).toFixed(3) + ')', transformOrigin: '0 0', padding: '0 .4em', background: color, color: LayersCore.inkOn(color), font: '600 calc(12px*var(--fs))/1.45 ' + NAME_FONT, borderRadius: '0 0 .25em 0', whiteSpace: 'nowrap', pointerEvents: 'none', transition: tr } }, name));
+        }
+      }
       if (sel) label = React.createElement('div', { key: 'lbl', style: { position: 'absolute', left: n.x, top: n.y - 24, transform: 'translateZ(' + (z + 2) + 'px)', padding: '3px 7px', background: 'var(--sel)', color: 'var(--onSel)', font: '700 11px/1 "JetBrains Mono", monospace', borderRadius: 3, whiteSpace: 'nowrap', pointerEvents: 'none', transition: dragging ? 'none' : 'transform .35s ease' } }, n.name + '  ·  L' + n.depth);
     });
-    this._prev = nextPrev;
+    this._prev = nextPrev; planes.push(...names);
     if (hL != null) {
       let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, cnt = 0;
       nodes.forEach(n => { if (!layerSet.has(n.id)) return; cnt++; x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + n.w); y1 = Math.max(y1, n.y + n.h); });
       if (cnt) { const pd = 10, fz = hL * spacing;
         planes.push(React.createElement('div', { key: 'lframe', style: { position: 'absolute', left: x0 - pd, top: y0 - pd, width: x1 - x0 + pd * 2, height: y1 - y0 + pd * 2, transform: 'translateZ(' + (fz - 1) + 'px)', border: '1px solid rgba(var(--selRgb),' + ((0.35 + fs * 0.55) * 0.8).toFixed(2) + ')', borderRadius: 4, background: 'rgba(var(--selRgb),' + (fs * 0.04).toFixed(3) + ')', boxShadow: dragging ? 'none' : '0 0 ' + Math.round(fs * 32) + 'px rgba(var(--selRgb),' + (fs * 0.144).toFixed(3) + ')', pointerEvents: 'none', transition: tr } }));
-        planes.push(React.createElement('div', { key: 'llbl', style: { position: 'absolute', left: x0 - pd, top: y0 - pd - 24, transform: 'translateZ(' + (fz + 2) + 'px)', padding: '3px 7px', background: 'rgba(var(--selRgb),' + ((0.55 + fs * 0.45) * 0.8).toFixed(2) + ')', color: 'var(--onSel)', font: '700 10px/1 "JetBrains Mono", monospace', borderRadius: 3, whiteSpace: 'nowrap', pointerEvents: 'none', transition: tr } }, 'L' + hL + '  ·  ' + cnt + ' elemento(s)'));
+        planes.push(React.createElement('div', { key: 'llbl', style: { position: 'absolute', left: x0 - pd, top: y0 - pd - (UI === 'mesa' ? 32 : 24), transform: 'translateZ(' + (fz + 2) + 'px)', padding: '3px 7px', background: UI === 'mesa' ? 'var(--sel)' : 'rgba(var(--selRgb),' + ((0.55 + fs * 0.45) * 0.8).toFixed(2) + ')', color: 'var(--onSel)', font: '700 10px/1 "JetBrains Mono", monospace', borderRadius: 3, whiteSpace: 'nowrap', pointerEvents: 'none', transition: tr } }, 'L' + hL + '  ·  ' + cnt + ' elemento(s)'));
       }
     }
     // ---- medidas (redlines): seleção ↔ hover, ou seleção ↔ pai ----
@@ -4578,7 +5015,7 @@ class Component extends DCLogic {
     const stageRect = () => { const st = this.stageRef.current; return st ? st.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 }; };
     return { pageRef: this.pageRef, pageWpx: s.pageW + 'px', pageHpx: s.pageH + 'px', stageRef: this.stageRef, scene: this.scene(),
       onWheel: e => { const r = stageRect(); this.zoomBy(e.deltaY > 0 ? 0.9 : 1.1, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2); },
-      onDown: e => { if (e.button === 2) { this.rdown = { x: e.clientX, y: e.clientY }; return; } if (e.button === 1) e.preventDefault(); const mode = e.button === 1 || e.shiftKey ? 'pan' : (e.ctrlKey || e.metaKey) ? 'plane' : 'orbit'; this.down = { x: e.clientX, y: e.clientY, yaw: s.yaw, tilt: s.tilt, panX: s.panX, panY: s.panY, focus: s.focus, mode }; this.dragged = false;
+      onDown: e => { if (e.button === 2) { this.rdown = { x: e.clientX, y: e.clientY }; if (UI === 'mesa') window.addEventListener('mouseup', this.stageUp); return; } if (e.button === 1) e.preventDefault(); const mode = e.button === 1 || e.shiftKey ? 'pan' : (e.ctrlKey || e.metaKey) ? 'plane' : 'orbit'; this.down = { x: e.clientX, y: e.clientY, yaw: s.yaw, tilt: s.tilt, panX: s.panX, panY: s.panY, focus: s.focus, mode }; this.dragged = false;
         if (UI === 'mesa') { window.addEventListener('mousemove', this.stageMove); window.addEventListener('mouseup', this.stageUp); } },
       onMove: this.stageMove, onUp: this.stageUp,
       onStageDbl: () => { if (s.isoId) this.setState({ isoId: null }, () => this.resetView()); else this.resetView(); },
@@ -4615,7 +5052,7 @@ class Component extends DCLogic {
 
   // The Aparência dialog: a theme for each system case while following it, one list when not.
   aparVals() {
-    const s = this.state, p = s.mesa, { MESA_THEMES, MESA_SELS } = LayersCore, name = LayersCore.mesaTheme(p, s.sysDark), names = Object.keys(MESA_THEMES);
+    const s = this.state, p = s.mesa, { MESA_THEMES, MESA_SELS, LAYER_RAMPS } = LayersCore, name = LayersCore.mesaTheme(p, s.sysDark), names = Object.keys(MESA_THEMES);
     const option = (t, on, cs, go) => ({ t, cs, go, pressed: on ? 'true' : 'false', bd: on ? 'var(--fg0)' : 'var(--line1)', fw: on ? 700 : 400 });
     const themes = (t, key, list) => ({ t, l: list.map(n => { const c = MESA_THEMES[n].c; return option(n, p[key] === n, [c[0], c[1], c[3]], () => this.setMesa({ [key]: n })); }) });
     return {
@@ -4624,6 +5061,7 @@ class Component extends DCLogic {
       apGroups: [
         ...(p.follow ? [themes('Quando o sistema está claro', 'light', names.filter(n => !MESA_THEMES[n].dark)), themes('Quando o sistema está escuro', 'dark', names.filter(n => MESA_THEMES[n].dark))] : [themes('Tema', 'theme', names)]),
         { t: 'Cor da seleção', l: Object.keys(MESA_SELS).map(n => option(n, p.sel === n, [MESA_SELS[n][MESA_THEMES[name].dark ? 1 : 0]], () => this.setMesa({ sel: n }))) },
+        { t: 'Cores das camadas', l: Object.keys(LAYER_RAMPS).map(n => option(n, p.ramp === n, [0, 2, 4, 6].map(i => LAYER_RAMPS[n][i]), () => this.setMesa({ ramp: n }))) },
       ],
       apSize: Math.round(p.size * 100), apSetSize: e => this.setMesa({ size: e.target.value / 100 }),
       apExport: () => this.exportCfg(), apImport: () => this.importCfg(), apReset: () => this.resetMesa(),
@@ -4632,9 +5070,10 @@ class Component extends DCLogic {
 
   // The angle and button handlers, built only while the panel is open.
   camPanelVals() {
-    const s = this.state;
+    const s = this.state, br = !!this.branchInfo();
     return {
-      angles: MESA_ANGLES.map(([name, yaw, tilt]) => { const on = !s.flat && s.yaw === yaw && s.tilt === tilt;
+      hl: s.mesa.hl, setHl: e => this.setMesa({ hl: +e.target.value }), others: s.mesa.others, setOthers: e => this.setMesa({ others: +e.target.value }),
+      angles: MESA_ANGLES.map(([name, yaw, tilt]) => { const on = (br ? s.yaw + 32 : !s.flat && s.yaw) === yaw && s.tilt === tilt;
         return { name, pressed: on ? 'true' : 'false', line: on ? 'var(--fg0)' : 'var(--line1)', go: () => this.setAngle(name) }; }),
       cam: {
         turnLeft: () => this.orbit(-10, 0), tiltMore: () => this.orbit(0, 8), tiltLess: () => this.orbit(0, -8), turnRight: () => this.orbit(10, 0),
@@ -4648,20 +5087,123 @@ class Component extends DCLogic {
     const s = this.state, open = s.mesa.camOpen, at = s.camDrag || s.mesa;
     const toggle = () => this.setMesa({ camOpen: !open }, () => document.querySelector('[data-mesa="cam"] button[data-cam]').focus());
     const range = (now, set) => e => { const v = +e.target.value; if (v !== now) set(v); };
-    const plane = s.flat ? 0 : s.spacing / 2, persp = LayersCore.perspAt(s.persp);
+    const br = this.branchInfo(), plane = s.flat && !br ? 0 : s.spacing / 2, persp = LayersCore.perspAt(s.persp);
     return {
-      plane, setPlane: range(plane, v => this.setPlane(v)),
+      plane, setPlane: range(plane, v => this.slidePlane(v)), planeDown: this.planeDown, planeEnd: this.planeEnd, branchOn: !!br, branchName: br ? br.root.name : '', branchAll: () => { this.stageRef.current.focus(); this.branchClear(); },
       camOpen: open, camClosed: !open, camToggle: toggle, camX: at.camX + 'px', camY: at.camY + 'px', camDrag: this.camHandlers(),
       ...(open ? this.camPanelVals() : {}),
       persp, setPersp: range(persp, v => { const px = LayersCore.perspOf(v); this.setState({ persp: px }); this.setMesa({ persp: px }); }),
     };
   }
 
+  // The right-click menu of an element: the layers it was opened on, then what can be done with it.
+  menuVals() {
+    const s = this.state, c = s.ctx, n = c && s.byId[c.id]; if (!n) return { elMenu: false };
+    const br = this.branchInfo(), top = !!br && br.root === n, tint = this.sceneLook().tint, act = fn => e => { this.eatDouble(e); this.ctxFrom = null; this.closeCtx(true); fn(); }; // what acts gives the focus to the stage
+    const joined = !!br && br.set.has(n.id) && br.collapseAt !== null && n.depth >= br.collapseAt;
+    return { elMenu: true, ctxRef: this.ctxRef, ctxKey: this.ctxKey, ctxPrevent: e => e.preventDefault(), ctxX: c.fx + 'px', ctxY: c.fy + 'px',
+      ctxLayers: c.stack.filter(id => s.byId[id]).map(id => { const l = s.byId[id], on = id === c.id; return { id, name: l.name, size: Math.round(l.w) + ' × ' + Math.round(l.h), color: tint[l.depth], on: on ? 'true' : 'false', weight: on ? 700 : 400, fg: on ? 'var(--sel)' : 'var(--fg0)',
+        enter: e => this.hoverRow(e, { hoverId: id }), leave: () => this.hoverRow(null), pick: () => { if (on) return; this.select(id); this.setState({ ctx: { ...c, id } }); } }; }),
+      ctxItems: [
+        ['Só este ramo', 'Duplo clique', true, () => this.isolate(n.id)],
+        ['Só este nível', '', true, () => this.setState({ active: n.depth, solo: true })],
+        [s.hidden && s.hidden.all.has(n.id) ? 'Mostrar' : 'Esconder', 'H', n.id !== '0', () => this.flipHidden(n.id)],
+        top ? ['Separar a página toda', '', true, () => this.branchClear()] : ['Separar a partir daqui', '', true, () => this.branchFrom(n.id)],
+        joined ? ['Abrir as camadas daqui', '', !top, () => this.setBranch({ collapseAt: null }, n.id)] : ['Recolher até aqui', '', !!br && !top && br.set.has(n.id), () => this.collapseHere(n.id)],
+        ['Selecionar o pai', 'Shift Enter', !!n.parent, () => this.selectUp()],
+        [s.bones ? 'Sair do esqueleto' : 'Ver no esqueleto', 'K', true, () => this.flipBones()],
+        ['Código da regra', '', n.own && !!ruleOf(n)[0] && !this.colToggle('left', false).blocked, () => this.showCode(n.id)],
+        ['Copiar seletor', '', true, () => this.copySelector(n)],
+      ].filter(([, , on]) => on).map(([t, k, , go]) => ({ t, k, go: act(go) })) };
+  }
+
+  // How each line of the Page column looks and what it does; every row hovers through hoverRow.
+  rowVals() {
+    const s = this.state, sel = s.byId[s.selId], selId = s.selId, tint = this.sceneLook().tint, levels = this.mesaList() === 'niveis', fixed = s.force.length > 0;
+    const dark = LayersCore.MESA_THEMES[LayersCore.mesaTheme(s.mesa, s.sysDark)].dark, selRule = sel ? this.ruleKey(selId) : '';
+    const leave = () => this.hoverRow(null), hover = patch => ({ enter: e => this.hoverRow(e, patch), leave });
+    const quoted = n => { const t = n.text || ''; return n.name + (t ? ' “' + (t.length > 22 ? t.slice(0, 21) + '…' : t) + '”' : ''); };
+    const family = id => id === selId || selId.startsWith(id + '.') || id.startsWith(selId + '.');
+    const toggle = (key, k) => this.setState(st => ({ [key]: { ...st[key], [k]: !st[key][k] } }));
+    const turn = open => open ? 'rotate(45deg)' : 'rotate(-45deg)', bool = v => v ? 'true' : 'false', tintHit = 'rgba(var(--selRgb),.16)';
+    // the code opens with the text of the file, and on the element the panel shows
+    const code = (key, k, open, file, id) => ({ codeOpen: bool(open), toggleCode: () => { toggle(key, k); if (open) return; this.loadFile(file); if (id !== selId) this.select(id, false, true); } });
+    // a hidden row has its name in sub; the selection keeps its color
+    const gone = id => !!s.hidden && s.hidden.all.has(id), ink = id => id === selId ? 'var(--sel)' : gone(id) ? 'var(--fg3)' : 'var(--fg0)';
+    const element = l => { const on = l.id === selId; return { id: l.id, name: quoted(l.n), current: on ? 'true' : null, weight: on ? 700 : 400, fg: ink(l.id), pick: () => this.select(l.id, false, true), ctx: e => this.rowMenu(e, l.id) }; };
+    return {
+      level: l => {
+        const d = l.d, on = !!sel && d === sel.depth, above = !!sel && d < sel.depth;
+        return { isLevel: true, id: l.id, ...hover({ hoverLayer: d }), name: l.name, count: l.count, open: bool(l.open), solo: bool(l.solo), soloName: 'Mostrar só o nível ' + d,
+          weight: on ? 700 : above ? 600 : 400, fg: on ? 'var(--sel)' : above ? 'var(--fg0)' : 'var(--fg3)', bg: s.hoverLayer === d ? 'var(--bg2)' : 'transparent',
+          color: tint[d], fade: s.solo && s.active !== d ? 0.25 : 1, ring: on ? '0 0 0 2px var(--bg1), 0 0 0 4px var(--sel)' : dark ? 'inset 0 0 0 1px rgba(255,255,255,.28)' : 'none',
+          toggleSolo: () => { if (l.solo) this.soloOff(); else this.setState({ active: d, solo: true }); }, toggleOpen: () => this.setState({ levelOpen: l.open ? null : d }) };
+      },
+      node: l => {
+        const n = l.n; if (levels) return { isNode: true, ...element(l), ...hover({ hoverLayer: n.depth }) };
+        const hit = l.hit === 'hit', found = hit && this.mesaHit(n), on = l.id === selId, file = ruleOf(n)[0], root = !!s.hidden && s.hidden.roots.has(l.id);
+        // indent: 138px keeps 60px for the name beside the arrow (20), the sample (12), the code button (26) and the gaps (20); Mostrar takes 26 more
+        return { isTree: true, ...element(l), ...hover({ hoverId: l.id }), name: n.name, title: found && found.value ? n.name + ' · ' + found.value : n.name, text: (found && found.value) || n.text || '', weight: on || hit ? 700 : 400, bg: on ? 'var(--bg2)' : hit ? tintHit : 'transparent',
+          indent: 'min(' + n.depth * 11 + 'px, calc(100% - ' + (root ? 164 : 138) + 'px))', color: tint[n.depth], fade: gone(l.id) ? 0.6 : family(l.id) ? 1 : 0.45, isolate: () => this.isolate(l.id),
+          showable: root, showName: 'Mostrar ' + n.name, show: e => { this.eatDouble(e); e.currentTarget.parentElement.querySelector('[data-name]').focus(); this.showEl(l.id); }, // the button leaves the row
+          fold: l.folds ? 'visible' : 'hidden', foldName: 'Abrir ' + n.name, turn: turn(!l.closed), open: bool(!l.closed), toggle: () => toggle('treeClosed', l.id),
+          hasCode: n.own && !!file, codeName: 'Código da regra de ' + n.name, ...code('hierCode', l.id, l.codeOpen, file, l.id) };
+      },
+      file: l => ({ isFile: true, id: l.id, ...hover(), name: l.file, bg: l.hit ? tintHit : 'transparent', open: bool(l.open), turn: turn(l.open), held: l.forced ? 'true' : null, fold: l.forced ? 'hidden' : 'visible', pick: () => { if (!l.forced) this.setState(st => ({ elOpen: { ...st.elOpen, [l.file]: !l.open } })); } }),
+      rule: l => {
+        const { rule: r, uses } = l, first = uses.includes(selId) ? selId : uses[0], on = r.key === selRule;
+        return { isRule: true, id: l.id, ...hover({ hoverIds: new Set(uses) }), name: r.selector, count: uses.length + (uses.length === 1 ? ' uso' : ' usos'), bg: on ? 'var(--bg2)' : l.hit ? tintHit : 'transparent', fg: on ? 'var(--sel)' : 'var(--fg0)',
+          foldName: 'Abrir ' + r.selector, turn: turn(l.open), open: bool(l.open), toggle: () => toggle('elOpen', r.key),
+          pick: () => { this.setState(st => ({ elOpen: { ...st.elOpen, [r.key]: true } })); this.loadFile(r.file); if (first !== selId) this.select(first, false, true); }, isolate: () => this.isolate(first),
+          codeName: 'Código de ' + r.selector, ...code('elCode', r.key, l.codeOpen, r.file, first) };
+      },
+      use: l => {
+        const { value } = (l.hit && this.mesaHit(l.n)) || {}, on = l.id === selId, row = element(l);
+        return { isUse: true, under: l.under, ...row, ...hover({ hoverId: l.id }), name: value ? l.n.name : row.name, title: value ? l.n.name + ' · ' + value : null, found: value || '',
+          weight: on || l.hit ? 700 : 400, bg: !l.hit ? 'transparent' : on ? 'var(--bg2)' : tintHit, isolate: () => this.isolate(l.id) };
+      },
+      code: l => {
+        const row = e => e.currentTarget.closest('[data-code-key]'), field = fn => e => { row(e).querySelector('textarea').focus(); fn(); }; // the buttons leave the screen when they work
+        return { ...l, ...hover(), fixed, note: fixed ? FIXED_RULE : s.dir ? '' : l.note, dirty: l.dirty && !fixed, apply: field(l.apply), discard: field(l.discard),
+          key: e => { const prev = row(e).previousElementSibling, b = e.key === 'Escape' && prev && prev.querySelector('[data-code]'); if (b) { e.stopPropagation(); b.focus(); } else l.key(e); } };
+      },
+    };
+  }
+  // The Page column: the mode buttons, the search and the rows of the list on screen. Only the mounted rows are painted.
+  listVals() {
+    const s = this.state, list = this.mesaList(), q = s.treeQ.trim();
+    const has = text => !!q && flatText(text).includes(flatText(q)), search = { hit: n => !!this.mesaHit(n), filter: !!q && s.mesa.onlyHits };
+    const found = list === 'arvore' ? this.treeLines(search) : list === 'regras' ? this.ruleLines({ ...search, fileHit: has, ruleHit: r => has(r.selector) }) : { lines: this.levelLines() };
+    const lines = found.lines.map(l => l.kind === 'code' ? { ...l, ...this.codeRow(l.rule) } : l), paint = this.rowVals();
+    const files = lines.filter(l => l.kind === 'file'), kids = found.collapsible || [];
+    const closed = list === 'arvore' ? kids.every(n => s.treeClosed[n.id]) : !files.some(l => l.open), all = (keys, v = true) => Object.fromEntries(keys.map(k => [k, v]));
+    const fold = () => this.setState(list === 'arvore' ? { treeClosed: closed ? {} : all(kids.map(n => n.id)), hierCode: {} } : { elOpen: closed ? all(files.flatMap(l => [l.file, ...l.rules.map(r => r.key)])) : all(files.map(l => l.file), false), elCode: {} });
+    return {
+      listModes: MESA_MODES.map(([k, name]) => { const on = list === k; return { name, pressed: on ? 'true' : 'false', bg: on ? 'var(--bg1)' : 'transparent', weight: on ? 700 : 400,
+        pick: () => { const clear = k === 'niveis' && !!q; if (k === s.mesa.list && !clear) return; this.setMesa({ list: k }); this.freshList(clear ? { treeQ: '' } : undefined); } }; }),
+      listQ: s.treeQ, setListQ: e => { if (e.target.value !== s.treeQ) this.freshList({ treeQ: e.target.value }); },
+      listQKey: e => { e.stopPropagation(); if (e.key !== 'Escape') return; e.preventDefault(); if (s.treeQ) this.freshList({ treeQ: '' }); else this.stageRef.current.focus(); },
+      searching: !!q, listHits: found.hits + (found.hits === 1 ? ' achado' : ' achados'), onlyHits: s.mesa.onlyHits, setOnlyHits: () => { this.setMesa({ onlyHits: !s.mesa.onlyHits }); this.freshList(); },
+      canFold: !q && list !== 'niveis' && kids.length + files.length > 0, foldAll: fold, foldLabel: closed ? 'Abrir tudo' : 'Recolher tudo',
+      listName: { niveis: 'Níveis', arvore: 'Árvore de elementos', regras: 'Regras de estilo' }[list], listLeave: () => this.hoverRow(null), ...this.listEvents(),
+      listRows: this.listWindow(lines, s.mesa.size).slots.map(l => l.kind ? paint[l.kind](l) : l),
+    };
+  }
+
+  // The skeleton button, and its options while it is on.
+  boneVals() {
+    const s = this.state, m = s.mesa, on = s.bones, option = (key, name) => ({ name, on: m[key], set: () => this.setMesa({ [key]: !m[key] }) });
+    return { bonesOn: on, bonesPressed: on ? 'true' : 'false', bonesBg: on ? 'var(--fg0)' : 'var(--bg1)', bonesFg: on ? 'var(--bg1)' : 'var(--fg0)', flipBones: () => this.flipBones(),
+      ...(on ? { bonesLevel: m.bones, setBonesLevel: e => this.setMesa({ bones: +e.target.value }),
+        bonesOptions: [option('boneNames', 'Nomes no nível da seleção'), option('boneFree', 'Espaço livre dentro da seleção'), option('boneGroups', 'Esconder caixas que só agrupam')],
+        bonesNote: 'Tracejado só agrupa, contínuo tem estilo próprio. Nesta página, ' + this.groupsOf().size + ' de ' + s.nodes.length + ' só agrupam.' } : {}) };
+  }
+
   mesaVals() {
     const s = this.state, has = !!s.project, drag = s.mesaDrag, mesaStart = s.booted && !has && !s.loadError && !s.dirName, dlgProjs = s.mesaDlg === 'projetos';
     const pv = this.projectVals(mesaStart || dlgProjs), openId = has ? this.pendingKeyNow() : null; // the history is built only while it is on screen
     const prefs = drag ? LayersCore.mesaPrefs({ ...s.mesa, [drag.side]: drag.px }) : s.mesa;
-    const cols = LayersCore.mesaCols(prefs, window.innerWidth);
+    const cols = LayersCore.mesaCols(prefs, window.innerWidth); this._colW = cols.left;
     const col = side => { const px = cols[side], open = px !== 46, [min, max] = LayersCore.MESA_RANGES[side];
       return { open, rail: !open, px, min, max, ...this.colToggle(side, open), ...this.colHandlers(side, px) }; };
     const lay = (s.project && s.project.layouts) || [];
@@ -4677,7 +5219,7 @@ class Component extends DCLogic {
       ['Aparência', 'Tema, cor da seleção, tamanho do texto', true, () => this.openDlg('aparencia')],
     ].filter(([, , on]) => on).map(([t, d, , go]) => ({ t, d, go: () => { this.menuEscape(); go(); } }));
     const mesaHist = pv.histItems.map(h => ({ ...h, desc: (KIND[h.kind] || 'Pasta') + ', ' + (/^\d+ /.test(h.last) ? 'há ' : '') + h.last, fw: h.id === openId ? 700 : 600, pressed: h.pinned ? 'true' : 'false', pinBg: h.pinned ? 'var(--bg2)' : 'transparent', pinName: 'Fixar ' + h.name, rmName: 'Remover ' + h.name + ' da lista' }));
-    return { ...pv, ...this.camVals(), mesaProject: has ? s.project.name : s.dirName || 'Projetos', mesaGrid: has ? cols.left + 'px minmax(0,1fr) ' + cols.right + 'px' : '0 minmax(0,1fr) 0',
+    return { ...pv, ...this.camVals(), ...this.listVals(), ...this.menuVals(), ...this.boneVals(), onStageCtx: e => this.stageMenu(e), hiddenNote: s.hidden ? (s.hidden.roots.size === 1 ? '1 elemento escondido' : s.hidden.roots.size + ' elementos escondidos') : '', showAll: e => { this.eatDouble(e); toStage(() => this.showAll())(); }, noticeFocus: e => { this.noticeBtn = e.currentTarget; }, mesaProject: has ? s.project.name : s.dirName || 'Projetos', mesaGrid: has ? cols.left + 'px minmax(0,1fr) ' + cols.right + 'px' : '0 minmax(0,1fr) 0',
       mesaProjRef: this.mesaProjRef, menuOpen, menuItems, menuClick: this.mesaMenuClick, menuKey: this.mesaMenuKey, menuBlur: this.menuH.mesaProj.blur,
       backInert: s.mesaDlg || pv.isConfirm ? '' : null, dlgInert: pv.isConfirm ? '' : null, dlgOpen: !!s.mesaDlg, dlgProjs, dlgApar: s.mesaDlg === 'aparencia', ...(s.mesaDlg === 'aparencia' ? this.aparVals() : {}), closeDlg: this.closeDlg,
       dlgBackdrop: e => { if (e.target === e.currentTarget) { e.preventDefault(); this.closeDlg(); } }, openProjs: () => this.openDlg('projetos'), openGh: () => this.openDlg('projetos', 'input'),
@@ -4691,6 +5233,76 @@ class Component extends DCLogic {
       elName: sel ? sel.name : '—', elWhere: file && line ? file + ':' + line : file, elSize: sel ? Math.round(sel.w) + ' × ' + Math.round(sel.h) + ' px' : '',
       stageCursor: s.dragging ? 'grabbing' : 'grab',
       toastOpen: !!s.toast, toastMsg: s.toast ? s.toast.msg : '' };
+  }
+
+  // The element tree as one flat list; the caller says what matches. A line's `hit`: it matches ('hit'), or something inside it does ('anc').
+  treeLines({ hit, filter }) {
+    const s = this.state, kidsOf = {}, marks = {}, nested = {}, lines = []; let hits = 0;
+    s.nodes.forEach(n => { if (n.parent) (kidsOf[n.parent] = kidsOf[n.parent] || []).push(n); });
+    s.nodes.forEach(n => { if (!hit(n)) return; marks[n.id] = 'hit'; hits++; let p = n.parent; while (p && !marks[p]) { marks[p] = 'anc'; p = s.byId[p] ? s.byId[p].parent : null; } if (marks[p] === 'hit') nested[p] = true; });
+    const push = n => {
+      const mark = marks[n.id] || ''; if (filter && !mark) return;
+      const through = mark === 'anc' || (UI === 'mesa' && !!nested[n.id]); // the branch is open for the hits inside
+      const kids = kidsOf[n.id] || [], closed = !!s.treeClosed[n.id] && !((filter || UI === 'mesa') && through), codeOpen = !!s.hierCode[n.id];
+      lines.push({ kind: 'node', id: n.id, n, kids, closed, hit: mark, codeOpen, folds: !through && kids.some(k => !filter || marks[k.id]) });
+      if (codeOpen && this.els[n.id]) {
+        const [file, selector, line] = ruleOf(n), one = UI !== 'mesa' && s.scope === 'one', ids = one ? [n.id] : [n.id, ...s.nodes.filter(m => m.own && m.src === n.src && m.id !== n.id).map(m => m.id)];
+        lines.push({ kind: 'code', id: n.id, one, rule: { key: (one ? 'one:' : 'rule:') + n.id + '|' + file + '|' + selector, file, selector, line, ord: this.ruleOrd(n.id), src: n.src, ids, name: n.name, one } });
+      }
+      if (!closed) kids.forEach(push);
+    };
+    if (s.byId['0']) push(s.byId['0']);
+    return { lines, hits, collapsible: s.nodes.filter(n => n.depth >= 1 && kidsOf[n.id]) };
+  }
+  // The style rules as one flat list: file, its rules, and under an open rule its uses and its code.
+  ruleLines({ hit, fileHit, ruleHit, filter }) {
+    const s = this.state, byKey = {}, files = {}, lines = []; let hits = 0;
+    s.nodes.forEach(n => {
+      if (!n.own) return; const [file, selector, line] = ruleOf(n); if (!file) return;
+      const shown = this.shownOf(n.id), key = this.ruleKey(n.id, shown);
+      const r = byKey[key] || (byKey[key] = { key, file, selector, line, ord: this.ruleOrd(n.id, shown), src: n.src, ids: [], name: n.name }); r.ids.push(n.id);
+    });
+    Object.values(byKey).forEach(r => (files[r.file] = files[r.file] || []).push(r));
+    Object.keys(files).sort().forEach(file => {
+      const rules = files[file].sort((a, b) => (+a.line || 0) - (+b.line || 0)), fHit = fileHit(file);
+      // the Light Table lists the whole group under a rule, so a found use of it counts
+      const rHits = rules.map(r => ruleHit(r) || (UI === 'mesa' && s.treeQ.trim() ? this.defaultGroup(r.ids[0]) : r.ids).some(id => hit(s.byId[id]))), some = rHits.some(Boolean);
+      if (filter && !fHit && !some) return; if (fHit) hits++;
+      const forced = (filter || UI === 'mesa') && some, open = (UI === 'mesa' ? s.elOpen[file] !== false : !!s.elOpen[file]) || forced; // the Light Table starts with the files open
+      lines.push({ kind: 'file', id: 'f:' + file, file, rules, open, forced, hit: fHit });
+      if (open) rules.forEach((rule, i) => {
+        if (filter && !rHits[i] && !fHit) return; if (rHits[i]) hits++;
+        const rOpen = !!s.elOpen[rule.key], codeOpen = s.elCode[rule.key] === true, id = 'r:' + rule.key;
+        const uses = UI === 'mesa' ? this.defaultGroup(rule.ids[0]) : rule.ids, code = codeOpen ? [{ kind: 'code', id, rule, one: false }] : [];
+        lines.push({ kind: 'rule', id, rule, uses, open: rOpen, codeOpen, hit: rHits[i] });
+        if (UI === 'mesa') lines.push(...code); // right under the rule, open or not
+        if (!rOpen) return;
+        uses.forEach(u => { const n = s.byId[u]; lines.push({ kind: 'use', id: u, under: rule.key, n, hit: hit(n) }); });
+        if (UI !== 'mesa') lines.push(...code);
+      });
+    });
+    return { lines, hits, ruleCount: Object.keys(byKey).length };
+  }
+  // The events and the ref of the scrolling box, the same on both screens.
+  listEvents() {
+    return { treeScrollRef: this.treeScrollRef, treeScroll: e => this.treeSync(e.currentTarget, false), treeFocus: e => this.treeFocus(e), treePtr: () => { this._treePtr = true; setTimeout(() => { this._treePtr = false; }, 0); },
+      treeBlur: e => { if (e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return; if (!document.hasFocus()) return; if (this._treeKeep !== null) this.treeRelease(e.currentTarget); else this.treeSync(e.currentTarget, true); } }; // alt-tab (janela sem foco) não solta a linha; soltar refaz a faixa mesmo com `top` igual
+  }
+  // S4.10: a janela só fatia a lista à vista (alturas: nó = null, nível = h, código = medida ou estimativa)
+  listWindow(rows, scale) {
+    const s = this.state, tH = rows.map(r => r.isCode ? (this.codeH[r.codeKey] || (80 + r.rows * 15) * scale) : r.h || null);
+    const viewH = Math.max(s.treeWin.h, window.innerHeight); // nunca menor que a janela: expandir um nó grande depois de recolher tudo não mostra quadro vazio
+    const tw = LayersCore.treeWindow({ scrollTop: s.treeWin.top - TREE_PAD, viewH, rowH: TREE_ROW_H, rows: tH, overscan: TREE_OVERSCAN });
+    // lista curta (<= 3 telas): sem janela, tudo montado; com janela a lista tem um slot por linha (fora da faixa o slot é vazio, um espaçador por trecho) e a linha com foco fica montada
+    const winOn = tw.total > 3 * viewH; let slots = rows, codeN = 0;
+    if (winOn) {
+      const ki = this._treeKeep === null ? -1 : rows.findIndex(r => treeRowKey(r) === this._treeKeep), sl = LayersCore.treeSlots({ n: rows.length, win: tw, keep: ki < 0 ? null : ki, overscan: TREE_OVERSCAN, rows: tH, rowH: TREE_ROW_H });
+      slots = new Array(rows.length).fill(TREE_GAP_NONE);
+      sl.ranges.forEach(([a, b]) => { for (let k = a; k < b; k++) { slots[k] = rows[k]; if (rows[k].isCode) codeN++; } });
+      sl.gaps.forEach(g => { slots[g.at] = { isGap: true, gapH: g.h + 'px' }; });
+    } else codeN = rows.filter(r => r.isCode).length;
+    this._treeAll = rows; this._treeH = tH; this._treeWinOn = winOn; this._treeCodeN = codeN;
+    return { slots };
   }
 
   atualVals() {
@@ -4745,66 +5357,44 @@ class Component extends DCLogic {
       const count = s.nodes.filter(n => n.depth === d && (!s.isoId || n.id === s.isoId || n.id.startsWith(s.isoId + '.'))).length; const on = d === s.active;
       rail.push({ d, count, title: 'Camada L' + d + ' — ' + count + ' elemento(s). Clique para isolar a camada e selecionar nela', bg: on ? (s.solo ? 'rgba(var(--accRgb),.28)' : 'rgba(var(--accRgb),.15)') : 'transparent', bdr: on && s.solo ? 'var(--acc)' : on ? 'transparent' : 'var(--line1)', color: on ? 'var(--acc)' : 'var(--fg2)', mark: d === exD ? '▧' : '', markGap: d === exD ? '3px' : '0', pick: () => this.setState({ active: d, solo: true }), hover: () => { if (s.layerFocus) this.setState({ hoverLayer: d }); }, unhover: () => this.setState({ hoverLayer: null }) });
     }
-    const treeRows = []; const kidsOf = {}; s.nodes.forEach(n => { if (n.parent) (kidsOf[n.parent] = kidsOf[n.parent] || []).push(n); });
-    const tq = s.treeQ.trim().toLowerCase(); const tFilter = tq && s.treeMode === 'filter'; const tHit = {}; let treeHits = 0;
-    if (tq) s.nodes.forEach(n => { if (n.name.toLowerCase().includes(tq)) { tHit[n.id] = 'hit'; treeHits++; let p = n.parent; while (p && !tHit[p]) { tHit[p] = 'anc'; p = s.byId[p] ? s.byId[p].parent : null; } } });
-    const pushRow = n => { if (tFilter && !tHit[n.id]) return; const kids = kidsOf[n.id] || []; const closed = !!s.treeClosed[n.id] && !(tFilter && tHit[n.id] === 'anc'); const hit = tHit[n.id] === 'hit'; const isSel = n.id === s.selId; const isHov = n.id === s.hoverId; const isIso = n.id === s.isoId; const kidsFoldable = kids.filter(k => (kidsOf[k.id] || []).length);
-      const hc = !!s.hierCode[n.id];
-      treeRows.push({ isNode: true, id: n.id, codeDisp: isSel || isHov || hc ? 'inline-flex' : 'none', codeTitle: hc ? 'Recolher o código do estilo' : 'Expandir o código do estilo abaixo desta linha', codeBdr: hc ? 'rgba(var(--accRgb),.55)' : 'var(--line1)', codeBg: hc ? 'rgba(var(--accRgb),.15)' : 'transparent', codeColor: hc ? 'var(--acc)' : 'var(--fg2)', toggleCode: e => { e.stopPropagation(); this.setState(st => ({ hierCode: { ...st.hierCode, [n.id]: !st.hierCode[n.id] } })); }, closeCode: () => this.setState(st => ({ hierCode: { ...st.hierCode, [n.id]: false } })),
-        hlBg: hit ? 'rgba(var(--warnRgb),.28)' : 'transparent', hlColor: hit ? 'var(--hlFg)' : 'inherit', op: tq && !hit && !tFilter ? .45 : 1, depth: n.depth, name: n.name, indent: (6 + n.depth * 12) + 'px', chev: kids.length ? (closed ? '▸' : '▾') : '·', chevTitle: kids.length ? TIP.node : 'Nada para expandir', countLabel: kids.length ? '(' + kids.length + ')' : '', badge: (n.id === exId ? '▧ ' : '') + (isIso ? 'isolado' : isSel ? (n.frozen ? 'IMG ●' : '●') : n.frozen ? 'IMG' : ''),
+    const tq = s.treeQ.trim().toLowerCase(), has = t => !!tq && t.toLowerCase().includes(tq), filter = !!tq && s.treeMode === 'filter';
+    const tree = this.treeLines({ hit: n => has(n.name), filter }), treeHits = tree.hits, collapsible = tree.collapsible, foldable = new Set(collapsible);
+    const treeRows = tree.lines.map(l => {
+      const n = l.n;
+      if (l.kind === 'code') { const { rule, one } = l; return Object.assign(this.codeRow(rule, (18 + s.byId[l.id].depth * 12) + 'px', one ? 'só este elemento (Aplicar em: Só este) — entra em Ajustes com seletor restrito.' : 'vale para os ' + this.codeCount(l.id, rule.ids) + ' elemento(s) desta regra (mude em "Aplicar em" para restringir) e entra em Ajustes (De → Para).'), { closeCode: () => this.setState(st => ({ hierCode: { ...st.hierCode, [l.id]: false } })) }); }
+      const { kids, closed, codeOpen: hc } = l, hit = l.hit === 'hit', isSel = n.id === s.selId, isHov = n.id === s.hoverId, isIso = n.id === s.isoId, kidsFoldable = kids.filter(k => foldable.has(k));
+      return { isNode: true, id: n.id, codeDisp: isSel || isHov || hc ? 'inline-flex' : 'none', codeTitle: hc ? 'Recolher o código do estilo' : 'Expandir o código do estilo abaixo desta linha', codeBdr: hc ? 'rgba(var(--accRgb),.55)' : 'var(--line1)', codeBg: hc ? 'rgba(var(--accRgb),.15)' : 'transparent', codeColor: hc ? 'var(--acc)' : 'var(--fg2)', toggleCode: e => { e.stopPropagation(); this.setState(st => ({ hierCode: { ...st.hierCode, [n.id]: !st.hierCode[n.id] } })); }, closeCode: () => this.setState(st => ({ hierCode: { ...st.hierCode, [n.id]: false } })),
+        hlBg: hit ? 'rgba(var(--warnRgb),.28)' : 'transparent', hlColor: hit ? 'var(--hlFg)' : 'inherit', op: tq && !hit && !filter ? .45 : 1, depth: n.depth, name: n.name, indent: (6 + n.depth * 12) + 'px', chev: kids.length ? (closed ? '▸' : '▾') : '·', chevTitle: kids.length ? TIP.node : 'Nada para expandir', countLabel: kids.length ? '(' + kids.length + ')' : '', badge: (n.id === exId ? '▧ ' : '') + (isIso ? 'isolado' : isSel ? (n.frozen ? 'IMG ●' : '●') : n.frozen ? 'IMG' : ''),
         foldMark: kidsFoldable.length && kidsFoldable.every(k => s.treeClosed[k.id]) ? '⊞' : '⊟', foldTitle: kidsFoldable.length ? (kidsFoldable.every(k => s.treeClosed[k.id]) ? 'Expandir os filhos (um nível)' : 'Recolher os filhos (um nível)') : 'Sem filhos com subníveis',
         foldKids: e => { e.stopPropagation(); if (!kidsFoldable.length) return; const allClosed = kidsFoldable.every(k => s.treeClosed[k.id]); this.setState(st => { const tc = { ...st.treeClosed }; kidsFoldable.forEach(k => { tc[k.id] = !allClosed; }); if (!allClosed) tc[n.id] = false; return { treeClosed: tc }; }); },
         isoBtn: e => { e.stopPropagation(); if (isIso) this.setState({ isoId: null }, () => this.resetView()); else this.isolate(n.id); }, isoTitle: isIso ? TIP.isoExit : 'Isolar este elemento (= duplo clique)', isoBdr: isIso ? 'rgba(var(--selRgb),.55)' : 'var(--line1)', isoBg: isIso ? 'rgba(var(--selRgb),.15)' : 'transparent', isoColor: isIso ? 'var(--sel)' : 'var(--fg2)',
         title: n.name + ' · L' + n.depth + (kids.length ? ' · ' + kids.length + ' filho(s)' : '') + (n.frozen ? FROZEN_TITLE : '') + (n.capture ? ' — captura: ' + n.capture : '') + ' — clique: selecionar · duplo: isolar' + (n.id === exId ? ' — ' + EXP_TITLE : ''), bg: isSel ? 'rgba(var(--selRgb),.15)' : isHov ? 'rgba(var(--selRgb),.08)' : 'transparent', color: isSel || isIso ? 'var(--sel)' : 'var(--fg0)',
         select: () => this.select(n.id), ctx: e => this.openCtx(e, n.id), isolate: e => { e.stopPropagation(); this.isolate(n.id); }, hover: () => this.setState({ hoverId: n.id }), unhover: () => this.setState({ hoverId: null }),
-        toggle: e => { e.stopPropagation(); this.setState(st => ({ treeClosed: { ...st.treeClosed, [n.id]: !st.treeClosed[n.id] } })); } });
-      if (hc && this.els[n.id]) { const [file, selector, line] = ruleOf(n); const one = s.scope === 'one'; const ids = one ? [n.id] : [n.id, ...s.nodes.filter(m => m.own && m.src === n.src && m.id !== n.id).map(m => m.id)];
-        treeRows.push(Object.assign(this.codeRow({ key: (one ? 'one:' : 'rule:') + n.id + '|' + file + '|' + selector, file, selector, line, ord: this.ruleOrd(n.id), src: n.src, ids, name: n.name, one }, (18 + n.depth * 12) + 'px', one ? 'só este elemento (Aplicar em: Só este) — entra em Ajustes com seletor restrito.' : 'vale para os ' + this.codeCount(n.id, ids) + ' elemento(s) desta regra (mude em "Aplicar em" para restringir) e entra em Ajustes (De → Para).'), { closeCode: () => this.setState(st => ({ hierCode: { ...st.hierCode, [n.id]: false } })) })); }
-      if (!closed) kids.forEach(pushRow); };
-    if (s.byId['0']) pushRow(s.byId['0']);
-    // ---- Aba ELEMENTOS: arquivo › regra › (usos + código) ----
-    const rulesByKey = {}; s.nodes.forEach(n => { if (!n.own) return; const [file, selector, line] = ruleOf(n); if (!file) return; const shown = this.shownOf(n.id), key = this.ruleKey(n.id, shown); const r = rulesByKey[key] || (rulesByKey[key] = { key, file, selector, line, ord: this.ruleOrd(n.id, shown), src: n.src, ids: [], name: n.name }); r.ids.push(n.id); });
-    const files = {}; Object.values(rulesByKey).forEach(r => (files[r.file] = files[r.file] || []).push(r)); const ruleCount = Object.keys(rulesByKey).length;
-    const selSrcKey = s.byId[s.selId] ? this.ruleKey(s.selId) : ''; const elemRows = []; let elemHits = 0;
-    const eq = tq; const eFilter = eq && s.treeMode === 'filter';
-    const elHl = hit => ({ hlBg: hit ? 'rgba(var(--warnRgb),.28)' : 'transparent', hlColor: hit ? 'var(--hlFg)' : 'inherit', op: eq && !hit && !eFilter ? .45 : 1 });
-    const togEl = key => e => { e.stopPropagation(); this.setState(st => ({ elOpen: { ...st.elOpen, [key]: !st.elOpen[key] } })); };
-    Object.keys(files).sort().forEach(file => {
-      const rules = files[file].sort((a, b) => (+a.line || 0) - (+b.line || 0)); const fHit = !!eq && file.toLowerCase().includes(eq);
-      const rHits = rules.map(r => !!eq && (r.selector.toLowerCase().includes(eq) || s.nodes.some(n => r.ids.includes(n.id) && n.name.toLowerCase().includes(eq))));
-      if (eFilter && !fHit && !rHits.some(Boolean)) return; if (fHit) elemHits++;
-      const fOpen = !!s.elOpen[file] || (eFilter && rHits.some(Boolean)); const fSel = file === selFile;
-      elemRows.push({ isNode: true, nodeId: 'f:' + file, indent: '6px', codeDisp: 'none', kind: 'ARQ', kindColor: 'var(--sel)', name: file, countLabel: '(' + rules.length + ')', chev: fOpen ? '▾' : '▸', chevTitle: TIP.node, badge: fSel ? '●' : '', bg: 'transparent', color: fSel ? 'var(--fg0)' : 'var(--fg1)', ...elHl(fHit),
-        title: file + ' · ' + rules.length + ' regra(s)', click: togEl(file), dbl: e => e.stopPropagation(), toggle: togEl(file), hover: () => {}, unhover: () => {} });
-      if (!fOpen) return;
-      rules.forEach((r, ri) => {
-        const rHit = rHits[ri]; if (eFilter && !rHit && !fHit) return; if (rHit) elemHits++;
-        const rOpen = !!s.elOpen[r.key]; const rSel = r.key === selSrcKey; const inSel = r.ids.includes(s.selId); const cOpen = s.elCode[r.key] === true;
-        elemRows.push({ isNode: true, nodeId: 'r:' + r.key, indent: '18px', codeDisp: 'inline-flex', codeTitle: cOpen ? 'Recolher o código da regra' : 'Expandir o código da regra', codeBdr: cOpen ? 'rgba(var(--accRgb),.55)' : 'var(--line1)', codeBg: cOpen ? 'rgba(var(--accRgb),.15)' : 'transparent', codeColor: cOpen ? 'var(--acc)' : 'var(--fg2)', toggleCode: e => { e.stopPropagation(); this.setState(st => ({ elCode: { ...st.elCode, [r.key]: !cOpen }, elOpen: cOpen ? st.elOpen : { ...st.elOpen, [r.key]: true, [file]: true } })); if (!cOpen) this.loadFile(file); }, kind: 'REGRA', kindColor: 'var(--acc)', name: r.selector + (r.line ? '  L' + r.line : ''), countLabel: '×' + r.ids.length, chev: rOpen ? '▾' : '▸', chevTitle: TIP.node, badge: rSel ? '●' : '', bg: rSel ? 'rgba(var(--accRgb),.15)' : 'transparent', color: rSel ? 'var(--acc)' : 'var(--fg0)', ...elHl(rHit),
-          title: r.selector + ' — ' + r.ids.length + ' uso(s) · clique: expandir e selecionar o 1º uso · duplo: isolar', click: () => { this.setState(st => ({ elOpen: { ...st.elOpen, [r.key]: true, [file]: true } })); this.loadFile(file); if (!inSel) this.select(r.ids[0]); }, dbl: e => { e.stopPropagation(); this.isolate(inSel ? s.selId : r.ids[0]); }, toggle: e => { togEl(r.key)(e); this.loadFile(file); }, hover: () => {}, unhover: () => {} });
-        if (!rOpen) return;
-        r.ids.forEach(id => { const n = s.byId[id]; if (!n) return; const uHit = !!eq && n.name.toLowerCase().includes(eq); const isSel = id === s.selId; const isHov = id === s.hoverId;
-          elemRows.push({ isNode: true, nodeId: id, indent: '30px', codeDisp: 'none', kind: 'L' + n.depth, kindColor: 'var(--fg3)', name: n.name, countLabel: n.kids ? '(' + n.kids + ')' : '', chev: '·', chevTitle: 'Nada para expandir', badge: isSel ? (n.frozen ? 'IMG ●' : '●') : n.frozen ? 'IMG' : '', bg: isSel ? 'rgba(var(--accRgb),.15)' : isHov ? 'rgba(var(--accRgb),.08)' : 'transparent', color: isSel ? 'var(--acc)' : 'var(--fg1)', ...elHl(uHit),
-            title: n.name + ' · L' + n.depth + (n.frozen ? FROZEN_TITLE : '') + (n.capture ? ' — captura: ' + n.capture : '') + ' — clique: selecionar · duplo: isolar', click: () => this.select(id), dbl: e => { e.stopPropagation(); this.isolate(id); }, toggle: e => e.stopPropagation(), hover: () => this.setState({ hoverId: id }), unhover: () => this.setState({ hoverId: null }) }); });
-        if (cOpen) elemRows.push(this.codeRow(r, '30px'));
-      });
+        toggle: e => { e.stopPropagation(); this.setState(st => ({ treeClosed: { ...st.treeClosed, [n.id]: !st.treeClosed[n.id] } })); } };
     });
-    // S4.10: as linhas seguem construídas inline acima; a janela só fatia a lista da aba ativa (alturas: nó = null, código = medida ou estimativa)
-    const tAll = s.treeTab === 'hier' ? treeRows : elemRows; const fsc = +this.cfg('fontScale') || 1;
-    const tH = tAll.map(r => r.isCode ? (this.codeH[r.codeKey] || (80 + r.rows * 15) * fsc) : null);
-    const viewH = Math.max(s.treeWin.h, window.innerHeight); // nunca menor que a janela: expandir um nó grande depois de recolher tudo não mostra quadro vazio
-    const tw = LayersCore.treeWindow({ scrollTop: s.treeWin.top - TREE_PAD, viewH, rowH: TREE_ROW_H, rows: tH, overscan: TREE_OVERSCAN });
-    // lista curta (<= 3 telas): sem janela, tudo montado; com janela a lista tem um slot por linha (fora da faixa o slot é vazio, um espaçador por trecho) e a linha com foco fica montada
-    const winOn = tw.total > 3 * viewH; let slots = tAll, codeN = 0;
-    if (winOn) {
-      const ki = this._treeKeep === null ? -1 : tAll.findIndex(r => treeRowKey(r) === this._treeKeep), sl = LayersCore.treeSlots({ n: tAll.length, win: tw, keep: ki < 0 ? null : ki, overscan: TREE_OVERSCAN, rows: tH, rowH: TREE_ROW_H });
-      slots = new Array(tAll.length).fill(TREE_GAP_NONE);
-      sl.ranges.forEach(([a, b]) => { for (let k = a; k < b; k++) { slots[k] = tAll[k]; if (tAll[k].isCode) codeN++; } });
-      sl.gaps.forEach(g => { slots[g.at] = { isGap: true, gapH: g.h + 'px' }; });
-    } else codeN = tAll.filter(r => r.isCode).length;
-    this._treeAll = tAll; this._treeH = tH; this._treeWinOn = winOn; this._treeCodeN = codeN;
+    // ---- Aba ELEMENTOS: arquivo › regra › (usos + código) ----
+    const rules = this.ruleLines({ hit: n => has(n.name), fileHit: has, ruleHit: r => has(r.selector), filter }), elemHits = rules.hits, ruleCount = rules.ruleCount;
+    const selSrcKey = s.byId[s.selId] ? this.ruleKey(s.selId) : '';
+    const elHl = hit => ({ hlBg: hit ? 'rgba(var(--warnRgb),.28)' : 'transparent', hlColor: hit ? 'var(--hlFg)' : 'inherit', op: tq && !hit && !filter ? .45 : 1 });
+    const togEl = key => e => { e.stopPropagation(); this.setState(st => ({ elOpen: { ...st.elOpen, [key]: !st.elOpen[key] } })); };
+    const elemRows = rules.lines.map(l => {
+      if (l.kind === 'code') return this.codeRow(l.rule, '30px');
+      if (l.kind === 'file') {
+        const { file, rules, open: fOpen, hit: fHit } = l, fSel = file === selFile;
+        return { isNode: true, nodeId: 'f:' + file, indent: '6px', codeDisp: 'none', kind: 'ARQ', kindColor: 'var(--sel)', name: file, countLabel: '(' + rules.length + ')', chev: fOpen ? '▾' : '▸', chevTitle: TIP.node, badge: fSel ? '●' : '', bg: 'transparent', color: fSel ? 'var(--fg0)' : 'var(--fg1)', ...elHl(fHit),
+          title: file + ' · ' + rules.length + ' regra(s)', click: togEl(file), dbl: e => e.stopPropagation(), toggle: togEl(file), hover: () => {}, unhover: () => {} };
+      }
+      if (l.kind === 'rule') {
+        const { rule: r, open: rOpen, codeOpen: cOpen, hit: rHit } = l, file = r.file, rSel = r.key === selSrcKey, inSel = r.ids.includes(s.selId);
+        return { isNode: true, nodeId: 'r:' + r.key, indent: '18px', codeDisp: 'inline-flex', codeTitle: cOpen ? 'Recolher o código da regra' : 'Expandir o código da regra', codeBdr: cOpen ? 'rgba(var(--accRgb),.55)' : 'var(--line1)', codeBg: cOpen ? 'rgba(var(--accRgb),.15)' : 'transparent', codeColor: cOpen ? 'var(--acc)' : 'var(--fg2)', toggleCode: e => { e.stopPropagation(); this.setState(st => ({ elCode: { ...st.elCode, [r.key]: !cOpen }, elOpen: cOpen ? st.elOpen : { ...st.elOpen, [r.key]: true, [file]: true } })); if (!cOpen) this.loadFile(file); }, kind: 'REGRA', kindColor: 'var(--acc)', name: r.selector + (r.line ? '  L' + r.line : ''), countLabel: '×' + r.ids.length, chev: rOpen ? '▾' : '▸', chevTitle: TIP.node, badge: rSel ? '●' : '', bg: rSel ? 'rgba(var(--accRgb),.15)' : 'transparent', color: rSel ? 'var(--acc)' : 'var(--fg0)', ...elHl(rHit),
+          title: r.selector + ' — ' + r.ids.length + ' uso(s) · clique: expandir e selecionar o 1º uso · duplo: isolar', click: () => { this.setState(st => ({ elOpen: { ...st.elOpen, [r.key]: true, [file]: true } })); this.loadFile(file); if (!inSel) this.select(r.ids[0]); }, dbl: e => { e.stopPropagation(); this.isolate(inSel ? s.selId : r.ids[0]); }, toggle: e => { togEl(r.key)(e); this.loadFile(file); }, hover: () => {}, unhover: () => {} };
+      }
+      const { id, n, hit: uHit } = l, isSel = id === s.selId, isHov = id === s.hoverId;
+      return { isNode: true, nodeId: id, indent: '30px', codeDisp: 'none', kind: 'L' + n.depth, kindColor: 'var(--fg3)', name: n.name, countLabel: n.kids ? '(' + n.kids + ')' : '', chev: '·', chevTitle: 'Nada para expandir', badge: isSel ? (n.frozen ? 'IMG ●' : '●') : n.frozen ? 'IMG' : '', bg: isSel ? 'rgba(var(--accRgb),.15)' : isHov ? 'rgba(var(--accRgb),.08)' : 'transparent', color: isSel ? 'var(--acc)' : 'var(--fg1)', ...elHl(uHit),
+        title: n.name + ' · L' + n.depth + (n.frozen ? FROZEN_TITLE : '') + (n.capture ? ' — captura: ' + n.capture : '') + ' — clique: selecionar · duplo: isolar', click: () => this.select(id), dbl: e => { e.stopPropagation(); this.isolate(id); }, toggle: e => e.stopPropagation(), hover: () => this.setState({ hoverId: id }), unhover: () => this.setState({ hoverId: null }) };
+    });
+    const { slots } = this.listWindow(s.treeTab === 'hier' ? treeRows : elemRows, +this.cfg('fontScale') || 1);
     // recolher / expandir tudo (Hierarquia: raiz + filhos L1 ficam visíveis; Elementos: arquivos e regras)
-    const collapsible = s.nodes.filter(n => n.depth >= 1 && kidsOf[n.id] && kidsOf[n.id].length);
     const hierAllClosed = collapsible.length > 0 && collapsible.every(n => s.treeClosed[n.id]);
     const elemAllClosed = !Object.values(s.elOpen).some(Boolean);
     const treeAllClosed = s.treeTab === 'hier' ? hierAllClosed : elemAllClosed;
@@ -4932,9 +5522,8 @@ class Component extends DCLogic {
       originShort: s.dir && /\.css$/.test(selFile) ? '.css real' : 'mock', selManual: LayersCore.isManualSource(selFile) ? '· patch manual' : '',
       allGroupsGlyph: Object.values(s.grpClosed).filter(Boolean).length >= GROUPS.length ? '⊞' : '⊟', allGroupsTitle: Object.values(s.grpClosed).filter(Boolean).length >= GROUPS.length ? 'Expandir todas as seções' : 'Recolher todas as seções',
       toggleAllGroups: () => this.setState(st => { const allClosed = Object.values(st.grpClosed).filter(Boolean).length >= GROUPS.length; const g = {}; if (!allClosed) GROUPS.forEach(([t]) => { g[t] = true; }); return { grpClosed: g }; }),
-      treeScrollRef: this.treeScrollRef, declaredCount: nDecl, inheritedCount: nInh, originSource: s.dir && /\.css$/.test(selFile) ? 'origem: ' + selFile : LayersCore.isManualSource(selFile) ? 'origem: ' + selFile + ' — patch manual (a fonte não é .css)' : 'origem: estilos do mock (conecte a pasta para ler o .css)',
-      treeRows: s.treeTab === 'hier' ? slots : [], treeScroll: e => this.treeSync(e.currentTarget, false), treeFocus: e => this.treeFocus(e), treePtr: () => { this._treePtr = true; setTimeout(() => { this._treePtr = false; }, 0); },
-      treeBlur: e => { if (e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return; if (!document.hasFocus()) return; if (this._treeKeep !== null) this.treeRelease(e.currentTarget); else this.treeSync(e.currentTarget, true); }, // alt-tab (janela sem foco) não solta a linha; soltar refaz a faixa mesmo com `top` igual
+      declaredCount: nDecl, inheritedCount: nInh, originSource: s.dir && /\.css$/.test(selFile) ? 'origem: ' + selFile : LayersCore.isManualSource(selFile) ? 'origem: ' + selFile + ' — patch manual (a fonte não é .css)' : 'origem: estilos do mock (conecte a pasta para ler o .css)',
+      treeRows: s.treeTab === 'hier' ? slots : [], ...this.listEvents(),
       treeOpen: s.treeOpen, treeChevron: s.treeOpen ? '▾' : '▸', toggleTree: () => this.setState(st => ({ treeOpen: !st.treeOpen })),
       treeCollapseAll, treeCollapseGlyph: '⊟', treeCollapseColor: treeAllClosed ? 'var(--line2)' : 'var(--fg2)', treeCollapseCursor: treeAllClosed ? 'default' : 'pointer', treeAllClosed, treeCollapseTitle: treeAllClosed ? 'Tudo já recolhido' : (s.treeTab === 'hier' ? 'Recolher todas as linhas (mantém raiz e L1 visíveis)' : 'Recolher todos os arquivos e regras'),
       colRef: this.colRef, topBarRef: this.topBarRef, colTop: (s.topBarH + 12) + 'px', colOpen: s.colOpen, colClosed: !s.colOpen, toggleCol: () => this.setState(st => ({ colOpen: !st.colOpen })),
