@@ -270,7 +270,7 @@ Com um diálogo aberto (Salvar, Exportar ou confirmação), `backInert` marca co
       └─ host da página (pageRef), fora das duas
 ```
 
-**Raízes.** `ui` é lido uma vez, na carga, e não é gravado. Só a raiz ativa é montada e calculada. A da Mesa responde aos gestos do palco, às teclas de `MESA_KEYS` e a desfazer e refazer.
+**Raízes.** `ui` é lido uma vez, na carga, e não é gravado. Só a raiz ativa é montada e calculada. A da Mesa responde aos gestos do palco, às teclas de `MESA_KEYS`, a desfazer e refazer e às de `MESA_OWN_KEYS`, que só ela tem: `/` (busca), Shift+Enter (selecionar o pai), H (esconder ou mostrar) e K (esqueleto).
 
 **Casca.** Grade de três colunas sob o cabeçalho: Página, palco e elemento. `LayersCore.mesaCols` mantém o palco com 360 px enquanto der; coluna recolhida vira um trilho de 46 px, e a largura guardada só muda por arraste, seta ou dois cliques na divisória, por Restaurar padrões e por Importar. Sem projeto, as colunas somem e o palco mostra o cartão de abertura ou o de erro; o de abertura espera `booted`, quando a carga já decidiu que não há projeto. Menu do projeto, diálogos (Abrir projeto, Aparência), confirmação, aviso de arquivo mudado e toast ficam dentro da raiz; com diálogo ou confirmação abertos, o que está atrás fica `inert` e o teclado é da camada de cima.
 
@@ -313,7 +313,7 @@ Com um diálogo aberto (Salvar, Exportar ou confirmação), `backInert` marca co
 
 **Menu do elemento.** É o `ctx` das duas telas. `layersAt(x, y)` lista os planos sob o ponto, da frente para trás (`elementsFromPoint`); `stageMenu` e `rowMenu` abrem pelo palco, pelo teclado ou por uma linha, `ctxKey` cuida das setas e do foco, e `fitCtx` mantém o menu na janela. "Separar a partir daqui" usa `explodeFrom` e `collapseAt` por `setBranch`, que mantém no lugar o elemento enquadrado.
 
-**Esqueleto.** `state.bones` (tecla K, item do menu ou botão; não é gravado) faz `scene()` desenhar um `Bone` por plano, com o mesmo z; os nomes são nós à parte, à frente. `rolesOf()` dá o papel de cada elemento (`LayersCore.roleOf`) e `groupsOf()`, os que só agrupam; os dois ficam em cache por `nodes`. Intensidade e opções são preferências em `mesa`.
+**Esqueleto.** `state.bones` (tecla K, item do menu ou botão; não é gravado) faz `scene()` desenhar um `Bone` por plano, com o mesmo z (com "Esconder caixas que só agrupam", os elementos que só agrupam ficam sem, salvo a seleção); os nomes são nós à parte, à frente. `rolesOf()` dá o papel de cada elemento (`LayersCore.roleOf`) e `groupsOf()`, os que só agrupam; os dois ficam em cache por `nodes`. Intensidade e opções são preferências em `mesa`.
 
 Contrato e limites: [spec S12.4](superpowers/specs/2026-12-28-s12-4-light-table-screen-design.md). O que a Mesa já faz: [paridade](s12-parity.md).
 

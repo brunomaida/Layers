@@ -1793,7 +1793,7 @@ const CONTRAST_SCENES = [
   ['Camera', 'Opacidade das demais', async (page) => { await openMesa(page, FIXTURE); await camButton(page).click(); await expect(camPanel(page)).toBeVisible(); }],
   ['MenuDoElemento', 'Camadas sob o cursor', async (page) => { await openMesa(page, FIXTURE); await openOn(page, await idOf(page, '.eg')); }],
   ['Aparencia', 'Seguir o sistema', async (page) => { await openMesa(page, FIXTURE); await openAppearance(page); }],
-  ['NivelAberto', 'h3 “Home”', async (page) => { await openMesa(page, FIXTURE); await openBtn(page, 4).click(); await expect(nodeRows(page).first()).toBeVisible(); }],
+  ['NivelAberto', 'h3 “Home”', async (page) => { await openMesa(page, FIXTURE); await openBtn(page, 4).click(); await expect(nodeRows(page).first()).toBeVisible(); await expect(frameLabel(page)).toBeVisible(); }],
   ['ArvoreComAchados', '5 achados', async (page) => {
     await openTall(page);
     await listMode(page, 'Árvore');
@@ -1866,12 +1866,13 @@ test('Mesa_Contraste_TodoTexto NomesDoEsqueleto', async ({ page }) => {
   await expect(names.first()).toBeAttached();
   for (const ramp of await page.evaluate(() => Object.keys(window.LayersCore.LAYER_RAMPS))) {
     await page.evaluate((r) => new Promise((done) => window.__logic.setMesa({ ramp: r }, done)), ramp);
-    const ratios = await names.evaluateAll((els) => els.map((e) => {
+    const got = await names.evaluateAll((els) => els.map((e) => {
       const s = getComputedStyle(e), hex = (css) => '#' + css.match(/\d+/g).slice(0, 3).map((v) => (+v).toString(16).padStart(2, '0')).join('');
-      return window.LayersCore.contrast(hex(s.color), hex(s.backgroundColor));
+      return { ratio: window.LayersCore.contrast(hex(s.color), hex(s.backgroundColor)), alpha: +(s.backgroundColor.match(/[\d.]+/g)[3] ?? 1) };
     }));
-    expect(ratios.length, ramp).toBeGreaterThan(0);
-    expect(Math.min(...ratios), ramp).toBeGreaterThanOrEqual(4.5);
+    expect(got.length, ramp).toBeGreaterThan(0);
+    expect(got.map((g) => g.alpha), ramp).toEqual(got.map(() => 1)); // over its own background only when that one is opaque
+    expect(Math.min(...got.map((g) => g.ratio)), ramp).toBeGreaterThanOrEqual(4.5);
   }
 });
 
