@@ -300,7 +300,7 @@ Dezesseis itens nesta tabela e, abaixo, a rerrevisão de 2026-12-30, cujos grave
 
 ### Rerrevisão de 2026-12-30
 
-Revisão integral de `develop` em `225f4f9` (S12.1, S12.2, S12.4a e S12.4b). Ficam 12 graves e 21 menores, conferidos no código depois do merge das S12.14 e S12.15. Fechados: na S12.2a, o bloqueante e os três graves da S12.2 e o menor do manifesto do Exportar; na S12.15, o G2 (folha com `media` ou alternativa) e o G6 (elemento sem tamanho fora da conta). Os 12 graves entram antes da S12.4d, assim como os menores de estado forçado; os que a [S12.16](2026-12-30-s12-16-real-body-design.md) cobre (G1, G10, G13 e M2) entram com ela. "a definir": o relatório não dá motivo para uma fatia. A origem é o relatório e o número do achado nele.
+Revisão integral de `develop` em `225f4f9` (S12.1, S12.2, S12.4a e S12.4b). Ficam 11 graves e 21 menores, conferidos no código depois do merge das S12.14 e S12.15. Fechados: na S12.2a, o bloqueante e os três graves da S12.2 e o menor do manifesto do Exportar; na S12.15, o G2 (folha com `media` ou alternativa) e o G6 (elemento sem tamanho fora da conta); na S12.4c, o G14 (Plano arrastado até 0 perdia a distância). Os 11 graves entram antes da S12.4d, assim como os menores de estado forçado; os que a [S12.16](2026-12-30-s12-16-real-body-design.md) cobre (G1, G10, G13 e M2) entram com ela. "a definir": o relatório não dá motivo para uma fatia. A origem é o relatório e o número do achado nele.
 
 | # | Origem | Arquivo · onde | Efeito para o usuário | Antes de |
 |---|---|---|---|---|
@@ -315,7 +315,6 @@ Revisão integral de `develop` em `225f4f9` (S12.1, S12.2, S12.4a e S12.4b). Fic
 | G11 | S12.4a #3 | `index.html` · `shown` | Mudança pendente de um estado esconde a regra do autor de outro estado | S12.4d |
 | G12 | S12.4a #4 | `index.html` · `probeOne`, `alsoAffects` | O aviso "também afeta" nunca aparece para regra de estado | S12.4d |
 | G13 | S12.4b #1 | `index.html` · `applyTheme`, `html,body` | Troca de tema não relê a página: os planos ficam com as cores do tema anterior, e o texto pode ficar invisível | S12.16 (a base do palco corta a herança; o plano não tem teste de tema, conferir ao fechar) |
-| G14 | S12.4b #2 | `index.html` · `setPlane` | Arrastar o controle Plano até 0 grava a última distância acima de 0: o ângulo 3/4 passa a mostrar a página quase plana, também depois de recarregar | S12.4d |
 | M1 | S12.1 #9 | `index.html` · `applyCodeText` | Valor com `!important` editado na caixa de código é descartado sem mensagem, e o texto digitado se perde | a definir |
 | M2 | S12.1 #10 | `index.html` · `buildMockDom` (`:host`) | O mock herda cor, fonte e tamanho de texto do Layers | S12.16 |
 | M3 | S12.1 #11 | `e2e/origin-devtools.spec.js` | A prova "mesma regra do DevTools" não pega G1 nem G3 (o `media` ganhou teste próprio na S12.15): as fixtures amostradas não têm `<style>`, `@layer` nem atributos no `<body>` | a definir |
@@ -338,7 +337,7 @@ Revisão integral de `develop` em `225f4f9` (S12.1, S12.2, S12.4a e S12.4b). Fic
 | M20 | S12.4b #7 | `index.html` · painel Câmera da Mesa | Com texto em 125% ou mais, o painel corta os botões de ângulo | a definir |
 | M21 | S12.4b #8 | `index.html` · lista de projetos da Mesa | Fixar um projeto pelo teclado leva o foco ao fixador de outro | a definir |
 
-Achados sem gravidade nos relatórios e três da S12.2a, fora da conta acima:
+Achados sem gravidade nos relatórios, três da S12.2a e três da S12.4c, fora da conta acima:
 
 | # | Origem | Arquivo · onde | Efeito para o usuário | Antes de |
 |---|---|---|---|---|
@@ -347,6 +346,9 @@ Achados sem gravidade nos relatórios e três da S12.2a, fora da conta acima:
 | X3 | S12.2a | `index.html` · `regroup`, em `refreshOrigin` | Um valor aprovado pode sair do palco até recarregar: folha `.a { padding: 1px; padding-top: 2px; }`, plano com `paddingLeft: 9px` como "Só este" em `#a`, depois `padding: 4px` em `#b` como "Todos" com o plano aberto. O arquivo fica certo | a definir |
 | X4 | S12.2a | `index.html` · diálogos da tela atual | Abrir Salvar, Exportar ou uma confirmação não leva o foco ao diálogo: ele fica no `body`, e um leitor de tela não anuncia o que abriu. A página atrás está inerte, e o Tab entra no diálogo | a definir |
 | X5 | S12.2a | `index.html` · `repaint`, em `promoteDrafts` | Uma mudança reordenada com o plano aberto fica pendente, mas o palco mostra o valor do arquivo até o `refreshPendingHash` repintar: sem `padding` na folha, `paddingTop: 8px` e `padding: 4px` no plano, depois `paddingTop: 8px` de novo, e o topo aparece com 4px. Se a releitura depois da gravação falhar, fica assim até recarregar. O arquivo e a lista ficam certos | a definir |
+| X6 | S12.4c | `index.html` · `setPlane` | Na Mesa, com o Plano levado a 0 num layout, outro layout separado abre com os planos quase juntos (8 px), embora a distância guardada seja outra. Mexer no controle, escolher um ângulo ou separar um ramo resolve | S12.4d |
+| X7 | S12.4c | `index.html` · `keepList` | Na Mesa, recarregar com o foco num resultado da busca por valor leva o foco ao campo: apertar R de novo digita na busca | a definir |
+| X8 | S12.4c | `index.html` · `unloadProject` | Na Mesa, se recarregar falha com o menu do elemento aberto, o menu some e o foco cai no `body` | a definir |
 
 ## Model Routing
 
