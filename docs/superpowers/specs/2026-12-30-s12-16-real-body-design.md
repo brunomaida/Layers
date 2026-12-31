@@ -2,7 +2,7 @@
 title: "S12.16 — <body> de verdade no palco: design"
 type: spec
 solution: Layers
-status: approved
+status: draft
 created: 2026-12-30
 ---
 
@@ -101,6 +101,18 @@ Saem `hostTail`, `dropRootName`, `dropRootNames`, a opção `soloRoot` do core, 
 - O navegador pinta na janela inteira o fundo do `<html>`, ou o do `<body>` quando o do `<html>` é transparente. Sem nenhum dos dois, `page.bg` é a cor `Canvas` calculada com o `color-scheme` do `<html>`: branco, ou escuro quando ele é `dark`. Numa página de filho único esse fundo não pertence a camada nenhuma.
 - `scanRoot` devolve também `page: { bg, bgImg }`, lido por essa regra. O palco pinta `page` numa folha de `pageW × pageH` atrás do L0, sem seleção, sem hover e fora da Árvore. Ela não se desloca na vista explodida e some ao isolar uma camada.
 - O fundo que foi para a folha não é pintado de novo no L0. Se o `<html>` tem fundo próprio, o do `<body>` fica no L0.
+- O nó `0` cujo fundo foi para a folha sai com `hasBg: false`, `bgImg: 'none'` e `onSheet: true`. `onSheet` conta como fundo próprio em três lugares: no preenchimento de `Plane` (senão a Mesa cobre a página com 25% da cor do nível), em `painted` (senão o esqueleto trata o L0 como caixa que só agrupa) e em `showWire`.
+- A folha acompanha o plano `0` em todos os modos de vista:
+
+| Modo | Folha |
+|---|---|
+| Plano, explodido, ramo separado, arraste | 0,5px atrás da profundidade do plano `0`, qualquer que seja |
+| Foco de camada, realce ao pousar, só um nível | Mesmo fator de opacidade do plano `0`, sem o `opacity` do próprio elemento |
+| Esqueleto | Clareia com a mesma conta dos planos; sem contorno e sem papel |
+| Cores das camadas | Nunca recebe a cor do nível |
+| Isolar | Some, a não ser que o isolado seja o `0` |
+| Elemento escondido | Fica: o `0` não pode ser escondido |
+
 - `page` entra no estado. No Espalhar, a placa escura que hoje é a caixa do L0 passa a ter `pageW × pageH`, com a mesma cor.
 
 ### Origem e edição
@@ -116,6 +128,12 @@ Saem `hostTail`, `dropRootName`, `dropRootNames`, a opção `soloRoot` do core, 
 
 `twinCopies` clona `pageEl` e acha o L0 da cópia pela mesma posição. A comparação inclui `<html>` e `<body>`: uma mudança que altera um deles sem ser alvo é `SIDE_EFFECT`. Para o aviso não se perder, `ctxOf` testa contra `pageEl`, e `asked` não desculpa nem `<html>` nem `<body>`.
 
+A recusa sem diferença medida passa pelos mesmos caminhos no Gerar, no Aprovar e no Exportar. Um rascunho editado à mão não a encontra, porque só recebe os ajustes que a primeira prova manteve.
+
+### Interagir
+
+Hoje uma ação de `interactions` com `body` ou `html` no seletor nunca acha alvo, e o aviso "sem alvo no mock" diz isso. Com o `<body>` real, o aviso sumiria e a ação, em página de filho único, continuaria sem efeito. A busca e o aviso passam a usar a mesma função, que procura do `<html>` para baixo e ignora o `<head>`. Assim `class: {selector: "body", name: "dark"}` funciona. `:root` continua sem alvo: use `html`.
+
 ### Pendências salvas
 
 Os ids não mudam. Um ajuste salvo pelo L0 que mirava uma regra de `html{}` não alcança mais o elemento. Ele continua na lista, mas não é gravado: um ajuste do L0 cujo bloco não casa mais com o `<body>` é recusado, com o motivo «regras de `html` não são editáveis pelo painel».
@@ -125,13 +143,13 @@ Os ids não mudam. Um ajuste salvo pelo L0 que mirava uma regra de `html{}` não
 | Arquivo | O quê |
 |---|---|
 | `lib/layers-core.js` | `scopeSelector`, `scopeAst`, `parseSheet`, `buildOrigin`, `matchBlocks`, `varIndex`; sai `hostAttrsFromHtml` |
-| `index.html` | `buildProjectFromHtml`, `styleFor`, `mountMockDom`, `applyHostAttrs` (sai), `lodSnapshot`, `mountOther`, `matchOn`, `forceNodes`, `markedSet`, `pageEls`, `authorInline`, `twinCopies`, `proveSet`, `ctxOf`, `asked`, `scanRoot`, `LodPlane`, a folha da página |
+| `index.html` | `buildProjectFromHtml`, `styleFor`, `mountMockDom`, `applyHostAttrs` (sai), `lodSnapshot`, `mountOther`, `matchOn`, `forceNodes`, `markedSet`, `pageEls`, `authorInline`, `twinCopies`, `proveSet`, `ctxOf`, `asked`, `scanRoot`, `LodPlane`, a folha da página; da S12.4c, `writtenBy` (perde o caso do `<div>` sintético), `Plane`, `painted`, `showWire`; do Interagir, `mockQ` e a contagem dada a `deadInteractions`; o `transitionend` da busca por valor passa do L0 para o `<html>` |
 | `tools/layers-snapshot.js` | Grava todos os atributos do `<body>` menos `on*`, com `esc()` no valor, como já faz com os do `<html>`; hoje só `class`, e `body[data-theme]` se perde na captura |
 | `tools/layers-suggest.js` | Acha o L0 sem supor que é o último filho do shadow root |
 | Testes que supõem o DOM de hoje | `test/layers-core.test.js`, `test/forced-state.test.js`; em `e2e/`: `snap-fidelity`, `context-menu`, `origin-rule`, `origin-default`, `perf`, `spread`, `forced-state` (remonta o palco com `innerHTML`, que apaga `<html>` e `<body>`: passa a clonar), `tree-helpers.js` e `__snapshots__/tree.json` |
-| `docs/` | ARCHITECTURE (§ Fidelidade do snapshot, § Loader), layers-json (itens 2 e 3), layers-requisitos, limites da spec S12.1 |
+| `docs/` | architecture-decisions (uma entrada nova), ARCHITECTURE (§ Fidelidade do snapshot, § Loader), layers-json (itens 2 e 3, `interactions`), layers-requisitos, limites da spec S12.1 |
 
-`index.html` também está em edição na S12.2a e na S12.4c, em outra sessão, ainda sem branch no GitHub. Esta leaf começa depois do merge delas.
+A S12.2a e a S12.4c já estão em `develop`. O desenho foi conferido no código de `0c234b1`.
 
 ## Critérios de aceite
 
@@ -149,7 +167,11 @@ Os ids não mudam. Um ajuste salvo pelo L0 que mirava uma regra de `html{}` não
 | A10 | Filho único, `.card` editado em `body, .card{…}` | O alcance conta o `<body>`, e a prova mostra o efeito nele |
 | A11 | Um mock de 1.500 nós | Carga e montagem dentro dos orçamentos de RELEASE-CHECKLIST § D |
 
-A1 a A10 viram teste automático. A1 relê a pasta de fixtures, para pegar fixture nova.
+| A12 | `interactions` com `class` em `body` e em `html`, com filho único e com vários | A classe alterna, a regra `body.x .y` vale no palco e na origem, e não há aviso de seletor sem alvo; `:root` continua no aviso |
+| A13 | `body{background}` com vários filhos, na Mesa, em cada modo da tabela de § Página e fundo | A folha segue a tabela; o L0 não recebe a cor do nível e não conta entre os que "só agrupam" |
+| A14 | Mock sem cor própria, ao trocar o tema do Layers de escuro para claro, nas duas telas | As cores lidas dos elementos não mudam (G13) |
+
+A1 a A10 e A12 a A14 viram teste automático. A1 relê a pasta de fixtures, para pegar fixture nova.
 
 ## Limites
 
@@ -171,8 +193,19 @@ A1 a A10 viram teste automático. A1 relê a pasta de fixtures, para pegar fixtu
 | R1 | O visual de projetos conhecidos muda (margem de 8px, fundo no lugar certo) | É o valor da página. Entra na nota de versão |
 | R2 | Algo dependia do `min-height:100%` do `<div>` | A1 mede altura; A6 cobre o fundo; A9, a caixa zero |
 | R3 | Firefox ou WebKit tratam `<html>`/`<body>` em shadow root de outro modo | Só medido em Chromium: os outros não existem no container. A `e2e/browser-compat.spec.js` roda na máquina do dono antes da release |
-| R4 | Conflito com a outra sessão em `index.html` | Começar depois da S12.2a e da S12.4c |
+| R4 | Outra leaf em `index.html` ao mesmo tempo (S12.3 tem branch de desenho, S12.4d ainda não começou) | Implementar esta antes da S12.4d; conferir as âncoras por nome ao trazer `develop` |
 
 ## Decisões
 
-Do dono, em 2026-12-30: `<body>` real com a árvore igual; branco quando a página não define fundo; regras de `html{}` deixam de ser editáveis. Minhas, para conferir: o fundo da página como folha não selecionável; os atributos que caem; `:host` do projeto sem efeito; `man.rules` com `"body"`; `rem` fora desta leaf.
+Do dono, em 2026-12-30: `<body>` real com a árvore igual; branco quando a página não define fundo; regras de `html{}` deixam de ser editáveis. Minhas, para conferir: o fundo da página como folha não selecionável; os atributos que caem; `:host` do projeto sem efeito; `man.rules` com `"body"`; `rem` fora desta leaf. Da revisão de 2026-12-31, também para conferir: a tabela de modos da folha, `onSheet` contar como fundo do L0, e as ações de Interagir alcançarem `body` e `html`.
+
+## Revisão de 2026-12-31
+
+O desenho aprovado em 2026-12-30 não muda. A revisão o confere contra o que a S12.2a e a S12.4c puseram em `develop`:
+
+| O que mudou no código | O que entrou aqui |
+|---|---|
+| Mesa com cores por nível, esqueleto, foco e ramo separado (S12.4c) | Tabela de modos da folha, `onSheet`, A13 |
+| Busca por valor lê `soloRoot` e ouve transições no L0 (S12.4c) | `writtenBy` e `transitionend` em § Mudanças |
+| Exportar também passa pela prova (S12.2a) | Parágrafo final de § Prova de efeito |
+| Nada novo: lacuna do desenho anterior | § Interagir, A12; teste de tema do G13, A14; decisão em architecture-decisions |
