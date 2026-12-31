@@ -1128,7 +1128,7 @@ input:focus{outline:1px solid var(--acc);outline-offset:-1px}
           <sc-if value="{{ n.isGap }}" hint-placeholder-val="{{ false }}"><div data-tree-pad style="height:{{ n.gapH }}"></div></sc-if>
         </sc-for>
       </div>
-      <label style="margin-top:auto;padding:10px 16px 12px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:calc(13.5px*var(--fs))"><span>Plano</span><input type="range" min="0" max="100" value="{{ plane }}" aria-label="Separação dos planos" onChange="{{ setPlane }}" style="width:100%;height:24px;margin:0;accent-color:var(--fg0);cursor:pointer"><span>Separado</span></label>
+      <label style="margin-top:auto;padding:10px 16px 12px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:calc(13.5px*var(--fs))"><span>Plano</span><input type="range" min="0" max="100" value="{{ plane }}" aria-label="Separação dos planos" onChange="{{ setPlane }}" onPointerDown="{{ planeDown }}" onBlur="{{ planeEnd }}" style="width:100%;height:24px;margin:0;accent-color:var(--fg0);cursor:pointer"><span>Separado</span></label>
       <sc-if value="{{ bonesOn }}" hint-placeholder-val="{{ false }}"><section aria-label="Esqueleto da página" style="flex:none;padding:10px 16px 12px;border-top:1px solid var(--line1);display:flex;flex-direction:column;gap:3px">
         <label style="display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;font-size:calc(13px*var(--fs))"><span>Página</span><input type="range" min="0" max="100" value="{{ bonesLevel }}" aria-label="Intensidade do esqueleto" onChange="{{ setBonesLevel }}" style="width:100%;height:24px;margin:0;accent-color:var(--fg0);cursor:pointer"><span>Esqueleto</span></label>
         <sc-for list="{{ bonesOptions }}" as="o" hint-placeholder-count="3"><label style="display:flex;gap:8px;align-items:center;min-height:24px;cursor:pointer"><input type="checkbox" checked="{{ o.on }}" onChange="{{ o.set }}" style="flex:none;width:16px;height:16px;margin:0;accent-color:var(--fg0)">{{ o.name }}</label></sc-for>
@@ -2658,11 +2658,23 @@ class Component extends DCLogic {
       reset: () => this.setMesa({ [side]: LayersCore.MESA_DEFAULTS[side] }),
       key: e => { const step = e.key === 'ArrowRight' ? 10 : e.key === 'ArrowLeft' ? -10 : 0; if (!step) return; e.preventDefault(); e.stopPropagation(); this.setColWidth(side, px + dir * step); } };
   }
-  // The Plano slider: 0 is the flat, centred opening view; the depth is stored only above it. With a branch it moves only the branch, and 0 undoes it.
+  // The distance of the planes: 0 is the flat, centred opening view. With a branch it moves only the branch, and 0 undoes it.
   setPlane(v) {
     const { flat, spacing } = LayersCore.planeDepth(v), br = !!this.branchInfo(); this.camMoved = true;
     if (flat) { if (br) this.branchMoved = true; this.setState({ flat, explodeFrom: null, collapseAt: null, yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null }); return; }
-    this.setState({ flat: br, spacing }); this.setMesa({ depth: v });
+    this.setState({ flat: br, spacing });
+  }
+  // The Plano slider. A drag stores its depth when it ends, and nothing at 0; it ends on any release, also one the slider does not see.
+  // Each key step stores its own, and 0 gives back the largest one since the slider got the focus: the steps on the way down are no choice.
+  planeDrag = null; planeTop = 0; // the value of the drag in course, 0 before it moves; the largest one of the keys
+  planeDown = e => { if (e.button !== 0) return; this.planeDrag = 0; ['pointerup', 'pointercancel', 'blur'].forEach(t => window.addEventListener(t, this.planeEnd)); };
+  planeEnd = () => {
+    ['pointerup', 'pointercancel', 'blur'].forEach(t => window.removeEventListener(t, this.planeEnd));
+    const v = this.planeDrag; this.planeDrag = null; this.planeTop = 0; if (v) this.setMesa({ depth: v });
+  };
+  slidePlane(v) {
+    this.setPlane(v); if (this.planeDrag !== null) { this.planeDrag = v; return; }
+    this.planeTop = Math.max(this.planeTop, this.state.mesa.depth, v); this.setMesa({ depth: v || this.planeTop });
   }
   // cam() turns separated planes by -32 degrees and a flat page by 0: with a branch the page is flat, and yaw holds that turn.
   setAngle(name) {
@@ -3057,7 +3069,7 @@ class Component extends DCLogic {
     }
   }
   doReload() { const s = this.state; this.clearSpread(); this.clearProbe(); this.pendingSel = { id: this.projectId, selId: s.selId, isoId: s.isoId }; this.setState({ stale: null }); this.loadProject(); }
-  componentWillUnmount() { this.stageUp(); if (this.darkMq) this.darkMq.removeEventListener('change', this.onScheme); this.writeConfig(); window.removeEventListener('pagehide', this.onHide); window.removeEventListener('keydown', this.onKey); document.removeEventListener('pointerdown', this.onDocDown, true); clearTimeout(this.menuT); this.ro && this.ro.disconnect(); this.treeRO && this.treeRO.disconnect(); this.mo && this.mo.disconnect(); clearInterval(this.boot); clearTimeout(this.scanT); clearTimeout(this.staleT); clearTimeout(this.valT); window.removeEventListener('focus', this.onFocus); document.removeEventListener('visibilitychange', this.onFocus); }
+  componentWillUnmount() { this.stageUp(); this.planeEnd(); if (this.darkMq) this.darkMq.removeEventListener('change', this.onScheme); this.writeConfig(); window.removeEventListener('pagehide', this.onHide); window.removeEventListener('keydown', this.onKey); document.removeEventListener('pointerdown', this.onDocDown, true); clearTimeout(this.menuT); this.ro && this.ro.disconnect(); this.treeRO && this.treeRO.disconnect(); this.mo && this.mo.disconnect(); clearInterval(this.boot); clearTimeout(this.scanT); clearTimeout(this.staleT); clearTimeout(this.valT); window.removeEventListener('focus', this.onFocus); document.removeEventListener('visibilitychange', this.onFocus); }
   scanSoon() { clearTimeout(this.scanT); this.scanT = setTimeout(() => this.scan(), 90); }
   startRightResize(e) {
     e.preventDefault(); e.stopPropagation(); const x0 = e.clientX, w0 = this.state.rightPx;
@@ -5071,7 +5083,7 @@ class Component extends DCLogic {
     const range = (now, set) => e => { const v = +e.target.value; if (v !== now) set(v); };
     const br = this.branchInfo(), plane = s.flat && !br ? 0 : s.spacing / 2, persp = LayersCore.perspAt(s.persp);
     return {
-      plane, setPlane: range(plane, v => this.setPlane(v)), branchOn: !!br, branchName: br ? br.root.name : '', branchAll: () => { this.stageRef.current.focus(); this.branchClear(); },
+      plane, setPlane: range(plane, v => this.slidePlane(v)), planeDown: this.planeDown, planeEnd: this.planeEnd, branchOn: !!br, branchName: br ? br.root.name : '', branchAll: () => { this.stageRef.current.focus(); this.branchClear(); },
       camOpen: open, camClosed: !open, camToggle: toggle, camX: at.camX + 'px', camY: at.camY + 'px', camDrag: this.camHandlers(),
       ...(open ? this.camPanelVals() : {}),
       persp, setPersp: range(persp, v => { const px = LayersCore.perspOf(v); this.setState({ persp: px }); this.setMesa({ persp: px }); }),

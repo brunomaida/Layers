@@ -1388,6 +1388,76 @@ test('Mesa_Camera_AbreArrastaEFecha', async ({ page }) => {
   await act(page);
   await set(page, before);
   // the title drags it: a preview, stored on release
+// The branch gets the stored depth: a drag passes by every value and a key by most of them, and none of those on the way to 0 may stay.
+const planoAt = async (page, v) => { const b = await plano(page).boundingBox(); return [b.x + 8 + (b.width - 16) * v / 100, b.y + b.height / 2]; };
+const grabPlano = async (page, from, to) => {
+  await page.mouse.move(...await planoAt(page, from));
+  await page.mouse.down();
+  await page.mouse.move(...await planoAt(page, to), { steps: 12 });
+};
+const planoNow = async (page) => +(await plano(page).inputValue());
+const branchDepth = async (page) => {
+  await choose(page, await idOf(page, 'main'), 'Separar a partir daqui');
+  const { spacing } = await view(page);
+  await plano(page).fill('0');
+  return spacing / 2;
+};
+
+for (const [name, toZero] of [
+  ['Arraste', async (page) => { await grabPlano(page, await planoNow(page), 0); await page.mouse.up(); }],
+  ['Setas', async (page) => { await plano(page).focus(); for (let v = await planoNow(page); v > 0; v--) await page.keyboard.press('ArrowLeft'); }],
+]) {
+  test(`Mesa_Plano_ZeroPor${name}_GuardaADistancia`, async ({ page }) => {
+    await openMesa(page, FIXTURE);
+    await grabPlano(page, 0, 40);
+    // the planes follow the pointer, and the preference waits for the release
+    expect(await view(page)).toMatchObject({ flat: false, spacing: 2 * await planoNow(page) });
+    expect((await prefs(page)).depth).toBe(62);
+    await page.mouse.up();
+    const kept = await planoNow(page);
+    expect(Math.abs(kept - 40)).toBeLessThanOrEqual(2);
+    expect((await prefs(page)).depth).toBe(kept);
+    await toZero(page);
+    expect(await view(page)).toMatchObject(CENTERED);
+    expect((await prefs(page)).depth).toBe(kept);
+    expect(await branchDepth(page)).toBe(kept);
+    await page.reload();
+    await reopen(page);
+    expect(await branchDepth(page)).toBe(kept);
+  });
+}
+
+test('Mesa_Plano_Setas_GuardamCadaPasso', async ({ page }) => {
+  await openMesa(page, FIXTURE);
+  await plano(page).fill('40');
+  await page.keyboard.press('ArrowLeft');
+  expect((await prefs(page)).depth).toBe(39);
+  // another visit to the slider starts from what the last one left
+  await stage(page).focus();
+  await plano(page).focus();
+  await page.keyboard.press('Home');
+  expect((await prefs(page)).depth).toBe(39);
+});
+
+for (const [name, lose] of [
+  ['pointercancel', (page) => page.evaluate(() => window.dispatchEvent(new PointerEvent('pointercancel')))],
+  ['blur', (page) => page.evaluate(() => window.dispatchEvent(new Event('blur')))],
+  ['coluna recolhida', async (page) => { await act(page, 'setMesa', { leftOpen: false }); await expect(plano(page)).toHaveCount(0); await page.mouse.up(); }],
+]) {
+  test(`Mesa_Plano_SolturaPerdida_NaoFicaAberta ${name}`, async ({ page }) => {
+    await openMesa(page, FIXTURE);
+    await grabPlano(page, 0, 40);
+    const at = await planoNow(page);
+    await lose(page);
+    expect((await prefs(page)).depth).toBe(at);
+    await page.mouse.up();
+    await act(page, 'setMesa', { leftOpen: true });
+    await plano(page).focus();
+    await page.keyboard.press('ArrowLeft');
+    expect((await prefs(page)).depth).toBe(at - 1);
+  });
+}
+
   const title = await middle(camPanel(page).getByText('Câmera e foco', { exact: true }));
   await page.mouse.move(title.x, title.y);
   await page.mouse.down();
