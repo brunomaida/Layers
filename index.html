@@ -1839,7 +1839,7 @@ class Component extends DCLogic {
     if (own && was.spread) out.spread = was.spread;
     if (view && !this.branchMoved) Object.assign(out, { explodeFrom: was.explodeFrom, collapseAt: was.collapseAt });
     if (!this.isoMoved) out.isoId = view && was.isoId || null;
-    if (!this.camMoved) out.camera = view ? was.camera : undefined;
+    if (!this.camMoved || waiting) out.camera = view ? was.camera : undefined;
     return out;
   }
   // S9.1a: the mounted project declares 2+ layouts (the only case where the session stamp and pending keys carry the layout)

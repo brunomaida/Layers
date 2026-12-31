@@ -231,6 +231,36 @@ test('Mesa_CameraMovida_VaiParaASessao', async ({ page }) => {
   expect(await state(page)).toMatchObject({ flat: true, yaw: -10, tilt: 0 });
 });
 
+// with nothing open there is no page to look at, and the project on record still has its view
+test('Mesa_SemProjeto_NaoTrocaACameraGuardada', async ({ page }) => {
+  await openFolder(page, FIXTURE);
+  await act(page);
+  const camera = { yaw: 30, tilt: 20, zoom: 1.4, panX: 12, panY: -8, flat: false };
+  await set(page, camera);
+  await page.evaluate(() => sessionStorage.setItem('__permission', 'prompt'));
+  await page.goto('/?ui=mesa');
+  await expect(alertCard(page)).toBeVisible();
+  await hookLogic(page);
+  const box = await stageBox(page), at = { x: box.x + 60, y: box.y + 60 };
+  let last = await state(page);
+  for (const [name, move] of [
+    ['roda', async () => { await page.mouse.move(at.x, at.y); await page.mouse.wheel(0, -200); }],
+    ['arraste', () => dragBy(page, at, 80, 30)],
+    ['seta', async () => { await part(page, 'stage').focus(); await page.keyboard.press('ArrowRight'); }],
+  ]) {
+    await move();
+    await expect.poll(() => state(page), name).not.toEqual(last);
+    last = await state(page);
+    expect((await stored(page)).camera, name).toEqual(camera);
+  }
+  // the current screen gets it back, and writes its own
+  await page.evaluate(() => sessionStorage.removeItem('__permission'));
+  await openAtualHere(page);
+  expect(await state(page)).toMatchObject(camera);
+  await set(page, { yaw: 12 });
+  expect((await stored(page)).camera).toEqual({ ...camera, yaw: 12 });
+});
+
 // back at the opening values the camera was still moved: the last one used is written
 const OPENING = { flat: true, yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0 };
 for (const [name, move] of [
