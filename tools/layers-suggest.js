@@ -16,7 +16,9 @@
   const mockRoot = () => {
     const host = document.querySelector('div[style*="-20000px"]');
     const sh = host && host.shadowRoot;
-    return sh ? sh.lastElementChild : null;
+    const body = sh && sh.querySelector('body');
+    const kids = body ? body.children : [];
+    return kids.length === 1 && kids[0].tagName !== 'DIALOG' ? kids[0] : body;
   };
 
   // identidade estável de elemento: '0' para a raiz e '0.i.j…' para descendentes, o mesmo
