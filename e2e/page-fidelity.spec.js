@@ -737,6 +737,9 @@ for (const [name, css, want, body = SMALL] of [
   ['BodyOverHtmlWithMargin', 'html{background:#00f}body{background:#f00;margin:50px;height:300px}', [[300, 200, [255, 0, 0]], [300, 25, [0, 0, 255]], [300, 375, [0, 0, 255]]]],
   ['TranslucentBodyOverHtml', 'html{background:#00f}body{background:rgba(255,0,0,.5);margin:0;height:300px}', [[300, 200, [127, 0, 127]]]],
   ['ImageOfBodyOverHtml', `html{background:#00f}body{background:${FAINT_GREEN} #f00;margin:0;height:300px}`, [[300, 200, [127, 127, 0]], [300, 350, [0, 0, 255]]]],
+  ['InvisibleBodyOverHtml', 'html{background:#00f}body{background:#f00;visibility:hidden;margin:0;height:300px}', [[300, 200, [0, 0, 255]]]],
+  ['TextClipBodyOverHtml', 'html{background:#00f}body{background:#f00;background-clip:text;margin:0;height:300px}', [[300, 200, [0, 0, 255]]]],
+  ['InvisibleBodyAlone', 'body{background:#f00;visibility:hidden;margin:0;height:300px}', [[300, 200, [255, 0, 0]]]],
   ['ClearHtml', 'html{background:rgba(255,255,255,0)}body{background:red}', [[300, 300, [255, 0, 0]]]],
   ['ClearHtmlOklch', 'html{background:oklch(0.5 0.1 20 / 0)}body{background:red}', [[300, 300, [255, 0, 0]]]],
   ['ClearHtmlNone', 'html{background:oklch(0.5 0.1 20 / none)}body{background:red}', [[300, 300, [255, 0, 0]]]],
@@ -772,32 +775,43 @@ test('Scan_ClearColorInAnySpace_IsNoBackground', async ({ page }) => {
   expect((await nodesOf(page, (n) => n.hasBg)).slice(1)).toEqual([false, false, true, true]);
 });
 
-// Across the right and the bottom edge of the sheet, seen from the front, every pixel is between the color of the page and that of the stage.
+// Across each edge of the sheet, seen from the front, every pixel is between the color of the page and that of the stage.
+// over: how far outside them one may be. Layers of a mixed background are drawn one by one: where each covers half a pixel, a quarter of the lowest one shows.
 test.describe('two device pixels per pixel', () => {
   test.use({ deviceScaleFactor: 2 });
-  const DARK = 'rgb(18, 18, 18)', open = {
-    'vcard-portfolio': async (page, ui) => { await page.goto(`/?layers=fixtures/vcard-portfolio/${ui === 'mesa' ? '&ui=mesa' : ''}`); await readNodes(page); await act(page); },
-    bodyOverHtml: (page, ui) => project(page, { body: SMALL, css: `${SMALL_CSS}html{background:#fff}body{background:${DARK};margin:0;height:400px}`, ui }),
-  };
-  for (const [name, load] of Object.entries(open)) for (const [ui] of SCREENS) {
-    test(`Sheet_DarkPage_HasNoLightEdge ${name} ${ui}`, async ({ page }) => {
+  const DARK = '#121212', SHADE = 'linear-gradient(#121212,#1a1a1a)', INSET = 'margin:50px;height:250px', WHOLE = 'margin:0;height:400px';
+  const custom = (css) => (page, ui) => project(page, { body: SMALL, css: SMALL_CSS + css, ui });
+  for (const [name, load, inside, over] of [
+    ['vcard-portfolio', async (page, ui) => { await page.goto(`/?layers=fixtures/vcard-portfolio/${ui === 'mesa' ? '&ui=mesa' : ''}`); await readNodes(page); await act(page); }, 18, 2],
+    ['bodyOverHtml', custom(`html{background:#fff}body{background:${DARK};${WHOLE}}`), 18, 2],
+    ['whiteBodyInsideDarkHtml', custom(`html{background:${DARK}}body{background:#fff;${INSET}}`), 18, 2],
+    ['darkBodyInsideWhiteHtml', custom(`html{background:#fff}body{background:${DARK};${INSET}}`), 255, 2],
+    ['gradient', custom(`body{background:${SHADE}}`), 22, 64],
+    ['gradientBodyOverHtml', custom(`html{background:#fff}body{background:${SHADE};${WHOLE}}`), 22, 64],
+    ['translucent', custom('body{background:rgba(0,0,0,.95)}'), 13, 64],
+  ]) for (const [ui] of SCREENS) {
+    test(`Sheet_Edge_HasNoLineOfAnotherColor ${name} ${ui}`, async ({ page }) => {
       await load(page, ui);
       await act(page, 'setState', { flat: true, yaw: 0, tilt: 0, rightOpen: false, colOpen: false });
       await act(page, 'frame', '0');
       await page.mouse.move(0, 0);
       await page.waitForFunction(() => !window.__logic.state.toast); // it would cover the bottom edge
-      const fit = await page.evaluate(() => window.__logic.state.zoom);
-      for (const k of [1, .93, .81, .7]) { // where the edge falls in a device pixel changes with the size
-        const zoom = fit * k;
-        await act(page, 'setState', { zoom });
+      const fit = await page.evaluate(() => window.__logic.state.zoom), bad = [];
+      for (const k of [1, .97, .93, .89, .85, .81, .76, .7]) { // where the edge falls in a device pixel changes with the size
+        await act(page, 'setState', { zoom: fit * k });
         await settledView(page);
-        const { box: [l, t, r, b] } = await sheetOf(page);
-        for (const [edge, clip] of [['right', { x: Math.round(r) - 4, y: Math.round(t + (b - t) * .9), width: 8, height: 1 }], ['bottom', { x: Math.round(l + (r - l) * .6), y: Math.round(b) - 4, width: 1, height: 8 }]]) {
+        const { box: [l, t, r, b] } = await sheetOf(page), x = Math.round(l + (r - l) * .6), y = Math.round(t + (b - t) * .55);
+        for (const [edge, clip, first] of [
+          ['right', { x: Math.round(r) - 4, y, width: 8, height: 1 }, true], ['bottom', { x, y: Math.round(b) - 4, width: 1, height: 8 }, true],
+          ['left', { x: Math.round(l) - 4, y, width: 8, height: 1 }, false], ['top', { x, y: Math.round(t) - 4, width: 1, height: 8 }, false],
+        ]) {
           const line = await pixels(page, clip), ends = [line[0], line.at(-1)];
-          near(line[0], [18, 18, 18]);
-          for (const c of line) c.forEach((v, i) => expect(v, `${edge} at ${zoom}: ${line.join(' ')}`).toBeLessThanOrEqual(Math.max(ends[0][i], ends[1][i]) + 2));
+          near(ends[first ? 0 : 1], [inside, inside, inside], 6);
+          const off = Math.max(...line.flatMap((c) => c.map((v, i) => Math.max(v - Math.max(ends[0][i], ends[1][i]), Math.min(ends[0][i], ends[1][i]) - v))));
+          if (off > over) bad.push(`${edge} at ${k}: ${off}`);
         }
       }
+      expect(bad).toEqual([]);
     });
   }
 });

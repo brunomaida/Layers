@@ -1489,17 +1489,18 @@ const nameWidth = text => { nameRuler.font = '600 12px ' + NAME_FONT; return nam
 
 // What the sheet covers: the page, and its root n where that is larger. A frozen page may have no layer.
 const sheetSize = (n, w, h) => n ? { w: Math.max(w, n.x + n.w), h: Math.max(h, n.y + n.h) } : { w, h };
-// One background: an image over its color over `under`. An opaque color is the element's own, because two layers of color leave a light line at the edge.
+// One background: an image over its color over `under`. Alone, a color is the element's own; else all are images, because the element's color goes past them at the edge and shows as a line.
 const isClear = color => /(^rgba\(.*,|\/) *(0|none)\)$/.test(color), isOpaque = color => !/^rgba\(|\//.test(color);
 const fillOf = ({ bg, bgImg }, under) => {
-  const layers = bgImg !== 'none' ? [bgImg] : []; if (!isClear(bg) && !isOpaque(bg)) layers.push('linear-gradient(' + bg + ',' + bg + ')');
-  return { backgroundColor: isOpaque(bg) ? bg : under, backgroundImage: layers.join(',') || undefined };
+  const colors = (isOpaque(bg) ? [bg] : isClear(bg) ? [under] : [bg, under]).filter(Boolean), layers = colors.map(c => 'linear-gradient(' + c + ',' + c + ')');
+  if (bgImg !== 'none') layers.unshift(bgImg); else if (colors.length === 1) return { backgroundColor: colors[0] };
+  return { backgroundImage: layers.join(',') };
 };
 // The page's own background, behind every layer: no selection, no hover, not in the tree. page.body is the box of a <body> that is no layer and does not give its background to the page.
 const PageSheet = React.memo(function PageSheet({ page, z, op, tr, w, h }) {
   const b = page.body;
   return React.createElement('div', { 'data-page-sheet': '', style: { position: 'absolute', left: 0, top: 0, width: w, height: h, transform: 'translateZ(' + z + 'px)', transition: tr, contain: 'layout paint', opacity: op, pointerEvents: 'none', ...fillOf(page, page.canvas) } },
-    b && React.createElement('div', { style: { position: 'absolute', left: b.x, top: b.y, width: b.w, height: b.h, ...fillOf(b) } }));
+    b && React.createElement('div', { style: { position: 'absolute', left: b.x, top: b.y, width: b.w, height: b.h, willChange: 'transform', ...fillOf(b) } })); // drawn with the sheet, its color would run along the sheet's edge
 });
 
 // The plate of a frozen page, as large as its sheet would be; it acts as the plane of its root.
@@ -3446,7 +3447,7 @@ class Component extends DCLogic {
     const html = pageOf(root), [head, body] = html.children, ofHtml = getComputedStyle(html), ofBody = getComputedStyle(body), boxed = !/^(none|contents)$/.test(ofBody.display);
     const has = cs => !isClear(cs.backgroundColor) || cs.backgroundImage !== 'none', own = has(ofHtml), from = own || !boxed ? ofHtml : ofBody, l0 = byId['0'];
     const page = { canvas: getComputedStyle(head).backgroundColor, bg: from.backgroundColor, bgImg: from.backgroundImage };
-    if (root !== body) { if (own && boxed && has(ofBody)) { const r = body.getBoundingClientRect(); page.body = { ...bgOf(ofBody), x: r.left - rr.left, y: r.top - rr.top, w: r.width, h: r.height }; } }
+    if (root !== body) { if (own && boxed && has(ofBody) && ofBody.visibility === 'visible' && !ofBody.backgroundClip.includes('text')) { const r = body.getBoundingClientRect(); page.body = { ...bgOf(ofBody), x: r.left - rr.left, y: r.top - rr.top, w: r.width, h: r.height }; } }
     else if (l0 && has(from) && !(own && has(ofBody))) Object.assign(l0, { hasBg: false, bgImg: 'none', onSheet: true }); // the sheet paints it
     return { nodes, byId, els, maxDepth, page };
   }
