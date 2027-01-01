@@ -28,7 +28,7 @@ test('SnapFidelity_LightHtml_AppliesThemeToHtml', async ({ page }) => {
   expect(p.textColor).toBe('rgb(18, 52, 86)');
   expect(p.underline).toBe('underline');
   expect(p.bg).toBe('rgb(244, 242, 237)');
-  expect(p.evil).not.toMatch(/https?:/);
+  expect(p.evil).toBe('url(about:blank)');
 });
 
 test('SnapFidelity_RootNames_L0SnapshotAndShellInL1', async ({ page }) => {

@@ -1366,9 +1366,9 @@ test('Export_NoFolderConnected_AsksForOne', async ({ page }) => {
 const SHARED = (tag) => `${tag}, .card{background:rgb(1, 1, 1)}`;
 const NOT_EDITABLE = 'não gravado: regras de html não são editáveis pelo painel · o ajuste continua na lista';
 const ONE_REFUSED = 'Nada foi gravado: 1 ajuste(s) sem efeito no arquivo. Os ajustes continuam na lista.';
-// Puts on L0 a saved change that aimed at block 0 of style.css, as a session from before S12.16 has it.
+// Puts on L0 (and c.ids) a saved change that aimed at block 0 of style.css, as a session from before S12.16 has it.
 const savedOnL0 = (page, c) => page.evaluate((c) => {
-  const l = window.__logic, ids = c.ids || ['0'], change = { key: '0|' + c.prop, id: '0', layoutId: l.curLayoutId(), name: 'body', ord: 0, from: '', scope: ids.length > 1 ? 'all' : 'one', decided: true, scopedSel: null, ...c, ids, fromInline: Object.fromEntries(ids.map((i) => [i, ''])) };
+  const l = window.__logic, ids = c.ids || ['0'], change = { key: '0|' + c.prop, id: '0', layoutId: l.curLayoutId(), name: c.id ? l.state.byId[c.id].name : 'body', ord: 0, from: '', scope: ids.length > 1 ? 'all' : 'one', decided: true, scopedSel: null, ...c, ids, fromInline: Object.fromEntries(ids.map((i) => [i, ''])) };
   l.repaint([], [change]);
   return new Promise((r) => l.setState({ changes: [change] }, r));
 }, c);
@@ -1487,14 +1487,14 @@ test('Proof_SavedHtmlRule_DoesNotHoldTheOthers Export', async ({ page }) => {
   expect(await readDisk(page, 'style.css')).toBe(SEED_PAGE.css);
 });
 
-// An edit of color on L0, by the field of the panel, the code box of the panel or the one of the rule's row.
-const editL0 = (page, by, scope, value) => page.evaluate(async ({ by, scope, value }) => {
+// An edit of a property (kebab-case) on L0, by the field of the panel, the code box of the panel or the one of the rule's row.
+const editL0 = (page, by, scope, value, prop = 'color') => page.evaluate(async ({ by, scope, value, prop }) => {
   const l = window.__logic, commit = (s) => new Promise((r) => l.setState(s, r));
   await commit({ scope, selId: '0' });
-  if (by === 'field') l.applyEdit('color', value);
-  else l.applyCodeText({ key: 'k', ids: ['0'], one: scope === 'one', panel: by === 'panelCode' }, `body { color: ${value} }`, 'body { }');
+  if (by === 'field') l.applyEdit(prop.replace(/-(.)/g, (_, x) => x.toUpperCase()), value);
+  else l.applyCodeText({ key: 'k', ids: ['0'], one: scope === 'one', panel: by === 'panelCode' }, `body { ${prop}: ${value} }`, 'body { }');
   await commit({});
-}, { by, scope, value });
+}, { by, scope, value, prop });
 const GREEN = 'rgb(0, 128, 0)', BLUE = 'rgb(0, 0, 255)';
 for (const by of ['field', 'panelCode', 'rowCode']) for (const scope of ['one', 'all']) {
   test(`Edit_AfterASavedHtmlRule_TargetsTheBody ${by} ${scope}`, async ({ page }) => {
@@ -1533,6 +1533,82 @@ for (const by of ['field', 'panelCode', 'rowCode']) {
     expect(await l0Color(page)).toBe(BLUE);
   });
 }
+
+// The old stage also gave L0 to a change of html, .a{}: an edit of L0 takes only L0 out of it, and the edit of .a is still written.
+const SHARED_A = { body: TWO, css: 'html, .a{color:red}' }, AS_A = { ...OLD_COLOR, src: 'style.css|.a|1', id: '0.0', ids: ['0', '0.0'] }, AS_HTML = { ...OLD_COLOR, ids: ['0', '0.0'] };
+const parts = (page) => page.evaluate(() => window.__logic.state.changes.map((c) => [c.src, c.to, c.id, c.ids.join(), Object.keys(c.fromInline).join()]));
+for (const by of ['field', 'panelCode', 'rowCode']) for (const [name, savedAs] of Object.entries({ asItsOwn: AS_A, asHtml: AS_HTML })) {
+  test(`Edit_L0AfterASavedRuleOfHtmlAndA_KeepsThePartOfA ${by} ${name}`, async ({ page }) => {
+    await project(page, SHARED_A);
+    await savedOnL0(page, savedAs);
+    const before = await parts(page);
+    await editL0(page, by, 'one', GREEN);
+    expect(await parts(page)).toEqual([['style.css|.a|1', BLUE, '0.0', '0.0', '0.0'], ['style.css|body|', GREEN, '0', '0', '0']]);
+    expect(await page.evaluate(() => { const l = window.__logic; return [l.state.changes[0].name === l.state.byId['0.0'].name, new Set(l.state.changes.map((c) => c.key)).size]; })).toEqual([true, 2]);
+    expect([await l0Color(page), await inline(page, '#a', 'color')]).toEqual([GREEN, BLUE]);
+    await act(page, 'undo');
+    expect(await parts(page)).toEqual(before);
+    expect([await l0Color(page), await inline(page, '#a', 'color')]).toEqual([BLUE, BLUE]);
+    await act(page, 'redo');
+    expect((await draft(page)).log).not.toMatch(/✗|UNPROVEN/);
+    expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [] });
+    expect(await readDisk(page, 'style.css')).toMatch(/^html, \.a\{color: rgb\(0, 0, 255\)\}\s*body \{\s*color: rgb\(0, 128, 0\);?\s*\}\s*$/);
+  });
+}
+
+// The question ends in a refusal: L0 goes back into the change, which keeps an edit made meanwhile; one the user removed stays out.
+const REFUSED_ONE = { body: '<p id="a" class="a">a</p><p class="x">b</p>', css: 'html, .a{color:red}\n@layer a{body, .x{color:green !important}}' };
+test('Decide_RefusedAfterThePartOfAWasRemoved_LeavesItOut', async ({ page }) => {
+  await project(page, REFUSED_ONE);
+  await savedOnL0(page, AS_HTML);
+  await editL0(page, 'field', 'ask', GREEN);
+  await page.evaluate(() => { const l = window.__logic; l.revert(l.state.changes[0]); });
+  await act(page, 'decide', false);
+  expect(await page.evaluate(() => window.__logic.state.toast.msg)).toContain('Edição não criada');
+  expect(await parts(page)).toEqual([]);
+  expect([await inline(page, '#a', 'color'), await page.evaluate(() => window.__logic.mockRoot.style.color)]).toEqual(['', '']);
+});
+for (const [name, meanwhile] of [['', null], ['EditedMeanwhile', 'rgb(1, 2, 3)']]) {
+  test(`Decide_RefusedAfterASavedRuleOfHtmlAndA_PutsL0Back ${name}`, async ({ page }) => {
+    await project(page, REFUSED_ONE);
+    await savedOnL0(page, AS_HTML);
+    const [[src, was, ...rest]] = await parts(page), to = meanwhile || was;
+    await editL0(page, 'field', 'ask', GREEN);
+    if (meanwhile) await edit(page, '#a', 'color', meanwhile, 'ask');
+    await act(page, 'decide', false);
+    expect(await page.evaluate(() => window.__logic.state.toast.msg)).toContain('Edição não criada');
+    expect(await parts(page)).toEqual([[src, to, ...rest]]);
+    expect([await l0Color(page), await inline(page, '#a', 'color')]).toEqual([to, to]);
+  });
+}
+
+// padding and padding-top write the same side: an old change of html{} on one may not paint over the edit of the other.
+const boxOf = (page) => page.evaluate(() => { const cs = getComputedStyle(window.__logic.mockRoot); return [cs.paddingTop, cs.paddingLeft]; });
+for (const by of ['field', 'panelCode']) for (const [oldProp, prop, onPage, told] of [['padding', 'padding-top', ['5px', '0px'], true], ['paddingTop', 'padding', ['5px', '5px'], false]]) {
+  test(`Edit_SideOfASavedHtmlShorthand_ShowsWhatTheFileGives ${by} ${prop}`, async ({ page }) => {
+    await project(page, { body: TWO, css: 'html{padding:1px}\nbody{color:red}' });
+    await savedOnL0(page, { src: 'style.css|html|1', prop: oldProp, to: '30px' });
+    await editL0(page, by, 'one', '5px', prop);
+    const props = () => page.evaluate(() => window.__logic.state.changes.map((c) => c.prop));
+    expect(await props()).toEqual([prop.replace('-t', 'T')]);
+    const toast = await page.evaluate(() => (window.__logic.state.toast || { msg: '' }).msg);
+    if (told) expect(toast).toBe('Ajuste antigo de html{} retirado por inteiro deste elemento: padding: 30px. Ele não seria gravado aqui. Desfazer o traz de volta.');
+    else expect(toast).not.toContain('Ajuste antigo');
+    await act(page, 'undo');
+    expect(await props()).toEqual([oldProp]);
+    await act(page, 'redo');
+    await draft(page);
+    expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [] });
+    expect(await boxOf(page)).toEqual(onPage);
+  });
+}
+
+test('Edit_AnotherPropertyThanASavedHtmlRule_KeepsIt', async ({ page }) => {
+  await project(page, { body: TWO, css: 'html{padding:1px}\nbody{color:red}' });
+  await savedOnL0(page, { src: 'style.css|html|1', prop: 'padding', to: '30px' });
+  await editL0(page, 'field', 'one', '5px', 'margin-top');
+  expect(await page.evaluate(() => window.__logic.state.changes.map((c) => c.prop))).toEqual(['padding', 'marginTop']);
+});
 
 // "Só este" of the old stage: the new rule pairs <body> with the selector of html{}, and matches nothing on the page.
 const OLD_SOLO = { ...OLD_COLOR, scopedSel: 'body:is(html)' };

@@ -315,8 +315,8 @@ for (const css of ['@scope (:root){.x{color:red}}', '@scope (.card) to (:root.da
 
 for (const [kids, rest] of [[ONE, ''], [MANY, '<p>b</p>']]) {
   test(`Stage_BodyAttributes_AreFiltered ${kids}`, async ({ page }) => {
-    const bodyAttrs = ' onload="v_load" onclick="v_click" background="http://v-background.test/a.png" data-layers-x="v-layers" data-src="v-src" data-name="v-name" style="background:url(http://v-style.test/b.png)"';
-    await project(page, { body: `<p>a</p>${rest}`, css: 'p{color:red}', bodyAttrs });
+    const bodyAttrs = ' onload="v_load" onclick="v_click" background="http://v-background.test/a.png" data-layers-x="v-layers" data-src="v-src" data-name="v-name" style="background:url(http://v-style.test/b.png);mask-image:image-set(&quot;http://v-set.test/c.png&quot; 1x)"';
+    await project(page, { body: `<p>a</p>${rest}`, css: 'p{color:red}', bodyAttrs, html: ' style="list-style-image:-webkit-image-set(\'//v-html.test/d.png\' 1x)"' });
     const got = await page.evaluate(() => {
       const root = window.__logic.mockRoot, sh = root.getRootNode(), L0 = root.localName !== 'p';
       const names = [...sh.querySelectorAll('body'), ...(L0 ? [root] : [])].flatMap((e) => e.getAttributeNames());
@@ -324,7 +324,33 @@ for (const [kids, rest] of [[ONE, ''], [MANY, '<p>b</p>']]) {
     });
     expect(got.left).toEqual([]);
     expect(got.name).toBe(rest ? 'body' : null);
-    for (const value of bodyAttrs.match(/v[-_]\w+/g)) expect(got.html).not.toContain(value);
+    for (const value of [...bodyAttrs.match(/v[-_]\w+/g), 'v-html']) expect(got.html).not.toContain(value);
+  });
+}
+
+// A string is an address inside image-set(), and only there.
+for (const [css, kept] of [
+  ['p{background-image:image-set("http://v-far.test/a.png" 1x, "near.png" 2x)}', ['"near.png"']],
+  ["p{background-image:-webkit-image-set('//v-far.test/a.png' 1x, url(near.png) 2x)}", ['url(near.png)']],
+  ['p{background-image:IMAGE-SET(linear-gradient(rgb(0, 0, 0), red) 1x, "https://v-far.test/a.png" type("image/png") 2x)}', ['rgb(0, 0, 0)', 'type("image/png")']],
+  ['p{background-image:image-set("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\'/%3E" 1x)}p::after{content:"http://text.test"}', ['www.w3.org', '"http://text.test"']],
+  ['p{background-image:image-set(url(data:,a\\)b) 1x, "http://v-far.test/a.png" 2x)}p::after{content:")("}', ['data:,a', '")("']],
+]) {
+  test(`Stage_RemoteStringInImageSet_IsDropped ${css}`, async ({ page }) => {
+    await project(page, { body: '<p>a</p><p>b</p>', css });
+    const text = await page.evaluate(() => window.__logic.mockRoot.getRootNode().querySelector(':host > style').textContent);
+    expect(text).not.toContain('v-far');
+    for (const part of kept) expect(text).toContain(part);
+  });
+}
+
+// In the document of a window this name shadows the member; the loader reads a parsed one, which in Chromium has no named elements.
+for (const name of ['head', 'documentElement', 'body']) {
+  test(`Stage_FormNamedAsADocumentMember_Mounts ${name}`, async ({ page }) => {
+    await project(page, { body: `<div class="x"><form name="${name}"><p>a</p></form></div><p>b</p>`, css: 'p{color:red}', bodyAttrs: ' data-src="v-src"' });
+    expect(await nodesOf(page, (n) => n.tag)).toEqual(['body', 'div', 'form', 'p', 'p']);
+    const marks = await page.evaluate(() => { const sh = window.__logic.mockRoot.getRootNode(); return [[...sh.querySelectorAll('[data-layers-page]')].map((e) => e.localName), sh.querySelector('head').childNodes.length, sh.querySelector('body').hasAttribute('data-src')]; });
+    expect(marks).toEqual([['html'], 0, false]);
   });
 }
 

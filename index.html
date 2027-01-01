@@ -1582,7 +1582,16 @@ const relTime = t => { const d = Date.now() - t; if (d < 60e3) return 'agora'; i
 const parseRepo = q => { const m = String(q).trim().replace(/\.git$/, '').match(/(?:github\.com[/:])?([\w.-]+)\/([\w.-]+)\/?$/); return m ? { owner: m[1], repo: m[2] } : null; };
 // url() remota no CSS do projeto: neutralizada antes de escopar, para o shadow root nunca
 // disparar requisicao. O escopo em si e por AST (LayersCore.scopeAst).
-const dropRemoteUrls = (css, warn) => css.replace(/url\(\s*['"]?((?:[a-z][a-z0-9+.-]*:)?\/\/[^'")]+?)['"]?\s*\)/gi, (m, u) => { warn.push('url() remota neutralizada no CSS: ' + u.slice(0, 60)); return 'url(about:blank)'; });
+const dropRemoteUrls = (css, warn) => {
+  const text = css.replace(/url\(\s*['"]?((?:[a-z][a-z0-9+.-]*:)?\/\/[^'")]+?)['"]?\s*\)/gi, (m, u) => { warn.push('url() remota neutralizada no CSS: ' + u.slice(0, 60)); return 'url(about:blank)'; });
+  if (!/image-set\(/i.test(text)) return text;
+  const open = []; // one per open parenthesis: is it of image-set(), where a string is an address? Comments, whole strings and unquoted url() are read as one token
+  return text.replace(/\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|url\(\s*(?!["'\s])(?:\\[\s\S]|[^)\\])*\)|(?:image-set)?\(|\)/gi, t => {
+    if (t === ')') open.pop(); else if (t.endsWith('(')) open.push(t.length > 1);
+    if (!open[open.length - 1] || !/^["']\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(t)) return t;
+    warn.push('image-set() remota neutralizada no CSS: ' + t.slice(1, 61)); return '"about:blank"';
+  });
+};
 const joinPath = (dir, p) => LayersCore.normalizePath(dir + p);
 // Project scan rules shared by the folder walker and the zip filter (autocreate and coverage).
 const SCAN_SKIP = new Set(['node_modules', '.git', '.vs', '.vscode', 'bin', 'obj', 'dist', 'build', 'coverage', 'packages', '.idea', 'test-results', 'playwright-report']);
@@ -3734,11 +3743,12 @@ class Component extends DCLogic {
     const one = rule.one === true, shown = this.shownRule(first); // Elementos and Hierarquia write to the rule on screen, the panel to the one that wins each property
     Object.entries(decls).forEach(([prop, val]) => {
       if (orig[prop] === val || (window.CSS && CSS.supports && !CSS.supports(kebab(prop), val))) return;
-      const was = this.dropOffTarget(changes, id0, prop); if (!was && first.style[prop] === val) return;
+      const gone = this.dropOffTarget(changes, id0, prop); if (!gone && first.style[prop] === val) return;
       const target = rule.panel || one || !shown ? this.targetOf(id0, prop, !rule.panel && shown && shown.own ? shown.hit : null) : shown;
       const solo = one || !!target.newSel, all = solo ? [id0] : target.hit ? this.groupOf(id0, target, prop) : rule.ids, ids = rule.panel && !all.includes(id0) ? [id0, ...all] : all;
       let c = changes.find(x => x.prop === prop && !x.states && (solo ? x.ids.length === 1 && x.ids[0] === id0 : x.scope === 'all' && x.src === target.src && (x.ord ?? null) === target.ord));
-      if (!c) { c = this.newChange(changes, rule.panel ? id0 : ids[0], prop, target, one ? 'one' : 'all'); if (!c) { if (was) { this.repaint(changes, was); changes.splice(0, changes.length, ...was); } return; } c.decided = true; if (!solo) c.scope = 'all'; changes.push(c); }
+      if (!c) { c = this.newChange(changes, rule.panel ? id0 : ids[0], prop, target, one ? 'one' : 'all'); if (!c) { if (gone) { this.repaint(changes, gone.was); changes.splice(0, changes.length, ...gone.was); } return; } c.decided = true; if (!solo) c.scope = 'all'; changes.push(c); }
+      if (gone) this.tellDropped(gone.off, prop);
       touched = true;
       c.to = val; ids.forEach(i => { const e2 = this.els[i]; if (!e2) return; if (!(i in c.fromInline)) c.fromInline[i] = this.inlineBefore(changes, i, prop); if (!c.ids.includes(i)) c.ids.push(i); });
       this.toTop(changes, c); this.paint(changes, c);
@@ -4076,12 +4086,22 @@ class Component extends DCLogic {
   // With id, that target alone counts.
   offTarget(ctx, c, id) {
     if (typeof c.ord !== 'number' || localNameOf.call(ctx.root) !== 'body' || !c.ids.includes('0')) return false;
-    const block = this.blockOf(c, ctx), own = ruleOf(c)[1], sel = this.patchSel(c), states = c.states || [], page = pageOf(ctx.root); if (!block) return false;
-    const made = sel === own ? null : LayersCore.buildOrigin([{ file: '', text: sel + ' {}', whole: true }]);
-    const reached = i => { const el = ctx.els[i] || this.elAtPath(i, ctx.root); return !!el && this.hitsWith(made || ctx.origin, el, states).some(h => made || h.block === block); };
+    const block = this.blockOf(c, ctx), own = ruleOf(c)[1], page = pageOf(ctx.root); if (!block) return false;
     // the selector in src is the one that reached c.id, and a rule of <body> is valid with its class off; the other ids came by any selector of the list
     const from = id === undefined || id === c.id ? block.sels.filter(s => s.selector === own) : block.sels;
-    return !(id === undefined ? c.ids : [id]).some(reached) && this.withForce(page, states, () => from.some(s => envOf(page).matches(s.match)));
+    return !(id === undefined ? c.ids : [id]).some(this.hitBy(ctx, c)) && this.withForce(page, c.states || [], () => from.some(s => envOf(page).matches(s.match)));
+  }
+  // id => the hit of that target by the rule the change is written to, its block or the new one of "Só este"; undefined when it does not match.
+  hitBy(ctx, c) {
+    const block = this.blockOf(c, ctx), sel = this.patchSel(c), made = sel === ruleOf(c)[1] ? null : LayersCore.buildOrigin([{ file: '', text: sel + ' {}', whole: true }]);
+    return id => { const el = ctx.els[id] || this.elAtPath(id, ctx.root); return el ? this.hitsWith(made || ctx.origin, el, c.states || []).find(h => made || h.block === block) : undefined; };
+  }
+  // The change without one of its targets, under the same key; null when its rule reaches none of the others. If that target was c.id, the first one reached takes its place,
+  // with the selector of the block that reaches it.
+  withoutTarget(ctx, c, id) {
+    const hitOf = this.hitBy(ctx, c), ids = c.ids.filter(i => i !== id), at = ids.find(hitOf); if (at === undefined) return null;
+    const fromInline = { ...c.fromInline }, { block, sel } = hitOf(at); delete fromInline[id];
+    return { ...c, ids, fromInline, ...(id === c.id ? { id: at, name: (this.state.byId[at] || c).name, ...(block.file ? { src: block.file + '|' + sel.selector + '|' + block.line } : {}) } : {}) };
   }
   // The changes of a layout's list that are offTarget there. Another layout is read and mounted for it, only when its list has a change of L0 that names a block;
   // null = it cannot be read or mounted, so nothing is known about its list.
@@ -4091,12 +4111,24 @@ class Component extends DCLogic {
     const mb = await this.readLayout(layoutId); if (!mb) return null;
     let ctx = null; try { ctx = this.layoutCtx(layoutId, mb); return list.filter(c => this.offTarget(ctx, c)); } catch (e) { console.warn('layoutCtx', e); return null; } finally { if (ctx) ctx.dispose(); }
   }
-  // Takes out of the list, with their preview, the changes of prop on the element that are offTarget there: an edit must not go on with one.
-  // Returns the list as it was, null when none left.
+  // An edit of prop on the element must not go on with a change that is offTarget there, nor be painted over by one that writes a longhand of prop. Takes the element out of
+  // each one, with its preview: the part with the other targets stays in its place, and a change with no other target that its rule reaches leaves the list.
+  // Returns null when there was none, else { was: the list as it was, off: [place, change, the part that stays or null][] }.
   dropOffTarget(changes, id, prop, states) {
-    const ctx = this.activeCtx(), was = [...changes], rest = was.filter(x => !(x.prop === prop && x.ids.includes(id) && sameStates(x.states, states) && this.offTarget(ctx, x, id)));
-    if (rest.length === was.length) return null;
-    changes.splice(0, changes.length, ...rest); this.repaint(was, changes); return was;
+    const ctx = this.activeCtx(), was = [...changes], off = [];
+    was.forEach((x, i) => { if (sameLonghand(x.prop, prop) && x.ids.includes(id) && sameStates(x.states, states) && this.offTarget(ctx, x, id)) off.push([i, x, this.withoutTarget(ctx, x, id)]); });
+    if (!off.length) return null;
+    changes.splice(0, changes.length, ...was.flatMap(x => { const o = off.find(o => o[1] === x); return o ? (o[2] ? [o[2]] : []) : [x]; }));
+    this.repaint(was, changes); return { was, off };
+  }
+  // The opposite, when the edit ends in a refusal. Meanwhile the user can edit the part that stayed, which keeps its new value, or remove it: then it does not return.
+  putBack(changes, off) {
+    off.forEach(([i, x, part]) => { if (!part) { changes.splice(i, 0, x); return; } const at = changes.findIndex(y => y.key === part.key); if (at >= 0) changes[at] = { ...x, to: changes[at].to }; });
+  }
+  // A shorthand taken out for an edit of one side goes with its other sides: the user is told.
+  tellDropped(off, prop) {
+    const own = expandDecl(kebab(prop), 'initial'), wider = off.map(([, x]) => x).filter(x => expandDecl(kebab(x.prop), 'initial').some(p => !own.includes(p)));
+    if (wider.length) this.toast('Ajuste antigo de html{} retirado por inteiro deste elemento: ' + wider.map(x => kebab(x.prop) + ': ' + x.to).join('; ') + '. Ele não seria gravado aqui. Desfazer o traz de volta.', 'warn');
   }
   // Why the copies cannot show this change ('' = they can): a sheet the layout does not load, an @media off at this width, a target in the top layer.
   unprovable(c, ctx) {
@@ -4230,15 +4262,16 @@ class Component extends DCLogic {
     const changes = this.cloneChanges(); // of several, the one the node shows; in "Todos iguais" the changes with a rule of their own ("Só este") come last
     const forced = s.force.length ? this.targetOf(id, prop) : null; if (forced && forced.refuse) { this.toast(forced.refuse, 'warn'); return; }
     const states = forced ? forced.states : undefined; // a normal change and one of a state are independent
-    const was = this.dropOffTarget(changes, id, prop, states), off = was && was.flatMap((x, i) => changes.includes(x) ? [] : [[i, x]]); // [place, change][]: what the edit replaces, back if the question ends in a refusal
+    const gone = this.dropOffTarget(changes, id, prop, states);
     const over = this.fileOrder(changes)(id, changes.filter(x => x.prop === prop && x.ids.includes(id) && sameStates(x.states, states))), wide = s.scope === 'all' ? over.filter(x => !x.scopedSel) : [];
     let c = (wide.length ? wide : over).pop();
-    if (!c) { c = this.newChange(changes, id, prop, forced || this.targetOf(id, prop), s.scope); if (!c) { if (was) this.repaint(changes, s.changes); return; } changes.push(c); }
+    if (!c) { c = this.newChange(changes, id, prop, forced || this.targetOf(id, prop), s.scope); if (!c) { if (gone) this.repaint(changes, s.changes); return; } changes.push(c); }
+    if (gone) this.tellDropped(gone.off, prop);
     const shown = () => c.ids.map(i => this.els[i] ? readInline(this.els[i].style, prop) : '').join('|'), before = shown(), old = c.to;
     const listed = [...changes]; c.to = val; this.toTop(changes, c); this.paint(changes, c);
-    const same = !was && old === val && before === shown(); if (same) changes.splice(0, changes.length, ...listed); // the same value again is an edit only if it shows: in one block the last written wins
+    const same = !gone && old === val && before === shown(); if (same) changes.splice(0, changes.length, ...listed); // the same value again is an edit only if it shows: in one block the last written wins
     let pending = s.pending;
-    if (!c.decided) { const count = this.reachOf(c); if (count > 1) { if (s.scope === 'all') { this.extend(c, this.changeGroup(c), changes); this.toTop(changes, c); this.paint(changes, c); c.decided = true; } else if (s.scope === 'one') c.decided = true; else pending = { key: c.key, count, name: n.name, selector: ruleOf(c)[1], off: off || (s.pending && s.pending.key === c.key && s.pending.off) || [] }; } else c.decided = true; }
+    if (!c.decided) { const count = this.reachOf(c); if (count > 1) { if (s.scope === 'all') { this.extend(c, this.changeGroup(c), changes); this.toTop(changes, c); this.paint(changes, c); c.decided = true; } else if (s.scope === 'one') c.decided = true; else pending = { key: c.key, count, name: n.name, selector: ruleOf(c)[1], off: gone ? gone.off : (s.pending && s.pending.key === c.key && s.pending.off) || [] }; } else c.decided = true; }
     if (!same) { const bk = id + '|' + prop + (states ? '|' + states : ''); if (!this.inBurst(bk)) this.pushUndo(); this.lastEdit = { key: bk, t: Date.now() }; }
     this.setState({ changes, pending, buf: {} }); this.scanSoon();
     if ((pending && !s.pending) || (c.scope === 'all' && c.ids.length > 1 && this.multiLayout())) this.wantProbe(); // the edit is the gesture: a shared write is never silent
@@ -4254,7 +4287,7 @@ class Component extends DCLogic {
         const group = this.changeGroup(c), rest = changes.filter(x => x === c || !(x.prop === c.prop && sameStates(x.states, c.states) && x.ids.every(i => group.includes(i))));
         this.extend(c, group, changes); changes.length = 0; changes.push(...rest); this.toTop(changes, c); this.repaint(s.changes, changes);
       }
-      else if (refuse) { const all0 = [...changes]; changes.splice(changes.indexOf(c), 1); p.off.forEach(([i, x]) => changes.splice(i, 0, x)); this.repaint(all0, changes); this.toast(refuse, 'warn'); }
+      else if (refuse) { const all0 = [...changes]; changes.splice(changes.indexOf(c), 1); this.putBack(changes, p.off); this.repaint(all0, changes); this.toast(refuse, 'warn'); }
     }
     this.setState({ changes, pending: null, scope: s.remember ? (all ? 'all' : 'one') : s.scope }); this.scanSoon();
   }
