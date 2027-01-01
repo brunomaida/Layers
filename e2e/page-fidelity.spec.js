@@ -248,6 +248,36 @@ for (const [kids, rest] of [[ONE, ''], [MANY, '<p>b</p>']]) {
   });
 }
 
+// The verdict of the proof on a list of changes.
+const provedBy = (page, changes) => page.evaluate(async (changes) => {
+  const { kept, refused, notes } = await window.__logic.proveSet(changes, { live: () => true });
+  return { kept: kept.length, refused: refused.map((r) => r.diffs.map((d) => d.prop)), notes: notes.map((n) => n.code) };
+}, changes);
+
+for (const [kids, rest] of [[ONE, ''], [MANY, '<p>b</p>']]) {
+  test(`Edit_BodyAttributesRuleWins_TargetsItAndIsProven ${kids}`, async ({ page }) => {
+    await project(page, { body: `<main><p class="x">a</p></main>${rest}`, bodyAttrs: ' id="home" class="dark" data-theme="night"', css: '#home.dark[data-theme=night] .x{color:red}\nmain .x{color:blue}' });
+    expect(await onStage(page, '.x', 'color')).toEqual({ value: RED, hit: true });
+    const changes = await edit(page, '.x', 'color', 'rgb(0, 128, 0)', 'all');
+    expect(changes.map((c) => c.src)).toEqual(['style.css|#home.dark[data-theme=night] .x|1']);
+    expect(await provedBy(page, changes)).toEqual({ kept: 1, refused: [], notes: [] });
+  });
+}
+
+for (const tag of ['body', 'html']) {
+  test(`Proof_StateRuleOfThePageTag_HasTheStrengthOfATag ${tag}`, async ({ page }) => {
+    await project(page, { body: '<main class="app"><p class="x">a</p></main>', css: `.app .x:hover{color:red}\n${tag} .x:hover{color:blue}` });
+    await page.evaluate(() => new Promise((done) => window.__logic.setState({ selId: '0.0' }, done)));
+    await act(page, 'setForce', ['hover']);
+    expect(await onStage(page, '.x', 'color')).toMatchObject({ value: RED });
+    const changes = await edit(page, '.x', 'color', 'rgb(0, 128, 0)', 'all');
+    expect(changes.map((c) => c.src)).toEqual(['style.css|.app .x:hover|1']);
+    expect(await provedBy(page, changes)).toEqual({ kept: 1, refused: [], notes: [] });
+    // the same change on the rule that loses on a real page
+    expect(await provedBy(page, changes.map((c) => ({ ...c, src: `style.css|${tag} .x:hover|2`, ord: 1 })))).toEqual({ kept: 0, refused: [['color']], notes: [] });
+  });
+}
+
 test('Stage_BodyClassAndPadding_StayOnBody', async ({ page }) => {
   await expectLikeThePage(page, {
     body: '<div class="app"><div class="x">a</div></div>', bodyAttrs: ' class="dark"',
