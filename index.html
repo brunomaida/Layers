@@ -3151,14 +3151,16 @@ class Component extends DCLogic {
       // the writes move lines: a 'file|selector|line' follows its block, authored data-src included
       const { lost, reline } = this.blockMoves(before, after, files, hand);
       [this.mockRoot, ...this.mockRoot.querySelectorAll('[data-src]')].forEach(e => { if (!attrOf(e, 'data-layers-derived') && attrOf(e, 'data-src')) elProto.setAttribute.call(e, 'data-src', reline(attrOf(e, 'data-src'))); });
-      this.sheets = sheets; this.origin = after; this.refreshHits();
-      const cur = this.state.changes, mine = this.curLayoutId(), moved = list => list.map(c => ({ ...c, src: reline(c.src) }));
+      const old = this.activeCtx(); this.sheets = sheets; this.origin = after; this.refreshHits();
+      // a change that aims at html{} is never written, so a twin of its block cannot mislead it: past a hand edit it stays, if its ord still names such a block
+      const ctx = this.activeCtx(), stays = c => !lost(c) || (this.offTarget(old, c) && this.offTarget(ctx, c));
+      const cur = this.state.changes, mine = this.curLayoutId(), moved = list => list.map(c => ({ ...c, src: lost(c) ? c.src.slice(0, c.src.lastIndexOf('|') + 1) + after.block(ruleOf(c)[0], c.ord).line : reline(c.src) }));
       // a declaration that came or went changes who wins where: the nodes a block edit reaches are counted again
       const regroup = list => moved(list).map(c => {
         if (typeof c.ord !== 'number' || c.scopedSel) return c;
         const ids = this.changeGroup(c); return { ...c, ids, scope: ids.length > 1 ? 'all' : c.scope, fromInline: Object.fromEntries(ids.map(i => [i, i in c.fromInline ? c.fromInline[i] : this.inlineBefore(cur, i, c.prop)])) };
       });
-      const rest = regroup(cur.filter(c => !lost(c))), n = cur.length - rest.length;
+      const rest = regroup(cur.filter(stays)), n = cur.length - rest.length;
       const keep = stack => (stack || []).filter(x => !x.changes.some(lost)).map(x => ({ ...x, changes: !x.layoutId || x.layoutId === mine ? regroup(x.changes) : moved(x.changes) }));
       this.undoS = keep(this.undoS); this.redoS = keep(this.redoS); this.lastEdit = null;
       this.repaint(cur, rest); if (n) this.toast(n + ' ajuste(s) retirado(s) da prévia: os blocos do CSS gravado mudaram de lugar.', 'warn');
@@ -3698,11 +3700,12 @@ class Component extends DCLogic {
     const id0 = rule.ids[0], first = this.els[id0]; if (!first) return; const changes = this.cloneChanges(); let touched = false;
     const one = rule.one === true, shown = this.shownRule(first); // Elementos and Hierarquia write to the rule on screen, the panel to the one that wins each property
     Object.entries(decls).forEach(([prop, val]) => {
-      if (orig[prop] === val || first.style[prop] === val || (window.CSS && CSS.supports && !CSS.supports(kebab(prop), val))) return;
+      if (orig[prop] === val || (window.CSS && CSS.supports && !CSS.supports(kebab(prop), val))) return;
+      const was = this.dropOffTarget(changes, id0, prop); if (!was && first.style[prop] === val) return;
       const target = rule.panel || one || !shown ? this.targetOf(id0, prop, !rule.panel && shown && shown.own ? shown.hit : null) : shown;
       const solo = one || !!target.newSel, all = solo ? [id0] : target.hit ? this.groupOf(id0, target, prop) : rule.ids, ids = rule.panel && !all.includes(id0) ? [id0, ...all] : all;
       let c = changes.find(x => x.prop === prop && !x.states && (solo ? x.ids.length === 1 && x.ids[0] === id0 : x.scope === 'all' && x.src === target.src && (x.ord ?? null) === target.ord));
-      if (!c) { c = this.newChange(changes, rule.panel ? id0 : ids[0], prop, target, one ? 'one' : 'all'); if (!c) return; c.decided = true; if (!solo) c.scope = 'all'; changes.push(c); }
+      if (!c) { c = this.newChange(changes, rule.panel ? id0 : ids[0], prop, target, one ? 'one' : 'all'); if (!c) { if (was) { this.repaint(changes, was); changes.splice(0, changes.length, ...was); } return; } c.decided = true; if (!solo) c.scope = 'all'; changes.push(c); }
       touched = true;
       c.to = val; ids.forEach(i => { const e2 = this.els[i]; if (!e2) return; if (!(i in c.fromInline)) c.fromInline[i] = this.inlineBefore(changes, i, prop); if (!c.ids.includes(i)) c.ids.push(i); });
       this.toTop(changes, c); this.paint(changes, c);
@@ -3981,6 +3984,7 @@ class Component extends DCLogic {
     const overOf = (...keeps) => new Map([...targets].map(([el, id]) => [el, keeps.flatMap(keep => order(id, changes.filter(c => c.ids.includes(id) && keep(c, el))))]));
     // a member of an "all" block that has no size is no node, so no target: it, and what inherits from it, changes as asked
     const asked = (el, prop) => {
+      if (!Node.prototype.contains.call(ctx.root, el)) return false; // the page around L0 was not asked to change
       for (let e = el; e && !ctx.inTree(e); e = e === ctx.root ? null : parentOf(e)) if (ctx.hitsOf(e).some(h => changes.some(c => !c.states && c.scope === 'all' && !c.scopedSel && c.ord === h.block.ord && ruleOf(c)[0] === h.block.file && longs.get(c).includes(prop)))) return true;
       return false;
     };
@@ -4034,6 +4038,19 @@ class Component extends DCLogic {
     const rule = block ? null : LayersCore.buildOrigin([{ file: '', text: sel + ' {}', whole: true }]); // a rule the file does not have yet
     return c.ids.filter(id => { const el = ctx.els[id] || this.elAtPath(id, ctx.root); return !!el && !this.hitsWith(rule || ctx.origin, el, c.states || []).some(h => rule || h.block === block); });
   }
+  // A change of L0 when it is the <body>, saved before S12.16: the rule it aimed at matches <html> and none of its targets. With id, that target alone counts.
+  offTarget(ctx, c, id) {
+    if (typeof c.ord !== 'number' || localNameOf.call(ctx.root) !== 'body' || !c.ids.includes('0')) return false;
+    const block = this.blockOf(c, ctx), hit = el => !!el && this.hitsWith(ctx.origin, el, c.states || []).some(h => h.block === block);
+    return !!block && !(id === undefined ? c.ids : [id]).some(i => hit(ctx.els[i] || this.elAtPath(i, ctx.root))) && hit(pageOf(ctx.root));
+  }
+  // Takes out of the list, with their preview, the changes of prop on the element that are offTarget there: an edit must not go on with one.
+  // Returns the list as it was, null when none left.
+  dropOffTarget(changes, id, prop, states) {
+    const ctx = this.activeCtx(), was = [...changes], rest = was.filter(x => !(x.prop === prop && x.ids.includes(id) && sameStates(x.states, states) && this.offTarget(ctx, x, id)));
+    if (rest.length === was.length) return null;
+    changes.splice(0, changes.length, ...rest); this.repaint(was, changes); return was;
+  }
   // Why the copies cannot show this change ('' = they can): a sheet the layout does not load, an @media off at this width, a target in the top layer.
   unprovable(c, ctx) {
     const file = ruleOf(c)[0], edit = LayersCore.editOf(c, this.patchSel(c), kebab(c.prop));
@@ -4055,7 +4072,7 @@ class Component extends DCLogic {
   }
   // S12.2: the proof of a plan. null = live(), asked after every read, turned false. Every layout with a change in the plan is proved on copies of its own page,
   // with its own list (set.byLayout) on its own elements; one refused part takes the merged change out for all. What has no proof passes.
-  // kept, refused: {change, diffs, winner, fresh, layoutId}[] (fresh: the diffs are of the final plan plus this change; no diffs: a layout of it was skipped),
+  // kept, refused: {change, diffs, winner, fresh, layoutId}[] (fresh: the diffs are of the final plan plus this change; no diffs: a layout of it was skipped, or why, a reason that is not a measured difference),
   // skipped: {layoutId, count, why}[], the layouts that could not be mounted as they were, notes: {code, change, layoutId, els | why | count}[] (count: what the other layouts' changes move in this one),
   // texts: {path: proved text}, bytes: {path: what the disk had} and failed: {path: reason} of the plan's .css files. after: texts of the disk in place of the patched ones.
   // read: {path: text} the caller already read; reading them again would move the date writeText checks.
@@ -4082,13 +4099,17 @@ class Component extends DCLogic {
       if (!live()) return null;
     }
     // no await from here on: every round must see the same pages, and no host may outlive this call
-    const ctxs = [], notes = [], lost = new Set();
+    const ctxs = [], notes = [], lost = new Set(), reasons = new Map(); // reasons: change -> {why, layoutId}
     try {
       if (ids.includes(active)) ctxs.push(this.activeCtx());
       built.forEach((mb, id) => { try { ctxs.push(this.layoutCtx(id, mb)); } catch (e) { console.warn('layoutCtx', e); skip(id, 'layout indisponível'); } });
       changes.forEach(c => { if (partsOf(c).some(p => skipped.some(x => x.layoutId === p.layoutId))) lost.add(c); });
       const planOf = new Map(changes.flatMap(c => partsOf(c).map(p => [partKey(p.layoutId, p.key), c]))), keyOf = new Map(changes.map((c, i) => [c, String(i)]));
       const files0 = new Set(good.map(f => f.path)), provable = c => files0.has(ruleOf(c)[0]) && !isTplChange(c) && !lost.has(c);
+      ctxs.forEach(x => (lists[x.layoutId] || []).forEach(c => {
+        const change = planOf.get(partKey(x.layoutId, c.key)); if (!change || !provable(change) || !this.offTarget(x, c)) return;
+        lost.add(change); reasons.set(change, { why: 'regras de html não são editáveis pelo painel', layoutId: x.layoutId });
+      }));
       changes.forEach(c => { if (isTplChange(c) && !notes.some(n => n.code === 'TEXT_ONLY' && ruleOf(n.change)[0] === ruleOf(c)[0])) notes.push({ code: 'TEXT_ONLY', change: c }); });
       ctxs.forEach(x => { // own: the layout's changes to prove -> their change of the plan
         x.own = new Map();
@@ -4113,7 +4134,7 @@ class Component extends DCLogic {
         }));
         Object.values(res.failed).forEach(d => rounds.set(d, { on, texts })); return res;
       });
-      const ctxOf = el => ctxs.find(x => Node.prototype.contains.call(x.root, el)), out = new Set(proven.filter(c => !kept.includes(keyOf.get(c)))), goes = c => !out.has(c) && !lost.has(c);
+      const ctxOf = el => ctxs.find(x => Node.prototype.contains.call(pageOf(x.root), el)), out = new Set(proven.filter(c => !kept.includes(keyOf.get(c)))), goes = c => !out.has(c) && !lost.has(c);
       proven.forEach(c => ctxs.forEach(x => {
         const els = [...new Set((side[keyOf.get(c)] || []).map(d => d.el))].filter(el => ctxOf(el) === x); if (els.length) notes.push({ code: 'SIDE_EFFECT', change: c, layoutId: x.layoutId, els });
       }));
@@ -4123,7 +4144,7 @@ class Component extends DCLogic {
         const count = this.movedIn(x, foreign, { ...disk, ...patch(c => goes(c) && !foreign.includes(c)) }, { ...disk, ...texts }); if (count) notes.push({ code: 'SIDE_EFFECT', layoutId: x.layoutId, count });
       });
       return { kept: changes.filter(goes), notes, failed, skipped, texts, bytes,
-        refused: [...[...lost].map(change => ({ change, diffs: [], winner: '', fresh: true })), ...[...out].map(c => {
+        refused: [...[...lost].map(change => ({ change, diffs: [], winner: '', fresh: true, ...reasons.get(change) })), ...[...out].map(c => {
           const diffs = refused[keyOf.get(c)], { on, texts } = rounds.get(diffs), ctx = ctxOf(diffs[0].el);
           const part = [...ctx.own.keys()].find(p => ctx.own.get(p) === c && p.ids.some(id => (ctx.els[id] || this.elAtPath(id, ctx.root)) === diffs[0].el)); // a merged change may be of a state in one layout only
           return { change: c, diffs, layoutId: ctx.layoutId, winner: this.winnerText({ ...c, states: part && part.states }, diffs[0], texts, disk, ctx), fresh: on.size === kept.length + 1 && [...on].every(x => x === c || !out.has(x)) };
@@ -4135,8 +4156,9 @@ class Component extends DCLogic {
     const at = (c, id) => ruleOf(c)[0] + ':' + (ruleOf(c)[2] || '?') + ' ' + kebab(c.prop) + this.otherTag(id) + ' — ', nameOf = el => { const { tag, id, classes } = factsOf(el); return tag + (classes.length ? '.' + classes.join('.') : id ? '#' + id : ''); };
     const lines = refused.filter(x => x.diffs.length).map(({ change, layoutId, diffs: [d], winner, fresh }) => '✗ ' + at(change, layoutId) + 'NO_EFFECT: no arquivo o valor ' + (d.prop === kebab(change.prop) ? '' : 'de ' + d.prop + ' ') + 'ficaria ' + d.got + ', não ' + d.want
       + (fresh ? '' : ' (medido junto de outros ajustes recusados)') + '\n    ' + (winner ? 'vence: ' + winner + ' · ' : '') + 'o ajuste continua na lista');
+    refused.filter(x => x.why).forEach(({ change, layoutId, why }) => lines.push('✗ ' + at(change, layoutId) + 'não gravado: ' + why + ' · o ajuste continua na lista'));
     skipped.forEach(({ layoutId, count, why }) => lines.push(skippedNote(count, this.layoutName(layoutId), why)));
-    refused.filter(x => !x.diffs.length).forEach(({ change }) => { // merged with a change of a skipped layout: the line above counts that part only
+    refused.filter(x => !x.diffs.length && !x.why).forEach(({ change }) => { // merged with a change of a skipped layout: the line above counts that part only
       const off = skipped.filter(x => change.parts.some(p => p.layoutId === x.layoutId)), here = change.parts.find(p => !skipped.some(x => x.layoutId === p.layoutId));
       if (here) lines.push('✗ ' + at(change, here.layoutId) + 'não gravado: o ajuste também é de ' + off.map(x => this.layoutName(x.layoutId) + ' (' + x.why + ')').join(', ') + ' · continua na lista');
     });
@@ -4161,12 +4183,13 @@ class Component extends DCLogic {
     const changes = this.cloneChanges(); // of several, the one the node shows; in "Todos iguais" the changes with a rule of their own ("Só este") come last
     const forced = s.force.length ? this.targetOf(id, prop) : null; if (forced && forced.refuse) { this.toast(forced.refuse, 'warn'); return; }
     const states = forced ? forced.states : undefined; // a normal change and one of a state are independent
+    const was = this.dropOffTarget(changes, id, prop, states);
     const over = this.fileOrder(changes)(id, changes.filter(x => x.prop === prop && x.ids.includes(id) && sameStates(x.states, states))), wide = s.scope === 'all' ? over.filter(x => !x.scopedSel) : [];
     let c = (wide.length ? wide : over).pop();
-    if (!c) { c = this.newChange(changes, id, prop, forced || this.targetOf(id, prop), s.scope); if (!c) return; changes.push(c); }
+    if (!c) { c = this.newChange(changes, id, prop, forced || this.targetOf(id, prop), s.scope); if (!c) { if (was) this.repaint(changes, s.changes); return; } changes.push(c); }
     const shown = () => c.ids.map(i => this.els[i] ? readInline(this.els[i].style, prop) : '').join('|'), before = shown(), old = c.to;
     const listed = [...changes]; c.to = val; this.toTop(changes, c); this.paint(changes, c);
-    const same = old === val && before === shown(); if (same) changes.splice(0, changes.length, ...listed); // the same value again is an edit only if it shows: in one block the last written wins
+    const same = !was && old === val && before === shown(); if (same) changes.splice(0, changes.length, ...listed); // the same value again is an edit only if it shows: in one block the last written wins
     let pending = s.pending;
     if (!c.decided) { const count = this.reachOf(c); if (count > 1) { if (s.scope === 'all') { this.extend(c, this.changeGroup(c), changes); this.toTop(changes, c); this.paint(changes, c); c.decided = true; } else if (s.scope === 'one') c.decided = true; else pending = { key: c.key, count, name: n.name, selector: ruleOf(c)[1] }; } else c.decided = true; }
     if (!same) { const bk = id + '|' + prop + (states ? '|' + states : ''); if (!this.inBurst(bk)) this.pushUndo(); this.lastEdit = { key: bk, t: Date.now() }; }
@@ -4539,7 +4562,7 @@ class Component extends DCLogic {
   nothingLeft({ kept, refused, texts }) { return refused.length > 0 && !this.filesOf(kept).some(f => f.dc || Object.hasOwn(texts, f.path)); }
   // The toast of a proof that left nothing to write.
   nothingWritten({ refused, skipped }) {
-    const weak = refused.filter(x => x.diffs.length).length; // the others belong to a layout that was skipped
+    const weak = refused.filter(x => x.diffs.length || x.why).length; // the others belong to a layout that was skipped
     return 'Nada foi gravado: ' + (weak ? weak + ' ajuste(s) sem efeito no arquivo.' : skipped.map(x => this.layoutName(x.layoutId) + ' (' + x.why + ')').join(' · ') + '.') + ' Os ajustes continuam na lista.';
   }
   async makeDraft() {

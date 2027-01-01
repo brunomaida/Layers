@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
-import { act, edit, project } from './ctx-helpers.js';
+import { act, edit, openSeed, project, readSeed, SEED_PAGE } from './ctx-helpers.js';
 import { connectEntries } from './folder-helpers.js';
 import { readNodes } from './tree-helpers.js';
 import '../lib/layers-core.js'; // classic script: publishes globalThis.LayersCore
@@ -191,9 +191,6 @@ each(test, 'Stage_EveryFixture_MatchesTheRealPage', async (page, c) => {
   expect.soft(diff.boxes, diff.first.join('\n')).toBe(0);
 });
 
-// The page of pending-before-s12-16.json. The project key and srcHash come from these exact texts and from the layers.json and the
-// HTML that project() wraps around them (ctx-helpers.js): never change either, or the seed no longer belongs to this page.
-const SEED_PAGE = { body: '<p class="x">a</p><p>b</p>', css: 'html{color:red}\nbody{padding:20px}\n.x{margin:4px}' };
 const seedTargets = (seed) => Object.values(seed.byProject)[0].changes.map((c) => [c.prop, c.ids.join(), (c.src || '').split('|')[1]]);
 const SEED_TARGETS = [['color', '0', 'html'], ['padding', '0', 'body'], ['margin', '0.0', '.x']];
 
@@ -215,7 +212,7 @@ test('Pending_BeforeTheRealBody_IsRecorded', async ({ page }) => {
 });
 
 test('Pending_Seed_HoldsTheThreeTargetsOfItsPage', async ({ page }) => {
-  const seed = readJson(SEED);
+  const seed = readSeed();
   expect(seedTargets(seed)).toEqual(SEED_TARGETS);
   await project(page, SEED_PAGE);
   expect(await page.evaluate(() => [window.__logic.pendingKey, window.__logic.pendingHash])).toEqual(Object.entries(seed.byProject).map(([key, entry]) => [key, entry.hash])[0]);
@@ -346,9 +343,7 @@ test('Force_HoverOnRootAndBody_ReachesTheGroup', async ({ page }) => {
 });
 
 test('Pending_SavedBefore_Reopens', async ({ page }) => {
-  const seed = readJson(SEED);
-  await page.addInitScript((text) => { if (!localStorage.getItem('layers/v1/pending')) localStorage.setItem('layers/v1/pending', text); }, JSON.stringify(seed));
-  await project(page, SEED_PAGE);
+  await openSeed(page);
   const back = await page.evaluate(() => window.__logic.state.changes.map((c) => [c.prop, c.ids.join(), c.src.split('|')[1]]));
   expect(back).toEqual(SEED_TARGETS);
 });

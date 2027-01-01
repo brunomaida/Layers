@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { act, edit, project, open } from './ctx-helpers.js';
+import { act, edit, project, open, openSeed, SEED_PAGE } from './ctx-helpers.js';
 import { connectFixture, listDisk, readDisk } from './folder-helpers.js';
 
 // S12.2: two offscreen copies of the page, one with the preview over the sheets of the disk, the other with the patched
@@ -1361,3 +1361,175 @@ test('Export_NoFolderConnected_AsksForOne', async ({ page }) => {
   expect(res.toast).toMatch(/somente leitura|Conecte/);
   expect(await page.evaluate(() => window.__picked)).toBe(0);
 });
+
+// S12.16: the page's own <html> and <body>, around L0 or L0 itself, count in the reach and in the proof.
+const SHARED = (tag) => `${tag}, .card{background:rgb(1, 1, 1)}`;
+const NOT_EDITABLE = 'não gravado: regras de html não são editáveis pelo painel · o ajuste continua na lista';
+const ONE_REFUSED = 'Nada foi gravado: 1 ajuste(s) sem efeito no arquivo. Os ajustes continuam na lista.';
+// Puts on L0 a saved change that aimed at block 0 of style.css, as a session from before S12.16 has it.
+const savedOnL0 = (page, c) => page.evaluate((c) => {
+  const l = window.__logic, ids = c.ids || ['0'], change = { key: '0|' + c.prop, id: '0', layoutId: l.curLayoutId(), name: 'body', ord: 0, from: '', scope: ids.length > 1 ? 'all' : 'one', decided: true, scopedSel: null, ...c, ids, fromInline: Object.fromEntries(ids.map((i) => [i, ''])) };
+  l.repaint([], [change]);
+  return new Promise((r) => l.setState({ changes: [change] }, r));
+}, c);
+const OLD_COLOR = { src: 'style.css|html|1', prop: 'color', to: 'rgb(0, 0, 255)' };
+const colors = (page) => page.evaluate(() => window.__logic.state.changes.filter((c) => c.prop === 'color').map((c) => [c.src, c.to]));
+const l0Color = (page) => page.evaluate(() => window.__logic.mockRoot.style.color);
+
+test('Reach_RuleSharedWithBody_CountsIt', async ({ page }) => {
+  await project(page, { body: '<main><p class="card">a</p></main>', css: SHARED('body') });
+  const [change] = await edit(page, '.card', 'backgroundColor', 'rgb(2, 2, 2)', 'one');
+  expect(await page.evaluate(() => { const l = window.__logic; return [l.reachOf({ ...l.state.changes[0], scopedSel: null }), l.hasSibs(l.state.selId)]; })).toEqual([2, true]);
+  expect(change.scopedSel).toBeTruthy();
+  expect((await draft(page)).log).not.toMatch(/NO_EFFECT|SIDE_EFFECT|UNPROVEN/);
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [] });
+  const css = await readDisk(page, 'style.css');
+  expect(css.startsWith(SHARED('body'))).toBe(true);
+  expect(css.slice(SHARED('body').length)).toContain('background-color: rgb(2, 2, 2)');
+});
+
+for (const tag of ['body', 'html']) {
+  test(`Proof_RuleSharedWithBody_NamesTheSideEffect ${tag}`, async ({ page }) => {
+    await project(page, { body: '<main><p class="card">a</p></main>', css: SHARED(tag) });
+    await edit(page, '.card', 'backgroundColor', 'rgb(2, 2, 2)', 'all');
+    const res = await draft(page);
+    expect(res.log).toContain(`⚠ style.css:1 background-color — SIDE_EFFECT: 1 elemento fora do ajuste também muda: ${tag}`);
+    expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [] });
+  });
+}
+
+test('Proof_RuleSharedWithHtmlInOtherLayout_NamesTheSideEffect', async ({ page }) => {
+  await twoLayouts(page, { two: '<p id="z" class="card">z</p>', css: SHARED('html'), edits: [['two', '#z', 'backgroundColor', 'rgb(2, 2, 2)', 'all']] });
+  expect((await draft(page)).log).toContain('⚠ style.css:1 background-color [Two] — SIDE_EFFECT: 1 elemento fora do ajuste também muda: html');
+});
+
+test('Proof_SavedHtmlRule_IsRefusedWithReason', async ({ page }) => {
+  await openSeed(page, ['color']);
+  const before = await listDisk(page), res = await draft(page);
+  expect(res).toMatchObject({ stage: 'plan', proof: false, props: ['color'], history: 0, toast: ONE_REFUSED });
+  expect(res.log).toContain('✗ style.css:1 color — ' + NOT_EDITABLE);
+  expect(res.log).not.toMatch(/NO_EFFECT|UNPROVEN/);
+  const approved = await approveDraft(page);
+  expect(approved).toMatchObject({ stage: 'plan', props: ['color'], history: 0 });
+  expect(approved.toast).toContain('Nada foi gravado: style.css');
+  expect(await listDisk(page)).toEqual(before);
+  expect(await readDisk(page, 'style.css')).toBe(SEED_PAGE.css);
+  expect(await hosts(page)).toBe(0);
+});
+
+test('Proof_SavedHtmlStateRule_IsRefusedWithReason', async ({ page }) => {
+  await project(page, { body: TWO, css: 'html:hover{color:red}\n.a{top:0}' });
+  await savedOnL0(page, { ...OLD_COLOR, src: 'style.css|html:hover|1', states: ['hover'] });
+  const res = await draft(page);
+  expect(res).toMatchObject({ stage: 'plan', props: ['color'], toast: ONE_REFUSED });
+  expect(res.log).toContain(NOT_EDITABLE);
+});
+
+test('Proof_SavedHtmlRuleThatReachesAnotherNode_IsStillWritten', async ({ page }) => {
+  await project(page, { body: TWO, css: 'html, .a{color:red}' });
+  await savedOnL0(page, { ...OLD_COLOR, src: 'style.css|.a|1', ids: ['0', '0.0'] });
+  expect((await draft(page)).log).toContain('⚠ style.css:1 color — ' + NO_LONGER(1, 2));
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [] });
+  expect(await readDisk(page, 'style.css')).toBe('html, .a{color: rgb(0, 0, 255)}');
+});
+
+test('Proof_SavedHtmlRuleInOtherLayout_NamesItAndStaysStored', async ({ page }) => {
+  await twoLayouts(page, { css: 'html{color:red}\n.a{padding-top:1px}', edits: [['main', '#a', 'paddingTop', '8px']] });
+  await go(page, 'two');
+  await savedOnL0(page, OLD_COLOR);
+  await go(page, 'main');
+  expect((await draft(page)).log).toContain('✗ style.css:1 color [Two] — ' + NOT_EDITABLE);
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [] });
+  expect(await readDisk(page, 'style.css')).toBe('html{color:red}\n.a{padding-top: 8px}');
+  expect(await storedOf(page, 'two')).toEqual([['color', 'rgb(0, 0, 255)', 'style.css|html|1']]);
+});
+
+const OTHERS = 'html{color:red}\nbody{padding: 30px}\n.x{margin: 8px}';
+test('Proof_SavedHtmlRule_DoesNotHoldTheOthers Approve', async ({ page }) => {
+  await openSeed(page);
+  const res = await draft(page);
+  expect(res).toMatchObject({ stage: 'draft', proof: true });
+  expect(res.log).toContain('✗ style.css:1 color — ' + NOT_EDITABLE);
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: ['color'], history: 1 });
+  expect(await readDisk(page, 'style.css')).toBe(OTHERS);
+  expect(await colors(page)).toEqual([['style.css|html|1', 'rgb(0, 0, 255)']]);
+  expect(await draft(page)).toMatchObject({ stage: 'plan', toast: ONE_REFUSED }); // refused again, and it still says why
+});
+
+test('Proof_SavedHtmlRule_DoesNotHoldTheOthers HandEditedDraft', async ({ page }) => {
+  await openSeed(page);
+  await draft(page);
+  const hand = '/* by hand */\n' + OTHERS + '\n.z{top:0}';
+  await writeDisk(page, 'style.design-draft.css', hand);
+  const res = await approveDraft(page);
+  expect(res).toMatchObject({ stage: 'done', props: ['color'], history: 1 });
+  expect(res.log).not.toContain('a prova falhou');
+  expect(await readDisk(page, 'style.css')).toBe(hand);
+  expect(await colors(page)).toEqual([['style.css|html|2', 'rgb(0, 0, 255)']]);
+  expect((await draft(page)).log).toContain('✗ style.css:2 color — ' + NOT_EDITABLE);
+});
+
+// Its place in the file now belongs to another rule, which must not get the value.
+test('Proof_SavedHtmlRuleMovedByAHandEdit_LeavesTheList', async ({ page }) => {
+  await openSeed(page);
+  await draft(page);
+  await writeDisk(page, 'style.design-draft.css', '.z{top:0}\n' + OTHERS);
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [], history: 1, toast: expect.stringContaining('1 ajuste(s) retirado(s) da prévia') });
+});
+
+test('Proof_SavedHtmlRule_DoesNotHoldTheOthers Export', async ({ page }) => {
+  await openSeed(page);
+  const res = await runExport(page), out = await exported(page);
+  expect(out['style.css']).toBe(OTHERS);
+  expect(JSON.parse(out['layers-changes.json']).map((c) => c.property)).toEqual(['padding', 'margin']);
+  expect(res).toMatchObject({ stage: 'export', props: ['color', 'padding', 'margin'] });
+  expect(res.log).toContain('✗ style.css:1 color — ' + NOT_EDITABLE);
+  expect(await readDisk(page, 'style.css')).toBe(SEED_PAGE.css);
+});
+
+// An edit of color on L0, by the field of the panel, the code box of the panel or the one of the rule's row.
+const editL0 = (page, by, scope, value) => page.evaluate(async ({ by, scope, value }) => {
+  const l = window.__logic, commit = (s) => new Promise((r) => l.setState(s, r));
+  await commit({ scope, selId: '0' });
+  if (by === 'field') l.applyEdit('color', value);
+  else l.applyCodeText({ key: 'k', ids: ['0'], one: scope === 'one', panel: by === 'panelCode' }, `body { color: ${value} }`, 'body { }');
+  await commit({});
+}, { by, scope, value });
+const GREEN = 'rgb(0, 128, 0)', BLUE = 'rgb(0, 0, 255)';
+for (const by of ['field', 'panelCode', 'rowCode']) for (const scope of ['one', 'all']) {
+  test(`Edit_AfterASavedHtmlRule_TargetsTheBody ${by} ${scope}`, async ({ page }) => {
+    await openSeed(page);
+    expect(await l0Color(page)).toBe(BLUE);
+    await editL0(page, by, scope, GREEN);
+    expect(await colors(page)).toEqual([['style.css|body|2', GREEN]]);
+    expect(await l0Color(page)).toBe(GREEN);
+    expect(await page.evaluate(() => window.__logic.state.changes.find((c) => c.prop === 'color').fromInline)).toEqual({ 0: '' }); // not the old preview
+    await act(page, 'undo');
+    expect(await colors(page)).toEqual([['style.css|html|1', BLUE]]);
+    expect(await l0Color(page)).toBe(BLUE);
+    await act(page, 'redo');
+    expect(await l0Color(page)).toBe(GREEN);
+    expect((await draft(page)).log).not.toMatch(/✗|⚠/);
+    expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [], history: 1 });
+    expect(await readDisk(page, 'style.css')).toMatch(/^html\{color:red\}\nbody\{padding: 30px;\s*color: rgb\(0, 128, 0\);?\s*\}\n\.x\{margin: 8px\}$/);
+  });
+  // the value on screen is the old preview's, not one the file would give
+  test(`Edit_SameValueAsASavedHtmlRule_TargetsTheBody ${by} ${scope}`, async ({ page }) => {
+    await openSeed(page, ['color']);
+    await editL0(page, by, scope, BLUE);
+    expect(await colors(page)).toEqual([['style.css|body|2', BLUE]]);
+    await act(page, 'undo');
+    expect(await colors(page)).toEqual([['style.css|html|1', BLUE]]);
+  });
+}
+
+for (const by of ['field', 'panelCode', 'rowCode']) {
+  test(`Edit_AfterASavedHtmlRuleRefused_KeepsTheOldOne ${by}`, async ({ page }) => {
+    await project(page, { body: '<p class="x">a</p><p>b</p>', css: 'html{color:red}\n@layer a{body, .x{color:green !important}}' });
+    await savedOnL0(page, OLD_COLOR);
+    await editL0(page, by, 'one', GREEN);
+    expect(await page.evaluate(() => window.__logic.state.toast.msg)).toContain('Edição não criada');
+    expect(await colors(page)).toEqual([['style.css|html|1', BLUE]]);
+    expect(await l0Color(page)).toBe(BLUE);
+  });
+}
