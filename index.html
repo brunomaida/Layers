@@ -1637,11 +1637,12 @@ const condActive = c => {
 };
 // a form control named 'id', 'matches', etc. shadows that member of its <form>, so elements are read through the prototype
 const elProto = Element.prototype, localNameOf = Object.getOwnPropertyDescriptor(elProto, 'localName').get;
+const parentGet = Object.getOwnPropertyDescriptor(Node.prototype, 'parentElement').get, parentOf = el => parentGet.call(el);
 const attrOf = (el, name) => elProto.getAttribute.call(el, name) || '';
 // The page on the stage, its own <html> (S12.16); every element of it but the <head>, which is not drawn; an element and all above it.
 const pageOf = root => elProto.closest.call(root, 'html');
 const pageList = page => [page, ...page.querySelectorAll(':not(head)')];
-const lineOf = el => { const line = []; for (let e = el; e; e = e.parentElement) line.push(e); return line; };
+const lineOf = el => { const line = []; for (let e = el; e; e = parentOf(e)) line.push(e); return line; };
 const factsOf = el => ({ id: attrOf(el, 'id'), classes: attrOf(el, 'class').split(/[\t\n\f\r ]+/).filter(Boolean), tag: localNameOf.call(el) });
 // Whether the mark sits inside a :not( or :has( of the selector, where marking more nodes can match fewer.
 const markNegated = sel => [...sel.matchAll(/:(?:not|has)\(/gi)].some(m => {
@@ -3002,7 +3003,7 @@ class Component extends DCLogic {
       const page = this.mountOther(mb, W, H, 'data-lod-host'), { hits, nodes, els } = page, hitsOf = e => hits.get(e) || []; host = page.host;
       const count = k => uses.set(k, (uses.get(k) || 0) + 1);
       nodes.forEach(n => { hitsOf(els[n.id]).forEach(h => count(h.block.file + '#' + h.block.ord)); const shown = this.shownRule(els[n.id], hitsOf); if (shown && !shown.hit) count(LayersCore.useKey(n.src, n.tag, !(n.kids > 0))); });
-      lineOf(page.root.parentElement).forEach(e => hitsOf(e).forEach(h => count(h.block.file + '#' + h.block.ord))); // the page's own tags that are no node
+      lineOf(parentOf(page.root)).forEach(e => hitsOf(e).forEach(h => count(h.block.file + '#' + h.block.ord))); // the page's own tags that are no node
     } catch (e) { return { unavailable: true }; } finally { if (host) host.remove(); }
     const paths = [mb.mockPath, ...mb.css.map(c => c.file), ...(mb.dcText !== null ? [mb.dcFile] : [])], files = [];
     for (const path of paths) { let mtime = null; if (this.state.dir) { try { mtime = (await (await this.fileHandle(path, false)).getFile()).lastModified; } catch (e) {} } files.push({ path, mtime }); }
@@ -3191,7 +3192,7 @@ class Component extends DCLogic {
   forceNodes(els, states) {
     const { self, up } = LayersCore.forceMarks(states), found = new Map(); if (!self.length) return found;
     const put = (n, names) => found.set(n, [...new Set([...(found.get(n) || []), ...names])]);
-    els.forEach(el => { put(el, self); lineOf(el.parentElement).forEach(e => put(e, up)); });
+    els.forEach(el => { put(el, self); lineOf(parentOf(el)).forEach(e => put(e, up)); });
     return found;
   }
   // Runs the synchronous fn with only el, or each of a list, marked (null: nothing marked), then puts the live marks back.
@@ -3267,7 +3268,7 @@ class Component extends DCLogic {
   }
   // The rule named by the data-src an element carries or inherits: {src, ord, hit, own}; hit null = the author's link to something that is not a rule of its element.
   shownRule(el, hitsOf = e => this.hitsOf(e)) {
-    let from = el; while (from && !attrOf(from, 'data-src')) from = from.parentElement; if (!from) return null;
+    let from = el; while (from && !attrOf(from, 'data-src')) from = parentOf(from); if (!from) return null;
     const src = attrOf(from, 'data-src'), hit = namedHit(hitsOf(from), src); return { src, ord: hit ? hit.block.ord : null, hit, own: from === el };
   }
   // Where an edit of prop is written: {src, ord, hit, newSel, refuse}, plus conds and important of a new rule and the winner among the sheets. `hit` given: that rule, whoever wins.
@@ -3293,7 +3294,7 @@ class Component extends DCLogic {
   // .css of the nearest ancestor whose rule is in one, else the last one of the layout; a sheet whose media is off now takes no new rule
   newRuleFile(el) {
     const files = this.sheets.filter(x => /\.css$/.test(x.file) && (!x.media || condActive({ kind: 'media', text: x.media }))).map(x => x.file);
-    for (let e = el; e && e !== this.mockRoot;) { e = e.parentElement; const file = e && ruleOf({ src: attrOf(e, 'data-src') })[0]; if (files.includes(file)) return file; }
+    for (let e = el; e && e !== this.mockRoot;) { e = parentOf(e); const file = e && ruleOf({ src: attrOf(e, 'data-src') })[0]; if (files.includes(file)) return file; }
     return files[files.length - 1] || null;
   }
   // Every element of the page, <html> and <body> included, on screen or not; none before a project is mounted.
@@ -3380,7 +3381,7 @@ class Component extends DCLogic {
     const step = (e, is) => { // body > a > b:nth-of-type(2): by type, because the loader strips tags that :nth-child would count; the only child of <body> takes none
       const tag = localNameOf.call(e); if (tag === 'body') return 'body' + is;
       const name = CSS.escape(tag); if (e === root) return 'body > ' + name + is;
-      return step(e.parentElement, '') + ' > ' + name + ':nth-of-type(' + ([...e.parentElement.children].filter(x => localNameOf.call(x) === tag).indexOf(e) + 1) + ')' + is;
+      return step(parentOf(e), '') + ' > ' + name + ':nth-of-type(' + ([...parentOf(e).children].filter(x => localNameOf.call(x) === tag).indexOf(e) + 1) + ')' + is;
     };
     const is = rival ? ':is(' + rival.sel.full + ')' : '', short = hit && !target.states && this.scopedSelector(id), path = step(el, hit ? is : '');
     const relative = /&|:scope\b/i.test(short || ''); // '&' and :scope lose their meaning outside the nested rule, and matches() reads them as the element itself
@@ -3393,7 +3394,11 @@ class Component extends DCLogic {
   scanRoot(host, root, opts = {}) {
     const rr = host.getBoundingClientRect(); const nodes = []; const byId = {}; const els = {}; let maxDepth = 0; const maxDepthCap = opts.maxDepth === undefined ? Infinity : opts.maxDepth;
     const walk = (el, id, depth, parent, src) => {
-      const r = el.getBoundingClientRect(); if ((r.width === 0 || r.height === 0) && !(el === root && el.localName === 'body')) return; // a <body> whose children are all out of the flow has no height
+      let r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) {
+        if (!(el === root && el.localName === 'body')) return; // a <body> whose children are all out of the flow has no height
+        if (!el.getClientRects().length) r = { left: rr.left, top: rr.top, width: 0, height: 0 }; // one with no box at all measures from the window
+      }
       const cs = getComputedStyle(el); const s = el.dataset.src || src;
       const tag = el.tagName.toLowerCase(); const isSvg = tag === 'svg'; const kids = isSvg ? [] : [...el.children]; const isInput = tag === 'input';
       const isCheck = isInput && (el.type === 'checkbox' || el.type === 'radio');
@@ -3799,7 +3804,7 @@ class Component extends DCLogic {
     const k = kebab(prop); const real = s.cssRules[this.ruleKey(id)];
     const inRule = real ? real.includes(k) || (SHORT[prop] || []).some(sh => real.includes(sh)) : !!el.style[prop];
     if (inRule) return 'declared';
-    if (INHERITABLE.has(prop)) { let p = el.parentElement; const root = this.mockRoot; while (p && root && root.contains(p)) { if (p.style[prop]) return 'inherited'; p = p.parentElement; } }
+    if (INHERITABLE.has(prop)) { let p = parentOf(el); const root = this.mockRoot; while (p && root && root.contains(p)) { if (p.style[prop]) return 'inherited'; p = parentOf(p); } }
     return 'default';
   }
   // What the Light Table hides, by element of the mock: an id is a position, and a scan gives it to another one.
@@ -3874,7 +3879,7 @@ class Component extends DCLogic {
     while (u) {
       const p = byId[u.parent]; if (!p) return null;
       const same = nodes.filter(m => m.parent === p.id && m.src === u.src && m.name === u.name);
-      if (same.length > 1) { const el = this.els[u.id]; const k = el && el.parentElement ? [...el.parentElement.children].indexOf(el) + 1 : 1; return ruleOf(p)[1] + ' > ' + compound(ruleOf(u)[1]) + ':nth-child(' + k + ')' + (u.id === n.id ? '' : ' ' + compound(R)); }
+      if (same.length > 1) { const el = this.els[u.id]; const k = el && parentOf(el) ? [...parentOf(el).children].indexOf(el) + 1 : 1; return ruleOf(p)[1] + ' > ' + compound(ruleOf(u)[1]) + ':nth-child(' + k + ')' + (u.id === n.id ? '' : ' ' + compound(R)); }
       u = p;
     }
     return null;
@@ -3976,7 +3981,7 @@ class Component extends DCLogic {
     const overOf = (...keeps) => new Map([...targets].map(([el, id]) => [el, keeps.flatMap(keep => order(id, changes.filter(c => c.ids.includes(id) && keep(c, el))))]));
     // a member of an "all" block that has no size is no node, so no target: it, and what inherits from it, changes as asked
     const asked = (el, prop) => {
-      for (let e = el; e && !ctx.inTree(e); e = e === ctx.root ? null : e.parentElement) if (ctx.hitsOf(e).some(h => changes.some(c => !c.states && c.scope === 'all' && !c.scopedSel && c.ord === h.block.ord && ruleOf(c)[0] === h.block.file && longs.get(c).includes(prop)))) return true;
+      for (let e = el; e && !ctx.inTree(e); e = e === ctx.root ? null : parentOf(e)) if (ctx.hitsOf(e).some(h => changes.some(c => !c.states && c.scope === 'all' && !c.scopedSel && c.ord === h.block.ord && ruleOf(c)[0] === h.block.file && longs.get(c).includes(prop)))) return true;
       return false;
     };
     const paintOf = over => (live, els) => live.forEach((el, i) => (over.get(el) || []).forEach(c => els[i].style.setProperty(kebab(c.prop), dropRemoteUrls(c.to, []), 'important')));

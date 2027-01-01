@@ -645,6 +645,20 @@ describe('CascadeFacts', () => {
     }
   });
 
+  it('scopeAst_ScopeAtRule_RewritesTheRootsAndLimits', () => {
+    for (const [author, stage] of [
+      ['@scope (:root){.x{top:0}}', '@scope ([data-layers-page]){.x{top:0}}'],
+      ['@scope (:root:is(:root, .a), .b) to (:host .c){:scope .x{top:0}}', '@scope ([data-layers-page]:is([data-layers-page], .a), .b) to ([data-layers-none] .c){:scope .x{top:0}}'],
+      ['@media all{@SCOPE (.a) to (:root > .b){.x{top:0}}}', '@media all{@SCOPE (.a) to ([data-layers-page] > .b){.x{top:0}}}'],
+      ['.c{@scope (:root){.x{top:0}}}', '.c{@scope ([data-layers-page]){.x{top:0}}}'],
+      ['.c{@media all{@scope (:root){:root .x{top:0}}}}', '.c{@media all{@scope ([data-layers-page]){[data-layers-page] .x{top:0}}}}'],
+    ]) expect(core.scopeAst(author).css, author).toBe(stage);
+  });
+
+  it('scopeAst_ScopeAtRule_WithoutRootOrUnreadable_StaysAsIs', () => {
+    for (const css of ['@scope{.x{top:0}}', '@scope (.a:hover) to (html){.x{top:0}}', '@scope (:root', '@scope :root{.x{top:0}}', '@layer scope{.x{top:0}}', '.c{--x:{@scope (:root){}};top:0}']) expect(core.scopeAst(css).css, css).toBe(css);
+  });
+
   it('layerNames_DeclaracaoVemAntes', () => {
     expect(core.layerNames('@layer x, y;\n@layer y { @layer z { .a { top: 0 } } }\n@layer { .b { top: 0 } }', 'a.css')).toEqual(['x', 'y', 'y.z', 'a.css#1']);
   });
@@ -653,6 +667,18 @@ describe('CascadeFacts', () => {
     const src = '@layer p.q { .a { top: 0 } } @layer { @layer r { .b { top: 0 } } }';
     expect(core.layerNames(src, 'a.css')).toEqual(['p', 'p.q', 'a.css#1', 'a.css#1.r']);
     expect(core.parseSheet('a.css', src).map((x) => x.layerKey)).toEqual(['p.q', 'a.css#1.r']);
+  });
+});
+
+describe('VarIndex', () => {
+  const read = (text) => core.varIndex([{ file: 'a.css', text }])['--x'];
+
+  it('varIndex_RootAnywhereInTheList_BeatsAScopedOne', () => {
+    for (const list of [':host,:root', ':root, :host', ':host, html.dark', '.dark, body']) expect(read(`.card{--x:blue}\n${list}{--x:red}`), list).toEqual({ value: 'red', file: 'a.css', line: 2, selector: list, root: true });
+  });
+
+  it('varIndex_ScopedList_IsNotRoot', () => {
+    for (const list of ['.a, .b', '.a :root', ':is(.a, :root)', '[x=",:root"]']) expect(read(`.card{--x:blue}\n${list}{--x:red}`), list).toMatchObject({ value: 'blue', root: false });
   });
 });
 

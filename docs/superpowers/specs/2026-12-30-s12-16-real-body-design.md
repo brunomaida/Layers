@@ -194,6 +194,7 @@ A1 a A10 e A12 a A14 viram teste automático. A1 relê a pasta de fixtures, para
 | Irmãos do `<html>` | O `<style>` é irmão: `html:last-child` e `html:only-child` não casam |
 | `:scope` | Fora de `@scope` e de aninhamento, equivale a `:root` na página e não casa no palco |
 | Mock sem doctype | O palco não entra em modo quirks: `height:50%` sem altura no pai não vale |
+| Link para outro site | Fica sem `href` no palco, porque o filtro de rede do loader o tira, como já fazia: `:link`, `:any-link` e `a[href]` não casam nele. A régua tira o mesmo `href` da página real |
 | Atributos e direção | `<body link>`, `vlink` e `alink` não pintam links; `writing-mode` no `<body>` e `dir=rtl` com `<html>` mais estreito não mudam a página como no documento |
 | `document.documentElement` alheio | O `<html>` do palco é um elemento comum; `document.body` do editor não muda (conferido no spike) |
 

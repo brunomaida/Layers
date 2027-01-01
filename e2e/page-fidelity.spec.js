@@ -279,6 +279,13 @@ for (const [css, sel, prop, value, attrs = {}] of [
   });
 }
 
+for (const css of ['@scope (:root){.x{color:red}}', '@scope (.card) to (:root.dark :scope .y){p{color:red}}', '.card{@scope (:root.dark &){.x{color:red}}}']) {
+  test(`Stage_ScopeAtRule_MatchesTheRealPage ${css}`, async ({ page }) => {
+    await expectLikeThePage(page, { body: '<div class="card"><p class="x">a</p><p class="y">b</p></div>', css, html: ' class="dark"' });
+    expect([(await onStage(page, '.x', 'color')).value, (await onStage(page, '.y', 'color')).value]).toEqual([RED, 'rgb(0, 0, 0)']);
+  });
+}
+
 for (const [kids, rest] of [[ONE, ''], [MANY, '<p>b</p>']]) {
   test(`Stage_BodyAttributes_AreFiltered ${kids}`, async ({ page }) => {
     const bodyAttrs = ' onload="v_load" onclick="v_click" background="http://v-background.test/a.png" data-layers-x="v-layers" data-src="v-src" data-name="v-name" style="background:url(http://v-style.test/b.png)"';
@@ -303,6 +310,19 @@ for (const [name, css, bodyAttrs] of [
     expect(await nodesOf(page)).toEqual(['0', '0.0', '0.1']);
     const finite = await page.evaluate(() => { const l = window.__logic; l.frame('0', true); const s = l.state; return [s.zoom, s.panX, s.panY].every(Number.isFinite); });
     expect(finite, 'the camera framed on L0').toBe(true);
+  });
+}
+
+for (const display of ['none', 'contents']) {
+  test(`Scan_BodyWithoutBox_StartsAtThePage display:${display}`, async ({ page }) => {
+    await project(page, { body: '<p>a</p><p>b</p>', css: `body{display:${display}}`, ...layoutsOf({ main: ['', '<p>a</p><p>b</p>'], two: ['', '<p>a</p><p>b</p>'] }) });
+    const box = (n) => [n.id, n.x, n.y, n.w, n.h];
+    expect((await nodesOf(page, box))[0]).toEqual(['0', 0, 0, 0, 0]);
+    const other = await page.evaluate(async () => { // another layout is scanned on an offscreen host
+      const l = window.__logic, ctx = l.layoutCtx('two', await l.readLayout('two')), { nodes } = l.scanRoot(ctx.host, ctx.root);
+      ctx.dispose(); return nodes.map((n) => [n.id, n.x, n.y, n.w, n.h]);
+    });
+    expect(other).toEqual(await nodesOf(page, box));
   });
 }
 
@@ -387,6 +407,18 @@ test('Stage_FormWithClosestField_Mounts', async ({ page }) => {
   const proof = await page.evaluate(async () => { const l = window.__logic, { kept, refused } = await l.proveSet(l.state.changes, { live: () => true }); return [kept.length, refused.length]; });
   expect(proof).toEqual([1, 0]);
 });
+
+// A field named after a member shadows it on its <form>: each climb from an element must still end.
+for (const [css, rest] of [['p{color:red}', ''], ['.x{color:red}', ''], ['input{color:red}', '<p>b</p>']]) {
+  test(`Stage_FormWithParentElementField_Opens ${css}${rest}`, async ({ page }) => {
+    await project(page, { body: `<form class="x"><input name="parentElement"></form>${rest}`, css });
+    expect(await nodesOf(page, (n) => n.tag)).toEqual(rest ? ['body', 'form', 'input', 'p'] : ['form', 'input']);
+    const changes = await edit(page, 'input', 'color', 'rgb(1, 2, 3)', 'one');
+    expect(changes.map((c) => [c.prop, c.to])).toEqual([['color', 'rgb(1, 2, 3)']]);
+    const proof = await page.evaluate(async () => { const l = window.__logic, { kept, refused } = await l.proveSet(l.state.changes, { live: () => true }); return [kept.length, refused.length]; });
+    expect(proof).toEqual([1, 0]);
+  });
+}
 
 for (const [kids, rest] of [[ONE, ''], [MANY, '<p>b</p>']]) {
   test(`Interactions_BodyAndHtml_ToggleOnTheStage ${kids}`, async ({ page }) => {
