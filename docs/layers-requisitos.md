@@ -31,11 +31,11 @@ Conclusão: o loader cobre HTML estático diretamente; tudo que é renderizado p
 - Lido, parseado com `DOMParser`, sanitizado (scripts, iframes, handlers, `javascript:` e animação SVG de `href` removidos) e injetado em shadow root. Nunca executa.
 - Serve como mock **se o DOM já está no arquivo**. `<div id="app"></div>` → snapshot.
 - `<link rel="stylesheet" href="relativo">` é resolvido em relação ao HTML e lido da pasta; `href` externo é descartado (só Google Fonts passa, para o documento).
-- Vários filhos em `<body>` → wrapper `body` como L0. `<dialog>`/`[hidden]` entram como camadas só quando exibidos.
+- O `<html>` e o `<body>` do arquivo vão para o palco. Vários filhos em `<body>` → o próprio `<body>` como L0; um só → esse filho. `<dialog>`/`[hidden]` entram como camadas só quando exibidos.
 - `position:fixed` no mock é contido no host.
 
 ### `.css`
-- Lido inteiro e aplicado escopado (`:root`→`:host`, `html/body`→raiz). É a **única** fonte que o editor grava (rascunho paralelo `.design-draft.css`, histórico `.design-history/`, patch por bloco).
+- Lido inteiro e aplicado dentro do shadow root, com `html` e `body` casando nos elementos reais; no palco, só `:root` e `:host` são trocados ([layers-json.md](layers-json.md) § O que o loader faz com o mock). É a **única** fonte que o editor grava (rascunho paralelo `.design-draft.css`, histórico `.design-history/`, patch por bloco).
 - A origem de cada propriedade é a regra que vence pela cascata (S12.1: especificidade, camadas, `!important`, ordem e `@media`/`@supports` ativos), e a gravação é no bloco dela, não no primeiro bloco com o mesmo seletor. Ligação autoral e vencedora universal (`*`) seguem outra escolha de alvo ([spec S12.1](superpowers/specs/2026-12-25-s12-1-origin-rule-design.md)). Um arquivo mudado fora do Layers é recusado.
 - Um índice por classe continua para os nomes da árvore e para corrigir `data-src` autoral velho. É por AST (`css-tree`) e cobre regra top-level, dentro de `@media` (guarda o `conditionText`), dentro de `@layer` e aninhada (marca `nested`). `<style>` embutido no HTML também entra, com a linha absoluta do arquivo.
 - `@font-face` dentro de shadow root não carrega fontes: declare via `fonts` (Google) ou copie o `@font-face` para o editor (não previsto no baseline).

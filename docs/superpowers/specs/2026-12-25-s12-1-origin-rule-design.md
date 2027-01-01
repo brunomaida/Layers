@@ -71,6 +71,8 @@ Cada bloco tem `ord`, a sua posição no arquivo pela ordem do texto (os vários
 
 ## 2. Leitura das folhas
 
+> Desde a [S12.16](2026-12-30-s12-16-real-body-design.md), o palco tem o `<html>` e o `<body>` de verdade. O que este documento diz do host, do invólucro e de `.__layers-root` descreve o estado anterior.
+
 `parseSheet` mantém os campos de hoje, sai na ordem do texto (hoje a regra aninhada sai fora de ordem) e ganha:
 
 | Campo | Conteúdo |
@@ -213,14 +215,14 @@ As diferenças que sobram têm outras causas e ficam fora desta folha. A origem 
 
 | # | Risco | Tratamento |
 |---|---|---|
-| R1 | Parte das regras de `html` e `body` vai para o host, que não é nó da árvore | Regra que só casa com o host não é atribuída a ninguém |
+| R1 | Parte das regras de `html` e `body` vai para o host, que não é nó da árvore | Regra que só casa com o host não é atribuída a ninguém. Desde a [S12.16](2026-12-30-s12-16-real-body-design.md) nenhuma vai para o host: as de `body` são do L0 quando ele é o `<body>`; as de `html`, de ninguém |
 | R2 | O texto escopado difere do original (URL remota removida, `@font-face` retirado) | `ord` e linha vêm sempre do texto original; só o `match` é escopado |
-| R3 | `body` e `html` viram classe na prévia: `body .x` ganha a força de uma classe a mais que no navegador | A resolução usa o seletor original e grava no lugar certo; só a prévia pode diferir. Não ocorre nas fixtures. Fica como limite |
+| R3 | `body` e `html` viram classe na prévia: `body .x` ganha a força de uma classe a mais que no navegador | A resolução usa o seletor original e grava no lugar certo; só a prévia pode diferir. Não ocorre nas fixtures. **Resolvido na [S12.16](2026-12-30-s12-16-real-body-design.md).** |
 | R4 | "Todos iguais" alcança mais elementos que hoje | É o que a regra já fazia no arquivo; a prévia passa a mostrar |
 | R5 | A prévia escreve sem `!important`, então não cobre uma vencedora que o tenha: o arquivo muda e a tela não | Como hoje. Fica como limite até a S12.2 |
 | R6 | No seletor curto (`pai > x:nth-child(k)`), `:nth-child` é contado no mock sem `script`, `link` e `template`; se o projeto os tiver no meio dos irmãos, o índice muda. O caminho completo usa `:nth-of-type` e não sofre disso | Já existe hoje. Fica como limite, citado na ajuda da S12.4 |
 | R7 | Regra aninhada em pai com seletor recusado: o navegador descarta as duas, a resolução pode aceitar a filha | Raro. Fica como limite |
-| R8 | Com a raiz do mock como L0, `body .x` não casa com a própria raiz, e `:nth-child` do autor na raiz conta um a mais por causa do `<style>` | Já existe hoje e não muda o que o Layers grava. Fica como limite |
+| R8 | Com a raiz do mock como L0, `body .x` não casa com a própria raiz, e `:nth-child` do autor na raiz conta um a mais por causa do `<style>` | Já existe hoje e não muda o que o Layers grava. **Resolvido na [S12.16](2026-12-30-s12-16-real-body-design.md).** |
 
 ## Limites aceitos
 
@@ -228,9 +230,9 @@ Encontrados na implementação e nas revisões; nenhum grava fora da pasta conec
 
 | Área | Limite |
 |---|---|
-| Prévia | Regra aninhada combinada com `html`, `body` ou `:root` (`.card { html.dark & {} }`) não é pintada |
-| Prévia e origem | `html:not(.a .b)` e `html:not(:has(.m))` viram um `:host(...)` inválido: o bloco cai nas duas |
-| Origem | Sem invólucro (`body` com um filho só), `body { > div {} }` aninhado não alcança a raiz |
+| Prévia | Regra aninhada combinada com `html`, `body` ou `:root` (`.card { html.dark & {} }`) não é pintada. **Resolvido na [S12.16](2026-12-30-s12-16-real-body-design.md).** |
+| Prévia e origem | `html:not(.a .b)` e `html:not(:has(.m))` viram um `:host(...)` inválido: o bloco cai nas duas. **Resolvido na [S12.16](2026-12-30-s12-16-real-body-design.md).** |
+| Origem | Sem invólucro (`body` com um filho só), `body { > div {} }` aninhado não alcança a raiz. **Resolvido na [S12.16](2026-12-30-s12-16-real-body-design.md).** |
 | Origem | Uma camada citada primeiro dentro de um `@media` ou `@supports` inativo, ou de uma folha com `media` inativo, já conta para a ordem das camadas |
 | Origem | Propriedades lógicas são tratadas como numa página horizontal da esquerda para a direita; escrita vertical ou RTL pode apontar a regra errada |
 | Origem | `@media` é avaliada na janela do Layers, não no tamanho do palco |
@@ -300,23 +302,19 @@ Dezesseis itens nesta tabela e, abaixo, a rerrevisão de 2026-12-30, cujos grave
 
 ### Rerrevisão de 2026-12-30
 
-Revisão integral de `develop` em `225f4f9` (S12.1, S12.2, S12.4a e S12.4b). Ficam 11 graves e 21 menores, conferidos no código depois do merge das S12.14 e S12.15. Fechados: na S12.2a, o bloqueante e os três graves da S12.2 e o menor do manifesto do Exportar; na S12.15, o G2 (folha com `media` ou alternativa) e o G6 (elemento sem tamanho fora da conta); na S12.4c, o G14 (Plano arrastado até 0 perdia a distância). Os 11 graves entram antes da S12.4d, assim como os menores de estado forçado; os que a [S12.16](2026-12-30-s12-16-real-body-design.md) cobre (G1, G10, G13 e M2) entram com ela. "a definir": o relatório não dá motivo para uma fatia. A origem é o relatório e o número do achado nele.
+Revisão integral de `develop` em `225f4f9` (S12.1, S12.2, S12.4a e S12.4b). Ficam 8 graves e 20 menores, conferidos no código depois do merge das S12.14 e S12.15. Fechados: na S12.2a, o bloqueante e os três graves da S12.2 e o menor do manifesto do Exportar; na S12.15, o G2 (folha com `media` ou alternativa) e o G6 (elemento sem tamanho fora da conta); na S12.4c, o G14 (Plano arrastado até 0 perdia a distância); na [S12.16](2026-12-30-s12-16-real-body-design.md), os graves G1, G10 e G13 e o menor M2, na tabela seguinte. Os 8 graves entram antes da S12.4d, assim como os menores de estado forçado. "a definir": o relatório não dá motivo para uma fatia. A origem é o relatório e o número do achado nele.
 
 | # | Origem | Arquivo · onde | Efeito para o usuário | Antes de |
 |---|---|---|---|---|
-| G1 | S12.1 #1 | `index.html` · `buildProjectFromHtml` | Atributos do `<body>` se perdem (`id`, `data-*` e, com um filho só, a classe): `body.dark .card` não casa na prévia, na origem nem na prova, e a edição vai para a regra que perde no navegador, sem aviso | S12.16 |
 | G3 | S12.1 #3 | `index.html` · `buildProjectFromHtml` | `<style>` fica sempre depois das folhas ligadas: o palco mostra o valor errado, e o Aprovar não grava uma edição válida ("a fonte não é .css") | S12.4d |
 | G4 | S12.1 #4 | `lib/layers-core.js` · `writeEdit`, `declarationIn`, `wouldWin` | Propriedade longa trocada no lugar quando um atalho posterior do mesmo bloco a cobre: valor perdido sem aviso, ou recusada para sempre com `NO_EFFECT` depois de uma gravação do próprio Layers | S12.4d |
 | G5 | S12.1 #5 | `index.html` · `soloSelector`, `proveSet`, `alsoAffects` | "Só este" muda em silêncio outros layouts que usam a mesma folha | S12.4d |
 | G7 | S12.1 #7 | `index.html` · `applyCodeText` | Na caixa de código, declaração de regra aninhada é gravada na regra pai | S12.4d |
 | G8 | S12.1 #8 | `index.html` · `paint`, `repaint` | A prévia não mostra a edição de propriedade cuja vencedora tem `!important`, nem depois do Aprovar; é o R5 acima, agora mais grave | S12.4d |
 | G9 | S12.4a #1 | `index.html` · `setForce`, `scanRoot` | Com transição CSS, o palco não mostra o estado forçado e, ao soltar, o mostra como se fosse o normal; o `from` pode ficar no meio da transição | S12.4d |
-| G10 | S12.4a #2 | `lib/layers-core.js` · `scopeSelector`; `index.html` · `targetOf`, `proveLayout` | `body` e `html` ganham força de classe na prévia e na prova: mudança de estado sem efeito no navegador é aprovada e gravada, e outra que funciona é recusada | S12.16 |
 | G11 | S12.4a #3 | `index.html` · `shown` | Mudança pendente de um estado esconde a regra do autor de outro estado | S12.4d |
 | G12 | S12.4a #4 | `index.html` · `probeOne`, `alsoAffects` | O aviso "também afeta" nunca aparece para regra de estado | S12.4d |
-| G13 | S12.4b #1 | `index.html` · `applyTheme`, `html,body` | Troca de tema não relê a página: os planos ficam com as cores do tema anterior, e o texto pode ficar invisível | S12.16 (a base do palco corta a herança; o plano não tem teste de tema, conferir ao fechar) |
 | M1 | S12.1 #9 | `index.html` · `applyCodeText` | Valor com `!important` editado na caixa de código é descartado sem mensagem, e o texto digitado se perde | a definir |
-| M2 | S12.1 #10 | `index.html` · `buildMockDom` (`:host`) | O mock herda cor, fonte e tamanho de texto do Layers | S12.16 |
 | M3 | S12.1 #11 | `e2e/origin-devtools.spec.js` | A prova "mesma regra do DevTools" não pega G1 nem G3 (o `media` ganhou teste próprio na S12.15): as fixtures amostradas não têm `<style>`, `@layer` nem atributos no `<body>` | a definir |
 | M4 | S12.1 #12 | spec geral da S12, C6 | A resposta ao pedido nomeia a regra por arquivo, seletor, linha e `media`, que se repetem em CSS minificado: pode apontar mais de um bloco | S12.7 |
 | M5 | S12.1 #13 | spec geral da S12, C2 | Não diz quais layouts são provados; é a lacuna de onde vem o G5 | a definir |
@@ -336,6 +334,15 @@ Revisão integral de `develop` em `225f4f9` (S12.1, S12.2, S12.4a e S12.4b). Fic
 | M19 | S12.4b #6 | `index.html` · `askClose` | Fechar durante uma troca de layout avisa de uma perda que não acontece | a definir |
 | M20 | S12.4b #7 | `index.html` · painel Câmera da Mesa | Com texto em 125% ou mais, o painel corta os botões de ângulo | a definir |
 | M21 | S12.4b #8 | `index.html` · lista de projetos da Mesa | Fixar um projeto pelo teclado leva o foco ao fixador de outro | a definir |
+
+Fechados na S12.16, com o teste que prova cada um (`e2e/page-fidelity.spec.js`; o código anterior à S12.16 falha nos de G1, G10 e G13, e o palco sem a base da S12.16, nos de M2):
+
+| # | Origem | O que era | Teste |
+|---|---|---|---|
+| G1 | S12.1 #1 | Atributos do `<body>` se perdiam, e a edição ia para a regra que perde no navegador | `Edit_BodyAttributesRuleWins_TargetsItAndIsProven` (prévia, origem e prova; filho único e vários), `Stage_BodyClassAndPadding_StayOnBody` |
+| G10 | S12.4a #2 | `body` e `html` tinham força de classe na prévia e na prova | `Proof_StateRuleOfThePageTag_HasTheStrengthOfATag` (`body` e `html`: a edição que funciona passa e a sem efeito é recusada), `Edit_HtmlBodyRuleWins_TargetsIt` |
+| G13 | S12.4b #1 | Trocar de tema deixava os planos com as cores do tema anterior | `Theme_Change_KeepsThePageColors` (as duas telas): as cores lidas da página não dependem do tema |
+| M2 | S12.1 #10 | O mock herdava cor, fonte e tamanho de texto do Layers | `Stage_EveryFixture_MatchesTheRealPage`: todo valor calculado, `color`, `font-family` e `font-size` incluídos, igual ao da página |
 
 Achados sem gravidade nos relatórios, três da S12.2a e três da S12.4c, fora da conta acima:
 

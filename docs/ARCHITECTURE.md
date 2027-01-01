@@ -231,8 +231,8 @@ plano (planChanges) ─▶ proveSet: lê os .css do disco e, sem await daí em d
    Gerar ─▶ rascunho = texts      Aprovar ─▶ proveDrafts só se o rascunho foi editado à mão      Exportar ─▶ grava texts numa pasta fora do projeto (§ Exportar)
 ```
 
-- **Cópias.** `cloneNode` da árvore do layout. O estado de campos (`checked`, `value`, `selectedIndex`) é copiado, toda propriedade que uma prévia escreveu (`previewed`, via `markPreview`) volta ao valor do autor (`authorStyle`), animações e transições são canceladas e o host sai em `finally`. As folhas vêm do texto atual do disco (`styleFor`, só o CSS é refeito).
-- **Julgamento.** Compara as propriedades longas de cada mudança em todos os elementos. Diferença num alvo é `NO_EFFECT`; fora de todo alvo é `SIDE_EFFECT`. Membro de um "Todos iguais" sem tamanho na tela, e o que herda dele, não conta. `settleProof` tira as que falham juntas e devolve uma a uma até nenhuma voltar; nenhum plano é julgado duas vezes.
+- **Cópias.** `cloneNode` do `<html>` do layout, com o `<body>` e a árvore. O estado de campos (`checked`, `value`, `selectedIndex`) é copiado, toda propriedade que uma prévia escreveu (`previewed`, via `markPreview`) volta ao valor do autor (`authorStyle`), animações e transições são canceladas e o host sai em `finally`. As folhas vêm do texto atual do disco (`styleFor`, só o CSS é refeito).
+- **Julgamento.** Compara as propriedades longas de cada mudança em todos os elementos, `<html>` e `<body>` incluídos. Diferença num alvo é `NO_EFFECT`; fora de todo alvo é `SIDE_EFFECT`. Membro de um "Todos iguais" sem tamanho na tela, e o que herda dele, não conta. `settleProof` tira as que falham juntas e devolve uma a uma até nenhuma voltar; nenhum plano é julgado duas vezes.
 - **Sem prova.** `unprovable`: folha que o layout não carrega, `@media` inativa na largura atual e alvo em diálogo modal ou popover aberto viram `UNPROVEN` e passam. `unreached` separa os alvos que a regra gravada não alcança na página de agora: na ligação autoral (`data-src` escrito à mão, mudança sem `ord`), porque o mock não leva as classes do app; na mudança de uma regra que o arquivo já tem, porque o Interagir tirou a classe depois do ajuste. Esses são `UNPROVEN`; os que ela alcança são provados, e podem recusar a mudança. Regra que o navegador descarta inteira por um seletor desconhecido não alcança nada em página nenhuma: a cópia julga, e sai `NO_EFFECT`. Seletor que o plano cria para um elemento comum ("Só este", regra nova) e que não o alcança continua `NO_EFFECT`. Mudança `tpl:` passa com a nota "prova só do texto"; arquivo que não é `.css` não é provado; `.css` ilegível ou mudado fora sai em `failed`.
 - **Outros layouts.** `readLayout` e `layoutCtx` montam cada layout com mudança no plano, com a própria lista (`byLayout`); a recusa de uma parte (`parts`) tira a mudança juntada inteira. O que só outro layout muda é medido por `movedIn` e vira uma linha `SIDE_EFFECT` com contagem. Layout que não monta ou cuja fonte mudou entra em `skipped`, e as mudanças dele saem do plano; a que também é de um layout provado é citada no registro.
 - **Gravação em andamento.** `writeBusy(o que não foi feito)` avisa num toast e recusa enquanto Gerar, Aprovar, Reverter ou a gravação do Exportar roda (`draftBusy`, `approveBusy`, `rollbackBusy`, `exportBusy`), com o modal aberto ou não: Recarregar, trocar de estado ou de layout (também por desfazer), Reanalisar, conectar pasta, `.zip`, repositório, Zerar, a confirmação de um diálogo, Exportar e Reverter. Seletor de arquivo, pedido ao GitHub e backup perguntam de novo depois da espera. `openSave` recusa durante Aprovar e Reverter e, como o Reverter, durante uma carga (`loadBusy`); o Reverter também recusa com um plano ou rascunho aberto.
@@ -288,7 +288,7 @@ Com um diálogo aberto (Salvar, Exportar ou confirmação), `backInert` marca co
                                     └─▶ match do índice de regras
 ```
 
-**Estado forçado.** Vale nas duas telas, mas ainda não há controle na interface: só `setForce(estados)`. Ele põe `data-layers-force` no elemento selecionado, nos ancestrais e no host (`LayersCore.forceMarks`). Sem marca, o seletor reescrito casa como o do autor.
+**Estado forçado.** Vale nas duas telas, mas ainda não há controle na interface: só `setForce(estados)`. Ele põe `data-layers-force` no elemento selecionado e nos ancestrais, até o `<html>` do palco (`LayersCore.forceMarks`). Sem marca, o seletor reescrito casa como o do autor.
 
 - **Regras.** `hitsOf` é sempre lido sem marca. `stateHits` devolve os blocos que só casam com ela, e é neles que a edição grava; a mudança leva `states`.
 - **Prévia.** `shown` mostra a mudança de estado só em nó marcado, e esconde a normal onde uma regra do estado vence a dela.
@@ -320,7 +320,7 @@ Contrato e limites: [spec S12.4](superpowers/specs/2026-12-28-s12-4-light-table-
 ## Loader de projeto
 
 `loadProject` lê o `layers.json`, o mock e as folhas, e chama `buildProjectFromHtml` (função de
-módulo em `index.html`, só devolve dados): sanitiza, escopa as folhas, monta a raiz (L0) e aplica
+módulo em `index.html`, só devolve dados): sanitiza, reescreve `:root` e `:host` nas folhas, escolhe a raiz (L0, § Página no palco) e aplica
 `rules` e o `data-src` autoral; o derivado vem depois do mount (`assignOrigins`). O chamador faz o hoist de `@font-face` e monta o resultado no shadow root fora da tela. Os avisos escritos pelo hoist entram em `warn` depois dos do build (folha de utilitários,
 mapa dc, `rules`); como o toast de carga mostra só `warn[0]`, um aviso que desabilita gravação
 ganha de uma fonte do projeto ausente.
@@ -331,7 +331,31 @@ origem foi descartado (alcançaria o handle de pasta gravável).
 
 ### Fidelidade do snapshot (S2.22c)
 
-O snapshot copia os atributos do `<html>` (`data-theme`, `lang`, `dir`, variáveis `--*` do `style`) e troca cada `<canvas>` por `<img data:image/png>` marcado com `data-layers-frozen="canvas"` (acima de 4 Mpx, de 1,5 M caracteres por canvas ou de 4 M no total do snapshot o canvas fica vazio; os atributos `on*` do `<html>` não são copiados). O loader filtra os atributos por allowlist (`LayersCore.hostAttrsFromHtml`: `class` só com letras, dígitos, `_`, `-` e espaço; nada de `on*`, `data-src`, `data-layers-*`, nem nome `data-*` fora de `[a-z0-9_.-]`; o valor de uma variável passa por allowlist: só `[#\w\s.,%()+-*/"']`, sem `/*`, aspas pares e só funções da lista (`var`, `calc` e outras de matemática, cores, `light-dark`, `env`, gradientes, transformações e filtros), com no máximo 2000 caracteres), aplica-os ao host do shadow root e acrescenta as variáveis como regra `:host{…!important}` no fim da folha. `scopeAst` reescreve `:root[data-theme='light']`, `html.dark` e `html[…]` como `:host(…)`; o composto com `:has()` fica no escopo antigo, porque `:has` dentro de `:host()` olha os filhos do host. Na árvore, a linha de um canvas congelado leva o selo `IMG` e o L0 de um snapshot leva o sufixo `· snapshot` com a origem da captura no `title`. O mock continua estático: o gráfico não atualiza com dados novos. Limites do canvas em `<img>`: regras escritas para `canvas` deixam de casar, resets de `img` (`max-width`, `height:auto`) passam a valer e um canvas WebGL sem `preserveDrawingBuffer` congela em branco. A captura (URL, data, viewport) é lida até o `-->` do comentário (`LayersCore.snapshotCapture`: o marcador `snapshot LAYERS` tem de começar nos primeiros 4000 caracteres, e o `-->` é procurado sem janela), e o sufixo `· snapshot` do L0 entra depois de `rules`.
+O snapshot copia os atributos do `<html>` (`data-theme`, `lang`, `dir`, `style` com as variáveis `--*`) e troca cada `<canvas>` por `<img data:image/png>` marcado com `data-layers-frozen="canvas"` (acima de 4 Mpx, de 1,5 M caracteres por canvas ou de 4 M no total do snapshot o canvas fica vazio; os atributos `on*` do `<html>` não são copiados). Os atributos do `<body>` vão pela mesma regra, todos menos `on*`. No Layers, eles ficam no `<html>` e no `<body>` do palco (§ Página no palco), e `:root[data-theme='light']`, `html.dark` ou `body[data-x]` casam como na página. Na árvore, a linha de um canvas congelado leva o selo `IMG` e o L0 de um snapshot leva o sufixo `· snapshot` com a origem da captura no `title`. O mock continua estático: o gráfico não atualiza com dados novos. Limites do canvas em `<img>`: regras escritas para `canvas` deixam de casar, resets de `img` (`max-width`, `height:auto`) passam a valer e um canvas WebGL sem `preserveDrawingBuffer` congela em branco. A captura (URL, data, viewport) é lida até o `-->` do comentário (`LayersCore.snapshotCapture`: o marcador `snapshot LAYERS` tem de começar nos primeiros 4000 caracteres, e o `-->` é procurado sem janela), e o sufixo `· snapshot` do L0 entra depois de `rules`.
+
+### Página no palco (S12.16)
+
+O mock é montado com o `<html>` e o `<body>` dele dentro do shadow root, e as regras do projeto casam neles como na página.
+
+```
+host (pageRef)            só tamanho e posição; :host { all: initial }
+└ #shadow
+  ├ <html data-layers-page …atributos>
+  │   ├ <head>            vazio; guarda a cor Canvas da página
+  │   └ <body …atributos>     ◀─ L0 com vários filhos, ou com um só que é <dialog>
+  │       └ filho único       ◀─ L0 nos outros casos
+  └ <style>               base do palco (camada anônima) + folhas do projeto
+```
+
+- **Montagem.** `buildProjectFromHtml` devolve `pageEl` (o `<html>`) e `rootEl` (o L0); `mountMockDom` insere `pageEl` e, depois dele, o `<style>`. Os ids contam a partir do L0, então não dependem do `<html>` nem do `<body>`.
+- **Base.** `STAGE_BASE` corta a herança do editor (fonte, cor, `pointer-events`) e faz do `<html>` o contexto de bloco que ele é na página. Está numa camada anônima antes de tudo: qualquer regra do projeto a vence. `<meta name="color-scheme">` é lida antes de ser descartada e entra ali.
+- **Seletores.** `scopeSelector` troca só `:root` por `[data-layers-page]` e `:host`, `:host(…)` e `:host-context(…)` por `[data-layers-none]`, também em regra aninhada e no prelúdio de `@scope`; o estado forçado continua como em S12.4a. `html`, `body` e `*` ficam como o autor os escreveu. A troca vale só para casar regras e para a folha do palco: nunca sai num arquivo nem na sessão.
+- **Atributos.** Ficam os de `<html>` e `<body>`, menos `on*`, `background`, URL remota, `data-src`, `data-name`, `data-dc-tpl` e `data-layers-*`. `hidden` no `<body>` e `display:none` no `style` de um dos dois saem, com aviso na carga.
+- **Folha da página.** O navegador pinta o fundo do `<html>`, ou o do `<body>`, na janela inteira. `scanRoot` devolve esse fundo em `page` (`canvas`, `bg`, `bgImg` e, com filho único sob um `<html>` com fundo, a caixa do `<body>`), e `PageSheet` (`[data-page-sheet]`) o pinta atrás do L0. Ela cobre a página e vai até a direita e a base do L0, quando ele passa dela; sem fundo no projeto, mostra a cor padrão da página, branca ou escura conforme o `color-scheme`. Não é selecionável, não está na Árvore e acompanha o plano `0` nos modos de vista. O L0 cujo fundo foi para a folha leva `onSheet`, que conta como fundo próprio nas cores de nível e no esqueleto. No Espalhar, a placa de cada página congelada é `LodSheet` (`[data-lod-sheet]`), do mesmo tamanho.
+- **Alvo.** O L0 `<body>` edita as regras de `body`. As de `html` não são editáveis pelo painel. Um ajuste do L0 salvo antes da S12.16 que mirava `html{}` (`offTarget`) fica na lista com o motivo, não é gravado e não entra na junção entre layouts; editar de novo a mesma propriedade escolhe outro alvo.
+- **Alcance e Interagir.** `pageEls` inclui `<html>` e `<body>`, então "Todos iguais", a prova e o aviso de outros layouts os contam. Em `interactions`, `pageQ` acha `body` e `html`.
+
+`rem` continua relativo ao documento do editor, não ao `<html>` do projeto. Contrato, tabela de modos da folha e limites: [spec S12.16](superpowers/specs/2026-12-30-s12-16-real-body-design.md).
 
 ### Recarregar projeto e aviso de mudança no disco
 
@@ -587,7 +611,7 @@ O trecho `layouts` (`JSON.stringify({ layouts })` de `layoutsSnippet`, com Copia
 | 2 | Sem listagem em GitHub nem em fixture HTTP: cobertura parcial | Só os mocks declarados e os `man.styles` (lidos como css) entram e a confiança fica `parcial`; a regra e o trecho saem dessa visão incompleta |
 | 3 | "Visível" é estático | Vale `hidden`, `display:none` inline, regra CSS de topo `#id`/`.cls` e diálogo sem `open`; classe ligada por JS, `@media` e seletor composto não contam |
 | 4 | Painéis visíveis por padrão ficam dentro da tela | Só um elemento que nasce oculto vira região de painel; os visíveis contam nos elementos da tela que os contém |
-| 5 | A estimativa de planos de um mock desmontado é aproximada | Com várias raízes no `<body>` o loader acrescenta um root sintético, então a estimativa fica 1 abaixo (imaterial frente ao teto de 1.500); o layout montado usa `nodes.length` real |
+| 5 | A estimativa de planos de um mock desmontado é aproximada | Com vários filhos no `<body>`, o L0 é o próprio `<body>`, que a estimativa não conta: ela fica 1 abaixo (imaterial frente ao teto de 1.500); o layout montado usa `nodes.length` real |
 | 6 | `.ts/.js` por regex = confiança baixa | Regiões de marcador contam só em `cob_reg` (Elem. `—`) e o modal avisa "App renderizado por JS" |
 | 7 | Tetos por arquivo (HTML/CSS 3 MB, script 256 KB) e de scripts (200 arquivos, 8 MB no total) | Um arquivo acima do próprio teto é pulado sozinho, e passar de 200 scripts ou de 8 MB também; todos marcam a varredura como parcial ("Varredura parcial: arquivos ou tamanho acima dos tetos; parte da pasta ficou fora.") |
 | 8 | Sem teste automatizado: `.zip` cujo `base` não existe, teto de 8 MB de scripts e a marca de parcial do teto por arquivo em `collectZipFiles` | Fechado (S9.1e Task 4): `connectZip` (e2e/folder-helpers.js) abre um `.zip` de verdade pelo menu; testes `Coverage_Zip_*` e `Coverage_Folder_ScriptBytesCap_*` em e2e/coverage.spec.js |
@@ -616,7 +640,7 @@ loadSpread(seq, ctx) ── ++spreadSeq; poda as entradas do ativo e as não esc
    │   lodSnapshot: buildMockDom(man, layout, {active:false, state})      leitura quieta, não toca em host
    │      ├ seq/spreadSeq vencidos ─▶ null (descarta)
    │      ├ mock ausente, vazio, ilegível ou sem nós ─▶ {unavailable:true}
-   │      └ host temporário offscreen (data-lod-host): mountMockDom ─▶ hostAttrs ─▶ scanRoot(maxDepth:1) ─▶ remove o host
+   │      └ host temporário offscreen (data-lod-host): mountMockDom ─▶ scanRoot(maxDepth:1) ─▶ remove o host
    ▼
 spreadFrozen: id ─▶ {nodes, pageW, pageH, full, count} | {unavailable}        (state.spreadRev++ a cada mudança)
    │ trocar de layout com Espalhar ligado: freezeLeaving(saindo, entrando) — o que sai vira retrato cheio (full:true),
@@ -650,9 +674,9 @@ clique num LodPlane (sem arrasto) ─▶ activateFromLod(layoutId, nodeId) ─�
 
 | Peça | Contrato |
 |---|---|
-| `buildMockDom(man, layout, opts)` | async e **só lê e monta**: lê mock, CSS e dc, roda `buildProjectFromHtml` e devolve `{rootEl, styleText, built, html, css, mockPath, dcFile, dcText, warn, dc}`, ou `{missing}`, `{empty}`, `{stale}`. Nunca toca num host nem nos singletons do loader (`mockRoot`, `els`, `loaded`, `watch`, `hostApplied`, `ResizeObserver`). Só `opts.active` (o loader) acrescenta o hoist de fontes, as checagens `isStale` e o registro de mtimes |
+| `buildMockDom(man, layout, opts)` | async e **só lê e monta**: lê mock, CSS e dc, roda `buildProjectFromHtml` e devolve `{rootEl, styleText, built, html, css, mockPath, dcFile, dcText, warn, dc}`, ou `{missing}`, `{empty}`, `{stale}`. Nunca toca num host nem nos singletons do loader (`mockRoot`, `pageEl`, `els`, `loaded`, `watch`, `ResizeObserver`). Só `opts.active` (o loader) acrescenta o hoist de fontes, as checagens `isStale` e o registro de mtimes |
 | `mountMockDom(host, mb, active)` | **síncrono**: monta o resultado no shadow root do host. Recusa o host do palco quando `active` é falso (nunca o esvazia). O `loadProject` o chama logo depois do último `seq !== loadSeq`, no mesmo tick das escritas de singleton; quem chama com `active` falso é dono da checagem de `seq` depois do `await` e de remover o host |
-| `scanRoot(host, root, {maxDepth})` | percorre e devolve `{nodes, byId, els, maxDepth}` sem `setState`; `scan()` o chama e faz o resto |
+| `scanRoot(host, root, {maxDepth})` | percorre e devolve `{nodes, byId, els, maxDepth, page}` sem `setState`; `scan()` o chama e faz o resto |
 | `readText(path, quiet)` | `quiet` não grava `this.mtimes[path]`: a leitura LOD de um CSS compartilhado não pode mascarar uma edição externa que o `writeText` deve recusar |
 
 **Cena.** Com `spreadView()` nulo, `scene()` monta o mesmo filho único de antes. Com ele, uma `div[data-spread-page="<id>"]` por página (chave = id do layout, `translateX(offs[i])`): a ativa embrulha os `planes` de sempre e leva um rótulo (`--sel`) e uma moldura L0; as demais são `pointer-events:none`, com rótulo `Nome · LOD` (retrato cheio: só o nome) e um `LodPlane` por nó. `LodPlane` não leva `data-plane` (usa `data-lod-plane` e `data-layout`), então `planeCensus`, hit-tests e culling do ativo não mudam; desenha só a caixa (fundo por profundidade, raio, opacidade `.5 · n.opacity`) em `translateZ(depth · spacing)` e, como o board, borda tracejada `rgba(173,181,190,.45)` no LOD e sólida `.35` no retrato cheio. Os elementos de cada página LOD ficam em `_lodEls` por (retrato, espaçamento, deslocamento, nome, tamanho, hover), então um render de arrasto reaproveita o mesmo elemento React. Os retratos honram `flat` (espaçamento 0) e ignoram explodir/recolher, `isoId`, solo e foco de camada do ativo.
