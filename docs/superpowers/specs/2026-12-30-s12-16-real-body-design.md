@@ -161,7 +161,7 @@ A S12.2a e a S12.4c já estão em `develop`. O desenho foi conferido no código 
 
 | # | Dado | Então |
 |---|---|---|
-| A1 | Toda fixture que abre (31 de 32 hoje; `results` não abre), página real e palco, com a janela do navegador do tamanho do layout e a raiz do editor com o `font-size` calculado do `<html>` da página real, só no teste, para isolar o `rem` | Zero diferença de `getComputedStyle`, e de posição e tamanho com folga de 0,05px. Fora da comparação: variáveis `--*`, `*-origin`, `animation*`, `transition*`. Sem exceção por fixture. `<html>` e `<body>` também, fora `display`, `view-transition-name` e o que § Limites cita |
+| A1 | Toda fixture que abre, em cada layout e estado de mock (37 casos em 31 fixtures hoje; fica de fora quem não tem `layers.json` ou cujo mock não existe), página real e palco, com a janela do navegador do tamanho do layout e a raiz do editor com o `font-size` calculado do `<html>` da página real, só no teste, para isolar o `rem` | Zero diferença de `getComputedStyle`, também em `::before` e `::after`, e de posição e tamanho com folga de 0,05px. Fora da comparação: variáveis `--*`. Sem exceção por fixture. `<html>` e `<body>` também, fora `display` e `view-transition-name` do `<html>`. As folhas lidas pelo loader mantêm arquivo, mídia e ordem |
 | A2 | Os quatro casos de § Contexto, com vários filhos e com filho único | Mesmos valores da página, `<body>` incluído; editar `color` de `.x` mira `html body .x` |
 | A3 | Cada fixture, antes e depois | Mesmos ids, profundidades e nomes de camada |
 | A4 | Sessão com pendências gravada antes da mudança, uma delas em `html{}` numa página de vários filhos | Reabre com as mesmas pendências nos mesmos elementos; a de `html{}` é recusada com motivo; editar de novo a mesma propriedade do L0 mira `body` e é gravado |
@@ -188,7 +188,7 @@ A1 a A10 e A12 a A14 viram teste automático. A1 relê a pasta de fixtures, para
 | Fundo da página | A folha não repete `background-size`, `position` nem `repeat` |
 | Nome e tag do L0 | Com vários filhos a tag passa de `div` a `body`; com só um `<dialog>` e `<body class>`, o nome passa da classe a `body` |
 | `position: fixed` | Continua preso ao host, como hoje |
-| Rolagem | `overflow` do `<body>` não passa para a janela: não há janela no palco. Com ele, a margem dos filhos fica dentro da caixa do `<body>`, que sai mais alta que na página. Se ela se fundiria com a do `<body>`, os filhos descem: com `body{overflow-x:hidden}`, margem padrão e `<h1>`, y de 29,44 contra 21,44. Com `margin:0` são iguais. A1 não compara posição quando o `<body>` tem `overflow` e margem |
+| Rolagem | `overflow` do `<body>` não passa para a janela: não há janela no palco. Com ele, a margem dos filhos fica dentro da caixa do `<body>`, que sai mais alta que na página. Se ela se fundiria com a do `<body>`, os filhos descem: com `body{overflow-x:hidden}`, margem padrão e `<h1>`, y de 29,44 contra 21,44. Com `margin:0` são iguais. Nenhuma fixture cai nesse caso, então A1 não o isenta |
 | `vh` e `vw` | Seguem a janela do editor, não o layout. Já é assim hoje, mas o `min-height:100%` do `<div>` escondia: o L0 de `axai` (`min-height:100vh`) passa de 1600 a 760 numa janela de 760 |
 | Contenção | Com `contain`, `container-type` ou `content-visibility` no `<html>` ou no `<body>`, o navegador não propaga o fundo do `<body>`; a folha propaga |
 | Irmãos do `<html>` | O `<style>` é irmão: `html:last-child` e `html:only-child` não casam |

@@ -741,8 +741,32 @@
     ["0.0",1,".title"],
     ["0.1",1,".box"]
   ],
+  "multi-layout config": [
+    ["0",0,"body"],
+    ["0.0",1,".title"],
+    ["0.1",1,".panel"],
+    ["0.2",1,"#cfg-field"]
+  ],
+  "multi-layout main/filled": [
+    ["0",0,"body"],
+    ["0.0",1,".title"],
+    ["0.1",1,".box"],
+    ["0.2",1,".box"]
+  ],
+  "multi-layout replay": [
+    ["0",0,"body"],
+    ["0.0",1,".title"],
+    ["0.1",1,".bar"],
+    ["0.2",1,"#rpl-frame"],
+    ["0.3",1,"#rpl-frame2"]
+  ],
   "multi-state": [
     ["0",0,"#b"]
+  ],
+  "multi-state main/csv-loaded": [
+    ["0",0,"body"],
+    ["0.0",1,".box"],
+    ["0.1",1,".box"]
   ],
   "nested-oklch": [
     ["0",0,".shell"],
@@ -1499,6 +1523,17 @@
     ["0.0",1,".shell"],
     ["0.0.0",2,"img"],
     ["0.0.1",2,".t"]
+  ],
+  "snap-fidelity main/plain": [
+    ["0",0,"#app · snapshot"],
+    ["0.0",1,".shell"],
+    ["0.0.0",2,"img"],
+    ["0.0.1",2,".t"]
+  ],
+  "snap-fidelity main/self": [
+    ["0",0,".shell · snapshot"],
+    ["0.0",1,".shell"],
+    ["0.0.0",2,".t"]
   ],
   "snap-multi": [
     ["0",0,".page · snapshot"],
