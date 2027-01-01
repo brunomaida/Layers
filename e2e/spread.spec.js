@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readNodes } from './tree-helpers.js';
-import { act, open, reloadWith } from './ctx-helpers.js';
+import { act, open, project, reloadWith } from './ctx-helpers.js';
 import { connectFixture, readDisk } from './folder-helpers.js';
 import { planeCensus } from './perf-helpers.js';
 
@@ -524,15 +524,57 @@ test('Spread_FullFrozenPage_IsDrawnAsTheBoardDimMode', async ({ page }) => {
   await switchTo(page, 'config'); await settled(page, 3); await flush(page);
   const look = await page.evaluate(() => {
     const of = (id) => [...document.querySelectorAll('[data-spread-page="' + id + '"] [data-lod-plane]')].map((e) => { const cs = getComputedStyle(e); return { op: cs.opacity, style: cs.borderTopStyle, color: cs.borderTopColor, bg: cs.backgroundColor }; });
-    return { full: of('main'), lod: of('replay') };
+    return { full: of('main'), lod: of('replay'), sheets: [...document.querySelectorAll('[data-lod-sheet]')].map((e) => getComputedStyle(e).backgroundColor) };
   });
   expect(look.full.length).toBeGreaterThan(0);
   look.full.forEach((p) => { expect(p.style).toBe('solid'); expect(p.color).toBe('rgba(173, 181, 190, 0.35)'); expect(Number(p.op)).toBeLessThanOrEqual(0.5); });
   look.lod.forEach((p) => { expect(p.style).toBe('dashed'); expect(p.color).toBe('rgba(173, 181, 190, 0.45)'); });
-  // board backgrounds: depth 0 rgba(14,17,22,.9), deeper planes bg1 at .3 (same for dim and lod)
-  expect(look.lod[0].bg).toBe('rgba(14, 17, 22, 0.9)');
+  // board backgrounds: the sheet of the page rgba(14,17,22,.9), none on depth 0, deeper planes bg1 at .3 (same for dim and lod)
+  expect(look.sheets).toEqual(Array(2).fill('rgba(14, 17, 22, 0.9)'));
+  for (const list of [look.lod, look.full]) expect(list[0].bg).toBe('rgba(0, 0, 0, 0)');
   expect(new Set(look.lod.slice(1).map((p) => p.bg)).size).toBe(1);
   expect(look.lod[1].bg).toMatch(/^rgba\(\d+, \d+, \d+, 0\.3\)$/);
+});
+
+// Two layouts whose <body> is shorter than the page of 600 x 400, side by side.
+async function shortBodies(page) {
+  const two = '<p class="a">a</p><p>b</p>', html = (body) => `<!doctype html><html><body>${body}</body></html>`;
+  await project(page, { body: '', css: '.a{width:200px;height:40px}', man: { layouts: ['main', 'two'].map((id) => ({ id, name: id, mock: id + '.html' })) }, files: [['main.html', html(two)], ['two.html', html(two)]] });
+  await act(page, 'spreadOn', true);
+  await settled(page, 1);
+  await flush(page);
+  await page.waitForTimeout(450);
+}
+const lodSheet = (page) => page.evaluate(() => [...document.querySelectorAll('[data-lod-sheet]')].map((e) => { const c = getComputedStyle(e); return { page: e.parentElement.dataset.spreadPage, after: !!e.previousElementSibling && e.previousElementSibling.hasAttribute('data-spread-label'), size: [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight], transform: e.style.transform, cursor: e.style.cursor, bg: c.backgroundColor, op: c.opacity, pe: c.pointerEvents }; }));
+
+test('Spread_ShortBody_KeepsAFullPlate', async ({ page }) => {
+  await shortBodies(page);
+  const plate = [{ page: 'two', after: true, size: [0, 0, 600, 400], transform: 'translateZ(-0.5px)', cursor: '', bg: 'rgba(14, 17, 22, 0.9)', op: '0.5', pe: 'auto' }];
+  expect(await page.evaluate(() => window.__logic.spreadFrozen.get('two').nodes[0].h)).toBeLessThan(200);
+  expect(await lodSheet(page)).toEqual(plate);
+  await holdOrbit(page);
+  expect((await lodGroups(page)).find((p) => p.id === 'two').groups).toBeGreaterThan(0);
+  expect(await lodSheet(page)).toEqual(plate);
+  await page.mouse.up();
+  await page.waitForTimeout(450);
+  const at = await page.evaluate(() => { const r = document.querySelector('[data-lod-sheet]').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height * .8, e = document.elementFromPoint(x, y); return { x, y, sheet: !!e && e.hasAttribute('data-lod-sheet') }; });
+  expect(at.sheet).toBe(true);
+  await page.mouse.move(at.x, at.y);
+  await expect.poll(() => page.evaluate(() => window.__logic.state.lodHover)).toBe('two:0');
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(() => activeId(page)).toBe('two');
+  await loadedNow(page);
+  expect(await sel(page)).toBe('0');
+});
+
+test('SpreadLod_ActivePlaneUnderTheLodSheet_Wins', async ({ page }) => {
+  await shortBodies(page);
+  const got = await page.evaluate(() => { // the sheet on top of an active plane, as two turned pages can overlap
+    const l = window.__logic, sheet = document.querySelector('[data-lod-sheet]'), plane = document.querySelector('[data-plane="0.0"]'), real = document.elementsFromPoint;
+    document.elementsFromPoint = () => [sheet, plane];
+    try { return l.activePlaneAt({ target: sheet, clientX: 0, clientY: 0 }).dataset.plane; } finally { document.elementsFromPoint = real; }
+  });
+  expect(got).toBe('0.0');
 });
 
 test('Spread_Off_ReleasesTheLodElementCache', async ({ page }) => {
@@ -1136,7 +1178,7 @@ test('SpreadLod_Hover_IsNotTrackedWhileDragging', async ({ page }) => {
   const p = await lodPick(page, 'config');
   const from = await page.evaluate((src) => { // an empty stage point: inside the stage, on neither a plane nor a control
     const st = eval(src), r = st.getBoundingClientRect();
-    for (let y = r.top + 40; y < r.bottom - 80; y += 20) for (let x = r.left + 40; x < r.right - 40; x += 20) { const e = document.elementFromPoint(x, y); if (e && st.contains(e) && !e.closest('[data-lod-plane],[data-plane],button,[data-spread-pop],[data-layout-strip]')) return { x, y }; }
+    for (let y = r.top + 40; y < r.bottom - 80; y += 20) for (let x = r.left + 40; x < r.right - 40; x += 20) { const e = document.elementFromPoint(x, y); if (e && st.contains(e) && !e.closest('[data-lod-plane],[data-lod-sheet],[data-plane],button,[data-spread-pop],[data-layout-strip]')) return { x, y }; }
     return null;
   }, STAGE_JS);
   expect(from).not.toBeNull();
@@ -1806,7 +1848,7 @@ test('SpreadDraw_TotalAtLimit_KeepsFull', async ({ page }) => {
 // An empty stage point (neither a plane nor a control): where a press starts an orbit
 const emptyStagePoint = (page) => page.evaluate((src) => {
   const st = eval(src), r = st.getBoundingClientRect();
-  for (let y = r.top + 40; y < r.bottom - 80; y += 20) for (let x = r.left + 40; x < r.right - 40; x += 20) { const e = document.elementFromPoint(x, y); if (e && st.contains(e) && !e.closest('[data-lod-plane],[data-plane],button,[data-spread-pop],[data-layout-strip]')) return { x, y }; }
+  for (let y = r.top + 40; y < r.bottom - 80; y += 20) for (let x = r.left + 40; x < r.right - 40; x += 20) { const e = document.elementFromPoint(x, y); if (e && st.contains(e) && !e.closest('[data-lod-plane],[data-lod-sheet],[data-plane],button,[data-spread-pop],[data-layout-strip]')) return { x, y }; }
   return null;
 }, STAGE_JS);
 async function holdOrbit(page) {

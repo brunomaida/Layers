@@ -2197,7 +2197,7 @@ test('Mesa_CoresDasCamadas_TresRampas', async ({ page }) => {
   // the 0.25 fill only on a plane with nothing of its own to show
   const fills = await page.evaluate(() => {
     const { nodes, selId, maxDepth } = window.__logic.state;
-    const own = (n) => n.hasBg || n.hasBorder || n.svg || n.bgImg !== 'none';
+    const own = (n) => n.hasBg || n.onSheet || n.hasBorder || n.svg || n.bgImg !== 'none';
     const at = (n) => document.querySelector(`[data-ui="mesa"] [data-plane="${n.id}"]`).style.backgroundColor;
     const empty = nodes.find((n) => n.id !== selId && !own(n) && !n.text), text = nodes.find((n) => n.id !== selId && !own(n) && n.text);
     const hex = window.LayersCore.rampColor('Alternada', empty.depth, maxDepth);

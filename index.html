@@ -1446,7 +1446,7 @@ const Plane = React.memo(function Plane(p) {
   const { n, z, dim, op, sel, hov, onLayer, showWire, soloOff, tr, interact, fs, wa, spacing, H, dragging, culled, lv } = p;
       const tint = lv && spacing > 0 && !sel && !hov && !onLayer ? lv : null; // Light Table: the level color of a separated plane
       const st = { position: 'absolute', left: n.x, top: n.y, width: n.w, height: n.h, transform: dragging ? undefined : 'translateZ(' + z + 'px)', transition: dragging ? undefined : tr, contain: 'layout paint', willChange: dragging ? undefined : 'auto',
-        background: n.hasBg ? n.bg : tint && !n.text && !n.hasBorder && !n.svg && n.bgImg === 'none' ? tint + '40' : 'transparent', backgroundImage: n.bgImg !== 'none' ? n.bgImg : undefined,
+        background: n.hasBg ? n.bg : tint && !n.onSheet && !n.text && !n.hasBorder && !n.svg && n.bgImg === 'none' ? tint + '40' : 'transparent', backgroundImage: n.bgImg !== 'none' ? n.bgImg : undefined,
         borderTop: n.borders[0], borderRight: n.borders[1], borderBottom: n.borders[2], borderLeft: n.borders[3], borderRadius: n.radius, boxShadow: n.shadow !== 'none' && spacing === 0 ? n.shadow : 'none',
         opacity: op, boxSizing: 'border-box', color: n.color, font: n.font, letterSpacing: n.ls, textTransform: n.tt, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: interact ? 'crosshair' : 'pointer', pointerEvents: soloOff ? 'none' : 'auto',
         outline: sel ? '2px solid var(--sel)' : hov ? '1px solid var(--selHover)' : onLayer ? '1px solid rgba(var(--selRgb),' + ((0.25 + fs * 0.5) * 0.8).toFixed(2) + ')' : tint ? '1px solid ' + tint : showWire ? '1px solid rgba(' + (wa > .6 ? '201,209,217' : '139,148,158') + ',' + wa.toFixed(2) + ')' : 'none', outlineOffset: sel ? 1 : 0 };
@@ -1465,7 +1465,7 @@ const Plane = React.memo(function Plane(p) {
 // Page skeleton (Light Table): the outline of an element over its plane, dashed where it only groups others; text turns into bars, an image into a crossed box.
 const BONE_IMG = /^(img|canvas|video)$/, BONE_BOX = /^(img|canvas|video|iframe|input|select|textarea)$/;
 const isImage = n => !!n.svg || BONE_IMG.test(n.tag), hasBars = n => !!n.text && !isImage(n); // the text of a canvas or a video is only its fallback
-const painted = n => n.hasBg || n.bgImg !== 'none' || n.hasBorder || n.shadow !== 'none';
+const painted = n => n.hasBg || n.onSheet || n.bgImg !== 'none' || n.hasBorder || n.shadow !== 'none';
 // One bar per line of text, in the content box and on the side the text is aligned to.
 const textBars = (n, color) => {
   const m = /([\d.]+)px\/([\d.]+)?/.exec(n.font) || [0, 0], size = +m[1], line = +m[2] || size * 1.2, bar = size / 2;
@@ -1487,11 +1487,22 @@ const NAME_FONT = "'Mesa Archivo','Helvetica Neue',Arial,sans-serif";
 const nameRuler = document.createElement('canvas').getContext('2d');
 const nameWidth = text => { nameRuler.font = '600 12px ' + NAME_FONT; return nameRuler.measureText(text).width; };
 
+// The page's own background, behind every layer: no selection, no hover, not in the tree. The author's color and image go over the page's default one.
+const PageSheet = React.memo(function PageSheet({ page, z, op, tr, w, h }) {
+  return React.createElement('div', { 'data-page-sheet': '', style: { position: 'absolute', left: 0, top: 0, width: w, height: h, transform: 'translateZ(' + z + 'px)', transition: tr, contain: 'layout paint', opacity: op, pointerEvents: 'none',
+    backgroundColor: page.canvas, backgroundImage: (page.bgImg !== 'none' ? page.bgImg + ',' : '') + 'linear-gradient(' + page.bg + ',' + page.bg + ')' } });
+});
+
 // S9.1c: plano de outro layout no Espalhar (retrato congelado): sem data-plane, sem handlers, sem hit-test; como o board: LOD = borda tracejada, retrato cheio (dim) = borda continua .35, opacidade .5 e fundo por profundidade
 // Task 6: the plane takes clicks (activate its layout on that node) and a hover highlight; `H` is the component's stable handler bag, `hot` the only prop that changes on hover. The cursor comes from the page div (an inline cursor here would make planeCensus count it).
+// The plate of a frozen page, at the size of the page; it acts as the plane of its root.
+const LodSheet = React.memo(function LodSheet({ lid, w, h, H }) {
+  return React.createElement('div', { 'data-lod-sheet': '', style: { position: 'absolute', left: 0, top: 0, width: w, height: h, transform: 'translateZ(-0.5px)', contain: 'layout paint', background: 'rgba(14,17,22,.9)', opacity: .5, pointerEvents: 'auto' },
+    onClick: e => H.lodClick(lid, '0', e), onDoubleClick: H.lodDbl, onMouseEnter: e => H.lodEnter(lid, '0', e), onMouseLeave: H.lodLeave });
+});
 const LodPlane = React.memo(function LodPlane({ n, z, lid, full, hot, H, dragging, culled }) {
   return React.createElement('div', { 'data-lod-plane': n.id, 'data-layout': lid, ...(hot ? { 'data-lod-hot': '' } : null), style: { position: 'absolute', left: n.x, top: n.y, width: n.w, height: n.h, transform: dragging ? undefined : 'translateZ(' + z + 'px)', contain: 'layout paint', display: culled ? 'none' : undefined,
-    background: hot ? 'rgba(var(--selRgb),.16)' : n.depth === 0 ? 'rgba(14,17,22,.9)' : 'rgba(var(--bg1Rgb),.3)', border: hot ? '1px solid var(--sel)' : full ? '1px solid rgba(173,181,190,.35)' : '1px dashed rgba(173,181,190,.45)', borderRadius: n.radius, opacity: hot ? .9 : 0.5 * n.opacity, boxSizing: 'border-box', pointerEvents: 'auto' },
+    background: hot ? 'rgba(var(--selRgb),.16)' : n.depth === 0 ? 'transparent' : 'rgba(var(--bg1Rgb),.3)', border: hot ? '1px solid var(--sel)' : full ? '1px solid rgba(173,181,190,.35)' : '1px dashed rgba(173,181,190,.45)', borderRadius: n.radius, opacity: hot ? .9 : 0.5 * n.opacity, boxSizing: 'border-box', pointerEvents: 'auto' },
     onClick: e => H.lodClick(lid, n.id, e), onDoubleClick: H.lodDbl, onMouseEnter: e => H.lodEnter(lid, n.id, e), onMouseLeave: H.lodLeave });
 });
 
@@ -1813,7 +1824,7 @@ const useLocalFaces = (href, warn) => {
 // documento, com cada url() relativa lida da pasta e trocada por blob. url() remota é descartada.
 const loadInterSize = () => { const o = CONF.ui.interSize; return o && o.w ? { split: 210, ...o } : { w: 580, h: 0, split: 210 }; };
 class Component extends DCLogic {
-  state = { cfg: loadCfg(), hist: loadHist(), menu: null, menuPin: false, rightOpen: true, persp: UI === 'mesa' ? LayersCore.mesaPrefs(CONF.ui.mesa).persp : 1600, nodes: [], byId: {}, maxDepth: 0, selId: '0', force: [], hoverId: null, isoId: null, active: 0, solo: false,
+  state = { cfg: loadCfg(), hist: loadHist(), menu: null, menuPin: false, rightOpen: true, persp: UI === 'mesa' ? LayersCore.mesaPrefs(CONF.ui.mesa).persp : 1600, nodes: [], byId: {}, page: null, maxDepth: 0, selId: '0', force: [], hoverId: null, isoId: null, active: 0, solo: false,
     yaw: 0, tilt: 0, zoom: 1, panX: 0, panY: 0, focus: null, spacing: 90, flat: UI === 'mesa', explodeFrom: null, collapseAt: null, ctx: null, dragging: false, stageW: 800, stageH: 600, interact: false,
     project: null, coverage: null, spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadRev: 0, spreadMenu: false, lodHover: null, pageW: 1280, pageH: 760, interSel: 'mode', interSize: loadInterSize(), gearAnchor: null, interResizing: false, cbOpen: null, cbHover: null, measure: false, bmOpen: false, bmHover: null,
     buf: {}, units: {}, changes: [], history: [], modal: null, dir: null, dirName: '', booted: false, scope: 'ask', pending: null, remember: true, ajOpen: true, diff: null, requests: [], reqSel: null, mdOpen: false,
@@ -2279,7 +2290,7 @@ class Component extends DCLogic {
       const drift = LayersCore.layoutDrift(mockMt, mt, this.driftAck); this.setState({ drift: drift.length ? drift : null });
     } catch (e) {}
   }
-  unloadProject(why) { this.camMoved = this.isoMoved = this.branchMoved = false; this.hiddenEls.clear(); this.dropForce(); this.clearSpread(); this.clearProbe(); this.watchLayouts = {}; this.setState({ spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadMenu: false, lodHover: null, ...this.normalCam }); this.normalCam = null; this.normalCamOwner = null; this.pendingSpread = null; this.viewCache = Object.create(null); this.resetUndo(); this.pendingReady = false; this.pendingReqOnly = false; this.reqFloor = 0; this.otherRequests = Object.create(null); this.loadedSeq = this.loadSeq; this.dc = null; const host = this.pageRef.current; if (host && host.shadowRoot) host.shadowRoot.innerHTML = ''; this.dropFaces(); if (this.mo) this.mo.disconnect(); this.mockRoot = null; this.pageEl = null; this.sheets = null; this.origin = null; this.hits = null; this.loaded = null; this.structural = []; this.maskedCss = []; this.driftAck = {}; this.els = {}; this.varIdx = {}; this.setState({ project: null, coverage: null, layoutBadges: Object.create(null), layoutPend: Object.create(null), drift: null, loadError: why || null, nodes: [], byId: {}, maxDepth: 0, selId: '0', isoId: null, changes: [], requests: [], reqSel: null, mdOpen: false, buf: {}, units: {}, focus: null, active: 0, solo: false, explodeFrom: null, collapseAt: null, ctx: null, hidden: null }); }
+  unloadProject(why) { this.camMoved = this.isoMoved = this.branchMoved = false; this.hiddenEls.clear(); this.dropForce(); this.clearSpread(); this.clearProbe(); this.watchLayouts = {}; this.setState({ spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadMenu: false, lodHover: null, ...this.normalCam }); this.normalCam = null; this.normalCamOwner = null; this.pendingSpread = null; this.viewCache = Object.create(null); this.resetUndo(); this.pendingReady = false; this.pendingReqOnly = false; this.reqFloor = 0; this.otherRequests = Object.create(null); this.loadedSeq = this.loadSeq; this.dc = null; const host = this.pageRef.current; if (host && host.shadowRoot) host.shadowRoot.innerHTML = ''; this.dropFaces(); if (this.mo) this.mo.disconnect(); this.mockRoot = null; this.pageEl = null; this.sheets = null; this.origin = null; this.hits = null; this.loaded = null; this.structural = []; this.maskedCss = []; this.driftAck = {}; this.els = {}; this.varIdx = {}; this.setState({ project: null, coverage: null, layoutBadges: Object.create(null), layoutPend: Object.create(null), drift: null, loadError: why || null, nodes: [], byId: {}, page: null, maxDepth: 0, selId: '0', isoId: null, changes: [], requests: [], reqSel: null, mdOpen: false, buf: {}, units: {}, focus: null, active: 0, solo: false, explodeFrom: null, collapseAt: null, ctx: null, hidden: null }); }
   // Varre a pasta conectada e devolve o texto dos arquivos dos `kinds` pedidos ('html'|'css'|'script'); `exclude` = nomes de pasta extras a pular; `base` = subpasta onde a varredura comeca (caminhos seguem relativos a raiz).
   async collectProjectFiles(dir, kinds, exclude, base) {
     const { depth: MAX_DEPTH, entries: MAX_ENTRIES, fileBytes: MAX_FILE_BYTES, totalBytes: MAX_TOTAL_BYTES, scriptBytes: MAX_SCRIPT_BYTES } = SCAN_MAX;
@@ -3396,9 +3407,10 @@ class Component extends DCLogic {
       refuse: unsaved(newSel) || (important && winner.block.layerKey ? 'Edição não criada: a regra ' + winner.sel.selector + ' usa !important dentro de uma @layer, e nenhuma regra nova a vence.'
         : hit && hit.block.conds.some(c => c.kind === 'other') ? 'Edição não criada: a regra ' + hit.sel.selector + ' está numa condição que uma regra nova não repete.' : null) };
   }
-  // Pure walk of root (measured against host): returns {nodes, byId, els, maxDepth}; opts.maxDepth caps the depth (default unlimited); no state writes.
+  // Pure walk of root (measured against host): returns {nodes, byId, els, maxDepth, page}; opts.maxDepth caps the depth (default unlimited); no state writes.
   scanRoot(host, root, opts = {}) {
     const rr = host.getBoundingClientRect(); const nodes = []; const byId = {}; const els = {}; let maxDepth = 0; const maxDepthCap = opts.maxDepth === undefined ? Infinity : opts.maxDepth;
+    const bgOf = cs => ({ bg: cs.backgroundColor, hasBg: cs.backgroundColor !== 'rgba(0, 0, 0, 0)', bgImg: cs.backgroundImage !== 'none' && !cs.backgroundClip.includes('text') ? cs.backgroundImage : 'none' });
     const walk = (el, id, depth, parent, src) => {
       let r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) {
@@ -3411,7 +3423,7 @@ class Component extends DCLogic {
       const text = kids.length === 0 && !isSvg ? (isInput ? (isCheck ? '' : el.value) : (el.textContent || '').trim()) : '';
       const bw = ['Top', 'Right', 'Bottom', 'Left'].map(k => parseFloat(cs['border' + k + 'Width']) || 0);
       const n = { id, depth, parent, tag, frozen: el.dataset.layersFrozen === 'canvas', capture: el.dataset.layersCapture || '', name: el.dataset.name || (el.classList && el.classList.length ? '.' + el.classList[0] : isInput ? 'input[' + el.type + ']' : tag), src: s, x: r.left - rr.left, y: r.top - rr.top, w: r.width, h: r.height,
-        bg: cs.backgroundColor, hasBg: cs.backgroundColor !== 'rgba(0, 0, 0, 0)', bgImg: cs.backgroundImage !== 'none' && !cs.backgroundClip.includes('text') ? cs.backgroundImage : 'none',
+        ...bgOf(cs),
         borders: ['Top', 'Right', 'Bottom', 'Left'].map((k, i) => bw[i] ? bw[i] + 'px ' + cs['border' + k + 'Style'] + ' ' + cs['border' + k + 'Color'] : 'none'), hasBorder: bw.some(v => v > 0),
         radius: cs.borderRadius, shadow: cs.boxShadow, color: cs.webkitTextFillColor === 'rgba(0, 0, 0, 0)' ? '#7aa8fa' : cs.color, opacity: parseFloat(cs.opacity),
         font: cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + '/' + cs.lineHeight + ' ' + cs.fontFamily, ls: cs.letterSpacing, tt: cs.textTransform, ta: cs.textAlign, jc: cs.justifyContent, pad: cs.padding,
@@ -3420,17 +3432,21 @@ class Component extends DCLogic {
       if (depth < maxDepthCap) kids.forEach((k, i) => walk(k, id + '.' + i, depth + 1, id, s)); // child index counts every child, so capped ids are a subset of the full walk's
     };
     walk(root, '0', 0, null, root.dataset.src || '');
-    return { nodes, byId, els, maxDepth };
+    // the background a browser paints on the whole window: that of <html>, else of <body>, over the page's default color
+    const html = pageOf(root), [head, body] = html.children, has = b => b.hasBg || b.bgImg !== 'none';
+    const ofHtml = bgOf(getComputedStyle(html)), ofBody = bgOf(getComputedStyle(body)), from = has(ofHtml) ? ofHtml : ofBody, l0 = byId['0'];
+    if (l0 && root.localName === 'body' && has(from) && (from === ofBody || !has(ofBody))) Object.assign(l0, { hasBg: false, bgImg: 'none', onSheet: true }); // the sheet paints it
+    return { nodes, byId, els, maxDepth, page: { canvas: getComputedStyle(head).backgroundColor, bg: from.bg, bgImg: from.bgImg } };
   }
   scan() {
-    const host = this.pageRef.current, root = this.mockRoot; if (!host || !root || !root.isConnected) { if (this.state.nodes.length) this.setState({ nodes: [], byId: {}, maxDepth: 0, selId: '0', isoId: null }); return; }
+    const host = this.pageRef.current, root = this.mockRoot; if (!host || !root || !root.isConnected) { if (this.state.nodes.length) this.setState({ nodes: [], byId: {}, page: null, maxDepth: 0, selId: '0', isoId: null }); return; }
     const stale = this.hitsStale; if (stale) this.refreshHits();
-    const { nodes, byId, els, maxDepth } = this.scanRoot(host, root);
+    const { nodes, byId, els, maxDepth, page } = this.scanRoot(host, root);
     this.els = els; if (stale && this.state.changes.length > 1) this.repaint(this.state.changes, this.state.changes); // another pending change may win a node now
     const selId = byId[this.state.selId] ? this.state.selId : '0';
     const ef = this.state.explodeFrom; // S3.5: raiz do ramo que sumiu no scan desfaz o ramo
     const hidden = this.hiddenIn(els), iso = this.state.isoId, br = this.branchInfo(), gone = id => !!hidden && hidden.all.has(id); // ids are positions: that of the isolation or of the branch may now be a hidden element's
-    this.setState({ nodes, byId, maxDepth, selId, hidden, isoId: iso && byId[iso] && !gone(iso) ? iso : null, ...(ef && !byId[ef] ? { explodeFrom: null, collapseAt: null } : {}), ...(this.state.ctx && !byId[this.state.ctx.id] ? { ctx: null } : {}) });
+    this.setState({ nodes, byId, page, maxDepth, selId, hidden, isoId: iso && byId[iso] && !gone(iso) ? iso : null, ...(ef && !byId[ef] ? { explodeFrom: null, collapseAt: null } : {}), ...(this.state.ctx && !byId[this.state.ctx.id] ? { ctx: null } : {}) });
     if (br && gone(ef)) this.setPlane(0); // as hideEl does
     this.releaseForce(selId); // the forced element may be gone, or its id taken by another
   }
@@ -3451,9 +3467,9 @@ class Component extends DCLogic {
   }
   // S3.5: stage context menu. `ctx` = {x, y, id} (cursor + target) plus the fitted position {fx, fy, flip} from fitCtx.
   ctxRef = React.createRef(); rdown = null;
-  // The plane an event aims at: its own target, or (target is a LOD plane of a frozen page, 3D can put it in front of an active plane) the topmost ACTIVE plane under the pointer. Null when none.
+  // The plane an event aims at: its own target, or (target is a LOD plane or the sheet of a frozen page, 3D can put it in front of an active plane) the topmost ACTIVE plane under the pointer. Null when none.
   activePlaneAt(e) {
-    const t = e.target, own = t && t.closest ? t.closest('[data-plane]') : null; if (own || !(t && t.closest && t.closest('[data-lod-plane]'))) return own;
+    const t = e.target, own = t && t.closest ? t.closest('[data-plane]') : null; if (own || !(t && t.closest && t.closest('[data-lod-plane], [data-lod-sheet]'))) return own;
     for (const el of document.elementsFromPoint(e.clientX, e.clientY)) { const p = el.closest ? el.closest('[data-plane]') : null; if (p) return p; }
     return null;
   }
@@ -3848,6 +3864,7 @@ class Component extends DCLogic {
   frame(id, keepZoom) {
     const s = this.state; const n = s.byId[id], gone = s.hidden && s.hidden.all; if (!n || (gone && gone.has(id))) return; this.camMoved = true; // nothing to frame where an element is hidden
     const set = s.nodes.filter(m => (m.id === id || m.id.startsWith(id + '.')) && !(gone && gone.has(m.id)));
+    if (id === '0') set.push({ ...n, x: 0, y: 0, w: s.pageW, h: s.pageH }); // the whole page, at the depth of its root
     if (UI === 'mesa' && this.branchInfo()) { this.frameBranch(n, set, keepZoom); return; }
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, d1 = n.depth; set.forEach(m => { x0 = Math.min(x0, m.x); y0 = Math.min(y0, m.y); x1 = Math.max(x1, m.x + m.w); y1 = Math.max(y1, m.y + m.h); d1 = Math.max(d1, m.depth); });
     const { spacing, yr, fit } = this.cam(); const tr = Math.abs(s.tilt) * Math.PI / 180; const zspan = (d1 - n.depth) * spacing;
@@ -4984,6 +5001,8 @@ class Component extends DCLogic {
     const planes = []; const leaf = []; let label = null; const zOf = {};
     if (!dragging || !this._boneS) this._boneS = Math.max(.24, fit * zoom); // the fit follows the angle: a drag keeps the scale it started with, and the memo of every Bone
     const bones = look.bones, boneS = this._boneS, stroke = px => Math.max(.1, Math.round(px / boneS * 10) / 10), groups = bones && this.groupsOf(), names = [], selDepth = byId[selId] ? byId[selId].depth : -1;
+    const shown = bones ? 1 - .96 * bones.bones / 100 : 1; let sheet = null;
+    const fade = (op, dim, sp, z, soloOff) => { if (hoverIds || hL != null) return dim ? op * oo : op; if (dim && dimOthers && sp > 0) op *= 0.35; if (UI !== 'mesa' && spacing > 0 && z > activeZ + spacing * 0.5) op *= 0.3; return soloOff ? Math.min(op, 0.08) : op; };
     nodes.forEach(n => {
       if (off(n.id)) return;
       let z, dim = false;
@@ -4993,11 +5012,11 @@ class Component extends DCLogic {
       const inBr = !!br && br.set.has(n.id); const sp = inBr ? s.spacing : spacing; if (inBr) z = LayersCore.branchZ(n.depth, br.root.depth, br.collapseAt, s.spacing); // S3.5: so o ramo ganha profundidade na vista plana
       const sel = n.id === selId, hov = n.id === hoverId, soloOff = solo && n.depth !== active;
       const culled = !!cull && !sel && !hov && !(sp === 0 && n.shadow !== 'none') && cull(n.x, n.y, n.w, n.h, z);
-      let op = n.opacity; if (hoverIds || hL != null) { if (dim) op *= oo; } else { if (dim && dimOthers && sp > 0) op *= 0.35; if (UI !== 'mesa' && spacing > 0 && z > activeZ + spacing * 0.5) op *= 0.3; if (soloOff) op = Math.min(op, 0.08); }
-      const boneOp = op; if (bones) op *= 1 - .96 * bones.bones / 100;
-      const onLayer = hL != null && layerSet.has(n.id); const showWire = wire && wa > 0 && !n.hasBg && !n.hasBorder && !n.text && !n.svg && !dim && sp > 0 && !soloOff;
+      const boneOp = fade(n.opacity, dim, sp, z, soloOff), op = boneOp * shown;
+      const onLayer = hL != null && layerSet.has(n.id); const showWire = wire && wa > 0 && !n.hasBg && !n.onSheet && !n.hasBorder && !n.text && !n.svg && !dim && sp > 0 && !soloOff;
       const pv = prev[n.id]; const dz = !pv || pv.z !== z; const dop = !pv || pv.op !== op; nextPrev[n.id] = { z: z, op: op };
       const ptr = (dragging || (!dz && !dop)) ? 'none' : (dz && dop) ? tr : dz ? 'transform .35s ease' : 'opacity .3s ease';
+      if (n.id === '0') sheet = { z: z - 1.5, op: fade(1, dim, sp, z, soloOff) * shown, tr: ptr }; // under the frame of a level, which is 1 px behind it
       zOf[n.id] = z; const pl = React.createElement(Plane, { key: n.id, n: n, z: z, dim: dim, op: op, sel: sel, hov: hov, onLayer: onLayer, showWire: showWire, soloOff: soloOff, tr: ptr, dragging: dragging, culled: culled, interact: interact, fs: fs, wa: wa, spacing: sp, H: this.H, lv: look.tint ? look.tint[n.depth] : null }); if (dragging) leaf.push({ id: n.id, z: z, el: pl }); else planes.push(pl);
       if (bones && (sel || !bones.boneGroups || !groups.has(n.id))) {
         const color = look.tint[n.depth], id = 'b:' + n.id, inSel = n.parent === selId;
@@ -5041,6 +5060,7 @@ class Component extends DCLogic {
     if (label) planes.push(label);
     // S4.9: durante o arrasto os planos de mesmo z dividem uma camada composta (wrapper sem hit-test; os planos mantem pointerEvents proprio)
     if (leaf.length) { const byPlane = {}; leaf.forEach(l => { byPlane[l.id] = l.el; }); planes.unshift(...LayersCore.groupPlanesByZ(leaf).map(g => React.createElement('div', { key: 'pg' + g.z, 'data-plane-group': '', style: { position: 'absolute', left: 0, top: 0, width: s.pageW, height: s.pageH, transform: 'translateZ(' + g.z + 'px)', willChange: 'transform', pointerEvents: 'none' } }, g.ids.map(id => byPlane[id])))); }
+    if (sheet && s.page) planes.unshift(React.createElement(PageSheet, { key: 'sheet', page: s.page, ...sheet, w: s.pageW, h: s.pageH }));
     const pageSt = { position: 'absolute', left: -s.pageW / 2, top: -s.pageH / 2, width: s.pageW, height: s.pageH, transformStyle: 'preserve-3d' };
     let kids;
     if (!sv) kids = React.createElement('div', { style: pageSt }, planes);
@@ -5066,7 +5086,7 @@ class Component extends DCLogic {
         }
         const mk = n => React.createElement(LodPlane, { key: n.id, n: n, z: n.depth * spacing, lid: id, full: !lod, hot: hv === id + ':' + n.id, H: this.H, dragging: dragging, culled: dragging && flags[j++] === 1 });
         const body = dragging ? grp.groups.map(g => React.createElement('div', { key: 'lg' + g.z, 'data-lod-group': '', style: { position: 'absolute', left: 0, top: 0, width: s.pageW, height: s.pageH, transform: 'translateZ(' + g.z + 'px)', willChange: 'transform', pointerEvents: 'none' } }, g.ns.map(mk))) : nodes.map(mk);
-        const el = React.createElement('div', { key: id, 'data-spread-page': id, style: { ...pageSt, transform: 'translateX(' + off + 'px)', pointerEvents: 'none', cursor: 'pointer' } }, [tag(id, name, false, lod), ...body]);
+        const el = React.createElement('div', { key: id, 'data-spread-page': id, style: { ...pageSt, transform: 'translateX(' + off + 'px)', pointerEvents: 'none', cursor: 'pointer' } }, [tag(id, name, false, lod), React.createElement(LodSheet, { key: 'sheet', lid: id, w: s.pageW, h: s.pageH, H: this.H }), ...body]);
         lodEls.set(id, { e, k, el, shallow, grp }); kids.push(el);
       });
       [...lodEls.keys()].forEach(id => { if (!seen.has(id)) lodEls.delete(id); });

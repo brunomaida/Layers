@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { act, edit, openSeed, project, readSeed, SEED_PAGE } from './ctx-helpers.js';
-import { connectEntries } from './folder-helpers.js';
+import { connectEntries, readDisk, SCREENS } from './folder-helpers.js';
 import { readNodes } from './tree-helpers.js';
 import '../lib/layers-core.js'; // classic script: publishes globalThis.LayersCore
 
@@ -468,4 +468,228 @@ test('Value_InlineOnBody_IsSearched', async ({ page }) => {
   await page.locator('[data-mesa="left"]').getByRole('searchbox', { name: 'Buscar elemento ou texto' }).fill('1.5rem');
   await act(page);
   await expect.poll(() => page.evaluate(() => [...(window.__logic.state.valHits?.map ?? [])])).toEqual([['0', 'padding: 1.5rem']]);
+});
+
+// ---- The sheet: the page's own background, drawn behind every layer. project() opens a page of 600 x 400.
+const CANVAS = { light: 'rgb(255, 255, 255)', dark: 'rgb(18, 18, 18)' }, CLEAR = 'rgba(0, 0, 0, 0)', NO_FILL = ['transparent', CLEAR];
+const SMALL = '<div class="x"><p class="y">a</p></div>', SMALL_CSS = '.x{width:200px;height:80px;margin:0}.y{margin:0}', TWO_KIDS = '<div class="x"><p class="y">a</p></div><p>b</p>';
+// What is drawn now: the sheet, its place and the plane of L0. null = no sheet.
+const sheetOf = (page) => page.evaluate(() => {
+  const e = document.querySelector('[data-page-sheet]'); if (!e) return null;
+  const z = (el) => parseFloat(/translateZ\((-?[\d.]+)px\)/.exec(el.style.transform)[1]), of = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+  const plane = document.querySelector('[data-plane="0"]'), group = plane.closest('[data-plane-group]'), c = getComputedStyle(e), p = getComputedStyle(plane);
+  return {
+    size: [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight], box: of(e), stage: of(window.__logic.stageRef.current), z: z(e), opacity: +e.style.opacity, events: c.pointerEvents, color: c.backgroundColor, image: c.backgroundImage, outline: c.outlineStyle, shadow: c.boxShadow,
+    first: e.parentElement.firstElementChild === e, isPlane: e.matches('[data-plane]') || !!e.closest('[data-plane]'), groups: document.querySelectorAll('[data-plane-group]').length,
+    plane: { z: z(group || plane), opacity: +plane.style.opacity, color: p.backgroundColor, image: p.backgroundImage, outline: p.outlineStyle },
+  };
+});
+// The colors of a strip of the screen, one [r, g, b] per pixel.
+const pixels = async (page, clip) => {
+  const png = (await page.screenshot({ clip, animations: 'disabled' })).toString('base64');
+  return page.evaluate(async (b64) => {
+    const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' })), ctx = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d');
+    ctx.drawImage(bmp, 0, 0);
+    const d = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+    return Array.from({ length: d.length / 4 }, (_, i) => [...d.slice(i * 4, i * 4 + 3)]);
+  }, png);
+};
+const settledView = (page) => page.waitForTimeout(450); // the planes ease over .35s
+// Seen from the front, the color at a point of the page that no layer covers.
+async function pagePixel(page, x = 300, y = 300) {
+  await act(page, 'setState', { flat: true, yaw: 0, tilt: 0 });
+  await page.mouse.move(0, 0);
+  await settledView(page);
+  const { box: [l, t, r, b] } = await sheetOf(page);
+  return (await pixels(page, { x: Math.round(l + (r - l) * x / 600), y: Math.round(t + (b - t) * y / 400), width: 1, height: 1 }))[0];
+}
+const near = (got, want, by = 2) => expect(Math.max(...got.map((v, i) => Math.abs(v - want[i]))), `${got} against ${want}`).toBeLessThanOrEqual(by);
+const rgbOf = (css) => css.match(/\d+/g).slice(0, 3).map(Number);
+const pageState = (page) => page.evaluate(() => window.__logic.state.page);
+
+for (const [name, { css = '', html, meta, body = SMALL }, bg, canvas, l0 = null] of [
+  ['Body', { css: 'body{background:rgb(10, 120, 30)}' }, 'rgb(10, 120, 30)', CANVAS.light],
+  ['Html', { css: 'html{background:rgb(10, 120, 30)}body{background:rgb(200, 0, 90)}', body: TWO_KIDS }, 'rgb(10, 120, 30)', CANVAS.light, 'rgb(200, 0, 90)'],
+  ['None', {}, CLEAR, CANVAS.light],
+  ['NoneSeveralChildren', { body: TWO_KIDS }, CLEAR, CANVAS.light],
+  ['NoneDark', { css: 'html{color-scheme:dark}' }, CLEAR, CANVAS.dark],
+  ['NoneDarkMeta', { meta: 'dark' }, CLEAR, CANVAS.dark],
+]) {
+  test(`Sheet_Background_FollowsThePage ${name}`, async ({ page }) => {
+    const opts = { body, css: SMALL_CSS + css };
+    await project(page, meta ? { ...opts, files: [['index.html', `<!doctype html><html><head><meta name="color-scheme" content="${meta}"></head><body>${body}</body></html>`]] } : opts);
+    expect(await pageState(page)).toEqual({ canvas, bg, bgImg: 'none' });
+    expect((await sheetOf(page)).color).toBe(canvas);
+    near(await pagePixel(page), rgbOf(bg === CLEAR ? canvas : bg), 1);
+    if (canvas === CANVAS.dark) expect((await onStage(page, '.y', 'color')).value).toBe('rgb(255, 255, 255)');
+    if (l0) expect((await sheetOf(page)).plane.color).toBe(l0);
+  });
+}
+
+const HALF_IMAGE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100%25' height='100%25' fill='%2300f' fill-opacity='.5'/%3E%3C/svg%3E")`;
+for (const [name, css, want] of [
+  ['Color', 'body{background:rgba(255,0,0,.5)}', [255, 127, 127]], ['ColorDark', 'html{color-scheme:dark}body{background:rgba(255,0,0,.5)}', [137, 9, 9]],
+  ['HtmlColor', 'html{background:rgba(255,0,0,.5)}', [255, 127, 127]],
+  ['Image', `body{background-image:${HALF_IMAGE}}`, [127, 127, 255]], ['ImageDark', `html{color-scheme:dark}body{background-image:${HALF_IMAGE}}`, [9, 9, 137]],
+  ['ImageOverColor', `body{background:${HALF_IMAGE} rgba(255,0,0,.5)}`, [127, 64, 191]],
+]) {
+  test(`Sheet_TranslucentBackground_BlendsWithCanvas ${name}`, async ({ page }) => {
+    await isolate(page);
+    await project(page, { body: SMALL, css: SMALL_CSS + css });
+    const tab = await realPage(page, await page.evaluateHandle(() => window.__logic)), [real] = await pixels(tab, { x: 300, y: 300, width: 1, height: 1 });
+    near(real, want);
+    await page.bringToFront();
+    near(await pagePixel(page), real);
+  });
+}
+
+for (const [name, ui, view] of [['atual', 'atual', null], ['mesa', 'mesa', null], ['mesaBranch', 'mesa', ['branchFrom', '0.0']], ['mesaBranchOfTheRoot', 'mesa', ['branchFrom', '0']]]) {
+  test(`Frame_RootSmallerThanThePage_FitsThePage ${name}`, async ({ page }) => {
+    await project(page, { body: SMALL, css: SMALL_CSS, ui });
+    if (view) await act(page, ...view);
+    await act(page, 'frame', '0');
+    await settledView(page);
+    const { box, stage } = await sheetOf(page);
+    for (const i of [0, 1]) { expect(box[i]).toBeGreaterThanOrEqual(stage[i]); expect(box[i + 2]).toBeLessThanOrEqual(stage[i + 2]); }
+  });
+}
+
+for (const [ui] of SCREENS) {
+  test(`Sheet_FlatView_KeepsTheLevelFrame ${ui}`, async ({ page }) => {
+    await project(page, { body: SMALL, css: 'body{margin:0}.x{width:600px;height:400px}.y{margin:0;position:relative;left:320px;top:200px;width:100px;height:40px}', ui });
+    await act(page, 'setState', { flat: true, yaw: 0, tilt: 0, hoverLayer: null });
+    await page.mouse.move(0, 0);
+    await settledView(page);
+    // the frame is 10 px outside its level: its left side, halfway down
+    const { box: [l, t, r, b] } = await sheetOf(page), at = [l + (r - l) * 310 / 600, t + (b - t) * 220 / 400], strip = { x: Math.round(at[0]) - 4, y: Math.round(at[1]), width: 8, height: 1 };
+    expect(new Set((await pixels(page, strip)).map(String))).toEqual(new Set(['255,255,255']));
+    await act(page, 'setState', { hoverLayer: 1 });
+    await settledView(page);
+    const frame = await page.evaluate(() => [...document.querySelector('[data-page-sheet]').parentElement.children].filter((e) => e.style.transform === 'translateZ(-1px)').length);
+    expect(frame).toBe(1);
+    expect((await sheetOf(page)).z).toBeLessThan(-1);
+    const seen = await pixels(page, strip), line = Math.max(...seen.flatMap((c) => c.map((v, i) => Math.abs(v - seen[0][i]))));
+    expect(line, seen.join(' ')).toBeGreaterThan(20);
+  });
+
+  test(`Sheet_OnStage_CoversThePageAndIsInert ${ui}`, async ({ page }) => {
+    await project(page, { body: SMALL, css: SMALL_CSS, ui });
+    const ids = await nodesOf(page), inert = { size: [0, 0, 600, 400], events: 'none', isPlane: false, first: true, z: -1.5, outline: 'none', shadow: 'none' };
+    for (const flat of [true, false]) {
+      await act(page, 'setState', { flat });
+      expect(await sheetOf(page), `flat ${flat}`).toMatchObject(inert);
+    }
+    expect(ids).toEqual(['0', '0.0']);
+    expect(await page.evaluate(() => [...document.querySelectorAll('[data-plane]')].map((e) => e.dataset.plane))).toEqual(ids);
+    await pagePixel(page);
+    const { box: [l, t, r, b] } = await sheetOf(page);
+    expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('[data-page-sheet], [data-plane]'), [(l + r) / 2, t + (b - t) * .75])).toBe(false);
+    await act(page, 'isolate', '0.0');
+    expect(await sheetOf(page)).toBe(null);
+    await act(page, 'isolate', '0');
+    expect(await sheetOf(page)).toMatchObject(inert);
+    await act(page, 'unloadProject');
+    expect([await sheetOf(page), await pageState(page)]).toEqual([null, null]);
+  });
+}
+
+test('Sheet_BodyIsL0_PaintsOnce', async ({ page }) => {
+  await project(page, { body: TWO_KIDS, css: `${SMALL_CSS}body{margin:0;height:400px;background:${HALF_IMAGE} rgba(255,0,0,.5)}` });
+  expect(await pageState(page)).toMatchObject({ bg: 'rgba(255, 0, 0, 0.5)', bgImg: expect.stringContaining('svg') });
+  expect((await nodesOf(page, (n) => [n.hasBg, n.bgImg, n.onSheet]))[0]).toEqual([false, 'none', true]);
+  expect((await sheetOf(page)).plane).toMatchObject({ color: CLEAR, image: 'none' });
+  near(await pagePixel(page), [127, 64, 191]); // the plane of L0 is over this point
+});
+
+test('Sheet_AfterASave_ShowsTheNewBackground', async ({ page }) => {
+  const css = 'body{background:red}', GREEN = 'rgb(0, 128, 0)', BLUE = 'rgb(0, 0, 255)';
+  await project(page, { body: TWO_KIDS, css });
+  const save = (value) => page.evaluate(async (value) => {
+    const l = window.__logic, commit = (s) => new Promise((r) => l.setState(s, r));
+    await commit({ selId: '0', scope: 'one' }); l.applyEdit('backgroundColor', value); await commit({});
+    l.openSave(); await commit({}); await l.makeDraft(); await commit({}); await l.approve(); await commit({ modal: null });
+  }, value);
+  for (const value of [GREEN, BLUE]) { // the second edit starts from a body{} already written
+    await save(value);
+    expect(await readDisk(page, 'style.css')).toContain(value);
+    await expect.poll(async () => (await pageState(page)).bg).toBe(value);
+    near(await pagePixel(page), rgbOf(value), 1);
+  }
+  await act(page, 'loadProject');
+  await expect.poll(async () => (await pageState(page))?.bg).toBe(BLUE);
+  near(await pagePixel(page), rgbOf(BLUE), 1);
+});
+
+test('Sheet_ViewModes_FollowThePlaneOfTheRoot', async ({ page }) => {
+  await project(page, { body: TWO_KIDS, css: `${SMALL_CSS}body{background:red;opacity:.5}`, ui: 'mesa' });
+  await act(page, 'select', '0.0.0');
+  const view = { flat: false, hoverLayer: null, solo: false, bones: false };
+  const modes = [['flat', { flat: true }, 1], ['exploded', {}, 1], ['levelOfTheRoot', { hoverLayer: 0 }, 1], ['otherLevel', { hoverLayer: 1 }, .13], ['onlyOneLevel', { solo: true, active: 1 }, .13], ['bones', { bones: true }, .04]];
+  await act(page, 'setMesa', { bones: 100 });
+  for (const [name, patch, opacity] of modes) {
+    await act(page, 'setState', { ...view, ...patch });
+    const s = await sheetOf(page);
+    expect(s, name).toMatchObject({ z: s.plane.z - 1.5, color: CANVAS.light, outline: 'none', shadow: 'none', events: 'none' });
+    expect(s.opacity, name).toBeCloseTo(opacity, 4);
+    expect(s.plane.opacity, name).toBeCloseTo(opacity / 2, 4); // the element's own opacity is not the page's
+  }
+  await act(page, 'setState', view);
+  await act(page, 'hideEl', '0.0');
+  expect((await sheetOf(page)).opacity).toBe(1);
+  await act(page, 'showAll');
+  for (const id of ['0.0', '0']) {
+    await act(page, 'branchFrom', id);
+    const s = await sheetOf(page);
+    expect([s.z - s.plane.z, s.opacity], `branch of ${id}`).toEqual([-1.5, 1]);
+    await act(page, 'branchClear');
+  }
+  await act(page, 'isolate', '0.0');
+  expect(await sheetOf(page)).toBe(null);
+  await act(page, 'isolate', '0');
+  expect(await sheetOf(page)).toMatchObject({ z: -1.5, opacity: 1 });
+  const { stage: [l, t, , b] } = await sheetOf(page);
+  await page.mouse.move(l + 60, (t + b) / 2);
+  await page.mouse.down();
+  for (const dx of [20, 60]) await page.mouse.move(l + 60 + dx, (t + b) / 2);
+  await page.locator('[data-plane-group]').first().waitFor({ state: 'attached' });
+  const drag = await sheetOf(page);
+  expect(drag).toMatchObject({ first: true, z: drag.plane.z - 1.5, opacity: 1, size: [0, 0, 600, 400] });
+  expect(drag.groups).toBeGreaterThan(0);
+  await page.mouse.up();
+});
+
+test('Sheet_OnlyOneLevelWithNoFocus_FadesWithTheRoot', async ({ page }) => {
+  await project(page, { body: TWO_KIDS, css: 'body{background:red;opacity:.5}' });
+  await act(page, 'setState', { flat: false, layerFocus: false, solo: true, active: 1, selId: '0.0' });
+  expect(await sheetOf(page)).toMatchObject({ opacity: .08, plane: { opacity: .08 } });
+});
+
+for (const [name, css, own] of [['Body', 'body{background:red}', true], ['BodyImage', `body{background:${HALF_IMAGE}}`, true], ['Html', 'html{background:red}', true], ['None', '', false]]) {
+  test(`Sheet_BodyIsL0_StillCountsAsPainted ${name}`, async ({ page }) => {
+    await project(page, { body: TWO_KIDS, css, ui: 'mesa' });
+    await act(page, 'select', '0.0');
+    await act(page, 'setState', { flat: false });
+    const fill = (await sheetOf(page)).plane.color;
+    if (own) expect(NO_FILL).toContain(fill); else expect(fill).toMatch(/, 0\.25\)$/);
+    expect(await page.evaluate(() => window.__logic.groupsOf().has('0'))).toBe(!own);
+  });
+
+  test(`Sheet_BodyIsL0_HasNoWireOfABox ${name}`, async ({ page }) => {
+    await project(page, { body: TWO_KIDS, css });
+    await act(page, 'select', '0.0');
+    await act(page, 'setState', { flat: false, hoverId: null });
+    expect((await sheetOf(page)).plane.outline).toBe(own ? 'none' : 'solid');
+  });
+}
+
+// Its body is a <frameset>, which no rule or search for a <body> tag finds.
+test('Sheet_FramesetPage_Opens', async ({ page }) => {
+  await connectEntries(page, [
+    ['layers.json', JSON.stringify({ name: 'Frames', viewport: { width: 600, height: 400 }, mock: 'index.html' })],
+    ['index.html', '<!doctype html><html><frameset cols="50%,50%"><frame name="a"><frame name="b"></frameset></html>'],
+  ], { settle: false }); // the helper that waits for the tree looks for a <body>
+  await page.locator('[data-plane]').first().waitFor();
+  await act(page);
+  expect(await nodesOf(page, (n) => n.tag)).toEqual(['frameset', 'frame', 'frame']);
+  expect((await pageState(page)).canvas).toBe(CANVAS.light);
 });
