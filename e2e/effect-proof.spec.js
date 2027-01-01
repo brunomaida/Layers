@@ -1603,45 +1603,100 @@ test('Decide_RefusedAfterASavedHtmlRule_KeepsTheOldOne', async ({ page }) => {
   expect(await l0Color(page)).toBe(BLUE);
 });
 
-// One block of the file, so one change of the plan: Two edits its .card, Main has the saved change of L0.
-const mergedWithHtml = async (page, mine) => {
-  await twoLayouts(page, { two: '<p id="z" class="card">z</p>', css: 'html, .card{color:red}', edits: [['two', '#z', 'color', BLUE, 'all']] });
-  await savedOnL0(page, { ...OLD_COLOR, to: mine });
+// A saved change of html{} is never written, so it has no say in what the plan writes: on its block, the valid edits go as if it did not exist,
+// and it stays in the list of its own layout, with its preview and the reason. by: Gerar + Aprovar, or Exportar.
+const PAIR = 'html, .card{color:red}\n.z{top:0}', CARD = '<p id="a" class="card">a</p>', wrote = (to) => `html, .card{color: ${to}}`;
+const sendOut = async (page, by) => {
+  if (by === 'Export') return { log: (await runExport(page)).log, css: (await exported(page))['style.css'] };
+  const { log } = await draft(page);
+  expect(await approveDraft(page)).toMatchObject({ stage: 'done', history: 1 });
+  return { log, css: await readDisk(page, 'style.css') };
 };
-test('Proof_SavedHtmlRuleSameAsAnotherLayoutsEdit_IsWritten', async ({ page }) => {
-  await mergedWithHtml(page, BLUE);
-  const res = await draft(page);
-  expect(res).toMatchObject({ stage: 'draft', proof: true });
-  expect(res.log).not.toContain('✗');
-  expect(res.log).toContain('UNPROVEN: a regra não alcança mais o elemento'); // the part of Main
-  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [], history: 1 });
-  expect(await readDisk(page, 'style.css')).toBe('html, .card{color: rgb(0, 0, 255)}');
-  expect(await storedOf(page, 'two')).toBe(null);
-});
+const staysOnL0 = async (page, to) => {
+  expect(await colors(page)).toContainEqual(['style.css|html|1', to]);
+  expect(await l0Color(page)).toBe(to);
+};
+for (const by of ['Approve', 'Export']) {
+  // the same list of Main, alone in the plan and with a pending change in Two
+  for (const two of ['alone', 'withTwo']) for (const last of ['edit', 'saved']) {
+    test(`Proof_EditOnTheBlockOfASavedHtmlRule_IsWrittenAndTheOldOneStays ${by} ${two} ${last}Last`, async ({ page }) => {
+      await twoLayouts(page, { body: CARD, css: PAIR, two: '<p id="z" class="z">z</p>', edits: two === 'alone' ? [] : [['two', '#z', 'top', '3px', 'all']] });
+      await savedOnL0(page, OLD_COLOR);
+      await edit(page, '#a', 'color', GREEN, 'all');
+      if (last === 'saved') await page.evaluate(() => new Promise((r) => window.__logic.setState((s) => ({ changes: [...s.changes].reverse() }), r)));
+      const { log, css } = await sendOut(page, by);
+      expect(css.split('\n')[0]).toBe(wrote(GREEN));
+      expect(log).toContain('✗ style.css:1 color — ' + NOT_EDITABLE);
+      expect(log).not.toMatch(/UNPROVEN|conflito/);
+      if (by === 'Approve') expect(await colors(page)).toEqual([['style.css|html|1', BLUE]]);
+      await staysOnL0(page, BLUE);
+      if (by === 'Export') expect(JSON.parse((await exported(page))['layers-changes.json']).filter((c) => c.property === 'color').map((c) => c.to)).toEqual([GREEN]);
+    });
+  }
 
-// The value of Main wins the conflict, and it is not the one that Two asked for.
-test('Proof_SavedHtmlRuleOverAnotherLayoutsEdit_NamesTheHeldLayout', async ({ page }) => {
-  await mergedWithHtml(page, GREEN);
-  const res = await draft(page);
-  expect(res).toMatchObject({ stage: 'plan', props: ['color'], toast: ONE_REFUSED });
-  expect(res.log).toContain('✗ style.css:1 color — não gravado: regras de html não são editáveis pelo painel, e o ajuste também é de Two · o ajuste continua na lista');
-  expect(await readDisk(page, 'style.css')).toBe('html, .card{color:red}');
-  expect(await storedOf(page, 'two')).toEqual([['color', BLUE, 'style.css|.card|1']]);
-});
+  // equal or not, the value of Main's saved change is not the one that Two gets
+  for (const [name, mine] of [['sameValue', BLUE], ['otherValue', GREEN]]) {
+    test(`Proof_EditOfAnotherLayoutOnTheBlockOfASavedHtmlRule_IsWritten ${by} ${name}`, async ({ page }) => {
+      await twoLayouts(page, { two: '<p id="z" class="card">z</p>', css: PAIR, edits: [['two', '#z', 'color', BLUE, 'all']] });
+      await savedOnL0(page, { ...OLD_COLOR, to: mine });
+      const { log, css } = await sendOut(page, by);
+      expect(css.split('\n')[0]).toBe(wrote(BLUE));
+      expect(log).toContain('✗ style.css:1 color — ' + NOT_EDITABLE);
+      expect(log).not.toMatch(/UNPROVEN|conflito/);
+      await staysOnL0(page, mine);
+      if (by === 'Approve') expect(await storedOf(page, 'two')).toBe(null);
+    });
+  }
 
-// The other way round the valid edit wins: the saved change goes as the loser of an announced conflict.
-test('Proof_EditOverASavedHtmlRuleInOtherLayout_IsWritten', async ({ page }) => {
-  await twoLayouts(page, { body: '<p id="a" class="card">a</p>', css: 'html, .card{color:red}', edits: [['main', '#a', 'color', BLUE, 'all']] });
+  test(`Proof_EditOnTheBlockOfASavedHtmlRuleOfAnotherLayout_IsWritten ${by}`, async ({ page }) => {
+    await twoLayouts(page, { body: CARD, css: PAIR, edits: [['main', '#a', 'color', BLUE, 'all']] });
+    await go(page, 'two');
+    await savedOnL0(page, { ...OLD_COLOR, to: GREEN });
+    await go(page, 'main');
+    const { log, css } = await sendOut(page, by);
+    expect(css.split('\n')[0]).toBe(wrote(BLUE));
+    expect(log).toContain('✗ style.css:1 color [Two] — ' + NOT_EDITABLE);
+    expect(log).not.toMatch(/UNPROVEN|conflito/);
+    expect(await storedOf(page, 'two')).toEqual([['color', GREEN, 'style.css|html|1']]);
+    expect(await tmpHosts(page)).toBe(0);
+  });
+
+  for (const main of ['none', 'savedHtml']) {
+    test(`Proof_ConflictOnTheBlockOfASavedHtmlRule_HasTheSameWinner ${by} ${main}`, async ({ page }) => {
+      const z = '<p id="z" class="card">z</p>', [, threePage] = page2(z + '<p class="x">x</p>');
+      await twoLayouts(page, { css: PAIR, two: z, man: { layouts: [...LAYOUTS, { id: 'three', name: 'Three', mock: 'three.html' }] }, files: [['three.html', threePage]],
+        edits: [['two', '#z', 'color', BLUE, 'all'], ['three', '#z', 'color', GREEN, 'all']] });
+      if (main === 'savedHtml') await savedOnL0(page, OLD_COLOR);
+      const { log, css } = await sendOut(page, by);
+      expect(css.split('\n')[0]).toBe(wrote(GREEN));
+      const conflicts = log.split('\n').filter((l) => l.includes('conflito'));
+      expect(conflicts).toHaveLength(1);
+      expect(conflicts[0]).toContain(`vale Three (${GREEN}); ignorado Two (${BLUE})`);
+      if (main === 'savedHtml') { expect(log).toContain('✗ style.css:1 color — ' + NOT_EDITABLE); await staysOnL0(page, BLUE); }
+    });
+  }
+}
+
+test('Proof_SavedHtmlRuleInBothLayouts_EachSaysWhy', async ({ page }) => {
+  await twoLayouts(page, { css: PAIR, edits: [] });
   await go(page, 'two');
-  await savedOnL0(page, { ...OLD_COLOR, to: GREEN });
+  await savedOnL0(page, OLD_COLOR);
   await go(page, 'main');
+  await savedOnL0(page, { ...OLD_COLOR, to: GREEN });
   const res = await draft(page);
-  expect(res).toMatchObject({ stage: 'draft', proof: true });
-  expect(res.log).not.toContain('✗');
-  expect(res.log).toContain(`vale Main (${BLUE}); ignorado Two (${GREEN})`);
-  expect(await approveDraft(page)).toMatchObject({ stage: 'done', props: [], history: 1 });
-  expect(await readDisk(page, 'style.css')).toBe('html, .card{color: rgb(0, 0, 255)}');
-  expect(await storedOf(page, 'two')).toBe(null);
+  expect(res).toMatchObject({ stage: 'plan', props: ['color'] });
+  for (const tag of ['', ' [Two]']) expect(res.log).toContain(`✗ style.css:1 color${tag} — ` + NOT_EDITABLE);
+  expect(res.log).not.toContain('conflito');
+  expect(await storedOf(page, 'two')).toEqual([['color', BLUE, 'style.css|html|1']]);
+});
+
+// The diff shows what the plan writes, before any proof.
+test('Diff_EditOfAnotherLayoutOnTheBlockOfASavedHtmlRule_ShowsTheEdit', async ({ page }) => {
+  await twoLayouts(page, { two: '<p id="z" class="card">z</p>', css: PAIR, edits: [['two', '#z', 'color', BLUE, 'all']] });
+  await savedOnL0(page, { ...OLD_COLOR, to: GREEN });
+  const text = await page.evaluate(async () => { const l = window.__logic; await l.openDiff(); await new Promise((r) => l.setState({}, r)); return l.state.diff.flatMap((f) => f.lines.map((x) => x.text)).join('\n'); });
+  expect(text).toContain(wrote(BLUE));
+  expect(text).not.toContain(GREEN);
 });
 
 // Main writes .a through a draft edited by hand; Two has the saved change of html{}.
