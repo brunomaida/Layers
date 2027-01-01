@@ -678,7 +678,7 @@ describe('VarIndex', () => {
   });
 
   it('varIndex_ScopedList_IsNotRoot', () => {
-    for (const list of ['.a, .b', '.a :root', ':is(.a, :root)', '[x=",:root"]']) expect(read(`.card{--x:blue}\n${list}{--x:red}`), list).toMatchObject({ value: 'blue', root: false });
+    for (const list of ['.a, .b', '.a :root', '.a, html .b', ':root > .a', ':is(.a, :root)', '[x=",:root"]']) expect(read(`.card{--x:blue}\n${list}{--x:red}`), list).toMatchObject({ value: 'blue', root: false });
   });
 });
 
@@ -948,6 +948,12 @@ describe('OriginRule', () => {
     const css = '*, .a{top:0}';
     expect(hitsOf(css, env(['*'])).map((h) => h.universal)).toEqual([true]);
     expect(hitsOf(css, env(['*', '.a'])).map((h) => h.universal)).toEqual([false]);
+  });
+
+  it('sameBlock_ListConditionsAndLayer_TellTwoRulesApart', () => {
+    const block = (text) => core.buildOrigin([{ file: 'a.css', text, whole: true }]).block('a.css', 0), same = (a, b) => core.sameBlock(block(a), block(b));
+    expect(same('html{top:0}', '/* x */\nhtml{left:0}')).toBe(true);
+    for (const other of ['html, .a{top:0}', ':root{top:0}', '@media (min-width:1px){html{top:0}}', '@layer p{html{top:0}}', '']) expect(same('html{top:0}', other), other).toBe(false);
   });
 
   it('commonBlocks_AninhadaECamada_ComparaOPaiEACamada', () => {

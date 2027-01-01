@@ -3133,13 +3133,19 @@ class Component extends DCLogic {
     return hits;
   }
   // How the blocks of `files` moved between two origins: lost(change) = its block is past the first different one, reline(src) = the 'file|selector|line' after the move.
-  blockMoves(before, after, files, hand) {
+  // follow(change) = the change at the new line of its block, null when it cannot stay; page() = the layout before the move, asked only for a lost one.
+  blockMoves(before, after, files, hand, page) {
     // a hand-edited draft may hold twins of a block, which look common and are not: nothing of that file is kept
     const same = new Map(files.map(f => [f, hand && hand.includes(f) ? 0 : LayersCore.commonBlocks(before, after, f)]));
-    return {
-      lost: c => typeof c.ord === 'number' && c.ord >= same.get(ruleOf(c)[0]),
-      reline: src => { const b = before.find(src); if (!b || !(b.ord < same.get(b.file))) return src; return src.slice(0, src.lastIndexOf('|') + 1) + after.block(b.file, b.ord).line; }
+    const lost = c => typeof c.ord === 'number' && c.ord >= same.get(ruleOf(c)[0]), at = (src, line) => src.slice(0, src.lastIndexOf('|') + 1) + line;
+    const reline = src => { const b = before.find(src); return b && b.ord < same.get(b.file) ? at(src, after.block(b.file, b.ord).line) : src; };
+    const follow = c => {
+      if (!lost(c)) return { ...c, src: reline(c.src) };
+      // a change that aims at html{} is written only along with a valid edit of its block, so a twin cannot mislead it: it stays while its ord names the same rule
+      const now = after.block(ruleOf(c)[0], c.ord); if (!LayersCore.sameBlock(before.block(ruleOf(c)[0], c.ord), now)) return null;
+      const ctx = page(); return ctx && this.offTarget(ctx, c) ? { ...c, src: at(c.src, now.line) } : null;
     };
+    return { lost, reline, follow };
   }
   // After a write the origin index reads the written sheets again. An ord stays valid while the blocks before it are
   // the same ones; past the first different block, changes leave the preview and the steps that use them are dropped.
@@ -3149,18 +3155,16 @@ class Component extends DCLogic {
     if (files.length) {
       const sheets = this.sheets.map(x => read(x) ? { ...x, text: texts[x.file] } : x), after = LayersCore.buildOrigin(sheets);
       // the writes move lines: a 'file|selector|line' follows its block, authored data-src included
-      const { lost, reline } = this.blockMoves(before, after, files, hand);
+      const old = this.activeCtx(), { lost, reline, follow } = this.blockMoves(before, after, files, hand, () => old);
       [this.mockRoot, ...this.mockRoot.querySelectorAll('[data-src]')].forEach(e => { if (!attrOf(e, 'data-layers-derived') && attrOf(e, 'data-src')) elProto.setAttribute.call(e, 'data-src', reline(attrOf(e, 'data-src'))); });
-      const old = this.activeCtx(); this.sheets = sheets; this.origin = after; this.refreshHits();
-      // a change that aims at html{} is never written, so a twin of its block cannot mislead it: past a hand edit it stays, if its ord still names such a block
-      const ctx = this.activeCtx(), stays = c => !lost(c) || (this.offTarget(old, c) && this.offTarget(ctx, c));
-      const cur = this.state.changes, mine = this.curLayoutId(), moved = list => list.map(c => ({ ...c, src: lost(c) ? c.src.slice(0, c.src.lastIndexOf('|') + 1) + after.block(ruleOf(c)[0], c.ord).line : reline(c.src) }));
+      this.sheets = sheets; this.origin = after; this.refreshHits();
+      const cur = this.state.changes, mine = this.curLayoutId(), moved = list => list.map(follow).filter(Boolean);
       // a declaration that came or went changes who wins where: the nodes a block edit reaches are counted again
       const regroup = list => moved(list).map(c => {
         if (typeof c.ord !== 'number' || c.scopedSel) return c;
         const ids = this.changeGroup(c); return { ...c, ids, scope: ids.length > 1 ? 'all' : c.scope, fromInline: Object.fromEntries(ids.map(i => [i, i in c.fromInline ? c.fromInline[i] : this.inlineBefore(cur, i, c.prop)])) };
       });
-      const rest = regroup(cur.filter(stays)), n = cur.length - rest.length;
+      const rest = regroup(cur), n = cur.length - rest.length;
       const keep = stack => (stack || []).filter(x => !x.changes.some(lost)).map(x => ({ ...x, changes: !x.layoutId || x.layoutId === mine ? regroup(x.changes) : moved(x.changes) }));
       this.undoS = keep(this.undoS); this.redoS = keep(this.redoS); this.lastEdit = null;
       this.repaint(cur, rest); if (n) this.toast(n + ' ajuste(s) retirado(s) da prévia: os blocos do CSS gravado mudaram de lugar.', 'warn');
@@ -4038,11 +4042,16 @@ class Component extends DCLogic {
     const rule = block ? null : LayersCore.buildOrigin([{ file: '', text: sel + ' {}', whole: true }]); // a rule the file does not have yet
     return c.ids.filter(id => { const el = ctx.els[id] || this.elAtPath(id, ctx.root); return !!el && !this.hitsWith(rule || ctx.origin, el, c.states || []).some(h => rule || h.block === block); });
   }
-  // A change of L0 when it is the <body>, saved before S12.16: the rule it aimed at matches <html> and none of its targets. With id, that target alone counts.
+  // A change of L0 when it is the <body>, saved before S12.16 for a rule of <html>: the rule it is written to, its block or the new one of "Só este", matches none of its targets.
+  // With id, that target alone counts.
   offTarget(ctx, c, id) {
     if (typeof c.ord !== 'number' || localNameOf.call(ctx.root) !== 'body' || !c.ids.includes('0')) return false;
-    const block = this.blockOf(c, ctx), hit = el => !!el && this.hitsWith(ctx.origin, el, c.states || []).some(h => h.block === block);
-    return !!block && !(id === undefined ? c.ids : [id]).some(i => hit(ctx.els[i] || this.elAtPath(i, ctx.root))) && hit(pageOf(ctx.root));
+    const block = this.blockOf(c, ctx), own = ruleOf(c)[1], sel = this.patchSel(c), states = c.states || [], page = pageOf(ctx.root); if (!block) return false;
+    const made = sel === own ? null : LayersCore.buildOrigin([{ file: '', text: sel + ' {}', whole: true }]);
+    const reached = i => { const el = ctx.els[i] || this.elAtPath(i, ctx.root); return !!el && this.hitsWith(made || ctx.origin, el, states).some(h => made || h.block === block); };
+    // the selector in src is the one that reached c.id, and a rule of <body> is valid with its class off; the other ids came by any selector of the list
+    const from = id === undefined || id === c.id ? block.sels.filter(s => s.selector === own) : block.sels;
+    return !(id === undefined ? c.ids : [id]).some(reached) && this.withForce(page, states, () => from.some(s => envOf(page).matches(s.match)));
   }
   // Takes out of the list, with their preview, the changes of prop on the element that are offTarget there: an edit must not go on with one.
   // Returns the list as it was, null when none left.
@@ -4106,10 +4115,17 @@ class Component extends DCLogic {
       changes.forEach(c => { if (partsOf(c).some(p => skipped.some(x => x.layoutId === p.layoutId))) lost.add(c); });
       const planOf = new Map(changes.flatMap(c => partsOf(c).map(p => [partKey(p.layoutId, p.key), c]))), keyOf = new Map(changes.map((c, i) => [c, String(i)]));
       const files0 = new Set(good.map(f => f.path)), provable = c => files0.has(ruleOf(c)[0]) && !isTplChange(c) && !lost.has(c);
+      const aims = new Map(); // change of the plan -> its parts that aim at html{}, and the values its other parts ask for
       ctxs.forEach(x => (lists[x.layoutId] || []).forEach(c => {
-        const change = planOf.get(partKey(x.layoutId, c.key)); if (!change || !provable(change) || !this.offTarget(x, c)) return;
-        lost.add(change); reasons.set(change, { why: 'regras de html não são editáveis pelo painel', layoutId: x.layoutId });
+        const change = planOf.get(partKey(x.layoutId, c.key)); if (!change || !provable(change)) return;
+        if (!aims.has(change)) aims.set(change, { off: [], asked: [] });
+        const { off, asked } = aims.get(change); if (this.offTarget(x, c)) off.push(x.layoutId); else asked.push(c.asked);
       }));
+      aims.forEach(({ off, asked }, change) => { // a part that reaches its targets and asks for this value takes the change through the normal path
+        if (!off.length || asked.includes(change.to)) return;
+        const also = [...new Set(partsOf(change).map(p => p.layoutId))].filter(id => id !== off[0]).map(id => this.layoutName(id));
+        lost.add(change); reasons.set(change, { why: 'regras de html não são editáveis pelo painel' + (also.length ? ', e o ajuste também é de ' + also.join(', ') : ''), layoutId: off[0] });
+      });
       changes.forEach(c => { if (isTplChange(c) && !notes.some(n => n.code === 'TEXT_ONLY' && ruleOf(n.change)[0] === ruleOf(c)[0])) notes.push({ code: 'TEXT_ONLY', change: c }); });
       ctxs.forEach(x => { // own: the layout's changes to prove -> their change of the plan
         x.own = new Map();
@@ -4183,7 +4199,7 @@ class Component extends DCLogic {
     const changes = this.cloneChanges(); // of several, the one the node shows; in "Todos iguais" the changes with a rule of their own ("Só este") come last
     const forced = s.force.length ? this.targetOf(id, prop) : null; if (forced && forced.refuse) { this.toast(forced.refuse, 'warn'); return; }
     const states = forced ? forced.states : undefined; // a normal change and one of a state are independent
-    const was = this.dropOffTarget(changes, id, prop, states);
+    const was = this.dropOffTarget(changes, id, prop, states), off = was && was.flatMap((x, i) => changes.includes(x) ? [] : [[i, x]]); // [place, change][]: what the edit replaces, back if the question ends in a refusal
     const over = this.fileOrder(changes)(id, changes.filter(x => x.prop === prop && x.ids.includes(id) && sameStates(x.states, states))), wide = s.scope === 'all' ? over.filter(x => !x.scopedSel) : [];
     let c = (wide.length ? wide : over).pop();
     if (!c) { c = this.newChange(changes, id, prop, forced || this.targetOf(id, prop), s.scope); if (!c) { if (was) this.repaint(changes, s.changes); return; } changes.push(c); }
@@ -4191,7 +4207,7 @@ class Component extends DCLogic {
     const listed = [...changes]; c.to = val; this.toTop(changes, c); this.paint(changes, c);
     const same = !was && old === val && before === shown(); if (same) changes.splice(0, changes.length, ...listed); // the same value again is an edit only if it shows: in one block the last written wins
     let pending = s.pending;
-    if (!c.decided) { const count = this.reachOf(c); if (count > 1) { if (s.scope === 'all') { this.extend(c, this.changeGroup(c), changes); this.toTop(changes, c); this.paint(changes, c); c.decided = true; } else if (s.scope === 'one') c.decided = true; else pending = { key: c.key, count, name: n.name, selector: ruleOf(c)[1] }; } else c.decided = true; }
+    if (!c.decided) { const count = this.reachOf(c); if (count > 1) { if (s.scope === 'all') { this.extend(c, this.changeGroup(c), changes); this.toTop(changes, c); this.paint(changes, c); c.decided = true; } else if (s.scope === 'one') c.decided = true; else pending = { key: c.key, count, name: n.name, selector: ruleOf(c)[1], off: off || (s.pending && s.pending.key === c.key && s.pending.off) || [] }; } else c.decided = true; }
     if (!same) { const bk = id + '|' + prop + (states ? '|' + states : ''); if (!this.inBurst(bk)) this.pushUndo(); this.lastEdit = { key: bk, t: Date.now() }; }
     this.setState({ changes, pending, buf: {} }); this.scanSoon();
     if ((pending && !s.pending) || (c.scope === 'all' && c.ids.length > 1 && this.multiLayout())) this.wantProbe(); // the edit is the gesture: a shared write is never silent
@@ -4207,7 +4223,7 @@ class Component extends DCLogic {
         const group = this.changeGroup(c), rest = changes.filter(x => x === c || !(x.prop === c.prop && sameStates(x.states, c.states) && x.ids.every(i => group.includes(i))));
         this.extend(c, group, changes); changes.length = 0; changes.push(...rest); this.toTop(changes, c); this.repaint(s.changes, changes);
       }
-      else if (refuse) { const all0 = [...changes]; changes.splice(changes.indexOf(c), 1); this.repaint(all0, changes); this.toast(refuse, 'warn'); }
+      else if (refuse) { const all0 = [...changes]; changes.splice(changes.indexOf(c), 1); p.off.forEach(([i, x]) => changes.splice(i, 0, x)); this.repaint(all0, changes); this.toast(refuse, 'warn'); }
     }
     this.setState({ changes, pending: null, scope: s.remember ? (all ? 'all' : 'one') : s.scope }); this.scanSoon();
   }
@@ -4446,11 +4462,11 @@ class Component extends DCLogic {
     const selOf = (c, id) => id === activeId ? this.patchSel(c) : c.scope === 'all' ? ruleOf(c)[1] : (c.scopedSel || ruleOf(c)[1]); // the mounted layout's patchSel reads ITS nodes: other layouts use what the change recorded
     const res = LayersCore.mergeLayoutChanges(byLayout, activeId, P.layouts.map(l => l.id), selOf);
     res.conflicts.forEach(x => warnings.push('⚠ conflito em ' + x.file + ' ' + x.sel + ' { ' + kebab(x.prop) + ' }: vale ' + name(x.winner.layoutId) + ' (' + x.winner.to + '); ignorado ' + x.losers.map(l => name(l.layoutId) + ' (' + l.to + ')').join(', ')));
-    // S12.2: what the proof paints in each layout: its own list, on its own elements, with the winner's value where a conflict was announced
+    // S12.2: what the proof paints in each layout: its own list, on its own elements, with the winner's value where a conflict was announced; asked: the layout's own value
     const merged = new Map(res.changes.flatMap(c => c.parts.map(p => [p.layoutId + '\n' + p.key, c]))), own = Object.create(null);
     Object.keys(byLayout).forEach(id => {
       const last = new Map(), of = c => merged.get(id + '\n' + c.key); byLayout[id].forEach(c => last.set(of(c), c.to));
-      own[id] = byLayout[id].map(c => ({ ...c, layoutId: id, sel: selOf(c, id), to: last.get(of(c)) === of(c).to ? c.to : of(c).to }));
+      own[id] = byLayout[id].map(c => ({ ...c, layoutId: id, sel: selOf(c, id), asked: c.to, to: last.get(of(c)) === of(c).to ? c.to : of(c).to }));
     });
     return { changes: res.changes.map(c => ({ ...c, sel: selOf(c, c.layoutId) })), mine: s.changes, others, warnings, seq, probed, byLayout: own };
   }
@@ -4490,8 +4506,10 @@ class Component extends DCLogic {
     // with the written files as they were, the sources must be the ones the changes were made against: anything else changed outside
     const hash = this.srcHash(mb.hs), hashWith = texts => this.srcHash({ ...mb.hs, ph: this.phWith(mb.hs, texts) }); if (hashWith(before) !== e.hash || hashWith(after) !== hash) return fail('fonte mudou');
     const { sheets, origin } = mb.built, read = x => x.whole && Object.hasOwn(before, x.file), files = [...new Set(sheets.filter(read).map(x => x.file))];
-    const { lost, reline } = this.blockMoves(LayersCore.buildOrigin(sheets.map(x => read(x) ? { ...x, text: before[x.file] } : x)), origin, files, hand);
-    const left = LayersCore.restorePlan(e, e.hash).keep.filter(c => keys.has(c.key)), stay = left.filter(c => !lost(c)).map(c => ({ ...c, src: reline(c.src) })), n = left.length - stay.length;
+    const old = LayersCore.buildOrigin(sheets.map(x => read(x) ? { ...x, text: before[x.file] } : x)), left = LayersCore.restorePlan(e, e.hash).keep.filter(c => keys.has(c.key)); let ctx = null, stay;
+    const page = () => { try { ctx = ctx || { ...this.layoutCtx(layoutId, mb), origin: old }; } catch (e) { console.warn('layoutCtx', e); } return ctx; }; // no page: the change goes, like any other lost one
+    try { const { follow } = this.blockMoves(old, origin, files, hand, page); stay = left.map(follow).filter(Boolean); } finally { if (ctx) ctx.dispose(); }
+    const n = left.length - stay.length;
     if (!LayersCore.setPending(LS_STORE, key, stay.length || e.requests.length ? { hash, changes: stay, requests: e.requests } : null, Date.now())) return fail(FULL);
     if (n) say('⚠ ' + n + (n === 1 ? ' pendência de ' + name + ' retirada' : ' pendências de ' + name + ' retiradas') + ': os blocos do CSS gravado mudaram de lugar');
     delete this.undoHash[layoutId]; return true; // our own write moved the source
