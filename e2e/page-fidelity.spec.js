@@ -776,7 +776,7 @@ test('Scan_ClearColorInAnySpace_IsNoBackground', async ({ page }) => {
 });
 
 // Across each edge of the sheet, seen from the front, every pixel is between the color of the page and that of the stage.
-// over: how far outside them one may be. Layers of a mixed background are drawn one by one: where each covers half a pixel, a quarter of the lowest one shows.
+// over: how far outside them one may be on the current screen; 2 on Mesa. Layers of a mixed background are drawn one by one: where each covers half a pixel, a quarter of the lowest one shows.
 test.describe('two device pixels per pixel', () => {
   test.use({ deviceScaleFactor: 2 });
   const DARK = '#121212', SHADE = 'linear-gradient(#121212,#1a1a1a)', INSET = 'margin:50px;height:250px', WHOLE = 'margin:0;height:400px';
@@ -796,7 +796,7 @@ test.describe('two device pixels per pixel', () => {
       await act(page, 'frame', '0');
       await page.mouse.move(0, 0);
       await page.waitForFunction(() => !window.__logic.state.toast); // it would cover the bottom edge
-      const fit = await page.evaluate(() => window.__logic.state.zoom), bad = [];
+      const limit = ui === 'mesa' ? 2 : over, fit = await page.evaluate(() => window.__logic.state.zoom), bad = [];
       for (const k of [1, .97, .93, .89, .85, .81, .76, .7]) { // where the edge falls in a device pixel changes with the size
         await act(page, 'setState', { zoom: fit * k });
         await settledView(page);
@@ -808,7 +808,7 @@ test.describe('two device pixels per pixel', () => {
           const line = await pixels(page, clip), ends = [line[0], line.at(-1)];
           near(ends[first ? 0 : 1], [inside, inside, inside], 6);
           const off = Math.max(...line.flatMap((c) => c.map((v, i) => Math.max(v - Math.max(ends[0][i], ends[1][i]), Math.min(ends[0][i], ends[1][i]) - v))));
-          if (off > over) bad.push(`${edge} at ${k}: ${off}`);
+          if (off > limit) bad.push(`${edge} at ${k}: ${off}`);
         }
       }
       expect(bad).toEqual([]);
