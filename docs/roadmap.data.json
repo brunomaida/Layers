@@ -4141,6 +4141,12 @@
             "type": "report",
             "path": "/changelog.d/docs-261230-0-s12-16-real-body.md",
             "title": "Documentation"
+          },
+          {
+            "name": "docs-261231-0-s12-16-real-body-revision.md",
+            "type": "report",
+            "path": "/changelog.d/docs-261231-0-s12-16-real-body-revision.md",
+            "title": "Documentation"
           }
         ],
         "reason": "O loader troca o `<body>` por uma classe: a prévia difere da página e a edição pode ir para uma regra que não vence; achado da revisão de 2026-12-30",
