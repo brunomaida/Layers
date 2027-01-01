@@ -60,16 +60,14 @@ async function isolate(page) {
   await page.route((url) => BLOCKED.test(url.pathname) || url.hostname !== 'localhost', (route) => route.abort());
 }
 
-// Sets the app up to be read by readAll; returns the app's component, the `l` of realPage. isolate(page) comes before the load.
-async function readyStage(page) {
-  const l = await page.evaluateHandle(() => window.__logic);
-  const [width, height] = await l.evaluate((l) => [l.state.pageW, l.state.pageH]);
-  await page.setViewportSize({ width, height });
-  // isolates rem, out of scope: the editor root is 13px
-  await page.addStyleTag({ content: 'html{font-size:16px!important}' });
+// Sets the app up to be read by readAll against `tab`, the realPage of the same project. isolate(page) comes before the load.
+async function readyStage(page, tab) {
+  await page.setViewportSize(tab.viewportSize());
+  // isolates rem, out of scope: it follows the editor root (13px), and here the root size of the project's own page
+  const rootSize = await tab.evaluate(() => getComputedStyle(document.documentElement).fontSize);
+  await page.addStyleTag({ content: `html{font-size:${rootSize}!important}` });
   await imagesDone(page);
   await act(page, 'scan');
-  return l;
 }
 
 // Opens the mounted project as a real page in a new tab of pageW x pageH, from the mock and the sheets of `l` (a handle of window.__logic).
@@ -146,17 +144,16 @@ function compare(stage, real) {
   return diff;
 }
 
-const CAP = { 'student-dashboard': 822, 'pico-css': 2301 }; // ceilings: lower them to the numbers measured in Task 3; boxes not compared
 for (const fixture of FIXTURES) {
   // fixme until the real <html> and <body> are on the stage (S12.16 Task 3): all 31 fail today
   test.fixme(`Stage_EveryFixture_MatchesTheRealPage ${fixture}`, async ({ page }) => {
     await isolate(page);
     await openFixture(page, fixture);
-    const l = await readyStage(page), tab = await realPage(page, l);
+    const l = await page.evaluateHandle(() => window.__logic), tab = await realPage(page, l);
+    await readyStage(page, tab);
     const diff = compare(await readAll(page, 'stage'), await readAll(tab, 'page'));
-    if (CAP[fixture]) console.log(`${fixture}: ${diff.values} values, ${diff.boxes} boxes`); // what to lower the ceiling to
-    expect.soft(diff.values, diff.first.join('\n')).toBeLessThanOrEqual(CAP[fixture] || 0);
-    if (!CAP[fixture]) expect.soft(diff.boxes, diff.first.join('\n')).toBe(0);
+    expect.soft(diff.values, diff.first.join('\n')).toBe(0);
+    expect.soft(diff.boxes, diff.first.join('\n')).toBe(0);
   });
 }
 

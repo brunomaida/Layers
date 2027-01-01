@@ -161,7 +161,7 @@ A S12.2a e a S12.4c já estão em `develop`. O desenho foi conferido no código 
 
 | # | Dado | Então |
 |---|---|---|
-| A1 | Toda fixture que abre (31 de 32 hoje; `results` não abre), página real e palco, com a janela do navegador do tamanho do layout e a raiz do editor fixada em 16px só no teste, para isolar o `rem` | Zero diferença de `getComputedStyle`, e de posição e tamanho com folga de 0,05px. Fora da comparação: variáveis `--*`, `*-origin`, `animation*`, `transition*`. Exceções: `student-dashboard` (até 822 valores) e `pico-css` (até 2.301), com o teto baixado para o número medido; nelas, posição e tamanho não são comparados. `<html>` e `<body>` também, fora `display`, `view-transition-name` e o que § Limites cita |
+| A1 | Toda fixture que abre (31 de 32 hoje; `results` não abre), página real e palco, com a janela do navegador do tamanho do layout e a raiz do editor com o `font-size` calculado do `<html>` da página real, só no teste, para isolar o `rem` | Zero diferença de `getComputedStyle`, e de posição e tamanho com folga de 0,05px. Fora da comparação: variáveis `--*`, `*-origin`, `animation*`, `transition*`. Sem exceção por fixture. `<html>` e `<body>` também, fora `display`, `view-transition-name` e o que § Limites cita |
 | A2 | Os quatro casos de § Contexto, com vários filhos e com filho único | Mesmos valores da página, `<body>` incluído; editar `color` de `.x` mira `html body .x` |
 | A3 | Cada fixture, antes e depois | Mesmos ids, profundidades e nomes de camada |
 | A4 | Sessão com pendências gravada antes da mudança, uma delas em `html{}` numa página de vários filhos | Reabre com as mesmas pendências nos mesmos elementos; a de `html{}` é recusada com motivo; editar de novo a mesma propriedade do L0 mira `body` e é gravado |
