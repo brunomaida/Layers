@@ -2,7 +2,7 @@
 title: "S12.16 — <body> de verdade no palco: design"
 type: spec
 solution: Layers
-status: draft
+status: approved
 created: 2026-12-30
 ---
 
