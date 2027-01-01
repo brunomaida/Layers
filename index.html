@@ -4054,11 +4054,12 @@ class Component extends DCLogic {
     return !(id === undefined ? c.ids : [id]).some(reached) && this.withForce(page, states, () => from.some(s => envOf(page).matches(s.match)));
   }
   // The changes of a layout's list that are offTarget there. Another layout is read and mounted for it, only when its list has a change of L0 that names a block;
-  // one that cannot be mounted gives none, and the proof skips it.
+  // null = it cannot be read or mounted, so nothing is known about its list.
   async offTargets(layoutId, list) {
     if (layoutId === this.curLayoutId()) { const ctx = this.activeCtx(); return list.filter(c => this.offTarget(ctx, c)); }
-    const mb = list.some(c => typeof c.ord === 'number' && c.ids.includes('0')) && await this.readLayout(layoutId); if (!mb) return [];
-    let ctx = null; try { ctx = this.layoutCtx(layoutId, mb); return list.filter(c => this.offTarget(ctx, c)); } catch (e) { console.warn('layoutCtx', e); return []; } finally { if (ctx) ctx.dispose(); }
+    if (!list.some(c => typeof c.ord === 'number' && c.ids.includes('0'))) return [];
+    const mb = await this.readLayout(layoutId); if (!mb) return null;
+    let ctx = null; try { ctx = this.layoutCtx(layoutId, mb); return list.filter(c => this.offTarget(ctx, c)); } catch (e) { console.warn('layoutCtx', e); return null; } finally { if (ctx) ctx.dispose(); }
   }
   // Takes out of the list, with their preview, the changes of prop on the element that are offTarget there: an edit must not go on with one.
   // Returns the list as it was, null when none left.
@@ -4458,12 +4459,16 @@ class Component extends DCLogic {
       if (why) { warnings.push(skippedNote(n, name(id), why)); return; } // a skipped layout keeps its stored adjustments
       byLayout[id] = LayersCore.restorePlan(e, e.hash).keep; others.push(id); probed[id] = pr.css; // the changes as opening the layout restores them, with unique keys
     });
-    if (!others.length) return { changes: s.changes, mine: s.changes, others, warnings, seq };
+    const alone = () => ({ changes: s.changes, mine: s.changes, others, warnings, seq }); if (!others.length) return alone();
     const selOf = (c, id) => id === activeId ? this.patchSel(c) : c.scope === 'all' ? ruleOf(c)[1] : (c.scopedSel || ruleOf(c)[1]); // the mounted layout's patchSel reads ITS nodes: other layouts use what the change recorded
     // a change that aims at html{} is never written, so it has no say in the merge: it goes to the plan on its own, and the proof refuses it
     const aside = [], rest = {};
-    for (const id of Object.keys(byLayout)) { const off = await this.offTargets(id, byLayout[id]); rest[id] = byLayout[id].filter(c => !off.includes(c)); aside.push(...off.map(c => ({ ...c, layoutId: id, layouts: [id], parts: [{ layoutId: id, key: c.key }] }))); }
-    if (seq !== this.loadSeq || this.loadedSeq !== this.loadSeq) return null;
+    for (const id of Object.keys(byLayout)) {
+      const off = await this.offTargets(id, byLayout[id]); if (seq !== this.loadSeq || this.loadedSeq !== this.loadSeq) return null;
+      if (!off) { warnings.push(skippedNote(byLayout[id].length, name(id), 'layout indisponível')); others.splice(others.indexOf(id), 1); delete byLayout[id]; delete probed[id]; continue; } // skipped like the ones above
+      rest[id] = byLayout[id].filter(c => !off.includes(c)); aside.push(...off.map(c => ({ ...c, layoutId: id, layouts: [id], parts: [{ layoutId: id, key: c.key }] })));
+    }
+    if (!others.length) return alone();
     const res = LayersCore.mergeLayoutChanges(rest, activeId, P.layouts.map(l => l.id), selOf), planned = [...aside, ...res.changes]; // aside first: where nothing is proved, as in the diff, the last one of a block shows
     res.conflicts.forEach(x => warnings.push('⚠ conflito em ' + x.file + ' ' + x.sel + ' { ' + kebab(x.prop) + ' }: vale ' + name(x.winner.layoutId) + ' (' + x.winner.to + '); ignorado ' + x.losers.map(l => name(l.layoutId) + ' (' + l.to + ')').join(', ')));
     // S12.2: what the proof paints in each layout: its own list, on its own elements, with the winner's value where a conflict was announced

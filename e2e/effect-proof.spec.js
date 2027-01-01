@@ -1690,6 +1690,42 @@ test('Proof_SavedHtmlRuleInBothLayouts_EachSaysWhy', async ({ page }) => {
   expect(await storedOf(page, 'two')).toEqual([['color', BLUE, 'style.css|html|1']]);
 });
 
+// Its html{} change cannot be told apart when the layout cannot be read or mounted, so the whole layout stays out of the plan.
+for (const by of ['Approve', 'Export']) for (const how of ['read', 'mounted']) {
+  test(`Proof_SavedHtmlRuleOfALayoutThatCannotBe_SkipsTheLayout ${by} ${how}`, async ({ page }) => {
+    await twoLayouts(page, { body: CARD, css: PAIR, edits: [['main', '#a', 'color', GREEN, 'all']] });
+    await go(page, 'two');
+    await savedOnL0(page, OLD_COLOR);
+    await go(page, 'main');
+    await page.evaluate((how) => {
+      const l = window.__logic, [method, real] = how === 'read' ? ['readLayout', l.readLayout.bind(l)] : ['layoutCtx', l.layoutCtx.bind(l)];
+      l[method] = (id, ...rest) => { if (id !== 'two') return real(id, ...rest); if (how === 'read') return Promise.resolve(null); throw new Error('boom'); };
+    }, how);
+    const { log, css } = await sendOut(page, by);
+    expect(css.split('\n')[0]).toBe(wrote(GREEN));
+    expect(log).toContain('⚠ 1 pendência de Two não aplicada (layout indisponível)');
+    expect(log).not.toMatch(/não gravado|conflito/);
+    expect(await storedOf(page, 'two')).toEqual([['color', BLUE, 'style.css|html|1']]);
+    expect(await tmpHosts(page)).toBe(0);
+  });
+}
+
+test('Export_ProjectClosedWhileReadingTheLayouts_SaysSo', async ({ page }) => {
+  const [, three] = page2(TWO + '<p class="x">x</p>');
+  await twoLayouts(page, { css: PAIR, man: { layouts: [...LAYOUTS, { id: 'three', name: 'Three', mock: 'three.html' }] }, files: [['three.html', three]], edits: [] });
+  for (const id of ['two', 'three']) { await go(page, id); await savedOnL0(page, OLD_COLOR); }
+  await go(page, 'main');
+  await exportTo(page);
+  const thrown = await page.evaluate(async () => {
+    const l = window.__logic, real = l.offTargets.bind(l); // the project goes while the first of the other two is read
+    l.offTargets = async (id, list) => { const off = await real(id, list); if (id !== 'main') { l.loadSeq++; l.unloadProject(); await new Promise((r) => l.setState({}, r)); } return off; };
+    try { await l.exportFull(); return ''; } catch (e) { return e.message; }
+  });
+  expect(thrown).toBe('');
+  expect(await page.evaluate(() => window.__logic.state.toast.msg)).toBe('O projeto foi recarregado durante a prova — nada foi gravado. Exporte de novo.');
+  expect(await exported(page)).toEqual({});
+});
+
 // The diff shows what the plan writes, before any proof.
 test('Diff_EditOfAnotherLayoutOnTheBlockOfASavedHtmlRule_ShowsTheEdit', async ({ page }) => {
   await twoLayouts(page, { two: '<p id="z" class="card">z</p>', css: PAIR, edits: [['two', '#z', 'color', BLUE, 'all']] });
