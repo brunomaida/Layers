@@ -127,7 +127,7 @@ test('Proof_InteractOpenedPanel_KeepsItOpen', async ({ page }) => {
 });
 
 test('Proof_InteractAndPreviewOnOneElement_KeepsItOpen', async ({ page }) => {
-  await project(page, { body: '<div id="panel" class="panel" style="display:none"><p>a</p></div><p>b</p>', css: '.panel{width:400px}', man: PANEL });
+  await project(page, { body: '<div id="panel" class="panel" style="display:none"><p>a</p></div><p>b</p>', css: 'body{margin:0}\n.panel{width:400px}', man: PANEL });
   await togglePanel(page);
   await edit(page, '#panel', 'width', '50%', 'one');
   const { diffs, seen } = await prove(page, { of: '#panel', watch: ['width'] });
@@ -1100,8 +1100,8 @@ test('Draft_ProofOfTheOtherLayoutThrows_LeavesNoHost', async ({ page }) => {
 test('Draft_MountingTheOtherLayoutThrows_LeavesNoHost', async ({ page }) => {
   await twoLayouts(page, STAYS);
   await openSave(page);
-  await page.evaluate(async () => { // the stage's root goes through hitsOf, so the only root matched here is the other layout's
-    const l = window.__logic, real = l.matchOn; l.matchOn = function (o, el, root, solo) { if (el === root && root !== l.mockRoot) throw new Error('boom'); return real.call(l, o, el, root, solo); };
+  await page.evaluate(async () => { // every element of another layout is outside the stage's page
+    const l = window.__logic, real = l.matchOn; l.matchOn = function (o, el) { if (!l.pageEls().includes(el)) throw new Error('boom'); return real.call(l, o, el); };
     await l.makeDraft();
   });
   expect((await saved(page)).log).toContain('de Two não aplicada (layout indisponível)');

@@ -1857,8 +1857,8 @@ test('Mesa_LinhaDeDados_SoOndeVale', async ({ page }) => {
   const [tabs, outside] = await rows();
   expect(tabs).toBeGreaterThan(1);
   expect(outside).toEqual([]);
-  await openOn(page, '0');
-  expect(await rows()).toEqual([tabs + 1, []]);
+  await openOn(page, '0'); // L0 is the <body>, as tall as its two lines: the second one, .box, is at its middle too
+  expect(await rows()).toEqual([tabs + 2, []]);
   // in the three lists every button of an element, a level or a rule is in a data row; the action items of the menu are not
   const split = (selector) => page.locator(selector).evaluateAll((els) => ({ inRow: els.filter((el) => el.closest('[data-row]')).length,
     outside: els.filter((el) => !el.closest('[data-row]')).map((el) => el.getAttribute('aria-label') || el.textContent.trim()) }));

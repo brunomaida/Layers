@@ -11,13 +11,13 @@ for (const fixture of ['student-dashboard', 'traval', 'vcard-portfolio', 'plain-
     await act(page);
     await page.mouse.move(0, 0);
     const got = await page.evaluate(() => {
-      const host = window.__logic.pageRef.current, html = host.shadowRoot.innerHTML;
+      const host = window.__logic.pageRef.current;
       const count = (list) => [...list].reduce((n, r) => n + 1 + (r.cssRules ? count(r.cssRules) : 0), 0);
       let swapped = 0;
       // each copy stands alone in the host's place, so both are laid out under the same conditions
       const read = (swap) => {
         const copy = host.cloneNode(false), root = copy.attachShadow({ mode: 'open' });
-        root.innerHTML = html;
+        root.append(...[...host.shadowRoot.children].map((e) => e.cloneNode(true))); // innerHTML would drop <html> and <body>
         if (swap) root.querySelectorAll('style').forEach((s) => {
           s.textContent = s.textContent.replace(/:is\(:([\w-]+), \[data-layers-force~="[\w-]+"\]\)/gi, (_, name) => { swapped++; return ':' + name; });
         });
@@ -61,10 +61,10 @@ async function force(page, sel, states = ['hover']) {
   await act(page, 'setForce', states);
 }
 const color = (page, sel) => page.evaluate((s) => getComputedStyle(window.__logic.mockRoot.querySelector(s)).color, sel);
-// The forced state and how many nodes of the page, host included, carry the mark.
+// The forced state and how many nodes of the page carry the mark.
 const marks = (page) => page.evaluate(() => {
-  const l = window.__logic, host = l.pageRef.current;
-  return { force: l.state.force, marked: [host, ...host.shadowRoot.querySelectorAll('*')].filter((e) => e.hasAttribute('data-layers-force')).length };
+  const l = window.__logic;
+  return { force: l.state.force, marked: l.pageRef.current.parentElement.querySelectorAll('[data-layers-force]').length + l.pageRef.current.shadowRoot.querySelectorAll('[data-layers-force]').length };
 });
 const released = (page) => expect.poll(() => marks(page)).toEqual({ force: [], marked: 0 });
 
@@ -132,12 +132,12 @@ test('Force_ExcecaoNaLeitura_RestauraAsMarcas', async ({ page }) => {
   await sheet(page);
   await force(page, '.t');
   const got = await page.evaluate(() => {
-    const l = window.__logic, host = l.pageRef.current;
-    const read = () => [host, ...host.shadowRoot.querySelectorAll('*')].map((e) => e.getAttribute('data-layers-force'));
+    const l = window.__logic;
+    const read = () => [...l.pageRef.current.shadowRoot.querySelectorAll('*')].map((e) => e.getAttribute('data-layers-force'));
     const before = read(), nodes = l.forced.slice();
     let thrown = '';
     try {
-      l.withForce(host, l.mockRoot, l.mockRoot.querySelector('#o'), ['focus'], () => { throw new Error('boom'); });
+      l.withForce(l.mockRoot.querySelector('#o'), ['focus'], () => { throw new Error('boom'); });
     } catch (e) { thrown = e.message; }
     return { thrown, before, after: read(), same: l.forced.length === nodes.length && nodes.every((n, i) => l.forced[i] === n) };
   });
@@ -177,14 +177,15 @@ test('Force_RecargaELayout_NaoRepoeAMarca', async ({ page }) => {
   await page.goto('/?layers=fixtures/multi-layout/');
   await readNodes(page);
   await act(page);
-  // a record with no old value is the attribute being added: the old mark put back on the shared host
+  // a record with no old value is the attribute being added: the old mark put back, on the page that leaves or on the one that comes
   const readded = async (method, ...args) => {
     await act(page, 'select', await page.evaluate(() => window.__logic.state.nodes.find((n) => n.depth === 1).id));
     await act(page, 'setForce', ['hover']);
     await page.evaluate(() => {
       window.__records = [];
       window.__mo = new MutationObserver((list) => window.__records.push(...list));
-      window.__mo.observe(window.__logic.pageRef.current, { attributeFilter: ['data-layers-force'], attributeOldValue: true });
+      const host = window.__logic.pageRef.current, opts = { subtree: true, attributeFilter: ['data-layers-force'], attributeOldValue: true };
+      [host, host.shadowRoot, window.__logic.pageEl].forEach((n) => window.__mo.observe(n, opts));
     });
     await act(page, method, ...args);
     await released(page);
@@ -198,11 +199,11 @@ test('Force_Descarga_Solta', async ({ page }) => {
   await sheet(page);
   await force(page, '.t');
   const got = await page.evaluate(() => {
-    const l = window.__logic;
+    const l = window.__logic, gone = l.pageEl;
     l.unloadProject();
-    return [l.pageRef.current.hasAttribute('data-layers-force'), l.forced.length];
+    return [[gone, ...gone.querySelectorAll('*')].filter((e) => e.hasAttribute('data-layers-force')).length, l.forced.length];
   });
-  expect(got).toEqual([false, 0]);
+  expect(got).toEqual([0, 0]);
   await released(page);
 });
 
@@ -518,12 +519,12 @@ test('ForceEdit_SoEste_CarregaOEstado', async ({ page }) => {
   expect(changes[0].scopedSel).toContain(':is(.c:hover)');
   const got = await page.evaluate((sel) => {
     const l = window.__logic, root = l.mockRoot, o = root.querySelector('#o'), all = [...root.querySelectorAll('*')];
-    const [rule] = window.LayersCore.parseSheet('', sel + ' {}', 0, { soloRoot: l.soloRoot });
+    const [rule] = window.LayersCore.parseSheet('', sel + ' {}', 0);
     const hit = () => all.filter((e) => e.matches(rule.match)).map((e) => e.id);
     const id = l.state.selId;
     return {
       short: all.filter((e) => e.matches(l.scopedSelector(id))).map((e) => e.id),
-      plain: l.withForce(null, null, null, [], hit),
+      plain: l.withForce(null, [], hit),
       forced: hit(),
     };
   }, changes[0].scopedSel);
@@ -768,7 +769,7 @@ test('ForceProof_CopiasSemRestos', async ({ page }) => {
   await act(page, 'setForce', ['focus']);
   const before = await page.evaluate(() => {
     const l = window.__logic, real = l.twinCopies.bind(l), host = l.pageRef.current;
-    window.__stage = () => [host, ...host.shadowRoot.querySelectorAll('*')].map((e) => e.getAttribute('data-layers-force'));
+    window.__stage = () => [...host.shadowRoot.querySelectorAll('*')].map((e) => e.getAttribute('data-layers-force'));
     window.__rounds = [];
     l.twinCopies = (ctx, sides, use) => real(ctx, sides, (live, ...copies) => {
       window.__rounds.push(copies.map((els) => [els[0].getRootNode().host, ...els].map((e) => e.getAttribute('data-layers-force')).filter(Boolean)));

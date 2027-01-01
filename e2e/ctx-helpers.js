@@ -21,11 +21,12 @@ export async function act(page, method, ...args) {
 }
 
 // A folder project built in the test: one mock, one sheet, optionally more layouts.
+// html and bodyAttrs: attributes of the <html> and <body> tags, leading space included.
 // The defaults' exact texts are in the hash of data/pending-before-s12-16.json: with no new option given, they must not change.
-export async function project(page, { body, css, man = {}, files = [] }) {
+export async function project(page, { body, css, html = '', bodyAttrs = '', man = {}, files = [] }) {
   await connectEntries(page, [
     ['layers.json', JSON.stringify({ name: 'Origin', viewport: { width: 600, height: 400 }, mock: 'index.html', styles: ['style.css'], ...man })],
-    ['index.html', `<!doctype html><html><body>${body}</body></html>`],
+    ['index.html', `<!doctype html><html${html}><body${bodyAttrs}>${body}</body></html>`],
     ['style.css', css],
     ...files,
   ]);

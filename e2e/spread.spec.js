@@ -53,7 +53,7 @@ test('BuildMockDom_InactiveHost_LeavesLoaderSingletonsUntouched', async ({ page 
   const r = await page.evaluate(async () => {
     const L = window.__logic; const man = L.state.project.man;
     const other = LayersCore.projectLayouts(man).find((l) => l.id === 'config');
-    const snap = () => JSON.stringify({ mt: L.mtimes, w: L.watch, ha: L.hostApplied, st: L.structural, ld: L.loaded && L.loaded.mockPath, pk: L.pendingKey });
+    const page0 = L.pageEl, snap = () => JSON.stringify({ mt: L.mtimes, w: L.watch, pe: L.pageEl === page0, st: L.structural, ld: L.loaded && L.loaded.mockPath, pk: L.pendingKey });
     const before = snap(), root0 = L.mockRoot, nodes0 = L.state.nodes, planes0 = document.querySelectorAll('[data-plane]').length;
     const tmp = document.createElement('div'); tmp.style.cssText = 'position:fixed;left:-99999px;top:0;width:1280px'; document.body.appendChild(tmp);
     const mb = await L.buildMockDom(man, other, { active: false });
@@ -763,6 +763,7 @@ test('Spread_Overview_RealViewport_DragPannedFocusFarOutside_NoPageCrossesTheEye
 
 test('Spread_Overview_PortraitPagesWithTilt_StayCenteredVertically', async ({ page }) => {
   await page.route('**/fixtures/multi-layout/layers.json', async (route) => { const m = await (await route.fetch()).json(); m.viewport = { width: 390, height: 844 }; await route.fulfill({ json: m }); });
+  await page.route('**/fixtures/multi-layout/layers/shared.css', async (route) => { const res = await route.fetch(); await route.fulfill({ response: res, body: 'body{margin:0}\n' + await res.text() }); }); // the page's own 8px margin would count as off center
   await loaded(page, FX);
   await act(page, 'spreadOn', true); await settled(page, 3);
   await page.evaluate(() => window.__logic.setState({ tilt: 45 }));

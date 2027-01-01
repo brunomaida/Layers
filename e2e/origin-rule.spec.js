@@ -45,8 +45,8 @@ const matching = (page, sel) => page.evaluate((sel) => [...window.__logic.mockRo
 const painted = (page, prop, value) => page.evaluate(({ prop, value }) => [...window.__logic.mockRoot.querySelectorAll('*')].flatMap((e, i) => (e.style[prop] === value ? [i] : [])), { prop, value });
 // The elements the written selector of the first change matches, and its specificity against the block's selector.
 const written = (page) => page.evaluate(() => {
-  const l = window.__logic, c = l.state.changes[0], sel = l.patchSel(c), wrapped = l.mockRoot.style.minHeight === '100%';
-  const rule = LayersCore.parseSheet('', sel + '{}', 0, { soloRoot: !wrapped })[0];
+  const l = window.__logic, c = l.state.changes[0], sel = l.patchSel(c);
+  const rule = LayersCore.parseSheet('', sel + '{}', 0)[0];
   return { sel, spec: rule.spec, nodes: [...l.mockRoot.querySelectorAll('*')].flatMap((e, i) => (e.matches(rule.match) ? [i] : [])) };
 });
 const lineOf = (page, c) => page.evaluate(({ file, ord }) => window.__logic.origin.block(file, ord).line, { file: c.src.split('|')[0], ord: c.ord });
@@ -244,7 +244,7 @@ for (const fixture of ['student-dashboard', 'plain-admin', 'axai', 'traval']) { 
       // the author's page, not the stage: there '&', 'body' and stripped siblings mean what they mean on disk
       const doc = new DOMParser().parseFromString(await l.readText(l.state.project.layouts?.[0]?.mock || l.state.project.man.mock), 'text/html');
       const GONE = 'script, link, iframe, object, embed, base, meta, noscript, template, style';
-      const authored = [...doc.body.querySelectorAll('*')].filter((e) => !e.closest(GONE)), stage = [...(l.soloRoot ? [l.mockRoot] : []), ...l.mockRoot.querySelectorAll('*')];
+      const authored = [...doc.body.querySelectorAll('*')].filter((e) => !e.closest(GONE)), wrapped = l.mockRoot.localName === 'body', stage = [...(wrapped ? [] : [l.mockRoot]), ...l.mockRoot.querySelectorAll('*')];
       if (authored.length !== stage.length) throw new Error(`${authored.length} authored, ${stage.length} on the stage`);
       for (const { id } of l.state.nodes) {
         const target = l.targetOf(id, 'color');
@@ -257,7 +257,7 @@ for (const fixture of ['student-dashboard', 'plain-admin', 'axai', 'traval']) { 
         const sel = l.soloSelector(id, target).newSel, found = doc.querySelectorAll(sel);
         // S12.1: a saved session keeps the selector; a refused one would drop every stored change of the layout
         if (!LayersCore.validPendingChange({ key: id, id, prop: 'color', to: 'red', ids: [id], fromInline: {}, scopedSel: sel })) wrong.push([id, sel, 'refused on restore']);
-        const el = l.els[id] === l.mockRoot && !l.soloRoot ? doc.body : authored[stage.indexOf(l.els[id])];
+        const el = l.els[id] === l.mockRoot && wrapped ? doc.body : authored[stage.indexOf(l.els[id])];
         if (found.length !== 1 || found[0] !== el) wrong.push([id, sel, found.length]);
       }
       return { tried, wrong, links, refusedLinks };
@@ -1238,7 +1238,6 @@ async function sameAsFile(page, body, step, props = LONGS) {
     const css = l.sheets.map((s) => { const f = plan.find((x) => x.path === s.file); return f && /\.css$/.test(s.file) ? l.patched(s.text, f.list, s.file) : s.text; });
     const frame = document.createElement('iframe'); frame.style.cssText = `position:fixed;left:-9999px;border:0;width:${innerWidth}px;height:${innerHeight}px`; document.body.appendChild(frame);
     const doc = frame.contentDocument; doc.open(); doc.write(`<!doctype html><html><head>${css.map((t) => `<style>${t}</style>`).join('')}</head><body>${body.replace(/<style>.*?<\/style>/g, '')}</body></html>`); doc.close();
-    const host = getComputedStyle(l.pageRef.current); doc.documentElement.style.cssText = `color:${host.color};font:${host.font}`; // what the page inherits from the app around it
     const read = (el, win) => props.map((p) => `${p}: ${win.getComputedStyle(el)[p]}`), wrong = [];
     for (const el of l.mockRoot.querySelectorAll('[id]')) {
       const shown = read(el, window), file = read(doc.getElementById(el.id), frame.contentWindow);

@@ -1638,6 +1638,10 @@ const condActive = c => {
 // a form control named 'id', 'matches', etc. shadows that member of its <form>, so elements are read through the prototype
 const elProto = Element.prototype, localNameOf = Object.getOwnPropertyDescriptor(elProto, 'localName').get;
 const attrOf = (el, name) => elProto.getAttribute.call(el, name) || '';
+// The page on the stage, its own <html> (S12.16); every element of it but the <head>, which is not drawn; an element and all above it.
+const pageOf = root => elProto.closest.call(root, 'html');
+const pageList = page => [page, ...page.querySelectorAll(':not(head)')];
+const lineOf = el => { const line = []; for (let e = el; e; e = e.parentElement) line.push(e); return line; };
 const factsOf = el => ({ id: attrOf(el, 'id'), classes: attrOf(el, 'class').split(/[\t\n\f\r ]+/).filter(Boolean), tag: localNameOf.call(el) });
 // Whether the mark sits inside a :not( or :has( of the selector, where marking more nodes can match fewer.
 const markNegated = sel => [...sel.matchAll(/:(?:not|has)\(/gi)].some(m => {
@@ -1654,6 +1658,7 @@ const changedProps = (a, b) => {
 const inlineLongs = el => [...el.style].map(name => ({ name, value: 'initial', important: el.style.getPropertyPriority(name) === 'important' }));
 const CSS_FILE = /\.css$/, HTML_FILE = /\.html?$/i; // the mock and any other page: only a tpl: edit of the dc source is ever written there
 const FORCE_ATTR = 'data-layers-force'; // the forced state's mark on the stage; never in a file or the session
+const EDITOR_ATTRS = [FORCE_ATTR, 'data-layers-page', 'data-layers-none']; // the last two are what :root and :host become on the stage (LayersCore.scopeAst)
 const STATE_NAMES = ['hover', 'focus', 'active'], STATE_LABELS = { hover: 'hover', focus: 'foco', active: 'clique' }; // the order of change.states
 const FIXED_RULE = 'Volte ao estado Normal para editar esta regra.';
 const sameStates = (a, b) => String(a || '') === String(b || '');
@@ -1668,16 +1673,27 @@ const namedHit = (hits, src) => {
 // <link media="print" onload="this.media='all'"> loads late and then applies: the value it sets counts.
 const sheetMedia = el => { const late = /\bthis\.media\s*=\s*(['"])(.*?)\1/.exec(el.getAttribute('onload') || ''), m = (late ? late[2] : el.getAttribute('media') || '').trim(); return m && matchMedia(m).media; };
 const inMedia = (media, css) => media ? '@media ' + media + '{\n' + css + '\n}' : css;
+// What a page gets from the browser's window, in the weakest layer: the editor's own styles stop at the host, and any rule of the page wins.
+const STAGE_BASE = ':host{all:initial;display:block}:where(html){display:flow-root;pointer-events:auto;color:CanvasText}';
+// The page's color-scheme meta, as keywords: read back from a style, so its text can hold nothing else.
+const colorSchemeOf = doc => {
+  for (const meta of doc.querySelectorAll('meta[name="color-scheme" i]')) {
+    scratchStyle.cssText = ''; scratchStyle.setProperty('color-scheme', meta.getAttribute('content') || '');
+    const value = scratchStyle.getPropertyValue('color-scheme'); if (value && !/[^\w\s-]/.test(value)) return value;
+  }
+  return '';
+};
 // Seam do loader: sanitiza o mock ja parseado, escopa as folhas e monta a raiz com data-src.
 // So devolve dados; o hoist de @font-face e o mount no shadow root ficam com o chamador.
 const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, mockDir, warn, noOrigin }) => {
+  const colorScheme = colorSchemeOf(doc), pageEl = doc.documentElement;
   doc.querySelectorAll('script, link, iframe, object, embed, base, meta, noscript, template').forEach(e => e.remove());
   // Nenhuma requisicao sai do editor: alem de on* e javascript:, todo atributo que carrega
   // URL remota e removido. data: e blob: ficam (nao vao a rede); <use href> so aceita fragmento.
   doc.querySelectorAll('*').forEach(e => { [...e.attributes].forEach(a => {
     // an SVG animation can write an address after this filter ran; any element with the attribute goes
     if (/^attributename$/i.test(a.name) && /(?:^|:)\s*href\s*$/i.test(a.value)) { e.remove(); return; }
-    if (a.name === FORCE_ATTR) { e.removeAttribute(a.name); return; } // the mark is the editor's alone
+    if (EDITOR_ATTRS.includes(a.name) || a.name === 'background') { e.removeAttribute(a.name); return; } // the marks are the editor's alone; background loads an image
     if (/^on/i.test(a.name)) { e.removeAttribute(a.name); return; }
     if (/^(href|src|xlink:href|formaction|action|data|poster|srcset|imagesrcset)$/i.test(a.name)) {
       const unsafe = LayersCore.unsafeAddress(a.value);
@@ -1686,6 +1702,15 @@ const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, m
       if (e.tagName.toLowerCase() === 'use' && /^(href|xlink:href)$/i.test(a.name) && !a.value.startsWith('#')) e.removeAttribute(a.name);
     }
   }); });
+  // the page's own tags: nothing of the editor's on them, no remote address in their style="", and a page that hides itself is shown
+  let unhidden = false;
+  [pageEl, doc.body].forEach(e => {
+    [...e.attributes].forEach(a => { if (/^data-(src|name|dc-tpl|layers-.*)$/.test(a.name)) e.removeAttribute(a.name); });
+    if (e === doc.body && e.hasAttribute('hidden')) { e.removeAttribute('hidden'); unhidden = true; }
+    if (e.style.display === 'none') { e.style.removeProperty('display'); unhidden = true; }
+    const style = attrOf(e, 'style'), local = dropRemoteUrls(style, warn); if (local !== style) e.setAttribute('style', local);
+  });
+  if (unhidden) warn.push('<body> escondido (hidden ou display:none): mostrado no palco');
   // o DOMParser nao guarda onde o bloco <style> estava; o offset sai do HTML cru, e e ele
   // que faz o data-src de CSS embutido apontar a linha real do .html (caso do MarketView)
   let seek = 0;
@@ -1701,10 +1726,13 @@ const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, m
   const kept = inlineCss.filter(c => !coverOf(c));
   doc.querySelectorAll('style').forEach(el => el.remove());
   const kids = [...doc.body.children]; if (!kids.length) return { empty: true };
-  const soloRoot = kids.length === 1 && kids[0].tagName !== 'DIALOG'; // no wrapper: the only child is the root
+  // L0 is the only child of <body>, else <body> itself: a lone <dialog> may have no box
+  const rootEl = kids.length === 1 && kids[0].tagName !== 'DIALOG' ? kids[0] : doc.body;
+  pageEl.setAttribute('data-layers-page', '');
+  doc.head.textContent = ''; doc.head.setAttribute('style', 'background-color:Canvas!important'); // kept empty: :first-child and + count it, and its color is the page's default background
   // @font-face sai do texto que vai para o shadow root e sobe para o documento (ver hoistFaces)
   const faces = []; const scoped = [];
-  const scopeSheet = (text, notes) => LayersCore.scopeAst(dropRemoteUrls(text, notes), undefined, { soloRoot });
+  const scopeSheet = (text, notes) => LayersCore.scopeAst(dropRemoteUrls(text, notes));
   const scopeOne = (text, dir) => { const r = scopeSheet(text, warn); r.faces.forEach(rule => faces.push({ dir, rule })); return r.css; };
   css.forEach(c => scoped.push({ file: c.file, text: c.text, media: c.media, css: scopeOne(c.text, c.file.replace(/[^/]*$/, '')) }));
   const keptScoped = kept.map(c => inMedia(c.media, scopeOne(c.text, mockDir)));
@@ -1721,12 +1749,10 @@ const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, m
   // S12.1: the sheets in the order they are pasted, original text: cascade order for the origin index
   const sheets = scoped.map(x => ({ file: x.file, text: x.text, whole: true, media: x.media })).concat(inlineSheets);
   const pasted = scoped.map(x => '/* ' + x.file + ' */\n' + inMedia(x.media, x.css)).concat(inlineScoped); // same order as sheets
-  const origin = noOrigin ? null : LayersCore.buildOrigin(sheets, { soloRoot });
-  // raiz = único filho do <body> (ou um wrapper sintético quando há vários): recebe as regras html/body reescritas e vira L0
-  let rootEl; if (soloRoot) { rootEl = kids[0]; rootEl.classList.add('__layers-root'); } else { rootEl = doc.createElement('div'); rootEl.className = '__layers-root'; rootEl.setAttribute('style', 'position:relative;width:100%;min-height:100%;box-sizing:border-box'); kids.forEach(k => rootEl.appendChild(k)); [...doc.body.attributes].forEach(a => { if (a.name === 'class') rootEl.className += ' ' + a.value; }); }
+  const origin = noOrigin ? null : LayersCore.buildOrigin(sheets);
   // S2.22c: mock de snapshot rotula L0 como "<nome> · snapshot"; root.name/root.src (nomeados contra o app vivo) vao para o descendente que casa o seletor
   const snapInfo = LayersCore.snapshotCapture(html), snapMock = snapInfo.snapshot;
-  const autoName = kids.length === 1 ? (rootEl.id ? '#' + rootEl.id : rootEl.classList.length > 1 ? '.' + [...rootEl.classList].find(c => c !== '__layers-root') : rootEl.tagName.toLowerCase()) : 'body';
+  const autoName = rootEl === doc.body ? 'body' : rootEl.id ? '#' + rootEl.id : rootEl.classList.length ? '.' + rootEl.classList[0] : rootEl.tagName.toLowerCase();
   let nameEl = rootEl; if (snapMock && man.root && man.root.name) { try { nameEl = rootEl.matches(man.root.name) ? rootEl : rootEl.querySelector(man.root.name) || rootEl; } catch (e) { nameEl = rootEl; } }
   if (man.root && man.root.name) nameEl.dataset.name = man.root.name; else if (!rootEl.dataset.name) rootEl.dataset.name = autoName; if (man.root && man.root.src) nameEl.dataset.src = man.root.src;
   if (snapMock && snapInfo.capture) rootEl.dataset.layersCapture = snapInfo.capture; // o sufixo " · snapshot" entra depois de rules (abaixo)
@@ -1769,7 +1795,7 @@ const buildProjectFromHtml = ({ doc, html, man, css, dcFile, dcText, mockPath, m
   if (snapMock) rootEl.dataset.name = (rootEl.dataset.name || autoName) + ' · snapshot';
   const unread = new Set(Object.values(origin ? origin.buckets : {}).flat().filter(c => c.block.conds.some(k => /^@(container|scope|starting-style)\b/.test(k.text))).map(c => c.block.file));
   if (unread.size) warn.push('regras em @container, @scope ou @starting-style não são avaliadas, a origem pode não ser a regra que vence: ' + [...unread].join(', '));
-  return { empty: false, rootEl, soloRoot, scopeSheet, pasted, sheets, origin, faces, varIdx, utility, snapMock, dc, hostAttrs: LayersCore.hostAttrsFromHtml([...doc.documentElement.attributes].map(a => ({ name: a.name, value: a.value }))), maskedCss: LayersCore.maskedSheets(snapMock, inlineCss, css.map(x => x.file)) };
+  return { empty: false, rootEl, pageEl, colorScheme, scopeSheet, pasted, sheets, origin, faces, varIdx, utility, snapMock, dc, maskedCss: LayersCore.maskedSheets(snapMock, inlineCss, css.map(x => x.file)) };
 };
 // Fontes do projeto sem rede. Uma folha externa NUNCA é buscada: se a URL parece pedido de
 // webfont (traz family=), as famílias são resolvidas contra fonts/projects.css, versionado e
@@ -2075,20 +2101,20 @@ class Component extends DCLogic {
     if (mb.stale) return; // outra conexao comecou durante a leitura de mock/css ou o hoist das fontes
     if (seq !== this.loadSeq) return; // o await acima devolve o controle: ultima checagem, seguida SINCRONAMENTE do mount e das escritas de singleton
     this.varIdx = mb.built.varIdx; const host = this.pageRef.current; if (!host) { this.loadedSeq = seq; return; }
-    const { built, css, mockPath, dcFile, dcText, warn, dc } = mb; const { utility, snapMock, hostAttrs } = built; this.dropForce(); const { sh, rootEl } = this.mountMockDom(host, mb, true);
-    this.applyHostAttrs(host, hostAttrs); this.mockRoot = rootEl; // host attributes first: ':host(...)' selectors depend on them
-    if (UI === 'mesa') rootEl.addEventListener('transitionend', () => { if (rootEl === this.mockRoot && this.state.treeQ.trim()) this.valueSoon(); }); // goes with the page
-    this.sheets = built.sheets; this.origin = built.origin; this.soloRoot = built.soloRoot; this.styleFor = mb.styleFor; this.refreshHits();
-    // the author's style="" as longhands, read before any preview is written; the wrapper's style is the loader's own
-    this.authorInline = new WeakMap([...(built.soloRoot ? [rootEl] : []), ...rootEl.querySelectorAll('[style]')].map(e => [e, inlineLongs(e)]));
-    // the same style="" as text (the wrapper's included), and the longhands any preview has written on each element since: approving does not take them out of the stage
+    const { built, css, mockPath, dcFile, dcText, warn, dc } = mb; const { utility, snapMock, pageEl } = built; this.dropForce(); const { rootEl } = this.mountMockDom(host, mb, true);
+    this.mockRoot = rootEl; this.pageEl = pageEl;
+    if (UI === 'mesa') pageEl.addEventListener('transitionend', () => { if (rootEl === this.mockRoot && this.state.treeQ.trim()) this.valueSoon(); }); // goes with the page
+    this.sheets = built.sheets; this.origin = built.origin; this.styleFor = mb.styleFor; this.refreshHits();
+    // the author's style="" as longhands, read before any preview is written
+    this.authorInline = new WeakMap([...lineOf(rootEl), ...rootEl.querySelectorAll('[style]')].map(e => [e, inlineLongs(e)]));
+    // the same style="" as text, and the longhands any preview has written on each element since: approving does not take them out of the stage
     this.authorStyle = new WeakMap([rootEl, ...rootEl.querySelectorAll('[style]')].map(e => [e, attrOf(e, 'style')])); this.previewed = new WeakMap();
     this.synced = false; this.savedTexts = {}; // syncStage: did it run on this page, and what this page's saves wrote: {path: text}
     mediaFlipped = () => { this.hitsStale = true; this.scanSoon(); };
     if (!this.mo) this.mo = new ResizeObserver(() => this.scanSoon()); this.mo.disconnect(); this.mo.observe(rootEl);
     // interactions escritas contra o app real costumam mirar classes que o mock nao tem (S2.12)
     const inter = LayersCore.interactionsFor(man.interactions, curLayout.id); // S9.1a: filtered once per load; the Interagir menu keeps the ORIGINAL index for its keys
-    const dead = LayersCore.deadInteractions(inter.map(x => x.item), q => sh.querySelectorAll(q).length + (rootEl.matches(q) ? 1 : 0));
+    const dead = LayersCore.deadInteractions(inter.map(x => x.item), q => this.pageQ(q).length);
     if (dead.length) LayersCore.placeDeadWarning(warn, dead.length + ' seletor(es) de interactions sem alvo no mock: ' + dead.slice(0, 3).map(d => d.label + ' → ' + d.sel).join('; ') + (dead.length > 3 ? '…' : ''));
     const name = man.name || this.state.dirName;
     // Projeto novo abre na vista padrao; reabrir o ultimo projeto mantem camera e selecao.
@@ -2184,22 +2210,22 @@ class Component extends DCLogic {
     const built = buildProjectFromHtml({ doc, html, man, css, dcFile, dcText, mockPath, mockDir, warn, noOrigin: opts.noOrigin });
     if (built.empty) return { empty: true, mockPath };
     if (opts.active) { if (opts.isStale()) return { stale: true }; await this.hoistFaces(built.faces, warn); if (opts.isStale()) return { stale: true }; } // warnings written by the hoist land after the build's (utility sheet, dc map, rules): a write-disabling one outranks a missing project font for warn[0]
-    const { rootEl, sheets, pasted, hostAttrs } = built;
-    const vars = hostAttrs.vars.length ? [':host{' + hostAttrs.vars.map(v => v.name + ':' + v.value + ' !important').join(';') + '}'] : [], redone = new Map(); // file -> Map(text -> css), the last few texts of each
+    const { rootEl, sheets, pasted } = built, stage = '@layer{' + STAGE_BASE + (built.colorScheme ? ':where(html){color-scheme:' + built.colorScheme + '}' : '') + '}';
+    const redone = new Map(); // file -> Map(text -> css), the last few texts of each
     const redo = (file, text) => {
       const own = redone.get(file) || new Map(); redone.set(file, own); if (own.has(text)) return own.get(text);
       const out = built.scopeSheet(text, []).css; own.set(text, out); if (own.size > 8) own.delete(own.keys().next().value);
       return out;
     };
     // The mock's css with the given texts ({path: text}) in place of the ones read at load.
-    const styleFor = texts => [':host{display:block}', ...sheets.map((x, i) => x.whole && Object.hasOwn(texts, x.file) && texts[x.file] !== x.text ? '/* ' + x.file + ' */\n' + inMedia(x.media, redo(x.file, texts[x.file])) : pasted[i]), ...vars].join('\n');
+    const styleFor = texts => [stage, ...sheets.map((x, i) => x.whole && Object.hasOwn(texts, x.file) && texts[x.file] !== x.text ? '/* ' + x.file + ' */\n' + inMedia(x.media, redo(x.file, texts[x.file])) : pasted[i])].join('\n');
     return { rootEl, styleText: styleFor({}), styleFor, dc: built.dc, built, html, mockBytes, css, mockPath, dcFile, dcText, warn };
   }
-  // Synchronous mount of a buildMockDom result into host's shadow root. active:true (loadProject, right after its seq check) may target the live stage host; otherwise that host is refused, never cleared.
+  // Synchronous mount of a buildMockDom result into host's shadow root: the page's <html>, then the <style>, which no selector of the page may count. active:true (loadProject, right after its seq check) may target the live stage host; otherwise that host is refused, never cleared.
   mountMockDom(host, mb, active = false) {
     if (!active && host === this.pageRef.current) return { refused: 'stage-host' };
     const sh = host.shadowRoot || host.attachShadow({ mode: 'open' });
-    sh.innerHTML = ''; const st = document.createElement('style'); st.textContent = mb.styleText; sh.appendChild(st); sh.appendChild(document.adoptNode(mb.rootEl));
+    sh.innerHTML = ''; const st = document.createElement('style'); st.textContent = mb.styleText; sh.append(document.adoptNode(mb.built.pageEl), st);
     return { sh, rootEl: mb.rootEl };
   }
   // S2.21: mtime das fontes TS/JS citadas em data-src/root.src. Entram no watch (o foco as vigia) e,
@@ -2252,14 +2278,7 @@ class Component extends DCLogic {
       const drift = LayersCore.layoutDrift(mockMt, mt, this.driftAck); this.setState({ drift: drift.length ? drift : null });
     } catch (e) {}
   }
-  // S2.22c: atributos de <html> do snapshot (allowlist de LayersCore.hostAttrsFromHtml) vivem no host; as variaveis --* entram como regra :host !important no fim da folha (o style inline do host e reescrito pelo runtime)
-  applyHostAttrs(host, hostAttrs) {
-    if (!host) return;
-    const prev = this.hostApplied || [];
-    prev.forEach(n => host.removeAttribute(n));
-    this.hostApplied = hostAttrs.attrs.filter(a => !host.hasAttribute(a.name)).map(a => { host.setAttribute(a.name, a.value); return a.name; });
-  }
-  unloadProject(why) { this.camMoved = this.isoMoved = this.branchMoved = false; this.hiddenEls.clear(); this.dropForce(); this.clearSpread(); this.clearProbe(); this.watchLayouts = {}; this.setState({ spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadMenu: false, lodHover: null, ...this.normalCam }); this.normalCam = null; this.normalCamOwner = null; this.pendingSpread = null; this.viewCache = Object.create(null); this.resetUndo(); this.pendingReady = false; this.pendingReqOnly = false; this.reqFloor = 0; this.otherRequests = Object.create(null); this.loadedSeq = this.loadSeq; this.dc = null; const host = this.pageRef.current; if (host && host.shadowRoot) host.shadowRoot.innerHTML = ''; this.applyHostAttrs(host, { attrs: [], vars: [] }); this.dropFaces(); if (this.mo) this.mo.disconnect(); this.mockRoot = null; this.sheets = null; this.origin = null; this.hits = null; this.loaded = null; this.structural = []; this.maskedCss = []; this.driftAck = {}; this.els = {}; this.varIdx = {}; this.setState({ project: null, coverage: null, layoutBadges: Object.create(null), layoutPend: Object.create(null), drift: null, loadError: why || null, nodes: [], byId: {}, maxDepth: 0, selId: '0', isoId: null, changes: [], requests: [], reqSel: null, mdOpen: false, buf: {}, units: {}, focus: null, active: 0, solo: false, explodeFrom: null, collapseAt: null, ctx: null, hidden: null }); }
+  unloadProject(why) { this.camMoved = this.isoMoved = this.branchMoved = false; this.hiddenEls.clear(); this.dropForce(); this.clearSpread(); this.clearProbe(); this.watchLayouts = {}; this.setState({ spread: { on: false, mode: 'all', picked: [], dist: 30 }, spreadMenu: false, lodHover: null, ...this.normalCam }); this.normalCam = null; this.normalCamOwner = null; this.pendingSpread = null; this.viewCache = Object.create(null); this.resetUndo(); this.pendingReady = false; this.pendingReqOnly = false; this.reqFloor = 0; this.otherRequests = Object.create(null); this.loadedSeq = this.loadSeq; this.dc = null; const host = this.pageRef.current; if (host && host.shadowRoot) host.shadowRoot.innerHTML = ''; this.dropFaces(); if (this.mo) this.mo.disconnect(); this.mockRoot = null; this.pageEl = null; this.sheets = null; this.origin = null; this.hits = null; this.loaded = null; this.structural = []; this.maskedCss = []; this.driftAck = {}; this.els = {}; this.varIdx = {}; this.setState({ project: null, coverage: null, layoutBadges: Object.create(null), layoutPend: Object.create(null), drift: null, loadError: why || null, nodes: [], byId: {}, maxDepth: 0, selId: '0', isoId: null, changes: [], requests: [], reqSel: null, mdOpen: false, buf: {}, units: {}, focus: null, active: 0, solo: false, explodeFrom: null, collapseAt: null, ctx: null, hidden: null }); }
   // Varre a pasta conectada e devolve o texto dos arquivos dos `kinds` pedidos ('html'|'css'|'script'); `exclude` = nomes de pasta extras a pular; `base` = subpasta onde a varredura comeca (caminhos seguem relativos a raiz).
   async collectProjectFiles(dir, kinds, exclude, base) {
     const { depth: MAX_DEPTH, entries: MAX_ENTRIES, fileBytes: MAX_FILE_BYTES, totalBytes: MAX_TOTAL_BYTES, scriptBytes: MAX_SCRIPT_BYTES } = SCAN_MAX;
@@ -2946,7 +2965,6 @@ class Component extends DCLogic {
     const tmp = document.createElement('div'); tmp.setAttribute('data-lod-host', ''); tmp.style.cssText = 'position:fixed;left:-20000px;top:0;width:' + W + 'px;height:' + H + 'px;transform:translate(0,0);contain:layout;pointer-events:none'; document.body.appendChild(tmp);
     try {
       const { rootEl } = this.mountMockDom(tmp, mb);
-      mb.built.hostAttrs.attrs.forEach(a => { if (!tmp.hasAttribute(a.name)) tmp.setAttribute(a.name, a.value); }); // not applyHostAttrs: it writes this.hostApplied (the stage's)
       const nodes = LayersCore.lodNodes(this.scanRoot(tmp, rootEl, { maxDepth: 1 }).nodes, 1);
       return nodes.length ? { nodes, pageW: W, pageH: H, full: false, count: nodes.length } : { unavailable: true };
     } catch (e) { return { unavailable: true }; } finally { tmp.remove(); }
@@ -2984,6 +3002,7 @@ class Component extends DCLogic {
       const page = this.mountOther(mb, W, H, 'data-lod-host'), { hits, nodes, els } = page, hitsOf = e => hits.get(e) || []; host = page.host;
       const count = k => uses.set(k, (uses.get(k) || 0) + 1);
       nodes.forEach(n => { hitsOf(els[n.id]).forEach(h => count(h.block.file + '#' + h.block.ord)); const shown = this.shownRule(els[n.id], hitsOf); if (shown && !shown.hit) count(LayersCore.useKey(n.src, n.tag, !(n.kids > 0))); });
+      lineOf(page.root.parentElement).forEach(e => hitsOf(e).forEach(h => count(h.block.file + '#' + h.block.ord))); // the page's own tags that are no node
     } catch (e) { return { unavailable: true }; } finally { if (host) host.remove(); }
     const paths = [mb.mockPath, ...mb.css.map(c => c.file), ...(mb.dcText !== null ? [mb.dcFile] : [])], files = [];
     for (const path of paths) { let mtime = null; if (this.state.dir) { try { mtime = (await (await this.fileHandle(path, false)).getFile()).lastModified; } catch (e) {} } files.push({ path, mtime }); }
@@ -2996,8 +3015,8 @@ class Component extends DCLogic {
     const host = document.createElement('div'); host.setAttribute(mark, ''); host.style.cssText = 'position:fixed;left:-20000px;top:0;width:' + W + 'px;height:' + H + 'px;transform:translate(0,0);contain:layout;pointer-events:none'; document.body.appendChild(host);
     try {
       const { rootEl } = this.mountMockDom(host, mb);
-      mb.built.hostAttrs.attrs.forEach(a => { if (!host.hasAttribute(a.name)) host.setAttribute(a.name, a.value); }); // not applyHostAttrs: it writes this.hostApplied (the stage's)
-      return { host, root: rootEl, hits: this.assignOrigins(rootEl, mb.built.origin), ...this.scanRoot(host, rootEl) };
+      const hits = this.assignOrigins(rootEl, mb.built.origin); lineOf(rootEl).forEach(e => hits.set(e, this.matchOn(mb.built.origin, e))); // assignOrigins skips them
+      return { host, root: rootEl, hits, ...this.scanRoot(host, rootEl) };
     } catch (e) { host.remove(); throw e; }
   }
   // Quiet read of another layout as it is on the disk now, not mounted; null = it cannot be mounted.
@@ -3127,7 +3146,7 @@ class Component extends DCLogic {
     const before = this.origin; if (!before || !this.mockRoot) return;
     const read = x => x.whole && x.file in texts, files = [...new Set(this.sheets.filter(read).map(x => x.file))];
     if (files.length) {
-      const sheets = this.sheets.map(x => read(x) ? { ...x, text: texts[x.file] } : x), after = LayersCore.buildOrigin(sheets, { soloRoot: this.soloRoot });
+      const sheets = this.sheets.map(x => read(x) ? { ...x, text: texts[x.file] } : x), after = LayersCore.buildOrigin(sheets);
       // the writes move lines: a 'file|selector|line' follows its block, authored data-src included
       const { lost, reline } = this.blockMoves(before, after, files, hand);
       [this.mockRoot, ...this.mockRoot.querySelectorAll('[data-src]')].forEach(e => { if (!attrOf(e, 'data-layers-derived') && attrOf(e, 'data-src')) elProto.setAttribute.call(e, 'data-src', reline(attrOf(e, 'data-src'))); });
@@ -3150,50 +3169,44 @@ class Component extends DCLogic {
   }
   // this.hits: Element -> hit[] of the stage; recomputed by scan() when hitsStale (an @media flip, an Interagir action).
   refreshHits() {
-    this.withForce(null, null, null, [], () => { this.hits = new WeakMap(this.assignOrigins(this.mockRoot, this.origin)); this.hitsStale = false; this.hitsOf(this.mockRoot); });
+    this.withForce(null, [], () => { this.hits = new WeakMap(this.assignOrigins(this.mockRoot, this.origin)); this.hitsStale = false; lineOf(this.mockRoot).forEach(e => this.hitsOf(e)); });
     this.forceHits = new WeakMap(); this.liveHits = new WeakMap(); this.cuts = new Map();
   }
   hitsOf(el) {
     if (!el || !this.hits) return [];
     let found = this.hits.get(el);
-    if (!found) this.hits.set(el, found = this.withForce(null, null, null, [], () => this.matchOn(this.origin, el))); // never marked
+    if (!found) this.hits.set(el, found = this.withForce(null, [], () => this.matchOn(this.origin, el))); // never marked
     return found;
   }
-  // the root (assignOrigins skips it): the synthetic wrapper stands for <body>, so its own tag matches nothing; the only child of <body> does not own the page's rules
-  matchOn(origin, el, root = this.mockRoot, soloRoot = this.soloRoot) { return LayersCore.matchBlocks(origin, { ...factsOf(el), ...(el !== root ? null : soloRoot ? { notPage: true } : { tag: '' }) }, envOf(el)); }
+  matchOn(origin, el) { return LayersCore.matchBlocks(origin, factsOf(el), envOf(el)); }
   // Forced state. this.forced: the nodes that carry the mark, the forced element first.
   forced = [];
   unmarkForced() { this.forced.forEach(n => elProto.removeAttribute.call(n, FORCE_ATTR)); this.forced = []; }
-  // Marks el, its ancestors up to root and then the host (':root:hover' reads ':host(...)'); el null only unmarks.
-  markForced(host, root, el, states) {
+  // Marks el and its ancestors up to <html>; el null only unmarks.
+  markForced(el, states) {
     this.unmarkForced(); if (!el) return;
-    this.forceNodes(host, root, [].concat(el), states).forEach((names, n) => { elProto.setAttribute.call(n, FORCE_ATTR, names.join(' ')); this.forced.push(n); });
+    this.forceNodes([].concat(el), states).forEach((names, n) => { elProto.setAttribute.call(n, FORCE_ATTR, names.join(' ')); this.forced.push(n); });
   }
   // Node -> the names it carries with every one of els in the states: Map, the first of els first.
-  forceNodes(host, root, els, states) {
+  forceNodes(els, states) {
     const { self, up } = LayersCore.forceMarks(states), found = new Map(); if (!self.length) return found;
     const put = (n, names) => found.set(n, [...new Set([...(found.get(n) || []), ...names])]);
-    els.forEach(el => {
-      put(el, self);
-      let e = el; while (e !== root && e.parentElement) put(e = e.parentElement, up);
-      if (e === root) put(host, up);
-    });
+    els.forEach(el => { put(el, self); lineOf(el.parentElement).forEach(e => put(e, up)); });
     return found;
   }
   // Runs the synchronous fn with only el, or each of a list, marked (null: nothing marked), then puts the live marks back.
-  withForce(host, root, el, states, fn) {
+  withForce(el, states, fn) {
     if (!el && !this.forced.length) return fn();
     const live = this.forced.map(n => [n, attrOf(n, FORCE_ATTR)]);
-    try { this.markForced(host, root, el, states); return fn(); }
+    try { this.markForced(el, states); return fn(); }
     finally { this.unmarkForced(); this.forced = live.map(([n, v]) => { elProto.setAttribute.call(n, FORCE_ATTR, v); return n; }); }
   }
-  // at: {host, root, soloRoot} of the page el is on.
-  hitsWith(origin, el, states, at) { return this.withForce(at.host, at.root, el, states, () => this.matchOn(origin, el, at.root, at.soloRoot)); }
+  hitsWith(origin, el, states) { return this.withForce(el, states, () => this.matchOn(origin, el)); }
   allHits(el, states) {
     if (!el || !this.hits) return [];
     let byStates = this.forceHits.get(el); if (!byStates) this.forceHits.set(el, byStates = new Map());
     const key = [...states].sort().join(' '); let found = byStates.get(key);
-    if (!found) byStates.set(key, found = this.hitsWith(this.origin, el, states, { host: this.pageRef.current, root: this.mockRoot, soloRoot: this.soloRoot }));
+    if (!found) byStates.set(key, found = this.hitsWith(this.origin, el, states));
     return found;
   }
   // The rules of the state: blocks that match only with the mark.
@@ -3202,11 +3215,11 @@ class Component extends DCLogic {
   setForce(states) {
     const el = this.els[this.state.selId], on = el && states.length ? states : [];
     const cur = on.length && !this.synced ? this.syncStage() : this.state.changes, before = this.shown(cur);
-    this.markForced(this.pageRef.current, this.mockRoot, on.length ? el : null, on); this.liveHits = new WeakMap();
+    this.markForced(on.length ? el : null, on); this.liveHits = new WeakMap();
     this.writeDelta(before, this.shown(cur));
     this.setState({ force: on }); this.scan();
   }
-  // The page under the mark is going away, and the host that stays must not keep it.
+  // The page under the mark is going away.
   dropForce() { this.unmarkForced(); if (this.state.force.length) this.setState({ force: [] }); }
   releaseForce(selId) { if (this.forced.length && this.els[selId] !== this.forced[0]) this.setForce([]); }
   // From the first state forced on a page, the stage shows the files: their texts in its <style>, and no inline value of an edit already saved
@@ -3240,7 +3253,7 @@ class Component extends DCLogic {
   // For a normal change: el => on that marked node, the place the change is written to no longer matches or a rule of the state beats it.
   beatenByState(c) {
     const prop = kebab(c.prop), edit = { ...LayersCore.editOf(c, this.patchSel(c), prop), file: isTplChange(c) ? '' : ruleOf(c)[0] }, place = LayersCore.editPlaces(this.origin, [edit])[0];
-    const born = place && place.block.born ? LayersCore.parseSheet('', edit.selector + ' {}', 0, { soloRoot: this.soloRoot })[0] : null; // a rule the file does not have yet
+    const born = place && place.block.born ? LayersCore.parseSheet('', edit.selector + ' {}', 0)[0] : null; // a rule the file does not have yet
     const block = born && { ...place.block, props: [{ name: prop, value: 'initial', important: place.important }], declAt: [place.at], longs: [] };
     return el => {
       let live = this.liveHits.get(el); if (!live) this.liveHits.set(el, live = this.matchOn(this.origin, el)); // the live mark: an ancestor's differs from the forced element's
@@ -3283,8 +3296,13 @@ class Component extends DCLogic {
     for (let e = el; e && e !== this.mockRoot;) { e = e.parentElement; const file = e && ruleOf({ src: attrOf(e, 'data-src') })[0]; if (files.includes(file)) return file; }
     return files[files.length - 1] || null;
   }
-  // Every element of the page, on screen or not; none before a project is mounted.
-  pageEls() { const root = this.mockRoot; return root ? [root, ...root.querySelectorAll('*')] : []; }
+  // Every element of the page, <html> and <body> included, on screen or not; none before a project is mounted.
+  pageEls() { return this.pageEl ? pageList(this.pageEl) : []; }
+  // The ones a selector of the project finds; none for an empty or invalid one.
+  pageQ(sel) {
+    if (!this.pageEl || !sel) return [];
+    try { return [...this.pageEl.getRootNode().querySelectorAll(sel)].filter(e => !/^(head|style)$/.test(localNameOf.call(e))); } catch (e) { return []; } // the <style> is the loader's
+  }
   // Groups and block uses remembered until the next scan or refreshHits.
   groupCache() { const { nodes } = this.state, c = this._grp; return c && c.nodes === nodes && c.hits === this.hits ? c : this._grp = { nodes, hits: this.hits, by: new Map(), reach: new Map(), uses: null }; }
   // The nodes a write to the target reaches: those the block matches and would win prop on (without prop, those it matches); a link keeps source + tag + leaf-ness.
@@ -3308,9 +3326,9 @@ class Component extends DCLogic {
   markedSet(block, states) {
     let byStates = this.cuts.get(block); if (!byStates) this.cuts.set(block, byStates = new Map());
     const key = String(states); let found = byStates.get(key);
-    if (!found) byStates.set(key, found = this.withForce(null, null, null, [], () => {
+    if (!found) byStates.set(key, found = this.withForce(null, [], () => {
       const { self } = LayersCore.forceMarks(states), sel = block.sels.map(s => s.match).join(', ');
-      const all = [this.pageRef.current, this.mockRoot, ...this.mockRoot.querySelectorAll('*')];
+      const all = this.pageEls();
       try {
         all.forEach(e => elProto.setAttribute.call(e, FORCE_ATTR, self.join(' ')));
         return new Set(all.filter(e => envOf(e).matches(sel)));
@@ -3356,12 +3374,12 @@ class Component extends DCLogic {
     const file = hit ? hit.block.file : ruleOf(target)[0], unsaved = sel => (!file || /\.css$/.test(file)) && typeof sel === 'string' && !LayersCore.validSelector(sel) ? 'Edição não criada: o seletor da regra nova não pode ser salvo na sessão (contém ; { } ou /*).' : null;
     if (!hit && target.src && !target.newSel) { const own = this.scopedSelector(id); return { newSel: own, conds: [], important: false, refuse: unsaved(own) }; } // the author's link
     const el = this.els[id], root = this.mockRoot, rival = winner && (!hit || LayersCore.compareSpec(winner.spec, hit.spec) > 0) ? winner : hit;
-    const read = sel => { const r = LayersCore.parseSheet('', sel + ' {}', 0, { soloRoot: this.soloRoot }); return r.length === 1 ? r[0] : null; };
+    const read = sel => { const r = LayersCore.parseSheet('', sel + ' {}', 0); return r.length === 1 ? r[0] : null; };
     const strong = sel => { const r = sel && read(sel); return !!r && (!rival || LayersCore.compareSpec(r.spec, rival.spec) >= 0) && r; };
-    const only = sel => { const r = strong(sel); try { return !!r && [root, ...root.querySelectorAll('*')].every(e => elProto.matches.call(e, r.match) === (e === el)); } catch (e) { return false; } };
-    const step = (e, is) => { // body > a > b:nth-of-type(2): by type, because the loader strips tags that :nth-child would count; the only child of <body> takes none, the wrapper is <body> itself
-      if (e === root && !this.soloRoot) return 'body' + is;
-      const tag = localNameOf.call(e), name = CSS.escape(tag); if (e === root) return 'body > ' + name + is;
+    const only = sel => { const r = strong(sel); try { return !!r && this.pageEls().every(e => elProto.matches.call(e, r.match) === (e === el)); } catch (e) { return false; } };
+    const step = (e, is) => { // body > a > b:nth-of-type(2): by type, because the loader strips tags that :nth-child would count; the only child of <body> takes none
+      const tag = localNameOf.call(e); if (tag === 'body') return 'body' + is;
+      const name = CSS.escape(tag); if (e === root) return 'body > ' + name + is;
       return step(e.parentElement, '') + ' > ' + name + ':nth-of-type(' + ([...e.parentElement.children].filter(x => localNameOf.call(x) === tag).indexOf(e) + 1) + ')' + is;
     };
     const is = rival ? ':is(' + rival.sel.full + ')' : '', short = hit && !target.states && this.scopedSelector(id), path = step(el, hit ? is : '');
@@ -3375,7 +3393,7 @@ class Component extends DCLogic {
   scanRoot(host, root, opts = {}) {
     const rr = host.getBoundingClientRect(); const nodes = []; const byId = {}; const els = {}; let maxDepth = 0; const maxDepthCap = opts.maxDepth === undefined ? Infinity : opts.maxDepth;
     const walk = (el, id, depth, parent, src) => {
-      const r = el.getBoundingClientRect(); if (r.width === 0 || r.height === 0) return;
+      const r = el.getBoundingClientRect(); if ((r.width === 0 || r.height === 0) && !(el === root && el.localName === 'body')) return; // a <body> whose children are all out of the flow has no height
       const cs = getComputedStyle(el); const s = el.dataset.src || src;
       const tag = el.tagName.toLowerCase(); const isSvg = tag === 'svg'; const kids = isSvg ? [] : [...el.children]; const isInput = tag === 'input';
       const isCheck = isInput && (el.type === 'checkbox' || el.type === 'radio');
@@ -3903,24 +3921,23 @@ class Component extends DCLogic {
   activeCtx() {
     const inTree = new Set(Object.values(this.els));
     return { layoutId: this.curLayoutId(), root: this.mockRoot, host: this.pageRef.current, W: this.state.pageW, H: this.state.pageH, styleFor: this.styleFor, els: this.els,
-      sheets: this.sheets, origin: this.origin, soloRoot: this.soloRoot, authorInline: e => this.authorInline.get(e),
+      sheets: this.sheets, origin: this.origin, authorInline: e => this.authorInline.get(e),
       hitsOf: e => this.hitsOf(e), order: changes => this.fileOrder(changes, id => this.elAtPath(id)), inTree: e => inTree.has(e) };
   }
   // The same for another layout, mounted offscreen from what readLayout gave; no preview was ever written on it. dispose() takes its host away.
   layoutCtx(layoutId, mb) {
-    const { pageW: W, pageH: H } = this.state, { sheets, origin, soloRoot } = mb.built, { host, root, hits, els } = this.mountOther(mb, W, H, 'data-proof-host'), inTree = new Set(Object.values(els));
-    try { hits.set(root, this.matchOn(origin, root, root, soloRoot)); } catch (e) { host.remove(); throw e; } // assignOrigins skips it
-    const ctx = { layoutId, root, host, W, H, styleFor: mb.styleFor, els, sheets, origin, soloRoot, authorInline: e => e === root && !soloRoot ? undefined : inlineLongs(e), // the wrapper's style is the loader's
-      hitsOf: e => hits.get(e) || [], allHits: (e, states) => this.hitsWith(origin, e, states, { host, root, soloRoot }), order: changes => this.fileOrder(changes, id => this.elAtPath(id, root), ctx), inTree: e => inTree.has(e), dispose: () => host.remove() };
+    const { pageW: W, pageH: H } = this.state, { sheets, origin } = mb.built, { host, root, hits, els } = this.mountOther(mb, W, H, 'data-proof-host'), inTree = new Set(Object.values(els));
+    const ctx = { layoutId, root, host, W, H, styleFor: mb.styleFor, els, sheets, origin, authorInline: inlineLongs,
+      hitsOf: e => hits.get(e) || [], allHits: (e, states) => this.hitsWith(origin, e, states), order: changes => this.fileOrder(changes, id => this.elAtPath(id, root), ctx), inTree: e => inTree.has(e), dispose: () => host.remove() };
     return ctx;
   }
   // Copies of the tree, one per {css(), paint?(live, copies), mark?: {els, states}}, each in an offscreen host like the layout's: the author's value wherever a preview wrote,
   // the page's own state (Interagir, form fields) kept, animations and transitions cancelled. paint writes on its copy before the mount. The stage's forced state stays out; mark forces one on the copies of els.
   // use(live, ...copies) gets element lists in the same order; the hosts are gone when it returns or throws.
   twinCopies(ctx, sides, use) {
-    const list = root => [root, ...root.querySelectorAll('*')], live = list(ctx.root), hosts = [];
+    const page = pageOf(ctx.root), live = pageList(page), hosts = [];
     const copy = ({ css, paint, mark }) => {
-      const root = Node.prototype.cloneNode.call(ctx.root, true), els = list(root);
+      const root = Node.prototype.cloneNode.call(page, true), els = pageList(root);
       live.forEach((from, i) => {
         const to = els[i], tag = localNameOf.call(from), written = this.previewed.get(from);
         if (tag === 'input') { to.checked = from.checked; to.indeterminate = from.indeterminate; }
@@ -3934,12 +3951,12 @@ class Component extends DCLogic {
           if (!written.has(p) && (value !== to.style.getPropertyValue(p) || level !== to.style.getPropertyPriority(p))) to.style.setProperty(p, value, level);
         });
       });
-      const host = ctx.host.cloneNode(false); if (this.forced.length) [host, ...els].forEach(e => elProto.removeAttribute.call(e, FORCE_ATTR));
+      const host = ctx.host.cloneNode(false); if (this.forced.length) els.forEach(e => elProto.removeAttribute.call(e, FORCE_ATTR));
       if (paint) paint(live, els);
       const st = document.createElement('style'); hosts.push(host);
       host.setAttribute('data-proof-host', ''); host.style.width = ctx.W + 'px'; host.style.height = ctx.H + 'px';
-      const sh = host.attachShadow({ mode: 'open' }); st.textContent = css(); sh.append(st, root);
-      if (mark) this.forceNodes(host, root, mark.els.map(e => els[live.indexOf(e)]), mark.states).forEach((names, e) => elProto.setAttribute.call(e, FORCE_ATTR, names.join(' ')));
+      const sh = host.attachShadow({ mode: 'open' }); st.textContent = css(); sh.append(root, st);
+      if (mark) this.forceNodes(mark.els.map(e => els[live.indexOf(e)]), mark.states).forEach((names, e) => elProto.setAttribute.call(e, FORCE_ATTR, names.join(' ')));
       document.body.appendChild(host);
       // a cancelled animation can start transitions of what inherited from it
       getComputedStyle(root).opacity; for (let i = 0, run; i < 10 && (run = sh.getAnimations()).length; i++) { run.forEach(a => a.cancel()); getComputedStyle(root).opacity; }
@@ -3974,7 +3991,7 @@ class Component extends DCLogic {
     new Map(changes.filter(c => c.states).map(c => [String(c.states), c.states])).forEach(states => {
       const own = c => sameStates(c.states, states), ownOf = el => changes.filter(c => own(c) && c.ids.includes(targets.get(el)));
       this.apartWhenForced(ctx, [...targets.keys()].filter(el => ownOf(el).length), states).forEach(els => {
-        const marks = this.forceNodes(ctx.host, ctx.root, els, states), on = (c, el) => LayersCore.forceMarks(c.states).self.every(name => (marks.get(el) || []).includes(name));
+        const marks = this.forceNodes(els, states), on = (c, el) => LayersCore.forceMarks(c.states).self.every(name => (marks.get(el) || []).includes(name));
         const over = overOf(c => !c.states, (c, el) => c.states && !own(c) && on(c, el), (c, el) => own(c) && on(c, el)); // its own last: an edit that loses to another one has no effect either
         diffs.push(...round(over, el => els.includes(el) ? [...new Set(ownOf(el).flatMap(c => longs.get(c)))] : [], { els, states }));
       });
@@ -3983,9 +4000,9 @@ class Component extends DCLogic {
   }
   // The elements in groups that can be in the states at once, each with the rules it has when it is alone: `.tab:hover + .tab` tells neighbours apart.
   apartWhenForced(ctx, els, states) {
-    const read = el => this.matchOn(ctx.origin, el, ctx.root, ctx.soloRoot).map(h => h.block.sheet + ' ' + h.block.ord + ' ' + h.sel.match).join('\n');
-    const alone = new Map(els.map(el => [el, this.withForce(ctx.host, ctx.root, el, states, () => read(el))]));
-    const split = list => list.length < 2 || this.withForce(ctx.host, ctx.root, list, states, () => list.every(el => read(el) === alone.get(el))) ? [list]
+    const read = el => this.matchOn(ctx.origin, el).map(h => h.block.sheet + ' ' + h.block.ord + ' ' + h.sel.match).join('\n');
+    const alone = new Map(els.map(el => [el, this.withForce(el, states, () => read(el))]));
+    const split = list => list.length < 2 || this.withForce(list, states, () => list.every(el => read(el) === alone.get(el))) ? [list]
       : [0, 1].flatMap(odd => split(list.filter((el, i) => i % 2 === odd)));
     return split(els);
   }
@@ -4009,8 +4026,8 @@ class Component extends DCLogic {
     const sel = this.patchSel(c), create = LayersCore.editOf(c, sel, kebab(c.prop)).create, block = create ? null : this.blockOf(c, ctx);
     if (create && (typeof c.ord === 'number' || c.scopedSel === ruleOf(c)[1])) return []; // "Só este", or the rule of an element that had none
     if (block && !envOf(ctx.root).valid(block.sels.map(x => x.match).join(', '))) return []; // the browser drops the rule: it matches nothing on any page, and the copy shows it
-    const rule = block ? null : LayersCore.buildOrigin([{ file: '', text: sel + ' {}', whole: true }], { soloRoot: ctx.soloRoot }); // a rule the file does not have yet
-    return c.ids.filter(id => { const el = ctx.els[id] || this.elAtPath(id, ctx.root); return !!el && !this.hitsWith(rule || ctx.origin, el, c.states || [], ctx).some(h => rule || h.block === block); });
+    const rule = block ? null : LayersCore.buildOrigin([{ file: '', text: sel + ' {}', whole: true }]); // a rule the file does not have yet
+    return c.ids.filter(id => { const el = ctx.els[id] || this.elAtPath(id, ctx.root); return !!el && !this.hitsWith(rule || ctx.origin, el, c.states || []).some(h => rule || h.block === block); });
   }
   // Why the copies cannot show this change ('' = they can): a sheet the layout does not load, an @media off at this width, a target in the top layer.
   unprovable(c, ctx) {
@@ -4023,8 +4040,8 @@ class Component extends DCLogic {
   }
   // The declaration that holds prop on the element in a set of texts, as text. '' when it is the change's own, when none does, or when an @container or the like could be the one.
   winnerText(c, { el, prop }, texts, disk, ctx) {
-    const origin = t => LayersCore.buildOrigin(ctx.sheets.map(x => x.whole && Object.hasOwn(t, x.file) ? { ...x, text: t[x.file] } : x), { soloRoot: ctx.soloRoot });
-    const hits = this.hitsWith(origin(texts), el, c.states || [], ctx), decl = h => { const own = h.block.props.filter(p => expandDecl(p.name, p.value).includes(prop)); return own.filter(p => p.important).pop() || own.pop(); };
+    const origin = t => LayersCore.buildOrigin(ctx.sheets.map(x => x.whole && Object.hasOwn(t, x.file) ? { ...x, text: t[x.file] } : x));
+    const hits = this.hitsWith(origin(texts), el, c.states || []), decl = h => { const own = h.block.props.filter(p => expandDecl(p.name, p.value).includes(prop)); return own.filter(p => p.important).pop() || own.pop(); };
     if (hits.some(h => h.block.conds.some(x => x.kind === 'other') && decl(h))) return '';
     const { winner, inline } = LayersCore.resolveProp(hits, prop, envOf(el), ctx.authorInline(el)); if (inline) return 'style="" do elemento';
     const d = winner && decl(winner); if (!d || (d.name === kebab(c.prop) && d.value === String(c.to).trim())) return '';
@@ -4444,8 +4461,8 @@ class Component extends DCLogic {
     const e = LayersCore.getPending(LS_STORE, key); if (!e) return fail('não estão mais guardadas');
     // with the written files as they were, the sources must be the ones the changes were made against: anything else changed outside
     const hash = this.srcHash(mb.hs), hashWith = texts => this.srcHash({ ...mb.hs, ph: this.phWith(mb.hs, texts) }); if (hashWith(before) !== e.hash || hashWith(after) !== hash) return fail('fonte mudou');
-    const { sheets, origin, soloRoot } = mb.built, read = x => x.whole && Object.hasOwn(before, x.file), files = [...new Set(sheets.filter(read).map(x => x.file))];
-    const { lost, reline } = this.blockMoves(LayersCore.buildOrigin(sheets.map(x => read(x) ? { ...x, text: before[x.file] } : x), { soloRoot }), origin, files, hand);
+    const { sheets, origin } = mb.built, read = x => x.whole && Object.hasOwn(before, x.file), files = [...new Set(sheets.filter(read).map(x => x.file))];
+    const { lost, reline } = this.blockMoves(LayersCore.buildOrigin(sheets.map(x => read(x) ? { ...x, text: before[x.file] } : x)), origin, files, hand);
     const left = LayersCore.restorePlan(e, e.hash).keep.filter(c => keys.has(c.key)), stay = left.filter(c => !lost(c)).map(c => ({ ...c, src: reline(c.src) })), n = left.length - stay.length;
     if (!LayersCore.setPending(LS_STORE, key, stay.length || e.requests.length ? { hash, changes: stay, requests: e.requests } : null, Date.now())) return fail(FULL);
     if (n) say('⚠ ' + n + (n === 1 ? ' pendência de ' + name + ' retirada' : ' pendências de ' + name + ' retiradas') + ': os blocos do CSS gravado mudaram de lugar');
@@ -4853,7 +4870,7 @@ class Component extends DCLogic {
   }
   // What the values of one element are written with: style="" when it wins (the preview writes there), else the winning declaration.
   writtenBy(el) {
-    const hits = this.hitsOf(el), env = envOf(el), inline = el === this.mockRoot && !this.soloRoot ? undefined : inlineLongs(el);
+    const hits = this.hitsOf(el), env = envOf(el), inline = inlineLongs(el);
     const own = new Map([...el.style].map(name => [physicalProp(name), name])); // physical name -> the one style="" holds it under
     return prop => {
       if (!own.has(prop) && !hits.some(h => declares(h.block, prop))) return ''; // most properties of an element: skip the cascade
@@ -5440,7 +5457,7 @@ class Component extends DCLogic {
       dirTitle: s.project ? 'Projeto ' + s.project.name + ' · pasta ' + s.dirName + ' — clique para trocar' : s.dirName ? 'Pasta ' + s.dirName + ' conectada, sem layers.json na raiz — clique para trocar' : 'Projetos recentes · conectar pasta com layers.json · registrar repositório' };
     // ---- INTERAGIR: modelo em 2 colunas; superfícies e ações vêm de layers.json › interactions ----
     const item = (label, on, go, hint) => ({ label, go, hint: hint || '', bg: on ? 'rgba(var(--accRgb),.15)' : 'transparent', bdr: on ? 'rgba(var(--accRgb),.45)' : 'var(--line1)', color: on ? 'var(--acc)' : (go ? 'var(--fg1)' : 'var(--fg3)'), cursor: go ? 'pointer' : 'default', mark: on === null ? '' : (on ? '●' : '○') });
-    const mockQ = sel => { const r = this.mockRoot; if (!r || !sel) return []; try { const L = [...r.querySelectorAll(sel)]; if (r.matches(sel)) L.unshift(r); return L; } catch (e) { return []; } };
+    const mockQ = sel => this.pageQ(sel);
     const vis = e => e.tagName === 'DIALOG' ? e.hasAttribute('open') : (!e.hidden && getComputedStyle(e).display !== 'none');
     const showEl = (e, on) => { if (e.tagName === 'DIALOG') { if (on) e.setAttribute('open', ''); else e.removeAttribute('open'); return; } if (on) { e.hidden = false; e.removeAttribute('hidden'); e.style.display = e.dataset.layersDisp !== undefined ? e.dataset.layersDisp : (getComputedStyle(e).display === 'none' ? 'block' : ''); } else { if (e.dataset.layersDisp === undefined) e.dataset.layersDisp = e.style.display; e.style.display = 'none'; } };
     const isShown = sel => { const L = mockQ(sel); return L.length ? L.some(vis) : null; };

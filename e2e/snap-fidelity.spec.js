@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readNodes, treeRow } from './tree-helpers.js';
 
-// S2.22c: <html> theme reaches the host, snapshot roots are labelled, frozen canvases are flagged.
+// S2.22c: the theme of <html> is on the stage, snapshot roots are labelled, frozen canvases are flagged.
 const URL = '/?layers=fixtures/snap-fidelity/';
 const open = async (page) => {
   await page.goto(URL);
@@ -10,25 +10,25 @@ const open = async (page) => {
 };
 const probe = (page) => page.evaluate(() => {
   const host = [...document.querySelectorAll('*')].find((e) => e.shadowRoot && e.shadowRoot.childElementCount);
-  const sh = host.shadowRoot, shell = sh.querySelector('.shell'), t = sh.querySelector('.t');
+  const sh = host.shadowRoot, html = sh.querySelector('html'), shell = sh.querySelector('.shell'), t = sh.querySelector('.t');
   return {
-    theme: host.getAttribute('data-theme'),
+    theme: html.getAttribute('data-theme'),
     bg: getComputedStyle(shell).backgroundColor,
     textColor: getComputedStyle(t).color,
     underline: getComputedStyle(t).textDecorationLine,
-    evil: getComputedStyle(host).getPropertyValue('--evil').trim(),
+    evil: getComputedStyle(html).getPropertyValue('--evil').trim(),
     l0: sh.querySelector('#app').dataset.name, l1: shell.dataset.name, l1src: shell.dataset.src || null, l0src: sh.querySelector('#app').dataset.src || null,
   };
 });
 
-test('SnapFidelity_LightHtml_AppliesThemeToHost', async ({ page }) => {
+test('SnapFidelity_LightHtml_AppliesThemeToHtml', async ({ page }) => {
   await open(page);
   const p = await probe(page);
   expect(p.theme).toBe('light');
   expect(p.textColor).toBe('rgb(18, 52, 86)');
   expect(p.underline).toBe('underline');
   expect(p.bg).toBe('rgb(244, 242, 237)');
-  expect(p.evil).toBe('');
+  expect(p.evil).not.toMatch(/https?:/);
 });
 
 test('SnapFidelity_RootNames_L0SnapshotAndShellInL1', async ({ page }) => {
@@ -49,7 +49,7 @@ test('SnapFidelity_FrozenCanvas_ShowsImgBadgeWithTitle', async ({ page }) => {
   await expect(await treeRow(page, { title: '#app · snapshot' })).toHaveAttribute('title', /gallery\.html\?pad=x{1200}#\/light .*viewport 600×300/);
 });
 
-test('SnapFidelity_SwitchToPlainState_ClearsHostAttrs', async ({ page }) => {
+test('SnapFidelity_SwitchToPlainState_ClearsHtmlAttrs', async ({ page }) => {
   await open(page);
   expect((await probe(page)).theme).toBe('light');
   await page.getByText('Interagir', { exact: false }).first().click();
@@ -83,7 +83,7 @@ test('SnapFidelity_MultiChildBodyWithRules_L0RenamedThenSuffixed', async ({ page
   await readNodes(page);
   const name = await page.evaluate(() => {
     const host = [...document.querySelectorAll('*')].find((e) => e.shadowRoot && e.shadowRoot.childElementCount);
-    return host.shadowRoot.querySelector('.__layers-root').dataset.name;
+    return host.shadowRoot.querySelector('body').dataset.name; // several children: L0 is the <body>
   });
   expect(name).toBe('.page · snapshot');
 });
