@@ -40,7 +40,7 @@ Chromium. A origem e a prova usam os mesmos seletores, então o erro da prévia 
 - O visual de projetos conhecidos muda: margem padrão de 8px no `<body>`, fundo no lugar certo, e branco em
   volta de um app escuro que não define fundo de página.
 - Fica pior: regras de `html{}` deixam de ser editáveis pelo painel. Um ajuste salvo para uma delas fica na
-  lista com o motivo e não é gravado.
+  lista, mas não é gravado, e o motivo só aparece ao salvar ou exportar.
 - `rem` continua relativo ao documento do editor. Os demais limites estão na
   [spec S12.16](superpowers/specs/2026-12-30-s12-16-real-body-design.md#limites).
 

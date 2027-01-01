@@ -31,7 +31,7 @@ Conclusão: o loader cobre HTML estático diretamente; tudo que é renderizado p
 - Lido, parseado com `DOMParser`, sanitizado (scripts, iframes, handlers, `javascript:` e animação SVG de `href` removidos) e injetado em shadow root. Nunca executa.
 - Serve como mock **se o DOM já está no arquivo**. `<div id="app"></div>` → snapshot.
 - `<link rel="stylesheet" href="relativo">` é resolvido em relação ao HTML e lido da pasta; `href` externo é descartado (só Google Fonts passa, para o documento).
-- O `<html>` e o `<body>` do arquivo vão para o palco. Vários filhos em `<body>` → o próprio `<body>` como L0; um só → esse filho. `<dialog>`/`[hidden]` entram como camadas só quando exibidos.
+- O `<html>` e o `<body>` do arquivo vão para o palco. Vários filhos em `<body>`, ou um só que é `<dialog>` → o próprio `<body>` como L0; outro filho único → esse filho. `<dialog>`/`[hidden]` entram como camadas só quando exibidos.
 - `position:fixed` no mock é contido no host.
 
 ### `.css`
