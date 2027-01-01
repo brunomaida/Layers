@@ -100,9 +100,9 @@ Saem `hostTail`, `dropRootName`, `dropRootNames`, a opção `soloRoot` do core, 
 
 ### Página e fundo
 
-- O navegador pinta na janela inteira o fundo do `<html>`, ou o do `<body>` quando o do `<html>` é transparente. Sem nenhum dos dois, `page.bg` fica transparente e a folha mostra `page.canvas`: a cor `Canvas` calculada com o `color-scheme` do `<html>`: branco, ou escuro quando ele é `dark`. Numa página de filho único esse fundo não pertence a camada nenhuma.
-- `scanRoot` devolve também `page: { canvas, bg, bgImg }`, lido por essa regra; `canvas` é sempre a cor `Canvas`, opaca. O palco pinta `page` numa folha de `pageW × pageH` atrás do L0: `canvas` embaixo, `bg` e `bgImg` por cima. Sem a base, um fundo translúcido ou uma imagem com transparência mostraria o palco do editor: `rgba(255,0,0,.5)` é `255,127,127` na página, e `137,9,9` com `color-scheme: dark`. A folha fica sem seleção, sem hover e fora da Árvore. Ela não se desloca na vista explodida e some ao isolar uma camada.
-- O fundo que foi para a folha não é pintado de novo no L0. Se o `<html>` tem fundo próprio, o do `<body>` fica no L0.
+- O navegador pinta na janela inteira o fundo do `<html>`, ou o do `<body>` quando o do `<html>` é transparente (alfa zero em qualquer espaço de cor, e sem imagem). O `<body>` sem caixa (`display: none` ou `contents`) não cede fundo, e `background-clip` não vale na janela. Sem nenhum dos dois, `page.bg` fica transparente e a folha mostra `page.canvas`: a cor `Canvas` calculada com o `color-scheme` do `<html>`: branco, ou escuro quando ele é `dark`. Numa página de filho único esse fundo não pertence a camada nenhuma.
+- `scanRoot` devolve também `page: { canvas, bg, bgImg, body }`, lido por essa regra; `canvas` é sempre a cor `Canvas`, opaca. O palco pinta `page` numa folha atrás do L0, que cobre a página (`0, 0, pageW, pageH`) e vai até a direita e a base do L0, quando ele passa dela. Um `bg` opaco é a própria cor da folha, sem outra por baixo, que apareceria como linha clara na borda; senão, `canvas` fica embaixo, com `bg` e `bgImg` por cima. Sem a base, um fundo translúcido ou uma imagem com transparência mostraria o palco do editor: `rgba(255,0,0,.5)` é `255,127,127` na página, e `137,9,9` com `color-scheme: dark`. A folha fica sem seleção, sem hover e fora da Árvore. Ela não se desloca na vista explodida e some ao isolar uma camada.
+- O fundo que foi para a folha não é pintado de novo no L0. Se o `<html>` tem fundo próprio, o do `<body>` fica no L0. Se aí o L0 é o filho único, o `<body>` não é camada: a folha pinta também a caixa dele (`page.body`: posição, tamanho, cor e imagem) sobre o fundo do `<html>`.
 - O nó `0` cujo fundo foi para a folha sai com `hasBg: false`, `bgImg: 'none'` e `onSheet: true`. O L0 `<body>` transparente recebe `onSheet: true` também quando o fundo da folha veio do `<html>`. Sem fundo do autor, não recebe. `onSheet` conta como fundo próprio em três lugares: no preenchimento de `Plane` (senão a Mesa cobre a página com 25% da cor do nível), em `painted` (senão o esqueleto trata o L0 como caixa que só agrupa) e em `showWire`.
 - A folha acompanha o plano `0` em todos os modos de vista:
 
@@ -115,8 +115,8 @@ Saem `hostTail`, `dropRootName`, `dropRootNames`, a opção `soloRoot` do core, 
 | Isolar | Some, a não ser que o isolado seja o `0` |
 | Elemento escondido | Fica: o `0` não pode ser escondido |
 
-- Enquadrar o `0` (`frame`, `frameBranch`) inclui `0, 0, pageW, pageH`: a página inteira cabe, mesmo com um L0 menor que ela.
-- `page` entra no estado. No Espalhar, a placa escura que hoje é a caixa do L0 passa a ter `pageW × pageH`, com a mesma cor.
+- Enquadrar o `0` (`frame`, `frameBranch`) inclui `0, 0, pageW, pageH` e a caixa do L0: a folha inteira cabe, com um L0 menor ou maior que a página.
+- `page` entra no estado. No Espalhar, a placa escura que hoje é a caixa do L0 passa a cobrir a mesma área da folha, com a mesma cor.
 
 ### Origem e edição
 
@@ -185,7 +185,8 @@ A1 a A10 e A12 a A14 viram teste automático. A1 relê a pasta de fixtures, para
 | `rem` | Continua relativo ao documento do editor, que tem 13px (`index.html:30`), não ao `<html>` do projeto: com a raiz padrão de 16px, sai 18,75% menor. Já é assim hoje. Atinge `plain-admin`, `ecommerce-jsx`, `tailwind`, `pico-css` e `student-dashboard`. Pede outra leaf, porque a saída é trocar valores, não seletores |
 | Edição | Regra de `html` nunca é editável pelo painel; a de `body`, só com vários filhos |
 | Variáveis do editor | `all: initial` não limpa `--*`: um `var(--x)` sem definição no projeto pode achar a do editor. Já é assim hoje |
-| Fundo da página | A folha não repete `background-size`, `position` nem `repeat` |
+| Fundo da página | A folha não repete `background-size`, `position`, `repeat` nem `background-blend-mode`. Da caixa do `<body>` sob um fundo de `<html>`, pinta só cor e imagem: sem raio, borda, sombra, `opacity` nem `filter`, e cortada no fim da folha |
+| Efeitos no `<html>` | `opacity` e `filter` do `<html>` não chegam à folha |
 | Nome e tag do L0 | Com vários filhos a tag passa de `div` a `body`; com só um `<dialog>` e `<body class>`, o nome passa da classe a `body` |
 | `position: fixed` | Continua preso ao host, como hoje |
 | Rolagem | `overflow` do `<body>` não passa para a janela: não há janela no palco. Com ele, a margem dos filhos fica dentro da caixa do `<body>`, que sai mais alta que na página. Se ela se fundiria com a do `<body>`, os filhos descem: com `body{overflow-x:hidden}`, margem padrão e `<h1>`, y de 29,44 contra 21,44. Com `margin:0` são iguais. Nenhuma fixture cai nesse caso, então A1 não o isenta |

@@ -536,10 +536,10 @@ test('Spread_FullFrozenPage_IsDrawnAsTheBoardDimMode', async ({ page }) => {
   expect(look.lod[1].bg).toMatch(/^rgba\(\d+, \d+, \d+, 0\.3\)$/);
 });
 
-// Two layouts whose <body> is shorter than the page of 600 x 400, side by side.
-async function shortBodies(page) {
+// Two layouts side by side, in pages of 600 x 400 whose <body> is shorter, unless css says otherwise.
+async function shortBodies(page, css = '') {
   const two = '<p class="a">a</p><p>b</p>', html = (body) => `<!doctype html><html><body>${body}</body></html>`;
-  await project(page, { body: '', css: '.a{width:200px;height:40px}', man: { layouts: ['main', 'two'].map((id) => ({ id, name: id, mock: id + '.html' })) }, files: [['main.html', html(two)], ['two.html', html(two)]] });
+  await project(page, { body: '', css: '.a{width:200px;height:40px}' + css, man: { layouts: ['main', 'two'].map((id) => ({ id, name: id, mock: id + '.html' })) }, files: [['main.html', html(two)], ['two.html', html(two)]] });
   await act(page, 'spreadOn', true);
   await settled(page, 1);
   await flush(page);
@@ -565,6 +565,31 @@ test('Spread_ShortBody_KeepsAFullPlate', async ({ page }) => {
   await expect.poll(() => activeId(page)).toBe('two');
   await loadedNow(page);
   expect(await sel(page)).toBe('0');
+});
+
+test('Spread_TallBody_HasAPlateToItsEnd', async ({ page }) => {
+  await shortBodies(page, 'body{margin:0;height:737px}p{margin:0}');
+  for (const id of ['two', 'main']) { // drawn first as LOD, then as the full copy of the layout just left
+    const plate = { page: id, size: [0, 0, 600, 737], bg: 'rgba(14, 17, 22, 0.9)' };
+    expect(await lodSheet(page)).toMatchObject([plate]);
+    await holdOrbit(page);
+    expect(await lodSheet(page)).toMatchObject([plate]);
+    await page.mouse.up();
+    if (id === 'two') { await switchTo(page, 'two'); await settled(page, 1); await flush(page); await page.waitForTimeout(450); }
+  }
+});
+
+test('Spread_LeavingALayoutWithNoLayer_KeepsTheStage', async ({ page }) => {
+  const errors = [], html = (body) => `<!doctype html><html><body>${body}</body></html>`;
+  page.on('pageerror', (e) => errors.push(e.message));
+  await project(page, { body: '', css: 'p{margin:0}', man: { layouts: ['main', 'empty'].map((id) => ({ id, name: id, mock: id + '.html' })) }, files: [['main.html', html('<p>a</p><p>b</p>')], ['empty.html', html('<div></div>')]] });
+  await act(page, 'spreadOn', true);
+  for (const [id, count] of [['empty', 0], ['main', 3]]) {
+    await page.evaluate((to) => window.__logic.switchLayout(to), id);
+    await page.waitForFunction(([want, n]) => { const l = window.__logic; return l.loadedSeq === l.loadSeq && l.state.project.layoutId === want && l.state.nodes.length === n; }, [id, count]);
+  }
+  await expect(page.locator('[data-plane]')).toHaveCount(3);
+  expect(errors).toEqual([]);
 });
 
 test('SpreadLod_ActivePlaneUnderTheLodSheet_Wins', async ({ page }) => {

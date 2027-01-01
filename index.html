@@ -1487,19 +1487,29 @@ const NAME_FONT = "'Mesa Archivo','Helvetica Neue',Arial,sans-serif";
 const nameRuler = document.createElement('canvas').getContext('2d');
 const nameWidth = text => { nameRuler.font = '600 12px ' + NAME_FONT; return nameRuler.measureText(text).width; };
 
-// The page's own background, behind every layer: no selection, no hover, not in the tree. The author's color and image go over the page's default one.
+// What the sheet covers: the page, and its root n where that is larger. A frozen page may have no layer.
+const sheetSize = (n, w, h) => n ? { w: Math.max(w, n.x + n.w), h: Math.max(h, n.y + n.h) } : { w, h };
+// One background: an image over its color over `under`. An opaque color is the element's own, because two layers of color leave a light line at the edge.
+const isClear = color => /(^rgba\(.*,|\/) *(0|none)\)$/.test(color), isOpaque = color => !/^rgba\(|\//.test(color);
+const fillOf = ({ bg, bgImg }, under) => {
+  const layers = bgImg !== 'none' ? [bgImg] : []; if (!isClear(bg) && !isOpaque(bg)) layers.push('linear-gradient(' + bg + ',' + bg + ')');
+  return { backgroundColor: isOpaque(bg) ? bg : under, backgroundImage: layers.join(',') || undefined };
+};
+// The page's own background, behind every layer: no selection, no hover, not in the tree. page.body is the box of a <body> that is no layer and does not give its background to the page.
 const PageSheet = React.memo(function PageSheet({ page, z, op, tr, w, h }) {
-  return React.createElement('div', { 'data-page-sheet': '', style: { position: 'absolute', left: 0, top: 0, width: w, height: h, transform: 'translateZ(' + z + 'px)', transition: tr, contain: 'layout paint', opacity: op, pointerEvents: 'none',
-    backgroundColor: page.canvas, backgroundImage: (page.bgImg !== 'none' ? page.bgImg + ',' : '') + 'linear-gradient(' + page.bg + ',' + page.bg + ')' } });
+  const b = page.body;
+  return React.createElement('div', { 'data-page-sheet': '', style: { position: 'absolute', left: 0, top: 0, width: w, height: h, transform: 'translateZ(' + z + 'px)', transition: tr, contain: 'layout paint', opacity: op, pointerEvents: 'none', ...fillOf(page, page.canvas) } },
+    b && React.createElement('div', { style: { position: 'absolute', left: b.x, top: b.y, width: b.w, height: b.h, ...fillOf(b) } }));
 });
 
-// S9.1c: plano de outro layout no Espalhar (retrato congelado): sem data-plane, sem handlers, sem hit-test; como o board: LOD = borda tracejada, retrato cheio (dim) = borda continua .35, opacidade .5 e fundo por profundidade
-// Task 6: the plane takes clicks (activate its layout on that node) and a hover highlight; `H` is the component's stable handler bag, `hot` the only prop that changes on hover. The cursor comes from the page div (an inline cursor here would make planeCensus count it).
-// The plate of a frozen page, at the size of the page; it acts as the plane of its root.
+// The plate of a frozen page, as large as its sheet would be; it acts as the plane of its root.
 const LodSheet = React.memo(function LodSheet({ lid, w, h, H }) {
   return React.createElement('div', { 'data-lod-sheet': '', style: { position: 'absolute', left: 0, top: 0, width: w, height: h, transform: 'translateZ(-0.5px)', contain: 'layout paint', background: 'rgba(14,17,22,.9)', opacity: .5, pointerEvents: 'auto' },
     onClick: e => H.lodClick(lid, '0', e), onDoubleClick: H.lodDbl, onMouseEnter: e => H.lodEnter(lid, '0', e), onMouseLeave: H.lodLeave });
 });
+
+// S9.1c: plano de outro layout no Espalhar (retrato congelado): sem data-plane, sem handlers, sem hit-test; como o board: LOD = borda tracejada, retrato cheio (dim) = borda continua .35, opacidade .5 e fundo por profundidade
+// Task 6: the plane takes clicks (activate its layout on that node) and a hover highlight; `H` is the component's stable handler bag, `hot` the only prop that changes on hover. The cursor comes from the page div (an inline cursor here would make planeCensus count it).
 const LodPlane = React.memo(function LodPlane({ n, z, lid, full, hot, H, dragging, culled }) {
   return React.createElement('div', { 'data-lod-plane': n.id, 'data-layout': lid, ...(hot ? { 'data-lod-hot': '' } : null), style: { position: 'absolute', left: n.x, top: n.y, width: n.w, height: n.h, transform: dragging ? undefined : 'translateZ(' + z + 'px)', contain: 'layout paint', display: culled ? 'none' : undefined,
     background: hot ? 'rgba(var(--selRgb),.16)' : n.depth === 0 ? 'transparent' : 'rgba(var(--bg1Rgb),.3)', border: hot ? '1px solid var(--sel)' : full ? '1px solid rgba(173,181,190,.35)' : '1px dashed rgba(173,181,190,.45)', borderRadius: n.radius, opacity: hot ? .9 : 0.5 * n.opacity, boxSizing: 'border-box', pointerEvents: 'auto' },
@@ -3410,7 +3420,7 @@ class Component extends DCLogic {
   // Pure walk of root (measured against host): returns {nodes, byId, els, maxDepth, page}; opts.maxDepth caps the depth (default unlimited); no state writes.
   scanRoot(host, root, opts = {}) {
     const rr = host.getBoundingClientRect(); const nodes = []; const byId = {}; const els = {}; let maxDepth = 0; const maxDepthCap = opts.maxDepth === undefined ? Infinity : opts.maxDepth;
-    const bgOf = cs => ({ bg: cs.backgroundColor, hasBg: cs.backgroundColor !== 'rgba(0, 0, 0, 0)', bgImg: cs.backgroundImage !== 'none' && !cs.backgroundClip.includes('text') ? cs.backgroundImage : 'none' });
+    const bgOf = cs => ({ bg: cs.backgroundColor, hasBg: !isClear(cs.backgroundColor), bgImg: cs.backgroundImage !== 'none' && !cs.backgroundClip.includes('text') ? cs.backgroundImage : 'none' });
     const walk = (el, id, depth, parent, src) => {
       let r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) {
@@ -3432,11 +3442,13 @@ class Component extends DCLogic {
       if (depth < maxDepthCap) kids.forEach((k, i) => walk(k, id + '.' + i, depth + 1, id, s)); // child index counts every child, so capped ids are a subset of the full walk's
     };
     walk(root, '0', 0, null, root.dataset.src || '');
-    // the background a browser paints on the whole window: that of <html>, else of <body>, over the page's default color
-    const html = pageOf(root), [head, body] = html.children, has = b => b.hasBg || b.bgImg !== 'none';
-    const ofHtml = bgOf(getComputedStyle(html)), ofBody = bgOf(getComputedStyle(body)), from = has(ofHtml) ? ofHtml : ofBody, l0 = byId['0'];
-    if (l0 && root.localName === 'body' && has(from) && (from === ofBody || !has(ofBody))) Object.assign(l0, { hasBg: false, bgImg: 'none', onSheet: true }); // the sheet paints it
-    return { nodes, byId, els, maxDepth, page: { canvas: getComputedStyle(head).backgroundColor, bg: from.bg, bgImg: from.bgImg } };
+    // the background a browser paints on the whole window: that of <html>, else of a <body> with a box, over the page's default color; the window ignores background-clip
+    const html = pageOf(root), [head, body] = html.children, ofHtml = getComputedStyle(html), ofBody = getComputedStyle(body), boxed = !/^(none|contents)$/.test(ofBody.display);
+    const has = cs => !isClear(cs.backgroundColor) || cs.backgroundImage !== 'none', own = has(ofHtml), from = own || !boxed ? ofHtml : ofBody, l0 = byId['0'];
+    const page = { canvas: getComputedStyle(head).backgroundColor, bg: from.backgroundColor, bgImg: from.backgroundImage };
+    if (root !== body) { if (own && boxed && has(ofBody)) { const r = body.getBoundingClientRect(); page.body = { ...bgOf(ofBody), x: r.left - rr.left, y: r.top - rr.top, w: r.width, h: r.height }; } }
+    else if (l0 && has(from) && !(own && has(ofBody))) Object.assign(l0, { hasBg: false, bgImg: 'none', onSheet: true }); // the sheet paints it
+    return { nodes, byId, els, maxDepth, page };
   }
   scan() {
     const host = this.pageRef.current, root = this.mockRoot; if (!host || !root || !root.isConnected) { if (this.state.nodes.length) this.setState({ nodes: [], byId: {}, page: null, maxDepth: 0, selId: '0', isoId: null }); return; }
@@ -5060,7 +5072,7 @@ class Component extends DCLogic {
     if (label) planes.push(label);
     // S4.9: durante o arrasto os planos de mesmo z dividem uma camada composta (wrapper sem hit-test; os planos mantem pointerEvents proprio)
     if (leaf.length) { const byPlane = {}; leaf.forEach(l => { byPlane[l.id] = l.el; }); planes.unshift(...LayersCore.groupPlanesByZ(leaf).map(g => React.createElement('div', { key: 'pg' + g.z, 'data-plane-group': '', style: { position: 'absolute', left: 0, top: 0, width: s.pageW, height: s.pageH, transform: 'translateZ(' + g.z + 'px)', willChange: 'transform', pointerEvents: 'none' } }, g.ids.map(id => byPlane[id])))); }
-    if (sheet && s.page) planes.unshift(React.createElement(PageSheet, { key: 'sheet', page: s.page, ...sheet, w: s.pageW, h: s.pageH }));
+    if (sheet && s.page) planes.unshift(React.createElement(PageSheet, { key: 'sheet', page: s.page, ...sheet, ...sheetSize(s.byId['0'], s.pageW, s.pageH) }));
     const pageSt = { position: 'absolute', left: -s.pageW / 2, top: -s.pageH / 2, width: s.pageW, height: s.pageH, transformStyle: 'preserve-3d' };
     let kids;
     if (!sv) kids = React.createElement('div', { style: pageSt }, planes);
@@ -5086,7 +5098,7 @@ class Component extends DCLogic {
         }
         const mk = n => React.createElement(LodPlane, { key: n.id, n: n, z: n.depth * spacing, lid: id, full: !lod, hot: hv === id + ':' + n.id, H: this.H, dragging: dragging, culled: dragging && flags[j++] === 1 });
         const body = dragging ? grp.groups.map(g => React.createElement('div', { key: 'lg' + g.z, 'data-lod-group': '', style: { position: 'absolute', left: 0, top: 0, width: s.pageW, height: s.pageH, transform: 'translateZ(' + g.z + 'px)', willChange: 'transform', pointerEvents: 'none' } }, g.ns.map(mk))) : nodes.map(mk);
-        const el = React.createElement('div', { key: id, 'data-spread-page': id, style: { ...pageSt, transform: 'translateX(' + off + 'px)', pointerEvents: 'none', cursor: 'pointer' } }, [tag(id, name, false, lod), React.createElement(LodSheet, { key: 'sheet', lid: id, w: s.pageW, h: s.pageH, H: this.H }), ...body]);
+        const el = React.createElement('div', { key: id, 'data-spread-page': id, style: { ...pageSt, transform: 'translateX(' + off + 'px)', pointerEvents: 'none', cursor: 'pointer' } }, [tag(id, name, false, lod), React.createElement(LodSheet, { key: 'sheet', lid: id, ...sheetSize(e.nodes[0], s.pageW, s.pageH), H: this.H }), ...body]);
         lodEls.set(id, { e, k, el, shallow, grp }); kids.push(el);
       });
       [...lodEls.keys()].forEach(id => { if (!seen.has(id)) lodEls.delete(id); });

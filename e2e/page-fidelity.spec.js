@@ -500,8 +500,8 @@ async function pagePixel(page, x = 300, y = 300) {
   await act(page, 'setState', { flat: true, yaw: 0, tilt: 0 });
   await page.mouse.move(0, 0);
   await settledView(page);
-  const { box: [l, t, r, b] } = await sheetOf(page);
-  return (await pixels(page, { x: Math.round(l + (r - l) * x / 600), y: Math.round(t + (b - t) * y / 400), width: 1, height: 1 }))[0];
+  const { box: [l, t, r, b], size: [, , w, h] } = await sheetOf(page);
+  return (await pixels(page, { x: Math.round(l + (r - l) * x / w), y: Math.round(t + (b - t) * y / h), width: 1, height: 1 }))[0];
 }
 const near = (got, want, by = 2) => expect(Math.max(...got.map((v, i) => Math.abs(v - want[i]))), `${got} against ${want}`).toBeLessThanOrEqual(by);
 const rgbOf = (css) => css.match(/\d+/g).slice(0, 3).map(Number);
@@ -519,7 +519,7 @@ for (const [name, { css = '', html, meta, body = SMALL }, bg, canvas, l0 = null]
     const opts = { body, css: SMALL_CSS + css };
     await project(page, meta ? { ...opts, files: [['index.html', `<!doctype html><html><head><meta name="color-scheme" content="${meta}"></head><body>${body}</body></html>`]] } : opts);
     expect(await pageState(page)).toEqual({ canvas, bg, bgImg: 'none' });
-    expect((await sheetOf(page)).color).toBe(canvas);
+    expect(await sheetOf(page)).toMatchObject({ color: bg === CLEAR ? canvas : bg, image: 'none' });
     near(await pagePixel(page), rgbOf(bg === CLEAR ? canvas : bg), 1);
     if (canvas === CANVAS.dark) expect((await onStage(page, '.y', 'color')).value).toBe('rgb(255, 255, 255)');
     if (l0) expect((await sheetOf(page)).plane.color).toBe(l0);
@@ -629,7 +629,7 @@ test('Sheet_ViewModes_FollowThePlaneOfTheRoot', async ({ page }) => {
   for (const [name, patch, opacity] of modes) {
     await act(page, 'setState', { ...view, ...patch });
     const s = await sheetOf(page);
-    expect(s, name).toMatchObject({ z: s.plane.z - 1.5, color: CANVAS.light, outline: 'none', shadow: 'none', events: 'none' });
+    expect(s, name).toMatchObject({ z: s.plane.z - 1.5, color: 'rgb(255, 0, 0)', outline: 'none', shadow: 'none', events: 'none' });
     expect(s.opacity, name).toBeCloseTo(opacity, 4);
     expect(s.plane.opacity, name).toBeCloseTo(opacity / 2, 4); // the element's own opacity is not the page's
   }
@@ -692,4 +692,112 @@ test('Sheet_FramesetPage_Opens', async ({ page }) => {
   await act(page);
   expect(await nodesOf(page, (n) => n.tag)).toEqual(['frameset', 'frame', 'frame']);
   expect((await pageState(page)).canvas).toBe(CANVAS.light);
+});
+
+// A page taller or wider than the layout's window: its background goes as far as its root.
+for (const [name, body, css, size, at, want] of [
+  ['BodyIsL0', TWO_KIDS, 'body{margin:0;height:737px;background:rgb(20, 20, 20)}', [600, 737], [300, 700], [20, 20, 20]],
+  ['OnlyChildUnderHtml', SMALL, 'html{background:rgb(10, 120, 30)}body{margin:0}.x{height:737px}', [600, 737], [300, 700], [10, 120, 30]],
+  ['Wide', TWO_KIDS, 'body{margin:0;width:900px;height:300px;background:rgb(20, 20, 20)}', [900, 400], [800, 350], [20, 20, 20]],
+  ['NoBackground', TWO_KIDS, 'body{margin:0;height:737px}', [600, 737], [300, 700], [255, 255, 255]],
+]) {
+  test(`Sheet_RootLargerThanThePage_IsCovered ${name}`, async ({ page }) => {
+    await project(page, { body, css: SMALL_CSS + css });
+    await act(page, 'frame', '0');
+    near(await pagePixel(page, ...at), want);
+    expect((await sheetOf(page)).size).toEqual([0, 0, ...size]);
+  });
+}
+
+for (const [name, ui, view] of [['atual', 'atual', null], ['mesa', 'mesa', null], ['mesaBranch', 'mesa', ['branchFrom', '0.0']]]) {
+  test(`Frame_RootLargerThanThePage_FitsTheSheet ${name}`, async ({ page }) => {
+    await project(page, { body: TWO_KIDS, css: `${SMALL_CSS}body{margin:0;width:900px;height:1500px}`, ui });
+    if (view) await act(page, ...view);
+    await act(page, 'frame', '0');
+    await settledView(page);
+    const { box, stage, size } = await sheetOf(page);
+    expect(size).toEqual([0, 0, 900, 1500]);
+    for (const i of [0, 1]) { expect(box[i]).toBeGreaterThanOrEqual(stage[i]); expect(box[i + 2]).toBeLessThanOrEqual(stage[i + 2]); }
+  });
+}
+
+test('Sheet_PicoCss_ReachesTheEndOfThePage', async ({ page }) => {
+  await page.goto('/?layers=fixtures/pico-css/');
+  await readNodes(page);
+  await act(page);
+  const [bottom, pageH] = await page.evaluate(() => { const { nodes: [n], pageH } = window.__logic.state; return [n.y + n.h, pageH]; });
+  expect(bottom).toBeGreaterThan(pageH);
+  expect((await sheetOf(page)).size[3]).toBe(Math.round(bottom));
+});
+
+// The same points of the real page and of the stage. Every point is outside .x, the only layer with a place of its own.
+const FAINT_GREEN = 'linear-gradient(rgba(0,255,0,.5),rgba(0,255,0,.5))';
+for (const [name, css, want, body = SMALL] of [
+  ['BodyOverHtml', 'html{background:#00f}body{background:#f00;margin:0;height:300px}', [[300, 200, [255, 0, 0]], [300, 350, [0, 0, 255]]]],
+  ['BodyOverHtmlWithMargin', 'html{background:#00f}body{background:#f00;margin:50px;height:300px}', [[300, 200, [255, 0, 0]], [300, 25, [0, 0, 255]], [300, 375, [0, 0, 255]]]],
+  ['TranslucentBodyOverHtml', 'html{background:#00f}body{background:rgba(255,0,0,.5);margin:0;height:300px}', [[300, 200, [127, 0, 127]]]],
+  ['ImageOfBodyOverHtml', `html{background:#00f}body{background:${FAINT_GREEN} #f00;margin:0;height:300px}`, [[300, 200, [127, 127, 0]], [300, 350, [0, 0, 255]]]],
+  ['ClearHtml', 'html{background:rgba(255,255,255,0)}body{background:red}', [[300, 300, [255, 0, 0]]]],
+  ['ClearHtmlOklch', 'html{background:oklch(0.5 0.1 20 / 0)}body{background:red}', [[300, 300, [255, 0, 0]]]],
+  ['ClearHtmlNone', 'html{background:oklch(0.5 0.1 20 / none)}body{background:red}', [[300, 300, [255, 0, 0]]]],
+  ['ClearBodyOklch', 'body{background:oklch(0.5 0.1 20 / 0)}', [[300, 300, [255, 255, 255]]]],
+  ['ContentsBody', 'body{display:contents;background:red}', [[300, 300, [255, 255, 255]]]],
+  ['ContentsBodyIsL0', 'body{display:contents;background:red}', [[300, 300, [255, 255, 255]]], TWO_KIDS],
+  ['ContentsBodyOverHtml', 'html{background:#00f}body{display:contents;background:red}', [[300, 300, [0, 0, 255]]]],
+  ['HiddenBodyIsL0', 'body{display:none;background:red}', [[300, 300, [255, 255, 255]]], TWO_KIDS],
+  ['TextClip', 'body{background:linear-gradient(#00f,#00f);background-clip:text}', [[300, 300, [0, 0, 255]]]],
+  ['TextClipIsL0', 'body{background:linear-gradient(#00f,#00f);background-clip:text}', [[300, 300, [0, 0, 255]]], TWO_KIDS],
+]) {
+  test(`Sheet_Background_IsThatOfTheRealPage ${name}`, async ({ page }) => {
+    await isolate(page);
+    await project(page, { body, css: SMALL_CSS + css });
+    const tab = await realPage(page, await page.evaluateHandle(() => window.__logic)), real = [];
+    for (const [x, y, color] of want) { const [seen] = await pixels(tab, { x, y, width: 1, height: 1 }); near(seen, color); real.push(seen); }
+    await page.bringToFront();
+    for (const [i, [x, y]] of want.entries()) near(await pagePixel(page, x, y), real[i]);
+  });
+}
+
+test('Sheet_BodyOverHtml_IsInertAndNotInTheTree', async ({ page }) => {
+  await project(page, { body: SMALL, css: `${SMALL_CSS}html{background:#00f}body{background:#f00;margin:50px;height:300px}` });
+  const seen = await pagePixel(page, 300, 200);
+  near(seen, [255, 0, 0]);
+  expect(await nodesOf(page)).toEqual(['0', '0.0']);
+  const { box: [l, t, r, b] } = await sheetOf(page);
+  expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('[data-page-sheet], [data-plane]'), [(l + r) / 2, (t + b) / 2])).toBe(false);
+});
+
+test('Scan_ClearColorInAnySpace_IsNoBackground', async ({ page }) => {
+  await project(page, { body: '<p>a</p><p>b</p><p>c</p><p>d</p>', css: 'p{background:rgba(255,0,0,0)}p+p{background:oklch(0.5 0.1 20 / 0)}p+p+p{background:oklch(0.5 0.1 20 / .5)}p+p+p+p{background:rgba(255,0,0,.1)}' });
+  expect((await nodesOf(page, (n) => n.hasBg)).slice(1)).toEqual([false, false, true, true]);
+});
+
+// Across the right and the bottom edge of the sheet, seen from the front, every pixel is between the color of the page and that of the stage.
+test.describe('two device pixels per pixel', () => {
+  test.use({ deviceScaleFactor: 2 });
+  const DARK = 'rgb(18, 18, 18)', open = {
+    'vcard-portfolio': async (page, ui) => { await page.goto(`/?layers=fixtures/vcard-portfolio/${ui === 'mesa' ? '&ui=mesa' : ''}`); await readNodes(page); await act(page); },
+    bodyOverHtml: (page, ui) => project(page, { body: SMALL, css: `${SMALL_CSS}html{background:#fff}body{background:${DARK};margin:0;height:400px}`, ui }),
+  };
+  for (const [name, load] of Object.entries(open)) for (const [ui] of SCREENS) {
+    test(`Sheet_DarkPage_HasNoLightEdge ${name} ${ui}`, async ({ page }) => {
+      await load(page, ui);
+      await act(page, 'setState', { flat: true, yaw: 0, tilt: 0, rightOpen: false, colOpen: false });
+      await act(page, 'frame', '0');
+      await page.mouse.move(0, 0);
+      await page.waitForFunction(() => !window.__logic.state.toast); // it would cover the bottom edge
+      const fit = await page.evaluate(() => window.__logic.state.zoom);
+      for (const k of [1, .93, .81, .7]) { // where the edge falls in a device pixel changes with the size
+        const zoom = fit * k;
+        await act(page, 'setState', { zoom });
+        await settledView(page);
+        const { box: [l, t, r, b] } = await sheetOf(page);
+        for (const [edge, clip] of [['right', { x: Math.round(r) - 4, y: Math.round(t + (b - t) * .9), width: 8, height: 1 }], ['bottom', { x: Math.round(l + (r - l) * .6), y: Math.round(b) - 4, width: 1, height: 8 }]]) {
+          const line = await pixels(page, clip), ends = [line[0], line.at(-1)];
+          near(line[0], [18, 18, 18]);
+          for (const c of line) c.forEach((v, i) => expect(v, `${edge} at ${zoom}: ${line.join(' ')}`).toBeLessThanOrEqual(Math.max(ends[0][i], ends[1][i]) + 2));
+        }
+      }
+    });
+  }
 });
