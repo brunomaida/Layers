@@ -2,7 +2,7 @@
 title: "S12.16 — <body> de verdade no palco: design"
 type: spec
 solution: Layers
-status: approved
+status: implemented
 created: 2026-12-30
 ---
 
@@ -240,3 +240,24 @@ Duas revisões em Opus 5.6 (high), com protótipo em Chromium, trouxeram:
 | Ajuste antigo de `html{}` prende as edições seguintes | `applyEdit`, A4 |
 | Regra partilhada com o `<body>` de outro layout não avisa | `probeOne`, A10 |
 | A raiz do editor tem 13px, não 16px | A1 e § Limites |
+
+## As-built deviations
+
+O corpo da spec já foi corrigido durante a implementação; a tabela registra o que mudou em relação ao texto aprovado em 2026-12-31.
+
+| ID | Spec ref | Spec said | As built | Cause | Found by | Commit |
+|---|---|---|---|---|---|---|
+| D1 | A1 | Raiz do editor fixada em 16px no teste, com exceções | Raiz igual à do `<html>` da página real; zero diferença, também em `::before` e `::after`, sem exceção por fixture | spec-error | impl, review | `432ed8a`, `467a01f` |
+| D2 | Fundo da página | Folha de `pageW × pageH`, `canvas` sempre embaixo | Cobre também o L0 que passa da página; um fundo opaco é a própria cor da folha; `page.body` pinta a caixa do `<body>` filho único | review-finding | review | `9509852` |
+| D3 | Prova de efeito | A edição tira da lista o ajuste antigo de `html{}` | Só o elemento editado sai do ajuste; o resto fica. Vale também entre propriedades que escrevem os mesmos lados | review-finding | review | `fd747f5` |
+| D4 | A5 | Só `url()` remota sai | Também os endereços em texto de `image-set()`, em tempo linear | review-finding | review | `fd747f5`, `7f46d39` |
+| D5 | Limites | Nada sobre regressão em `vh` | O `<body>` com `min-height:100vh` segue a janela do editor: regressão visível | review-finding | review | `c2101aa` |
+
+Visto e deixado fora desta leaf, sem id no roadmap:
+
+- Dock e Navegação da tela atual perdem contraste sobre a folha branca (pior caso medido: 6,2 para 1,36; `plain-admin` já tinha 1,68). Corrigir muda o dock, que está congelado.
+- `vh`/`vw` relativos ao layout e `rem` relativo ao `<html>` do projeto.
+- A primeira expressão de `dropRemoteUrls`, anterior a esta leaf, é quadrática: 7 a 16 s com 200 KB de CSS hostil. `csstree.tokenize`, já em `vendor/`, serve para trocar as duas expressões e fecha os desvios de § Limites.
+- Na tela atual com Espalhar, um segundo arraste que começa numa página congelada pode virar arraste nativo e parar o giro (45 de 108 em `develop`, 20 de 108 na branch).
+
+Não verificado: Firefox e Safari, orçamentos de quadro com GPU, e as imagens de referência de `LAYERS_VISUAL`, que precisam ser regravadas.
