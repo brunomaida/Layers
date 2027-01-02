@@ -40,9 +40,10 @@
     else if (live.value != null) e.setAttribute('value', live.value);
   });
   // <details>, <dialog> e [hidden] mantêm o estado atual via atributos — já vem no clone
+  const attrsOf = (el, skip) => [...el.attributes].filter(a => a.name !== skip && !/^on/i.test(a.name)).map(a => ' ' + a.name + '="' + esc(a.value) + '"').join('');
   const html = '<!doctype html>\n<!-- snapshot LAYERS · ' + location.href + ' · ' + new Date().toISOString() + ' · viewport ' + innerWidth + '×' + document.documentElement.scrollHeight + ' -->\n'
-    + '<html lang="' + esc(document.documentElement.lang || 'pt-BR') + '"' + [...document.documentElement.attributes].filter(a => a.name !== 'lang' && !/^on/i.test(a.name)).map(a => ' ' + a.name + '="' + esc(a.value) + '"').join('') + '><head><meta charset="utf-8"><title>' + document.title + ' · mock LAYERS</title>\n' + css.join('\n') + '</head>\n'
-    + '<body' + (document.body.className ? ' class="' + document.body.className + '"' : '') + '>\n' + body.innerHTML + '\n</body></html>\n';
+    + '<html lang="' + esc(document.documentElement.lang || 'pt-BR') + '"' + attrsOf(document.documentElement, 'lang') + '><head><meta charset="utf-8"><title>' + document.title + ' · mock LAYERS</title>\n' + css.join('\n') + '</head>\n'
+    + '<body' + attrsOf(document.body) + '>\n' + body.innerHTML + '\n</body></html>\n';
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' })); a.download = 'mock.html'; a.click();
   console.log('LAYERS snapshot: ' + html.length + ' chars · sugerido em layers.json: "viewport": {"width": ' + innerWidth + ', "height": ' + document.documentElement.scrollHeight + '}');
 })();

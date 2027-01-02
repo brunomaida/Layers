@@ -1,0 +1,132 @@
+{
+  "app-shell": [
+    ["app.css","","file"]
+  ],
+  "attr-action": [
+    ["index.html","","block after line 1"]
+  ],
+  "axai": [
+    ["wwwroot/painel.css","","file"]
+  ],
+  "choices-js": [
+    ["choices.min.css","","file"]
+  ],
+  "coffee-masters": [
+    ["app.css","","file"],
+    ["home.css","","file"],
+    ["layers/mock.html","","block after line 3"]
+  ],
+  "coverage-multi": [
+    ["style.css","","file"]
+  ],
+  "dc-template": [
+    ["layers/mock.html","","block after line 3"]
+  ],
+  "ecommerce-jsx": [
+    ["app.css","","file"]
+  ],
+  "marketview": [
+    ["index.html","","block after line 6"]
+  ],
+  "mobile-select": [
+    ["mobile-select.css","","file"]
+  ],
+  "multi-layout": [
+    ["layers/main.css","","file"],
+    ["layers/shared.css","","file"]
+  ],
+  "multi-layout config": [
+    ["layers/config.css","","file"],
+    ["layers/shared.css","","file"]
+  ],
+  "multi-layout main/filled": [
+    ["layers/main.css","","file"],
+    ["layers/shared.css","","file"]
+  ],
+  "multi-layout replay": [
+    ["layers/replay.css","","file"],
+    ["layers/shared.css","","file"]
+  ],
+  "multi-state": [
+    ["layers/mock.empty.html","","block after line 1"]
+  ],
+  "multi-state main/csv-loaded": [
+    ["layers/mock.csv.html","","block after line 1"]
+  ],
+  "nested-oklch": [
+    ["style.css","","file"]
+  ],
+  "pico-css": [
+    ["css/pico.min.css","","file"]
+  ],
+  "plain-admin": [
+    ["assets/css/bootstrap.min.css","","file"],
+    ["assets/css/lineicons.css","","file"],
+    ["assets/css/materialdesignicons.min.css","","file"],
+    ["assets/css/fullcalendar.css","","file"],
+    ["assets/css/fullcalendar.css","","file"],
+    ["assets/css/main.css","","file"]
+  ],
+  "plain-css": [
+    ["style.css","","file"]
+  ],
+  "slick-carousel": [
+    ["slick.css","","file"],
+    ["slick-theme.css","","file"]
+  ],
+  "snap-fidelity": [
+    ["layers/mock.light.html","","block after line 2"]
+  ],
+  "snap-fidelity main/plain": [
+    ["layers/mock.plain.html","","block after line 2"]
+  ],
+  "snap-fidelity main/self": [
+    ["layers/mock.self.html","","block after line 2"]
+  ],
+  "snap-multi": [
+    ["layers/mock.html","","block after line 2"]
+  ],
+  "snap-origin": [
+    ["css/theme.css","","file"]
+  ],
+  "snap-origin-base": [
+    ["web/css/theme.css","","file"]
+  ],
+  "snap-origin-comment": [
+    ["css/theme.css","","file"],
+    ["layers/mock.html","","block after line 2"]
+  ],
+  "snap-origin-dup": [
+    ["css/theme.css","","file"],
+    ["layers/mock.html","","block after line 2"]
+  ],
+  "snap-origin-legacy": [
+    ["css/theme.css","","file"],
+    ["layers/mock.html","","block after line 2"]
+  ],
+  "snap-origin-missing": [
+    ["layers/mock.html","","block after line 2"]
+  ],
+  "snap-origin-order": [
+    ["layers/mock.html","","block after line 2"],
+    ["css/theme.css","","file"]
+  ],
+  "student-dashboard": [
+    ["style.css","","file"]
+  ],
+  "tailwind": [
+    ["utilities.css","","file"]
+  ],
+  "todomvc-react": [
+    ["app.css","","file"]
+  ],
+  "traval": [
+    ["src/styles/tokens.css","","file"],
+    ["src/styles/layout.css","","file"],
+    ["src/styles/components.css","","file"],
+    ["src/styles/dashboard.css","","file"]
+  ],
+  "vcard-portfolio": [
+    ["assets/css/style.css","","file"]
+  ]
+}

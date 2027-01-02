@@ -203,6 +203,25 @@ test('Snapshot_HtmlAttrsAndCanvas_AreCarriedIntoTheMock', async () => {
   }
 });
 
+test('SnapshotCli_BodyAttributes_AreKeptAndEscaped', async ({ page }) => {
+  const kept = { class: 'a', 'data-theme': '{"k":"v"}', style: 'font-family:"Inter"' };
+  const app = await listen((req, res) => {
+    res.setHeader('content-type', 'text/html');
+    res.end(`<!doctype html><html><head><meta charset="utf-8"></head><body class="a" data-theme='${kept['data-theme']}' style='${kept.style}' onclick="x()"><p>ok</p></body></html>`);
+  });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'layers-snap-'));
+  try {
+    const out = path.join(dir, 'mock.html');
+    const r = await run([`http://127.0.0.1:${app.address().port}/`, out, '--wait', '200']);
+    expect(r.status, r.stderr).toBe(0);
+    const attrs = await page.evaluate((html) => Object.fromEntries([...new DOMParser().parseFromString(html, 'text/html').body.attributes].map((a) => [a.name, a.value])), fs.readFileSync(out, 'utf8'));
+    expect(attrs).toEqual(kept);
+  } finally {
+    app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('Snapshot_CanvasesAboveTheAggregateCap_LastOnesStayEmpty', async () => {
   // five 400x400 noise canvases: ~850 000 chars of data URL each, so the fifth passes 4 000 000 in total
   const app = await listen((req, res) => {

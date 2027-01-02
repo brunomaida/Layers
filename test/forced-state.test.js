@@ -3,7 +3,7 @@ import { core } from './setup.js';
 
 const forced = (name, raw = name) => `:is(:${raw}, [data-layers-force~="${name}"])`;
 const H = forced('hover');
-const css = (s, o) => core.scopeAst(s + '{top:0}', undefined, o).css.replace('{top:0}', '');
+const css = (s) => core.scopeAst(s + '{top:0}').css.replace('{top:0}', '');
 
 describe('ForcedState', () => {
   it.each([
@@ -12,13 +12,13 @@ describe('ForcedState', () => {
     ['.a:hover > .b', `.a${H} > .b`],
     ['.b:not(:hover)', `.b:not(${H})`],
     ['.p:has(.c:hover) .b', `.p:has(.c${H}) .b`],
-    [':root:hover .b', `:host(${H}) .b`],
-    ['body:hover', `.__layers-root${H}`],
+    [':root:hover .b', `[data-layers-page]${H} .b`],
+    ['body:hover', `body${H}`],
     [':hover', H],
     ['.a:active:focus', `.a${forced('active')}${forced('focus')}`],
     ['.a:focus-visible, .b:focus-within', `.a${forced('focus-visible')}, .b${forced('focus-within')}`],
     ['.a::before .b:hover', `.a::before .b${H}`],
-    [':root:not(:hover)', `:host(:not(${H}))`],
+    [':root:not(:hover)', `[data-layers-page]:not(${H})`],
   ])('scopeAst_Estado_%s_GanhaAMarca', (a, b) => expect(css(a)).toBe(b));
 
   it.each(['.x, .a::before:hover', '.x, .a:first-line:hover', '.a:hover(x)', '.a::-webkit-scrollbar-thumb:hover', '.a::-webkit-scrollbar-thumb:not(:hover)', '[title=":hover"]', '.hover'])(

@@ -1,17 +1,19 @@
 // In-page reader for the mounted project tree. The loader mounts the sanitized mock into an open
-// shadow root on an off-screen host; every node there carries `data-src` ("file|selector|line").
+// shadow root on an off-screen host; every node there carries `data-src` ("file|selector|line"). The list starts at L0, not at the
+// page's <html>: the one the app read or, while it reads none, the only child of <body>, else <body>. Depths count from L0.
 function collect() {
   const host = [...document.querySelectorAll('*')].find((e) => e.shadowRoot && e.shadowRoot.childElementCount);
   if (!host) return null;
   const sh = host.shadowRoot;
-  const els = [...sh.querySelectorAll('*')].filter((e) => e.localName !== 'style');
+  const body = sh.querySelector('body'), top = window.__logic && window.__logic.mockRoot;
+  const root = top && top.getRootNode() === sh ? top : body.children.length === 1 ? body.children[0] : body;
+  const els = [root, ...root.querySelectorAll('*')];
   const depthOf = (e) => {
-    let d = 0;
-    for (let n = e; n && n !== sh; n = n.parentNode) d++;
+    let d = 1;
+    for (let n = e; n !== root; n = n.parentNode) d++;
     return d;
   };
-  const root = els[0];
-  const r = root ? root.getBoundingClientRect() : { width: 0, height: 0 };
+  const r = root.getBoundingClientRect();
   return {
     els: els.map((e) => ({
       tag: e.localName,

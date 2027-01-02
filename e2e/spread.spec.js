@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readNodes } from './tree-helpers.js';
-import { act, open, reloadWith } from './ctx-helpers.js';
+import { act, open, project, reloadWith } from './ctx-helpers.js';
 import { connectFixture, readDisk } from './folder-helpers.js';
 import { planeCensus } from './perf-helpers.js';
 
@@ -53,7 +53,7 @@ test('BuildMockDom_InactiveHost_LeavesLoaderSingletonsUntouched', async ({ page 
   const r = await page.evaluate(async () => {
     const L = window.__logic; const man = L.state.project.man;
     const other = LayersCore.projectLayouts(man).find((l) => l.id === 'config');
-    const snap = () => JSON.stringify({ mt: L.mtimes, w: L.watch, ha: L.hostApplied, st: L.structural, ld: L.loaded && L.loaded.mockPath, pk: L.pendingKey });
+    const page0 = L.pageEl, snap = () => JSON.stringify({ mt: L.mtimes, w: L.watch, pe: L.pageEl === page0, st: L.structural, ld: L.loaded && L.loaded.mockPath, pk: L.pendingKey });
     const before = snap(), root0 = L.mockRoot, nodes0 = L.state.nodes, planes0 = document.querySelectorAll('[data-plane]').length;
     const tmp = document.createElement('div'); tmp.style.cssText = 'position:fixed;left:-99999px;top:0;width:1280px'; document.body.appendChild(tmp);
     const mb = await L.buildMockDom(man, other, { active: false });
@@ -524,15 +524,82 @@ test('Spread_FullFrozenPage_IsDrawnAsTheBoardDimMode', async ({ page }) => {
   await switchTo(page, 'config'); await settled(page, 3); await flush(page);
   const look = await page.evaluate(() => {
     const of = (id) => [...document.querySelectorAll('[data-spread-page="' + id + '"] [data-lod-plane]')].map((e) => { const cs = getComputedStyle(e); return { op: cs.opacity, style: cs.borderTopStyle, color: cs.borderTopColor, bg: cs.backgroundColor }; });
-    return { full: of('main'), lod: of('replay') };
+    return { full: of('main'), lod: of('replay'), sheets: [...document.querySelectorAll('[data-lod-sheet]')].map((e) => getComputedStyle(e).backgroundColor) };
   });
   expect(look.full.length).toBeGreaterThan(0);
   look.full.forEach((p) => { expect(p.style).toBe('solid'); expect(p.color).toBe('rgba(173, 181, 190, 0.35)'); expect(Number(p.op)).toBeLessThanOrEqual(0.5); });
   look.lod.forEach((p) => { expect(p.style).toBe('dashed'); expect(p.color).toBe('rgba(173, 181, 190, 0.45)'); });
-  // board backgrounds: depth 0 rgba(14,17,22,.9), deeper planes bg1 at .3 (same for dim and lod)
-  expect(look.lod[0].bg).toBe('rgba(14, 17, 22, 0.9)');
+  // board backgrounds: the sheet of the page rgba(14,17,22,.9), none on depth 0, deeper planes bg1 at .3 (same for dim and lod)
+  expect(look.sheets).toEqual(Array(2).fill('rgba(14, 17, 22, 0.9)'));
+  for (const list of [look.lod, look.full]) expect(list[0].bg).toBe('rgba(0, 0, 0, 0)');
   expect(new Set(look.lod.slice(1).map((p) => p.bg)).size).toBe(1);
   expect(look.lod[1].bg).toMatch(/^rgba\(\d+, \d+, \d+, 0\.3\)$/);
+});
+
+// Two layouts side by side, in pages of 600 x 400 whose <body> is shorter, unless css says otherwise.
+async function shortBodies(page, css = '') {
+  const two = '<p class="a">a</p><p>b</p>', html = (body) => `<!doctype html><html><body>${body}</body></html>`;
+  await project(page, { body: '', css: '.a{width:200px;height:40px}' + css, man: { layouts: ['main', 'two'].map((id) => ({ id, name: id, mock: id + '.html' })) }, files: [['main.html', html(two)], ['two.html', html(two)]] });
+  await act(page, 'spreadOn', true);
+  await settled(page, 1);
+  await flush(page);
+  await page.waitForTimeout(450);
+}
+const lodSheet = (page) => page.evaluate(() => [...document.querySelectorAll('[data-lod-sheet]')].map((e) => { const c = getComputedStyle(e); return { page: e.parentElement.dataset.spreadPage, after: !!e.previousElementSibling && e.previousElementSibling.hasAttribute('data-spread-label'), size: [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight], transform: e.style.transform, cursor: e.style.cursor, bg: c.backgroundColor, op: c.opacity, pe: c.pointerEvents }; }));
+
+test('Spread_ShortBody_KeepsAFullPlate', async ({ page }) => {
+  await shortBodies(page);
+  const plate = [{ page: 'two', after: true, size: [0, 0, 600, 400], transform: 'translateZ(-0.5px)', cursor: '', bg: 'rgba(14, 17, 22, 0.9)', op: '0.5', pe: 'auto' }];
+  expect(await page.evaluate(() => window.__logic.spreadFrozen.get('two').nodes[0].h)).toBeLessThan(200);
+  expect(await lodSheet(page)).toEqual(plate);
+  await holdOrbit(page);
+  expect((await lodGroups(page)).find((p) => p.id === 'two').groups).toBeGreaterThan(0);
+  expect(await lodSheet(page)).toEqual(plate);
+  await page.mouse.up();
+  await page.waitForTimeout(450);
+  const at = await page.evaluate(() => { const r = document.querySelector('[data-lod-sheet]').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height * .8, e = document.elementFromPoint(x, y); return { x, y, sheet: !!e && e.hasAttribute('data-lod-sheet') }; });
+  expect(at.sheet).toBe(true);
+  await page.mouse.move(at.x, at.y);
+  await expect.poll(() => page.evaluate(() => window.__logic.state.lodHover)).toBe('two:0');
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(() => activeId(page)).toBe('two');
+  await loadedNow(page);
+  expect(await sel(page)).toBe('0');
+});
+
+test('Spread_TallBody_HasAPlateToItsEnd', async ({ page }) => {
+  await shortBodies(page, 'body{margin:0;height:737px}p{margin:0}');
+  for (const id of ['two', 'main']) { // drawn first as LOD, then as the full copy of the layout just left
+    const plate = { page: id, size: [0, 0, 600, 737], bg: 'rgba(14, 17, 22, 0.9)' };
+    expect(await lodSheet(page)).toMatchObject([plate]);
+    await holdOrbit(page);
+    expect(await lodSheet(page)).toMatchObject([plate]);
+    await page.mouse.up();
+    if (id === 'two') { await switchTo(page, 'two'); await settled(page, 1); await flush(page); await page.waitForTimeout(450); }
+  }
+});
+
+test('Spread_LeavingALayoutWithNoLayer_KeepsTheStage', async ({ page }) => {
+  const errors = [], html = (body) => `<!doctype html><html><body>${body}</body></html>`;
+  page.on('pageerror', (e) => errors.push(e.message));
+  await project(page, { body: '', css: 'p{margin:0}', man: { layouts: ['main', 'empty'].map((id) => ({ id, name: id, mock: id + '.html' })) }, files: [['main.html', html('<p>a</p><p>b</p>')], ['empty.html', html('<div></div>')]] });
+  await act(page, 'spreadOn', true);
+  for (const [id, count] of [['empty', 0], ['main', 3]]) {
+    await page.evaluate((to) => window.__logic.switchLayout(to), id);
+    await page.waitForFunction(([want, n]) => { const l = window.__logic; return l.loadedSeq === l.loadSeq && l.state.project.layoutId === want && l.state.nodes.length === n; }, [id, count]);
+  }
+  await expect(page.locator('[data-plane]')).toHaveCount(3);
+  expect(errors).toEqual([]);
+});
+
+test('SpreadLod_ActivePlaneUnderTheLodSheet_Wins', async ({ page }) => {
+  await shortBodies(page);
+  const got = await page.evaluate(() => { // the sheet on top of an active plane, as two turned pages can overlap
+    const l = window.__logic, sheet = document.querySelector('[data-lod-sheet]'), plane = document.querySelector('[data-plane="0.0"]'), real = document.elementsFromPoint;
+    document.elementsFromPoint = () => [sheet, plane];
+    try { return l.activePlaneAt({ target: sheet, clientX: 0, clientY: 0 }).dataset.plane; } finally { document.elementsFromPoint = real; }
+  });
+  expect(got).toBe('0.0');
 });
 
 test('Spread_Off_ReleasesTheLodElementCache', async ({ page }) => {
@@ -763,6 +830,7 @@ test('Spread_Overview_RealViewport_DragPannedFocusFarOutside_NoPageCrossesTheEye
 
 test('Spread_Overview_PortraitPagesWithTilt_StayCenteredVertically', async ({ page }) => {
   await page.route('**/fixtures/multi-layout/layers.json', async (route) => { const m = await (await route.fetch()).json(); m.viewport = { width: 390, height: 844 }; await route.fulfill({ json: m }); });
+  await page.route('**/fixtures/multi-layout/layers/shared.css', async (route) => { const res = await route.fetch(); await route.fulfill({ response: res, body: 'body{margin:0}\n' + await res.text() }); }); // the page's own 8px margin would count as off center
   await loaded(page, FX);
   await act(page, 'spreadOn', true); await settled(page, 3);
   await page.evaluate(() => window.__logic.setState({ tilt: 45 }));
@@ -1135,7 +1203,7 @@ test('SpreadLod_Hover_IsNotTrackedWhileDragging', async ({ page }) => {
   const p = await lodPick(page, 'config');
   const from = await page.evaluate((src) => { // an empty stage point: inside the stage, on neither a plane nor a control
     const st = eval(src), r = st.getBoundingClientRect();
-    for (let y = r.top + 40; y < r.bottom - 80; y += 20) for (let x = r.left + 40; x < r.right - 40; x += 20) { const e = document.elementFromPoint(x, y); if (e && st.contains(e) && !e.closest('[data-lod-plane],[data-plane],button,[data-spread-pop],[data-layout-strip]')) return { x, y }; }
+    for (let y = r.top + 40; y < r.bottom - 80; y += 20) for (let x = r.left + 40; x < r.right - 40; x += 20) { const e = document.elementFromPoint(x, y); if (e && st.contains(e) && !e.closest('[data-lod-plane],[data-lod-sheet],[data-plane],button,[data-spread-pop],[data-layout-strip]')) return { x, y }; }
     return null;
   }, STAGE_JS);
   expect(from).not.toBeNull();
@@ -1805,7 +1873,7 @@ test('SpreadDraw_TotalAtLimit_KeepsFull', async ({ page }) => {
 // An empty stage point (neither a plane nor a control): where a press starts an orbit
 const emptyStagePoint = (page) => page.evaluate((src) => {
   const st = eval(src), r = st.getBoundingClientRect();
-  for (let y = r.top + 40; y < r.bottom - 80; y += 20) for (let x = r.left + 40; x < r.right - 40; x += 20) { const e = document.elementFromPoint(x, y); if (e && st.contains(e) && !e.closest('[data-lod-plane],[data-plane],button,[data-spread-pop],[data-layout-strip]')) return { x, y }; }
+  for (let y = r.top + 40; y < r.bottom - 80; y += 20) for (let x = r.left + 40; x < r.right - 40; x += 20) { const e = document.elementFromPoint(x, y); if (e && st.contains(e) && !e.closest('[data-lod-plane],[data-lod-sheet],[data-plane],button,[data-spread-pop],[data-layout-strip]')) return { x, y }; }
   return null;
 }, STAGE_JS);
 async function holdOrbit(page) {

@@ -10,6 +10,42 @@ Registrar o que foi **descartado** e por quê — é o que evita refazer a anál
 
 ---
 
+## 2027-01-01 · Montar o `<html>` e o `<body>` de verdade dentro do shadow root
+
+**Contexto.** O loader trocava `html` e `body` por uma classe em cada seletor e a punha num `<div>` novo ou
+no filho único do `<body>`. Isso mudava a força das regras, perdia os atributos do `<body>` e fundia o
+`<body>` com o filho. Em 29 fixtures, 24 calculavam algum valor diferente da página aberta direto no
+Chromium. A origem e a prova usam os mesmos seletores, então o erro da prévia virava gravação na regra errada.
+
+**Decisão.**
+
+- O palco tem o `<html>` e o `<body>` do mock, com os atributos deles. A árvore de camadas não muda: o L0
+  é o filho único ou, com vários filhos, o `<body>`.
+- Só `:root` (`[data-layers-page]`) e `:host` (`[data-layers-none]`) são trocados, por atributos de mesma
+  força, e só para casar regras e para a folha do palco.
+- O fundo que o navegador pinta na janela vira uma folha atrás do L0, fora da Árvore, que cobre a página.
+  Sem fundo no projeto, ela é branca, ou escura com `color-scheme: dark`.
+
+**Alternativas descartadas.**
+
+| Opção | Por que não |
+|---|---|
+| `<body>` real e sempre L0 | Em página de filho único todo id desce um nível: pendências, seleção e sessões teriam de ser migradas |
+| Só corrigir a reescrita dos seletores | `<body>` e filho único continuariam fundidos: respiro e fundo errados |
+
+**Consequências.**
+
+- Com o `rem` isolado no teste, toda fixture que abre calcula os mesmos valores e posições da página
+  (`e2e/page-fidelity.spec.js`).
+- O visual de projetos conhecidos muda: margem padrão de 8px no `<body>`, fundo no lugar certo, e branco em
+  volta de um app escuro que não define fundo de página.
+- Fica pior: regras de `html{}` deixam de ser editáveis pelo painel. Um ajuste salvo para uma delas fica na
+  lista, mas não é gravado, e o motivo só aparece ao salvar ou exportar.
+- `rem` continua relativo ao documento do editor. Os demais limites estão na
+  [spec S12.16](superpowers/specs/2026-12-30-s12-16-real-body-design.md#limites).
+
+---
+
 ## 2026-12-27 · Provar o efeito em duas cópias da página antes de gravar
 
 **Contexto.** A prévia é estilo direto no elemento e vence quase tudo; o arquivo depende da cascata.

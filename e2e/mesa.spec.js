@@ -1857,8 +1857,8 @@ test('Mesa_LinhaDeDados_SoOndeVale', async ({ page }) => {
   const [tabs, outside] = await rows();
   expect(tabs).toBeGreaterThan(1);
   expect(outside).toEqual([]);
-  await openOn(page, '0');
-  expect(await rows()).toEqual([tabs + 1, []]);
+  await openOn(page, '0'); // L0 is the <body>, as tall as its two lines: the second one, .box, is at its middle too
+  expect(await rows()).toEqual([tabs + 2, []]);
   // in the three lists every button of an element, a level or a rule is in a data row; the action items of the menu are not
   const split = (selector) => page.locator(selector).evaluateAll((els) => ({ inRow: els.filter((el) => el.closest('[data-row]')).length,
     outside: els.filter((el) => !el.closest('[data-row]')).map((el) => el.getAttribute('aria-label') || el.textContent.trim()) }));
@@ -2197,7 +2197,7 @@ test('Mesa_CoresDasCamadas_TresRampas', async ({ page }) => {
   // the 0.25 fill only on a plane with nothing of its own to show
   const fills = await page.evaluate(() => {
     const { nodes, selId, maxDepth } = window.__logic.state;
-    const own = (n) => n.hasBg || n.hasBorder || n.svg || n.bgImg !== 'none';
+    const own = (n) => n.hasBg || n.onSheet || n.hasBorder || n.svg || n.bgImg !== 'none';
     const at = (n) => document.querySelector(`[data-ui="mesa"] [data-plane="${n.id}"]`).style.backgroundColor;
     const empty = nodes.find((n) => n.id !== selId && !own(n) && !n.text), text = nodes.find((n) => n.id !== selId && !own(n) && n.text);
     const hex = window.LayersCore.rampColor('Alternada', empty.depth, maxDepth);

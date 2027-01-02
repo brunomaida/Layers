@@ -205,7 +205,7 @@ test('Grouping_FocoDeCamadaDuranteArrasto_MolduraERotuloForaDosGrupos', async ({
   await frames(page);
   const r = await page.evaluate(() => {
     const zOf = (e) => { const m = /translateZ\((-?[\d.]+)px\)/.exec(e.style.transform); return m ? parseFloat(m[1]) : null; };
-    const kids = [...document.querySelector('[data-plane-group]').parentElement.children];
+    const kids = [...document.querySelector('[data-plane-group]').parentElement.children].filter((k) => !k.hasAttribute('data-page-sheet')); // under every group
     const groups = kids.filter((k) => k.hasAttribute('data-plane-group'));
     const overlays = kids.filter((k) => !k.hasAttribute('data-plane-group'));
     const gz = new Set(groups.map(zOf));
@@ -319,7 +319,7 @@ test.describe('visual', () => {
     const at = await startDrag(page);
     // structure the pixels cannot show: every group comes before every overlay (sel label, lframe, llbl, measures)
     const order = await page.evaluate(() => {
-      const kids = [...document.querySelector('[data-plane-group]').parentElement.children];
+      const kids = [...document.querySelector('[data-plane-group]').parentElement.children].filter((k) => !k.hasAttribute('data-page-sheet')); // under every group
       const last = kids.map((k) => k.hasAttribute('data-plane-group')).lastIndexOf(true);
       const firstOverlay = kids.findIndex((k) => !k.hasAttribute('data-plane-group'));
       return { groups: kids.filter((k) => k.hasAttribute('data-plane-group')).length, last, firstOverlay: firstOverlay === -1 ? kids.length : firstOverlay };

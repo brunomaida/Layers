@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "byProject": {
+    "folder:proj": {
+      "v": 2,
+      "savedAt": 1798766592852,
+      "hash": "pvnnom1ga4",
+      "changes": [
+        {
+          "key": "0|color",
+          "id": "0",
+          "layoutId": "main",
+          "ids": [
+            "0"
+          ],
+          "name": "body",
+          "src": "style.css|html|1",
+          "ord": 0,
+          "prop": "color",
+          "from": "rgb(255, 0, 0)",
+          "fromInline": {
+            "0": ""
+          },
+          "scope": "one",
+          "decided": true,
+          "scopedSel": null,
+          "to": "rgb(0, 0, 255)"
+        },
+        {
+          "key": "0|padding",
+          "id": "0",
+          "layoutId": "main",
+          "ids": [
+            "0"
+          ],
+          "name": "body",
+          "src": "style.css|body|2",
+          "ord": 1,
+          "prop": "padding",
+          "from": "20px",
+          "fromInline": {
+            "0": ""
+          },
+          "scope": "one",
+          "decided": true,
+          "scopedSel": null,
+          "to": "30px"
+        },
+        {
+          "key": "0.0|margin",
+          "id": "0.0",
+          "layoutId": "main",
+          "ids": [
+            "0.0"
+          ],
+          "name": ".x",
+          "src": "style.css|.x|3",
+          "ord": 2,
+          "prop": "margin",
+          "from": "4px",
+          "fromInline": {
+            "0.0": ""
+          },
+          "scope": "one",
+          "decided": true,
+          "scopedSel": null,
+          "to": "8px"
+        }
+      ],
+      "requests": []
+    }
+  }
+}

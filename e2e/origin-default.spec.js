@@ -66,7 +66,7 @@ test('Origem_Derivada_LevaMarcaERecalcula', async ({ page }) => {
   const expected = [['p', 'style.css|#app p|1', true], ['b', 'app.ts|x|1', false], ['i', null, false]];
   expect(await read()).toEqual(expected);
   // another index: the derived one is recomputed (cleared here), the authored one stays
-  await page.evaluate(() => window.__logic.assignOrigins(window.__logic.mockRoot, LayersCore.buildOrigin([{ file: 'style.css', text: '#app i { color: red }' }], { soloRoot: true })));
+  await page.evaluate(() => window.__logic.assignOrigins(window.__logic.mockRoot, LayersCore.buildOrigin([{ file: 'style.css', text: '#app i { color: red }' }])));
   expect(await read()).toEqual([['p', null, false], ['b', 'app.ts|x|1', false], ['i', 'style.css|#app i|1', true]]);
 });
 

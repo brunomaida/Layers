@@ -2494,8 +2494,8 @@
     "id": "S8",
     "type": "phase",
     "name": "Trilha MCP e plugin",
-    "start": "2027-01-01",
-    "end": "2027-01-08",
+    "start": "2027-01-03",
+    "end": "2027-01-10",
     "status": "todo",
     "statusLabel": "Registered",
     "tags": [
@@ -2515,8 +2515,8 @@
         "id": "S8.1",
         "type": "spec",
         "name": "Spike de servidor MCP stdio sobre o core",
-        "start": "2027-01-01",
-        "end": "2027-01-03",
+        "start": "2027-01-03",
+        "end": "2027-01-05",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2534,8 +2534,8 @@
         "id": "S8.2",
         "type": "spec",
         "name": "Spike Playwright: data-vite-dev-id sobrevive",
-        "start": "2027-01-02",
-        "end": "2027-01-04",
+        "start": "2027-01-04",
+        "end": "2027-01-06",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2553,8 +2553,8 @@
         "id": "S8.3",
         "type": "spec",
         "name": "Snapshot headless (slice 3)",
-        "start": "2027-01-03",
-        "end": "2027-01-05",
+        "start": "2027-01-05",
+        "end": "2027-01-07",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2572,8 +2572,8 @@
         "id": "S8.4",
         "type": "spec",
         "name": "apply_patch e porta Node de writeText",
-        "start": "2027-01-04",
-        "end": "2027-01-06",
+        "start": "2027-01-06",
+        "end": "2027-01-08",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2591,8 +2591,8 @@
         "id": "S8.5",
         "type": "spec",
         "name": "Proveniência SPA via data-vite-dev-id",
-        "start": "2027-01-05",
-        "end": "2027-01-07",
+        "start": "2027-01-07",
+        "end": "2027-01-09",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -2610,8 +2610,8 @@
         "id": "S8.6",
         "type": "spec",
         "name": "Re-snapshot sem renovar mtimes com changes pendentes",
-        "start": "2027-01-06",
-        "end": "2027-01-08",
+        "start": "2027-01-08",
+        "end": "2027-01-10",
         "status": "todo",
         "statusLabel": "Registered",
         "tags": [
@@ -3454,14 +3454,14 @@
     "type": "phase",
     "name": "Mesa de luz: nova interface do Layers e do ve",
     "start": "2026-10-19",
-    "end": "2027-01-01",
+    "end": "2027-01-02",
     "status": "wip",
     "statusLabel": "In Progress",
     "tags": [
       "bug",
       "scaffold"
     ],
-    "progress": 42,
+    "progress": 44,
     "docs": [
       {
         "name": "docs-261225-0-s12-light-table-redesign.md",
@@ -4045,7 +4045,7 @@
             "title": "2026-12-25-s12-1-origin-rule-design.md)"
           }
         ],
-        "reason": "Primeiro a tabela \"Rerrevisão de 2026-12-30\" da seção Pendências da spec: 11 graves (antes da S12.4d; três deles na S12.16) e 21 menores das S12.1 a S12.4b. Depois, os dezesseis itens da mesma seção, a começar pela ordem de gravação com vários layouts e pela edição recusada num dc gravado",
+        "reason": "Primeiro a tabela \"Rerrevisão de 2026-12-30\" da seção Pendências da spec: 8 graves (antes da S12.4d) e 20 menores das S12.1 a S12.4b. Depois, os dezesseis itens da mesma seção, a começar pela ordem de gravação com vários layouts e pela edição recusada num dc gravado",
         "is_branch": false,
         "start_synthetic": false,
         "end_synthetic": false,
@@ -4122,19 +4122,25 @@
         "type": "spec",
         "name": "`<body>` de verdade no palco",
         "start": "2026-12-30",
-        "end": "2027-01-01",
-        "status": "wip",
-        "statusLabel": "In Progress",
+        "end": "2027-01-02",
+        "status": "done",
+        "statusLabel": "Completed",
         "tags": [
           "scaffold"
         ],
-        "progress": 60,
+        "progress": 100,
         "docs": [
           {
             "name": "2026-12-30-s12-16-real-body-design.md)",
             "type": "spec",
             "path": "/[](superpowers/specs/2026-12-30-s12-16-real-body-design.md)",
             "title": "2026-12-30-s12-16-real-body-design.md)"
+          },
+          {
+            "name": "feature-270101-0-s12-16-real-body.md)",
+            "type": "report",
+            "path": "/[](../changelog.d/feature-270101-0-s12-16-real-body.md)",
+            "title": "feature-270101-0-s12-16-real-body.md)"
           },
           {
             "name": "docs-261230-0-s12-16-real-body.md",
@@ -4162,7 +4168,7 @@
     "type": "phase",
     "name": "Project & Cross-cutting Docs",
     "start": "2026-09-12",
-    "end": "2027-01-08",
+    "end": "2027-01-10",
     "statusLabel": "Reference",
     "tags": [
       "bdn",

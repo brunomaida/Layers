@@ -1048,7 +1048,7 @@ test('Origin_AssignPlainAdmin_UnderBudget', async ({ page }) => {
     const l = window.__logic;
     return [0, 1, 2].map(() => {
       const t0 = performance.now();
-      const origin = LayersCore.buildOrigin(l.sheets); // plain-admin's <body> has several children: no soloRoot
+      const origin = LayersCore.buildOrigin(l.sheets);
       const t1 = performance.now();
       const hits = l.assignOrigins(l.mockRoot, origin);
       return { build: t1 - t0, assign: performance.now() - t1, elements: hits.size };

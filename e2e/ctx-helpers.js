@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { expect } from '@playwright/test';
 import { readNodes } from './tree-helpers.js';
 import { connectEntries, connectFixture } from './folder-helpers.js';
@@ -21,14 +22,29 @@ export async function act(page, method, ...args) {
 }
 
 // A folder project built in the test: one mock, one sheet, optionally more layouts.
-export async function project(page, { body, css, man = {}, files = [] }) {
+// html and bodyAttrs: attributes of the <html> and <body> tags, leading space included. ui: the screen it opens on, 'atual' or 'mesa'.
+// The defaults' exact texts are in the hash of data/pending-before-s12-16.json: with no new option given, they must not change.
+export async function project(page, { body, css, html = '', bodyAttrs = '', man = {}, files = [], ui }) {
   await connectEntries(page, [
     ['layers.json', JSON.stringify({ name: 'Origin', viewport: { width: 600, height: 400 }, mock: 'index.html', styles: ['style.css'], ...man })],
-    ['index.html', `<!doctype html><html><body>${body}</body></html>`],
+    ['index.html', `<!doctype html><html${html}><body${bodyAttrs}>${body}</body></html>`],
     ['style.css', css],
     ...files,
-  ]);
+  ], { ui });
   await act(page);
+}
+
+// The page of data/pending-before-s12-16.json, the pending changes that the app saved before S12.16: html{color} and body{padding} from L0, .x{margin}.
+// The project key and srcHash come from these exact texts and from what project() wraps around them: never change either, or the seed no longer belongs to this page.
+export const SEED_PAGE = { body: '<p class="x">a</p><p>b</p>', css: 'html{color:red}\nbody{padding:20px}\n.x{margin:4px}' };
+export const readSeed = () => JSON.parse(fs.readFileSync(new URL('./data/pending-before-s12-16.json', import.meta.url), 'utf8'));
+// Opens that page with its saved changes, or only those of the properties in `props`.
+export async function openSeed(page, props = null) {
+  const seed = readSeed(), entry = Object.values(seed.byProject)[0];
+  if (props) entry.changes = entry.changes.filter((c) => props.includes(c.prop));
+  await page.addInitScript((text) => { if (!localStorage.getItem('layers/v1/pending')) localStorage.setItem('layers/v1/pending', text); }, JSON.stringify(seed));
+  await project(page, SEED_PAGE);
+  await expect.poll(() => page.evaluate(() => window.__logic.state.changes.length)).toBe(entry.changes.length);
 }
 
 // Edits prop of the first element that matches sel; returns the changes left in the session.

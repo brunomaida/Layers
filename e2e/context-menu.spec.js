@@ -446,8 +446,7 @@ test.describe('ContextMenu_Ui', () => {
     await expect(panel(page)).toBeVisible(); // control: a scan that keeps the id leaves the menu open
     // drop the target element from the mounted mock (shadow root): the next scan no longer finds LAST (the last child, so no sibling takes its id)
     await page.evaluate((path) => {
-      const host = [...document.querySelectorAll('*')].find((e) => e.shadowRoot && e.shadowRoot.childElementCount);
-      let el = [...host.shadowRoot.children].find((e) => e.localName !== 'style');
+      let el = window.__logic.mockRoot;
       for (const i of path.split('.').slice(1)) el = el.children[+i];
       el.remove();
     }, LAST);
