@@ -1585,11 +1585,13 @@ const parseRepo = q => { const m = String(q).trim().replace(/\.git$/, '').match(
 const dropRemoteUrls = (css, warn) => {
   const text = css.replace(/url\(\s*['"]?((?:[a-z][a-z0-9+.-]*:)?\/\/[^'")]+?)['"]?\s*\)/gi, (m, u) => { warn.push('url() remota neutralizada no CSS: ' + u.slice(0, 60)); return 'url(about:blank)'; });
   if (!/image-set\(/i.test(text)) return text;
-  const open = []; // one per open parenthesis: is it of image-set(), where a string is an address? Comments, whole strings and unquoted url() are read as one token
-  return text.replace(/\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|url\(\s*(?!["'\s])(?:\\[\s\S]|[^)\\])*\)|(?:image-set)?\(|\)/gi, t => {
-    if (t === ')') open.pop(); else if (t.endsWith('(')) open.push(t.length > 1);
-    if (!open[open.length - 1] || !/^["']\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(t)) return t;
-    warn.push('image-set() remota neutralizada no CSS: ' + t.slice(1, 61)); return '"about:blank"';
+  const open = []; // one per open parenthesis: is it of image-set() or url(), where a string is an address?
+  // Comments, strings, unquoted url() and escapes are one token each. One left open still matches, up to where the browser ends it (a string at the line, the others at the
+  // end of the text): with no failed match, no text is read twice.
+  return text.replace(/\/\*[\s\S]*?(?:\*\/|$)|"(?:\\(?:\r\n|[\s\S])|[^"\\\n\r\f])*("?)|'(?:\\(?:\r\n|[\s\S])|[^'\\\n\r\f])*('?)|(?<![\w-]|[^\0-\x7f])url\(\s*(?!["'\s])(?:\\[\s\S]|[^)\\])*(\)?)|\\[\s\S]|(?:image-set|(?<![\w-]|[^\0-\x7f])url)?\(|\)/gi, (t, ...ends) => {
+    if (t === ')') open.pop(); else if (/^(?:image-set|url)?\($/i.test(t)) open.push(t.length > 1);
+    const at = /^(["']|url\()\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.exec(t); if (!at || (at[1].length === 1 && !open[open.length - 1])) return t;
+    warn.push('image-set() remota neutralizada no CSS: ' + t.slice(at[1].length, 60 + at[1].length)); return at[1] + 'about:blank' + (ends.slice(0, 3).find(Boolean) || ''); // what was open stays open
   });
 };
 const joinPath = (dir, p) => LayersCore.normalizePath(dir + p);

@@ -335,12 +335,38 @@ for (const [css, kept] of [
   ['p{background-image:IMAGE-SET(linear-gradient(rgb(0, 0, 0), red) 1x, "https://v-far.test/a.png" type("image/png") 2x)}', ['rgb(0, 0, 0)', 'type("image/png")']],
   ['p{background-image:image-set("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\'/%3E" 1x)}p::after{content:"http://text.test"}', ['www.w3.org', '"http://text.test"']],
   ['p{background-image:image-set(url(data:,a\\)b) 1x, "http://v-far.test/a.png" 2x)}p::after{content:")("}', ['data:,a', '")("']],
+  // what only looks like a string or a url() ends where the browser ends it, or the filter loses its place
+  ['b{--x:\\"}p{background-image:image-set("http://v-far.test/a.png" 1x, "near.png" 2x)}', ['--x:\\"', '"near.png"']],
+  ['b{--x:my-url(a ")")}p{background-image:image-set("http://v-far.test/a.png" 1x, "near.png" 2x)}', ['my-url(a ")")', '"near.png"']],
+  ['b{color:"a\n}p{background-image:image-set("http://v-far.test/a.png" 1x, "near.png" 2x)}', ['"near.png"']],
+  ['p::after{content:"a\\\r\nb"}p{background-image:image-set("http://v-far.test/a.png" 1x, "near.png" 2x)}', ['"near.png"']],
 ]) {
   test(`Stage_RemoteStringInImageSet_IsDropped ${css}`, async ({ page }) => {
     await project(page, { body: '<p>a</p><p>b</p>', css });
     const text = await page.evaluate(() => window.__logic.mockRoot.getRootNode().querySelector(':host > style').textContent);
     expect(text).not.toContain('v-far');
     for (const part of kept) expect(text).toContain(part);
+  });
+}
+
+// The browser closes by itself what the end of the sheet leaves open: the address would be live.
+for (const end of ['"https://v-far.test/a.png', "'https://v-far.test/a.png", '"https://v-far.test/a.png"', 'url(https://v-far.test/a.png', 'url("https://v-far.test/a.png', 'url( \'https://v-far.test/a.png']) {
+  test(`Stage_RemoteAddressInImageSetLeftOpen_AsksForNothing ${end}`, async ({ page }) => {
+    const asked = [];
+    page.on('request', (r) => { if (r.url().includes('v-far')) asked.push(r.url()); }); // also sees one that the CSP then blocks
+    await project(page, { body: '<p>a</p><p>b</p>', css: 'p{background-image:image-set(' + end });
+    await expect.poll(() => page.evaluate(() => getComputedStyle(window.__logic.mockRoot.querySelector('p')).backgroundImage)).toBe('image-set(url("about:blank") 1dppx)');
+    await page.waitForTimeout(300);
+    expect(asked).toEqual([]);
+  });
+}
+
+// 200 KB of what never closes. The load takes about 2 s; with a filter that reads to the end again from each opening, 10 s.
+for (const before of ['', 'p{background-image:image-set(']) for (const open of ['url(', '"\\', "'\\", '/*']) {
+  test(`Stage_LongSheetOfUnclosedTokens_LoadsInTime ${before}${open}`, async ({ page }) => {
+    const start = Date.now();
+    await project(page, { body: '<p>a</p><p>b</p>', css: before + open.repeat(2e5 / open.length) });
+    expect(Date.now() - start).toBeLessThan(5000);
   });
 }
 
